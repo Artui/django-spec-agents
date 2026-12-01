@@ -34,7 +34,8 @@ pip install "django-spec-agents[specs]"   # and specs as agent tools
 
 Python 3.11 or later and Django 4.2 or later. `[specs]` adds
 `django-service-specs`. The other extras: `[mcp]` bridges a `django-spec-mcp`
-server's registry as a toolset, `[harness]` adds the
+server's registry as a toolset, `[connectors]` connects remote MCP servers a user
+adds, `[harness]` adds the
 `pydantic-ai-harness` capabilities, and `[anthropic]`, `[openai]` and `[google]`
 add a model provider.
 

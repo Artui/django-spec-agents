@@ -52,6 +52,7 @@ The host was published as `django-pydantic-agent` and `spec_tools` as
 | `headless/` | the `run_headless` spec and its types: a run with no browser, started by a queue (`[specs]` only, see the boundary) |
 | `skills/` | stored user skills: `AbstractSkill`, `SkillPolicy`, the writes, `StoredSkills` and `build_skill_tools` |
 | `routines/` | stored scheduled runs: `AbstractRoutine`, the schedule, the policy-checked writes and the `due_routines` sweep |
+| `connectors/` | remote MCP servers a user connects: `AbstractConnector`, `ConnectorPolicy`, the credential protocols, `UrlPolicy` and its guarded client, and `connector_toolsets`, which imports `pydantic_ai.mcp` in its body (`[connectors]`) |
 | `management/commands/` | `run_due_routines`, the sweep as a command the project schedules |
 | `contrib/store/` | the opt-in store app: models, its migrations, reference stores, management commands |
 | `types/` | the package-wide enums and constants, one per file |
@@ -308,6 +309,7 @@ Change a rule here and change the config with it, or they drift apart again.
 | Django | 4.2 LTS | 4.2, 5.0, 5.1, 5.2, 6.0, 6.1 |
 | Pydantic-AI | 2.69, the release `pydantic-ai-harness` 0.69 pins (the `[harness]` floor, the first with `spend_limits` and `sub_agents`; 2.68 brought `DeferredToolRequests.kind()` and `DeferredToolResults.answered_by`; `CodeMode` defaults to `dynamic_catalog=True` from 0.63); the extras share it | latest in matrix |
 | `[specs]` | django-service-specs, at the floor `pyproject.toml` declares and says the reason for | latest in matrix; the floor in the `lowest declared versions` job |
+| `[connectors]` | pydantic-ai-slim 2.69 with `[mcp]` (the per-run `auth` function) and fastmcp-slim 4.0.0, the first on httpx2; httpx2 itself, which the URL guard imports host-side, arrives undeclared through pydantic-ai-slim (`httpx2>=2.7` at 2.69) | latest in matrix; the floor in the `lowest declared versions` job |
 | `[mcp]` | django-spec-mcp 0.18.0 (the kernel at 0.39.0, as `[specs]`); 0.14.0 was `aread_resource`; 0.9.0 was the wire the bridge reads (a list under `items`, a scalar with no `structuredContent`); it brings the kernel at the floor it requires | latest in matrix; the floor in the `lowest declared versions` job |
 
 ## Branching

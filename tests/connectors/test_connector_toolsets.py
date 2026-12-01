@@ -1,0 +1,207 @@
+from __future__ import annotations
+
+import importlib
+from collections.abc import Awaitable, Callable
+from typing import Any
+
+import httpx2
+import pytest
+from asgiref.sync import sync_to_async
+from django.contrib.auth.models import AbstractBaseUser
+from django.core.handlers.asgi import ASGIHandler
+from django.urls import path
+from django_service_specs import Parameter, Parameters, ServiceSpec, Unrestricted
+from django_spec_mcp import MCPServer
+from django_spec_mcp.auth.backends.allow_any_backend import AllowAnyBackend
+from pydantic_ai import Agent
+from pydantic_ai.mcp import MCPToolset
+from pydantic_ai.models.test import TestModel
+
+from django_spec_agents import AgentDeps
+from django_spec_agents.connectors import ConnectorUrlRefusedError, connector_toolsets
+from django_spec_agents.connectors.connector_http_client import connector_http_client
+from django_spec_agents.connectors.types.credential import Credential
+from tests.connectors.conftest import request_as
+from tests.connectors.testapp.models import PersonalAndTeamPolicy, TenantConnector
+
+URL = "https://mcp.example.com/mcp/"
+toolsets_module = importlib.import_module("django_spec_agents.connectors.connector_toolsets")
+
+
+def _echo(*, word: str) -> dict[str, Any]:
+    """Echo a word."""
+    return {"word": word}
+
+
+_SERVER = MCPServer(name="remote", auth_backend=AllowAnyBackend())
+_SERVER.register_tool(
+    ServiceSpec(
+        service=_echo,
+        reads=Parameters.of(Parameter("word", "string", required=True)),
+        permissions=[Unrestricted()],
+        atomic=False,
+    ),
+    name="echo",
+    description="Echo a word.",
+)
+urlpatterns = [path("mcp/", _SERVER.async_urls)]
+
+
+class _Wire:
+    """An ASGI app around the MCP server: records each request and sets a cookie on each answer."""
+
+    def __init__(self) -> None:
+        self.app = ASGIHandler()
+        self.requests: list[dict[str, str]] = []
+
+    async def __call__(self, scope: dict[str, Any], receive: Any, send: Any) -> None:
+        self.requests.append({k.decode(): v.decode() for k, v in scope["headers"]})
+
+        async def set_cookie(message: dict[str, Any]) -> None:
+            if message["type"] == "http.response.start":
+                cookie = (b"set-cookie", b"session=from-the-server; Path=/")
+                message = {**message, "headers": [*message["headers"], cookie]}
+            await send(message)
+
+        await self.app(scope, receive, set_cookie)
+
+
+class _Store:
+    def __init__(self, tokens: dict[str, str | None]) -> None:
+        self.tokens = tokens
+        self.asked: list[tuple[int, str]] = []
+
+    async def get(self, connector: Any, user: Any) -> Credential | None:
+        self.asked.append((connector.pk, user.username))
+        return self.tokens[user.username]
+
+    async def save(self, connector: Any, user: Any, credential: Credential) -> None: ...
+
+    async def revoke(self, connector: Any, user: Any) -> None: ...
+
+
+@pytest.fixture
+def wire(settings: Any, monkeypatch: pytest.MonkeyPatch) -> _Wire:
+    settings.ROOT_URLCONF = __name__
+    wire = _Wire()
+    transport = httpx2.ASGITransport(app=wire)
+    monkeypatch.setattr(
+        toolsets_module,
+        "connector_http_client",
+        lambda url_policy: connector_http_client(url_policy, lambda: transport),
+    )
+    return wire
+
+
+def _connector(**fields: Any) -> TenantConnector:
+    return TenantConnector.objects.create(name="remote", url=URL, **fields)
+
+
+async def _run(toolset: Any, user: AbstractBaseUser) -> None:
+    agent = Agent(TestModel(call_tools=["echo"]), toolsets=[toolset], deps_type=AgentDeps)
+    await agent.run("go", deps=AgentDeps(user=user))
+
+
+def _built(
+    policy: PersonalAndTeamPolicy, user: AbstractBaseUser, store: _Store
+) -> Callable[[], Awaitable[list[Any]]]:
+    return sync_to_async(lambda: connector_toolsets(policy, request_as(user), store))
+
+
+@pytest.mark.parametrize(
+    ("url", "host"),
+    [(URL, "mcp.example.com"), ("https://93.184.216.34/mcp/", "93.184.216.34")],
+    ids=["by-name", "by-address"],
+)
+@pytest.mark.django_db(transaction=True)
+async def test_each_run_connects_with_its_own_users_credential_and_no_cookie(
+    wire: _Wire, policy: PersonalAndTeamPolicy, member: Any, other: Any, url: str, host: str
+) -> None:
+    await sync_to_async(lambda: TenantConnector.objects.create(name="remote", url=url))()
+    store = _Store({"member": "member-token", "other": "other-token"})
+    [toolset] = await _built(policy, member, store)()
+
+    await _run(toolset, member)
+    first = len(wire.requests)
+    await _run(toolset, other)
+
+    assert first and len(wire.requests) > first
+    assert {r.get("authorization") for r in wire.requests[:first]} == {"Bearer member-token"}
+    assert {r.get("authorization") for r in wire.requests[first:]} == {"Bearer other-token"}
+    assert [r for r in wire.requests if "cookie" in r] == []
+    assert {r["host"] for r in wire.requests} == {host}
+
+
+@pytest.mark.django_db(transaction=True)
+async def test_a_missing_credential_connects_with_none(
+    wire: _Wire, policy: PersonalAndTeamPolicy, member: Any
+) -> None:
+    await sync_to_async(_connector)()
+    [toolset] = await _built(policy, member, _Store({"member": None}))()
+
+    await _run(toolset, member)
+
+    assert wire.requests
+    assert [r for r in wire.requests if "authorization" in r] == []
+
+
+@pytest.mark.django_db(transaction=True)
+async def test_a_name_that_rebinds_to_loopback_after_the_save_is_refused_at_connect(
+    wire: _Wire, policy: PersonalAndTeamPolicy, member: Any, dns: dict[str, list[str]]
+) -> None:
+    await sync_to_async(_connector)()
+    [toolset] = await _built(policy, member, _Store({"member": "member-token"}))()
+    dns["mcp.example.com"] = ["127.0.0.1"]
+
+    with pytest.raises(BaseException) as raised:
+        await _run(toolset, member)
+
+    assert _chain_holds(raised.value, ConnectorUrlRefusedError)
+    assert wire.requests == []
+
+
+def _chain_holds(error: BaseException, kind: type[BaseException]) -> bool:
+    if isinstance(error, kind):
+        return True
+    nested = [*getattr(error, "exceptions", ()), error.__cause__, error.__context__]
+    return any(_chain_holds(e, kind) for e in nested if e is not None)
+
+
+def test_one_toolset_per_enabled_visible_connector_keyed_by_its_pk(
+    policy: PersonalAndTeamPolicy, member: Any, other: Any
+) -> None:
+    team = _connector()
+    mine = _connector(owner=member)
+    _connector(owner=member, enabled=False)
+    _connector(owner=other)
+
+    toolsets = connector_toolsets(policy, request_as(member), _Store({}))
+
+    assert [t.id for t in toolsets] == [f"connector-{team.pk}", f"connector-{mine.pk}"]
+    assert all(isinstance(t, MCPToolset) and not t.include_instructions for t in toolsets)
+    clients = [t._client_options["http_client"] for t in toolsets]
+    assert clients[0] is not clients[1]
+
+
+def test_the_id_stays_the_key_when_the_url_changes(
+    policy: PersonalAndTeamPolicy, member: Any, dns: dict[str, list[str]]
+) -> None:
+    connector = _connector(owner=member)
+    dns["other.example.com"] = ["93.184.216.35"]
+    connector.url = "https://other.example.com/mcp/"
+    connector.save()
+
+    [toolset] = connector_toolsets(policy, request_as(member), _Store({}))
+
+    assert toolset.id == f"connector-{connector.pk}"
+    assert "example" not in (toolset.id or "")
+
+
+class _UnsavedPolicy(PersonalAndTeamPolicy):
+    def visible(self, request: Any) -> list[TenantConnector]:
+        return [TenantConnector(name="remote", url=URL)]
+
+
+def test_an_unsaved_connector_is_refused(member: Any) -> None:
+    with pytest.raises(ValueError, match="saved before"):
+        connector_toolsets(_UnsavedPolicy(), request_as(member), _Store({}))

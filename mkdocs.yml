@@ -90,6 +90,7 @@ nav:
       - Timeouts and caching: runs.md
       - User skills: skills.md
       - Routines: routines.md
+      - Connectors: connectors.md
       - Child sessions: child-sessions.md
       - Integrations: integrations.md
       - Reference:
@@ -101,6 +102,7 @@ nav:
           - Integrations: reference/integrations.md
           - Skills: reference/skills.md
           - Routines: reference/routines.md
+          - Connectors: reference/connectors.md
           - Child sessions: reference/child-sessions.md
   - Spec tools:
       - spec-tools/index.md

@@ -71,6 +71,10 @@ google = ["pydantic-ai-slim[google]>=2.69,<3"]
 # at 0.39.0, the one ``[specs]`` needs, so both spec routes serve a choice as its
 # value. It brings the kernel at the floor it requires, so no kernel line is needed here.
 mcp = ["django-spec-mcp>=0.18.0"]
+# Remote MCP servers a user connects (``django_spec_agents.connectors``), through
+# pydantic-ai's ``MCPToolset``: 2.69 has the per-run ``auth`` function. fastmcp 4 is
+# the first built on httpx2, the client the connect-time URL guard is; 3 speaks httpx.
+connectors = ["pydantic-ai-slim[mcp]>=2.69,<3", "fastmcp-slim[client]>=4.0.0,<5"]
 # Expose django-service-specs specs directly as agent tools via ``spec_tools``'
 # SpecCapability, with no MCP server in the path. A spec is whatever the
 # kernel's ``kernel_spec`` compiles, and every read the toolset makes is the
@@ -278,7 +282,7 @@ root = ["./django_spec_agents"]
 # django_spec_agents/version.py and promotes the CHANGELOG [Unreleased] block
 # under a new dated heading.
 [tool.bumpversion]
-current_version = "0.29.0"
+current_version = "0.30.0"
 allow_dirty = false
 commit = false
 tag = false
