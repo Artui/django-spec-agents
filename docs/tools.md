@@ -79,8 +79,8 @@ guard through the schema is the case where `build_input_schema` was used
 Server-side tools execute server-side, so their JSON Schema never reaches the
 browser — which means a web component can't read an `x-summary` off it. That is
 what `build_tool_catalog` is for: a list of
-`{"name", "summary", "summary_template"?, "description"?}` entries a frontend fetches to
-label tool-call cards. `summary_template` is present only for a registry tool that sets
+`{"name", "summary", "summary_template"?, "description"?, "arguments"?}` entries a
+frontend fetches to label tool-call cards. `summary_template` is present only for a registry tool that sets
 `@tool(summary_template=…)`.
 
 `summary` is always present, resolved through a fallback chain — for registry
@@ -92,6 +92,49 @@ from django_spec_agents import build_tool_catalog
 
 catalog = build_tool_catalog(registry, mcp_server=server, service_specs=specs)
 ```
+
+### Argument display
+
+An entry may also carry `arguments`, which says how to show each top-level argument
+of a call: its `title`, its `format`, the labels of its choices and whether to hide
+it. These are the keys a tool's input schema itself uses, so a client reads the same
+ones off a client tool's parameter schema:
+
+```json
+{
+  "name": "file_ticket",
+  "summary": "File a ticket",
+  "arguments": {
+    "due_date": {"format": "date"},
+    "status": {"oneOf": [{"const": "open", "title": "Open"}, {"const": "done", "title": "Done"}]},
+    "note": {"title": "Note text", "x-hidden": true}
+  }
+}
+```
+
+It is a projection of the tool's input schema and carries those four keys only, so
+the catalog shows a client no more of a tool than they need. An argument with
+nothing to say is left out, and an entry with nothing to project has no `arguments`
+key at all. Titles and labels given as `gettext_lazy` strings are rendered when the
+catalog is built, in the language active then, so a view that builds it per request
+serves each request its own language.
+
+What each source states:
+
+| Source | `title` | `format` | choice labels | `x-hidden` |
+| --- | --- | --- | --- | --- |
+| a `@tool`, hand-built schema | `Field(title=...)` | `date`, `datetime` | `Enum`, Django choices, `Literal` | `Field(json_schema_extra={"x-hidden": True})` |
+| a `@tool`, `SchemaStrategy.PYDANTIC` | `Field(title=...)` | whatever pydantic states | only a schema that titles them | as hand-built |
+| an MCP server's tool, a service spec | none | the parameter's `format` | labelled `choices` | none |
+
+A title that only prettifies the argument's name, as pydantic gives every field, is
+left out, and so are choices whose titles only repeat their values, as a `Literal`'s
+do. Pydantic labels no enum on its own, so a `PYDANTIC` tool's choices show their
+values. A kernel parameter has no title of its own and no hidden flag, so a spec's
+arguments carry neither. An MCP tool's argument the server fills, from a pool seed or
+`server_arguments`, is never listed. A service spec's arguments are read as declared,
+under the default pool seeds: a transport's own seeds or server arguments do not
+narrow them.
 
 ### What the catalog does not cover
 
