@@ -69,8 +69,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   - **Routines and children.** `pin_preapproved_tools` refuses a connector tool, and a
     call a `routine:` grant approved anyway fails. Only a person approves a connector
     call: an approval carrying any `answered_by` mark (a routine, an approval reviewer,
-    any other granting capability) is refused at call time. `start_session` takes `connectors`, the prefixes whose tools the child gets;
-    by default it gets none, and a passed connector's tools ask in the child too.
+    any other granting capability) is refused at call time. `start_session` takes
+    `connectors`, the prefixes whose tools the child gets; by default it gets none, and a
+    passed connector's tools ask in the child too.
   - **Audit.** `AuditEvent` gains `connector_id` and `connector_host` (the connector's
     primary key and its URL's host), filled for every connector call and written by
     `LoggingAuditLogger` as `connector=` and `connector_host=`. As for every tool,

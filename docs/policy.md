@@ -292,7 +292,9 @@ both by setting the same `metadata` key, `ANSWERED_BY_KEY`.
     so every call it does not clear still reaches the person, and the audit record names
     the reviewer for every call it cleared. It is a filter on what a person is asked, not
     a security boundary: a tool that destroys data, spends money or exposes secrets still
-    needs its own authorization.
+    needs its own authorization. A [connector](connectors.md)'s tool is the exception the
+    reviewer never answers: only a person approves one, so a reviewer's approval of a
+    connector call, even under `"all"`, fails the call.
 
 ## What a raising tool costs
 
