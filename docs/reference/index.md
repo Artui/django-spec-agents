@@ -39,6 +39,7 @@ from django_spec_agents import (
     X_CATEGORY_KEY,
     X_CONFIRM_KEY,
     X_DESTRUCTIVE_KEY,
+    X_HIDDEN_KEY,
     X_SUMMARY_KEY,
     X_SUMMARY_TEMPLATE_KEY,
     # persistence

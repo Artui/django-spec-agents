@@ -134,8 +134,23 @@ raises rather than being handed `None`.
 ### What the hand-built schema carries
 
 The default derivation maps `str`, `int`, `float`, `bool`, `list[T]` (and
-`tuple`, `set`, `frozenset`), `dict`, `X | None` and other unions. Anything else,
-a model or an enum say, is an empty fragment: it constrains nothing and stays
+`tuple`, `set`, `frozenset`), `dict`, `X | None` and other unions, and these, for a
+readable view of the arguments:
+
+| Type | Schema |
+| --- | --- |
+| `datetime.date` | `{"type": "string", "format": "date"}` |
+| `datetime.datetime` | `{"type": "string", "format": "date-time"}` |
+| an `Enum`, Django `TextChoices` / `IntegerChoices`, or `Literal[...]` | `oneOf: [{"const": value, "title": ...}]`, plus `type` when every value shares one |
+
+A choice's `title` is its `label`; a plain `Enum` member's is its name, `"RED"`; a
+`Literal` value's is its text, `"fast"` or `"1"`. A `gettext_lazy` label stays lazy in
+the schema, so the tool catalog resolves it in each request's language; serialise the
+schema with an encoder that knows lazy strings (`DjangoJSONEncoder`). An enum alias adds
+no option of its own, and a value that does not serialise to JSON turns the whole
+fragment empty.
+
+Anything else, a model say, is an empty fragment: it constrains nothing and stays
 wire-valid.
 
 `Annotated[T, ...]` is read as `T` plus what its metadata maps to:
@@ -147,9 +162,11 @@ wire-valid.
 | `min_length`, `max_length` (or `annotated_types.Len`) | `minLength` / `maxLength` on a string, `minItems` / `maxItems` on a list, `minProperties` / `maxProperties` on a dict, nothing on a union |
 | `pattern`, a string or a compiled `str` pattern | `pattern` |
 
-A `title` appears only when the `Field` passes one. Other `Field` arguments
-(`alias`, `json_schema_extra`, `deprecated`) are not carried, nor is any other
-metadata, such as a plain string.
+A `title` appears only when the `Field` passes one. Of `json_schema_extra`, only
+`{"x-hidden": True}` is carried, as `x-hidden` (`X_HIDDEN_KEY`) on the property: a
+readable view of the arguments leaves it out, a raw one keeps it, and the model is
+still offered it. Other `Field` arguments (`alias`, the rest of `json_schema_extra`,
+`deprecated`) are not carried, nor is any other metadata, such as a plain string.
 
 A `Field` given as the parameter's default, `n: int = Field(ge=1)`, reads as one
 inside `Annotated` does, after the annotation's own metadata, so its keys win. A
@@ -197,7 +214,9 @@ It takes a `SchemaStrategy`:
 - `SchemaStrategy.PYDANTIC`: a pydantic model over the same parameters (the
   `RunContext` and `*args` / `**kwargs` left out), with extra keys forbidden, and
   its `model_json_schema()`. It carries whatever pydantic does, models and enums
-  included.
+  included: `format` on a date, all of `json_schema_extra` (so `x-hidden` too), but
+  an enum or choices class as a `$defs` `enum` list with no labels, and a `title`
+  made from every parameter's name (`"Due Date"` for `due_date`).
 
 Under either, a property is keyed by its parameter's name, never by a `Field`
 alias (`alias=` or `validation_alias=`), because `ToolRegistry.call` binds the
