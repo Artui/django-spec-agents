@@ -19,6 +19,7 @@ from pydantic_ai.tools import ToolDefinition
 from django_spec_agents.policy.approvals.utils import answered_by_mark
 from django_spec_agents.policy.audit.types.audit_event import AuditEvent
 from django_spec_agents.policy.audit.types.audit_logger import AuditLogger
+from django_spec_agents.types.connector_metadata_key import CONNECTOR_METADATA_KEY
 
 _fallback_logger = logging.getLogger("django_pydantic_agent.audit")
 
@@ -222,12 +223,10 @@ class AuditCapability(AbstractCapability[Any]):
                 result = await handler(args)
             except Exception as error:
                 execution.settle(error=error)
-                self._record(
-                    tool_def.name, execution, ip_address=ip_address, answered_by=answered_by
-                )
+                self._record(tool_def, execution, ip_address=ip_address, answered_by=answered_by)
                 raise
             execution.settle(result=result)
-            self._record(tool_def.name, execution, ip_address=ip_address, answered_by=answered_by)
+            self._record(tool_def, execution, ip_address=ip_address, answered_by=answered_by)
             return result
         finally:
             self._execution.reset(token)
@@ -297,7 +296,7 @@ class AuditCapability(AbstractCapability[Any]):
 
     def _record(
         self,
-        name: str,
+        tool_def: ToolDefinition,
         execution: _Execution,
         *,
         ip_address: str | None,
@@ -306,6 +305,9 @@ class AuditCapability(AbstractCapability[Any]):
         if _did_not_execute(execution):
             return
         error = execution.error
+        name = tool_def.name
+        connector = (tool_def.metadata or {}).get(CONNECTOR_METADATA_KEY)
+        connector = connector if isinstance(connector, dict) else {}
         event = AuditEvent(
             tool_name=name,
             arguments_repr=json.dumps(execution.arguments, default=str, sort_keys=True),
@@ -316,6 +318,8 @@ class AuditCapability(AbstractCapability[Any]):
             organization_id=self._organization_id,
             ip_address=ip_address,
             answered_by=answered_by,
+            connector_id=connector.get("id"),
+            connector_host=connector.get("host"),
         )
         try:
             self._logger.record(event)

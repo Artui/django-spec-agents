@@ -1,5 +1,7 @@
 from __future__ import annotations
 
+from dataclasses import replace
+
 import pytest
 from django.contrib.auth.base_user import AbstractBaseUser
 
@@ -14,6 +16,7 @@ from django_spec_agents.routines import (
     preapproved_exempt,
     update_routine,
 )
+from django_spec_agents.types.connector_metadata_key import CONNECTOR_METADATA_KEY
 from tests.routines.conftest import draft, request_as, tool
 from tests.routines.testapp.models import OwnRoutinesPolicy
 
@@ -175,3 +178,11 @@ def test_moving_to_another_agent_pins_every_tool_afresh(
     )
 
     assert preapproved_exempt(routine) == frozenset({"archive"})
+
+
+def test_a_connector_tool_cannot_be_preapproved(guard: ToolGuard) -> None:
+    marker = {"id": "1", "prefix": "gh", "host": "mcp.example.com"}
+    remote = replace(tool("gh__search"), metadata={CONNECTOR_METADATA_KEY: marker})
+
+    with pytest.raises(InvalidRoutineError, match="cannot preapprove a connector's tool: gh__"):
+        pin_preapproved_tools(guard, [tool("search"), remote], ["search", "gh__search"])

@@ -38,7 +38,7 @@ project with its own `deps_factory` must put the request there too, or every too
 
 | Tool | What it does |
 | --- | --- |
-| `start_session(agent, prompt)` | Starts a child on one of `agents` and returns a receipt |
+| `start_session(agent, prompt, connectors=None)` | Starts a child on one of `agents` and returns a receipt; the child gets the tools of the [connectors](connectors.md) `connectors` names, by prefix, and of no other |
 | `list_tasks()` | Lists this thread's children and their status |
 | `check_task(thread_id)` | Shows where one child stands now, and why its last run ended early, without waiting for its report |
 | `message_task(thread_id, message)` | Sends a child more instructions, through its inbound queue |
