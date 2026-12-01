@@ -68,12 +68,21 @@ toolset = SpecToolset(
     {
         "list_orders": list_orders_spec,
         "create_order": create_order_spec,
-    }
+    },
+    descriptions={
+        "list_orders": "Use when the user asks what they have ordered.",
+        "create_order": "Place an order for the acting user.",
+    },
 )
 ```
 
-Each key is the tool name. The description comes from the selector/service
-docstring, the parameter schema from the selector's reads or the service's
+Each key is the tool name. The description is the `descriptions=` entry, the
+sentence a model picks the tool by. A tool with none gets an
+`UndescribedToolWarning` and reaches the model undescribed: a selector's or
+service's docstring is written for the next developer, so it is read only when
+you opt in with `docstring_descriptions=True`, through the kernel's
+`spec_description`, as django-spec-mcp's `DOCSTRING_DESCRIPTIONS` does. An entry
+wins over the docstring either way. The parameter schema comes from the selector's reads or the service's
 Validator and target lookup (see
 [What a tool asks the model for](#what-a-tool-asks-the-model-for)), the
 `return_schema` from its presenter's output, and the `readOnlyHint` annotation
@@ -702,6 +711,11 @@ or withholds for the tool is refused at the call too, with
 the toolset is built; a bound Validator field of that name is not, and takes the
 bound value while the service parameter takes the seed.
 
+A stand-in view for DRF permission classes that read `view.kwargs` off REST goes
+here, as `view`: return django-spec-rest's `django_spec_rest.offline_view(...)`
+resolver from `call_seeds`. The mount's `pool_seeds` keeps refusing `view`,
+since the toolset registers it on every call itself.
+
 ## What a permission check sees
 
 Every call is authorized by the spec's `permissions`, the kernel's
@@ -1296,7 +1310,7 @@ The toolset maps the kernel's failure kinds onto the Pydantic-AI model loop:
 | An `OrderingFilter`'s `ordering` sent as one string rather than a list | `ModelRetry` — `ordering: Expected an array.`, as the schema advertises an array |
 | An `ordering` outside a `filter_set`'s `OrderingFilter` choices | `ModelRetry` — the FilterSet rejects it, which arrives as the `InvalidArguments` row above |
 | A FilterSet `param_map` target that isn't a real column | Django's `FieldError` propagates — an author's error the model cannot correct by picking a different sort, and one that can't be checked at construction without a queryset |
-| A denied permission check (class-level `has_permission` **or** object-level `has_object_permission`), raised as the kernel's `NotPermitted`, Django's own `PermissionDenied` raised bare by a service, or a deactivated principal (`PrincipalUnavailable`, refused before any check) | The refusal is raised, logged at `WARNING` naming the tool, and aborts the run — see the caveat below |
+| A denied permission check (class-level `has_permission`, object-level `has_object_permission` or `has_scope_permission`), raised as the kernel's `PermissionCheckDenied` with its `stage`; any other `NotPermitted`; Django's own `PermissionDenied` raised bare by a service; or a deactivated principal (`PrincipalUnavailable`, refused before any check) | The refusal is raised from `call_tool` and logged at `WARNING` naming the tool and the stage. Under this package's tool-failure policy a denial about the caller (stage `caller` or `scope` from the tool's own spec, or `PrincipalUnavailable` for the run's own deactivated user) reaches the model as a failed result carrying its message, and every other refusal aborts the run — see the caveat below |
 | Another library's permission or validation exception, raised by a spec | Neither of the above: the exception escapes the call unchanged. A spec library raising one translates it into the kernel's refusals |
 
 !!! warning "A confirmation raised as `AdditionalInputRequired` is not a gate"
@@ -1316,19 +1330,27 @@ The toolset maps the kernel's failure kinds onto the Pydantic-AI model loop:
     `SelectorSpec` reads `True`), so an approval policy keyed on that annotation
     covers them.
 
-!!! warning "A tool-failure policy does *not* change the last row"
+!!! warning "Which denials end the run"
     "Aborts the run" is what a plain `pydantic_ai.Agent` does: nothing catches
-    the exception, so it propagates out of `agent.run`. A tool-failure policy
-    normally converts an escaping exception into a failed-tool result and lets
-    the run continue — but this package's exempts an authorization
-    refusal from exactly that, by default, and `django-ag-ui` inherits the
-    exemption. So a denial aborts the run under those hosts too.
+    the exception, so it propagates out of `agent.run`. This package's
+    tool-failure policy, which `build_agent` composes and `django-ag-ui`
+    inherits, answers this toolset's denial about the caller instead: the model reads
+    `The <tool> tool refused the call: <the check's message>` and the run goes
+    on. A denial about a row (stage `target`), one with no stage (a bare
+    `NotPermitted`, a check raising its own refusal) and Django's
+    `PermissionDenied` still end the run.
 
-    That exemption is deliberate and worth knowing rather than working around:
-    converting a denial would leave the run alive with the model free to try the
-    next row, and a refusal a model can tell apart from a missing row turns a
-    permission boundary into an existence oracle over rows the acting user
-    cannot read — inside one turn, spending no retry budget.
+    That line is deliberate: converting a denial about a row would leave the
+    run alive with the model free to try the next one, and a refusal a model can
+    tell apart from a missing row turns a permission boundary into an existence
+    oracle over rows the acting user cannot read — inside one turn, spending no
+    retry budget. A denial about the caller is answered before any row is
+    looked up, so trying another id learns nothing. See
+    [a denial about a row is not a tool failure](../policy.md#a-denial-about-a-row-is-not-a-tool-failure).
+
+    A service that dispatches another spec inside its call and lets that
+    spec's denial propagate is refused as a bare `NotPermitted`, whatever its
+    stage: the stage answers a question about the inner spec, not the tool.
 
     The denial itself is unaffected on every host: nothing is dispatched and no
     data is rendered.

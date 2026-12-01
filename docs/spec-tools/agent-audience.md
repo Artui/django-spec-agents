@@ -50,17 +50,19 @@ A presenter of your own carries the same marking on each `OutputField` its
 Nothing changes at the toolset. A tool rendering through that presenter returns:
 
 ```python
-{"items": [{"id": 1, "name": "Sprocket", "status": "In stock"}], "page": 1, ...}
+{"items": [{"id": 1, "name": "Sprocket", "status": "IN_STOCK"}], "page": 1, ...}
 ```
 
 (the [pagination envelope](quickstart.md#every-list-result-is-a-page) is the
 list-tool wrapper; the projection lands on the rows inside it, never on the
 envelope's own keys, which belong to no presenter).
 
-`price` is gone. `status` reads as a person would say it: a field with choices
-is rendered for the agent as its display, which the kernel takes from a Django
-`Choices` enum's label. `id` is untouched — a
-handle is another tool's input, so its value is never re-spelled.
+`price` is gone. `status` keeps its stored value, the one a call sends back,
+and the tool's output schema names each value with its display as a `oneOf`
+of `const` and `title`, which the kernel takes from a Django `Choices` enum's
+label. So the model reads `"In stock"` beside `"IN_STOCK"` and passes the value
+on. `id` is untouched — a handle is another tool's input, so its value is never
+re-spelled.
 
 The derived instructions gain one line, and only when some tool in the toolset
 actually returns a handle:

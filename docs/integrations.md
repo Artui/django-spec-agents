@@ -232,9 +232,10 @@ model gets to recover:
   no retry budget is spent, and the call is recorded `outcome="failed"` for
   anything streaming the run;
 - a permission refusing the user (`-32006`) → Django's `PermissionDenied`,
-  which the [tool-failure policy](policy.md#a-denial-is-not-a-tool-failure)
-  passes through by default, so the run ends. Converted, a refusal would leave
-  the model free to try the next id;
+  which the [tool-failure policy](policy.md#a-denial-about-a-row-is-not-a-tool-failure)
+  passes through by default, so the run ends. The wire carries no stage, so a
+  refusal of the caller cannot be told from one of a row, and converted, a
+  refusal would leave the model free to try the next id;
 - every other protocol fault → `RuntimeError`: nothing the model can rewrite
   its way out of. These are auth, rate limits, and an internal error
   (`-32603`). The last is also the answer to a service asking, through

@@ -166,6 +166,7 @@ def _toolset() -> SpecToolset:
         registry,
         max_page_size=50,
         descriptions={"vendor": "The bound project's vendor."},
+        docstring_descriptions=True,
         tool_server_arguments={
             "vendor": ServerArguments(
                 values={"project_pk": "7"}, withheld=frozenset({"draw_request_pk"})

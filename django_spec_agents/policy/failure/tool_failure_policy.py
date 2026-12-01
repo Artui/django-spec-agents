@@ -11,9 +11,10 @@ from pydantic_ai.messages import ToolCallPart
 from pydantic_ai.tools import ToolDefinition
 
 from django_spec_agents.policy.failure.types.tool_failure_config import ToolFailureConfig
-from django_spec_agents.policy.failure.utils import PolicyToolFailed
+from django_spec_agents.policy.failure.utils import PolicyToolFailed, is_vouched_for_the_caller
 
 _logger = logging.getLogger("django_pydantic_agent.failure")
+_CALLER_STAGES = frozenset({"caller", "scope"})
 
 
 class ToolFailurePolicy(AbstractCapability[Any]):
@@ -78,16 +79,20 @@ class ToolFailurePolicy(AbstractCapability[Any]):
     ``UnexpectedModelBehavior`` in ``ToolFailureConfig.reraise`` ends the run
     instead, and ends it for a sub-agent's exhausted budget a tool propagates too.
 
-    **An authorization refusal is exempt** and ends the run as it would without
-    the policy — see ``ToolFailureConfig.reraise``, which is also how a project
-    exempts more, or nothing at all.
+    **A refusal about a row ends the run; a refusal about the caller does not.**
+    A denial the kernel's ``PermissionCheckDenied`` marks as stage ``caller`` or
+    ``scope``, and a ``PrincipalUnavailable``, reaches the model as a failed
+    result carrying the refusal's own message, whatever ``include_detail`` says,
+    and is logged at warning with no traceback, unless ``reraise`` names its own
+    class. Every other refusal ends the run as it would without the policy — see
+    ``ToolFailureConfig.reraise``, which is also how a project exempts more, or
+    nothing at all.
     """
 
     def __init__(self, config: ToolFailureConfig | None = None) -> None:
         self._config = config if config is not None else ToolFailureConfig()
-        self._reraise = (
-            self._config.reraise if self._config.reraise is not None else _denial_types()
-        )
+        self._reraise = _denial_types() if self._config.reraise is None else self._config.reraise
+        self._staged, self._unavailable = _caller_denial_types()
 
     def get_ordering(self) -> CapabilityOrdering:
         """Pin the policy as an **outermost** capability.
@@ -109,17 +114,39 @@ class ToolFailurePolicy(AbstractCapability[Any]):
         args: Any,
         error: Exception,
     ) -> Any:
-        if isinstance(error, self._reraise):
+        about_the_caller = self._is_about_the_caller(error)
+        if isinstance(error, self._reraise) and not (about_the_caller and not self._named(error)):
             # Not logged here: the error reaches the transport intact; a traceback would lie.
             raise error
         if isinstance(error, (ModelRetry, ToolFailed)):
             raise error
+        if about_the_caller:
+            _logger.warning(
+                "django-spec-agents: tool %r refused the caller; the run continues",
+                tool_def.name,
+            )
+            raise PolicyToolFailed(f"The {tool_def.name} tool refused the call: {error}") from error
         _logger.exception(
             "django-spec-agents: tool %r failed; the run continues with a failed result",
             tool_def.name,
             exc_info=error,
         )
         raise PolicyToolFailed(self._message(tool_def.name, error)) from error
+
+    def _named(self, error: Exception) -> bool:
+        """Whether ``reraise`` names the caller denial's own class, not only a base of it."""
+        if self._config.reraise is None:
+            return False
+        own = self._staged + self._unavailable
+        return any(isinstance(error, c) and issubclass(c, own) for c in self._reraise)
+
+    def _is_about_the_caller(self, error: Exception) -> bool:
+        """Whether a spec tool vouched ``error`` refuses the caller, so it shows no row."""
+        if not is_vouched_for_the_caller(error):
+            return False
+        if isinstance(error, self._staged):
+            return getattr(error, "stage", None) in _CALLER_STAGES
+        return isinstance(error, self._unavailable)
 
     def _message(self, tool_name: str, error: Exception) -> str:
         """The model-facing text."""
@@ -133,14 +160,22 @@ class ToolFailurePolicy(AbstractCapability[Any]):
 
 def _denial_types() -> tuple[type[BaseException], ...]:
     """The default pass-through set: an authorization refusal, in each flavour."""
-    denials: list[type[BaseException]] = [DjangoPermissionDenied]
     try:
         from django_service_specs import NotPermitted, PrincipalUnavailable
     except ImportError:
-        pass
-    else:
-        denials.extend((NotPermitted, PrincipalUnavailable))
-    return tuple(denials)
+        return (DjangoPermissionDenied,)
+    return (DjangoPermissionDenied, NotPermitted, PrincipalUnavailable)
+
+
+def _caller_denial_types() -> tuple[
+    tuple[type[BaseException], ...], tuple[type[BaseException], ...]
+]:
+    """The kernel's staged denial, and its refusal of a principal that cannot act."""
+    try:
+        from django_service_specs import PermissionCheckDenied, PrincipalUnavailable
+    except ImportError:
+        return (), ()
+    return (PermissionCheckDenied,), (PrincipalUnavailable,)
 
 
 __all__ = ["ToolFailurePolicy"]

@@ -7,6 +7,50 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.29.0] — 2026-12-01
+
+### Changed
+
+- **A spec's docstring is no longer a tool's description unless you opt in.**
+  `SpecToolset`, `SpecCapability` and `build_spec_capability` take
+  `docstring_descriptions=False`; off, a tool with no `descriptions=` entry gets an
+  `UndescribedToolWarning` and reaches the model with no description, as on
+  django-spec-mcp. To keep the old behaviour, pass `docstring_descriptions=True`. The
+  docstring is read through the kernel's `spec_description`, so a `functools.partial`
+  is described by the function it wraps, and `build_tool_catalog` reads it the same way
+  for the tool card (where it was the partial's own docstring).
+
+- **A denial about the caller is a tool result; only a denial about a row ends the
+  run.** Under `ToolFailurePolicy` (on by default through `build_agent`), the kernel's
+  `PermissionCheckDenied` with `stage` `"caller"` or `"scope"` raised by a `SpecToolset`
+  tool's own spec, and its `PrincipalUnavailable` for the run's own deactivated user,
+  reach the model as a failed result reading `The <tool> tool refused the call:
+  <message>`, the refusal's own message whatever `include_detail` says, and the run goes
+  on. The same denial from a function tool or a sub-agent still ends the run, since such
+  a tool may have read a row first. A denial with `stage` `"target"`, one with no stage
+  (a bare `NotPermitted`: a grant, a seeds carrier, a service's own refusal, a check
+  raising its own denial) and Django's `PermissionDenied` (the MCP bridge's `-32006`
+  among them) still end the run, because a sweep over ids could read a row's existence
+  off them. django-spec-rest 0.18.0's `DRFPermissionCheckDenied` and
+  `DRFPermissionCheckNotAuthenticated` carry the stage, so a DRF-checked spec is
+  answered the same way. The default `reraise` set is unchanged. A `reraise=` tuple
+  still overrides: a tuple naming `PermissionCheckDenied` or `PrincipalUnavailable` ends
+  the run on a caller's denial too, while naming only `NotPermitted`, the base, keeps
+  the answer. `SpecToolset` raises a `PermissionCheckDenied` from another spec a service
+  dispatched inside its call as a bare `NotPermitted`, and its warning line names the
+  stage. A project or test that expected a caller's denial to end the run names
+  `PermissionCheckDenied` in `reraise`.
+
+- **The `[mcp]` floor is `django-spec-mcp>=0.18.0`**, which floors the kernel at 0.39.0
+  as `[specs]` does, so a spec reached through the bridge and one served in process both
+  give the model a choice's value.
+- **The `[specs]` floor is `django-service-specs>=0.39.0`.** Its agent projection keeps a
+  choice field's stored value in a tool's result, where 0.38.0 replaced it with the
+  display, and names each value's display in the output schema as a `oneOf` of `const`
+  and `title`. The model reads `"In stock"` beside `"IN_STOCK"` and sends back the value
+  the next call validates, where before it sent a display the call refused. A project
+  whose own code read the display out of a spec tool's result reads the value now.
+
 ## [0.28.0] — 2026-11-25
 
 ### Added
@@ -1715,7 +1759,8 @@ starts at [Moving from the old packages](https://artui.github.io/django-spec-age
   and `UrlKwarg` from `rest_framework_services`; the `spec_tools.types` modules for
   them are gone.
 
-[Unreleased]: https://github.com/Artui/django-spec-agents/compare/v0.28.0...HEAD
+[Unreleased]: https://github.com/Artui/django-spec-agents/compare/v0.29.0...HEAD
+[0.29.0]: https://github.com/Artui/django-spec-agents/compare/v0.28.0...v0.29.0
 [0.28.0]: https://github.com/Artui/django-spec-agents/compare/v0.27.0...v0.28.0
 [0.27.0]: https://github.com/Artui/django-spec-agents/compare/v0.26.1...v0.27.0
 [0.26.1]: https://github.com/Artui/django-spec-agents/compare/v0.26.0...v0.26.1
