@@ -43,6 +43,12 @@ class ToolSpec:
     """A short label, stamped as ``x-summary``, shown on the tool-call card
     instead of the raw tool name."""
 
+    summary_template: str | None = None
+    """A label with ``{name}`` placeholders, stamped as ``x-summary-template``,
+    which a client fills from the call's arguments and falls back to ``summary``
+    when it cannot. Every placeholder must name a parameter of ``fn``; the
+    registry refuses the tool otherwise."""
+
     schema_strategy: SchemaStrategy | None = None
     """How this tool's ``ToolBinding.input_schema`` is derived. ``None`` takes
     the registering [`ToolRegistry`][django_spec_agents.ToolRegistry]'s

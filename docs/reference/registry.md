@@ -61,6 +61,11 @@ from the package root.
       members:
         - X_SUMMARY_KEY
 
+::: django_spec_agents.types.x_summary_template_key
+    options:
+      members:
+        - X_SUMMARY_TEMPLATE_KEY
+
 ::: django_spec_agents.types.destructive_metadata_key
     options:
       members:

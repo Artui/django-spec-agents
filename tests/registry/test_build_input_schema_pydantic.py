@@ -101,9 +101,11 @@ def test_the_pydantic_strategy_stamps_keys_and_skips_non_arguments() -> None:
         category=ToolCategory.UI_WRITE,
         confirm="Sure?",
         summary="Do it",
+        summary_template="Do {n}",
         schema_strategy=SchemaStrategy.PYDANTIC,
     )
     assert list(schema["properties"]) == ["n"]
+    assert schema["x-summary-template"] == "Do {n}"
     assert schema["x-destructive"] is True
     assert schema["x-category"] == "ui_write"
     assert schema["x-confirm"] == "Sure?"
@@ -238,3 +240,11 @@ def test_the_strategy_is_a_closed_choice() -> None:
     assert build_input_schema(_find, schema_strategy=by_value) == build_input_schema(
         _find, schema_strategy=SchemaStrategy.PYDANTIC
     )
+
+
+def test_the_pydantic_strategy_refuses_a_placeholder_naming_no_argument() -> None:
+    def fn(n: int) -> None:
+        del n
+
+    with pytest.raises(ValueError, match="summary_template 'Do {m}' names"):
+        build_input_schema(fn, summary_template="Do {m}", schema_strategy=SchemaStrategy.PYDANTIC)

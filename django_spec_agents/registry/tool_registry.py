@@ -36,8 +36,9 @@ class ToolRegistry:
         """Register ``spec`` and return its binding.
 
         Raises:
-            ValueError: when ``spec.name`` is already registered, or its
-                ``schema_strategy`` is not a ``SchemaStrategy``.
+            ValueError: when ``spec.name`` is already registered, its
+                ``schema_strategy`` is not a ``SchemaStrategy``, or a
+                ``summary_template`` placeholder names no parameter.
         """
         if spec.name in self._bindings:
             raise ValueError(f"tool {spec.name!r} already registered")
@@ -50,6 +51,7 @@ class ToolRegistry:
                 category=spec.category,
                 confirm=spec.confirm,
                 summary=spec.summary,
+                summary_template=spec.summary_template,
                 schema_strategy=strategy,
             ),
         )

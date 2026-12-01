@@ -7,6 +7,16 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- **`@tool(summary_template=...)`: a tool-call label filled from the call's arguments.**
+  `"Search orders for {query}"` is stamped at the schema root as `x-summary-template`
+  (`X_SUMMARY_TEMPLATE_KEY`) and carried in the tool's `build_tool_catalog` entry as
+  `summary_template`; a client fills each `{name}` placeholder from the top-level argument
+  of that name and keeps `summary` when it cannot. Every placeholder must name a parameter
+  of the tool: registering it raises `ValueError` otherwise. A tool without a template
+  produces the same schema and catalog entry as before.
+
 ## [0.30.0] — 2026-12-01
 
 ### Added

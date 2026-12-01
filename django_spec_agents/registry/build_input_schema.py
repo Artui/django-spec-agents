@@ -22,6 +22,7 @@ from django_spec_agents.types.x_category_key import X_CATEGORY_KEY
 from django_spec_agents.types.x_confirm_key import X_CONFIRM_KEY
 from django_spec_agents.types.x_destructive_key import X_DESTRUCTIVE_KEY
 from django_spec_agents.types.x_summary_key import X_SUMMARY_KEY
+from django_spec_agents.types.x_summary_template_key import X_SUMMARY_TEMPLATE_KEY
 
 # Constraint attributes shared by `annotated_types` metadata and pydantic's own
 # (``Field(pattern=...)``), read by name so either kind maps the same way.
@@ -40,6 +41,8 @@ _LENGTH_KEYS = {
     "object": ("minProperties", "maxProperties"),
 }
 
+_PLACEHOLDER = re.compile(r"\{([^{}]*)\}")
+
 
 def build_input_schema(
     fn: Callable[..., Any],
@@ -48,6 +51,7 @@ def build_input_schema(
     category: ToolCategory = ToolCategory.OTHER,
     confirm: str | None = None,
     summary: str | None = None,
+    summary_template: str | None = None,
     schema_strategy: SchemaStrategy = SchemaStrategy.HAND_BUILT,
 ) -> dict[str, Any]:
     """Derive a JSON Schema object from ``fn``'s parameters.
@@ -74,9 +78,10 @@ def build_input_schema(
     unresolvable reference (``NameError``), or a parameter pydantic would not
     hold as a field (``TypeError``).
 
-    ``destructive`` / ``category`` / ``confirm`` / ``summary`` are stamped at the
-    schema root as the matching ``x-*`` extension keys, which AG-UI passes
-    through verbatim to the client.
+    ``destructive`` / ``category`` / ``confirm`` / ``summary`` /
+    ``summary_template`` are stamped at the schema root as the matching ``x-*``
+    extension keys, which AG-UI passes through verbatim to the client. Every
+    ``{name}`` placeholder in ``summary_template`` must name an argument.
 
     A leading ``ctx: RunContext[...]`` parameter is **not** an argument and is
     left out. Pydantic-AI fills it from the run — it is how a tool reaches the
@@ -84,7 +89,8 @@ def build_input_schema(
     something it cannot supply.
 
     Raises:
-        ValueError: when ``schema_strategy`` is not a ``SchemaStrategy``.
+        ValueError: when ``schema_strategy`` is not a ``SchemaStrategy``, or a
+            ``summary_template`` placeholder names no argument.
     """
     strategy = SchemaStrategy(schema_strategy)
     sig = inspect.signature(fn, eval_str=True)
@@ -96,10 +102,10 @@ def build_input_schema(
         if name != context_parameter
         and param.kind not in (inspect.Parameter.VAR_POSITIONAL, inspect.Parameter.VAR_KEYWORD)
     ]
+    _check_placeholders(summary_template, [param.name for param in arguments])
+    stamps = (destructive, category, confirm, summary, summary_template)
     if strategy is SchemaStrategy.PYDANTIC:
-        return _stamp(
-            _pydantic_schema(fn, arguments, globalns), destructive, category, confirm, summary
-        )
+        return _stamp(_pydantic_schema(fn, arguments, globalns), *stamps)
     properties: dict[str, Any] = {}
     required: list[str] = []
     for param in arguments:
@@ -116,7 +122,7 @@ def build_input_schema(
         "properties": properties,
         "additionalProperties": False,
     }
-    _stamp(schema, destructive, category, confirm, summary)
+    _stamp(schema, *stamps)
     if required:
         schema["required"] = required
     return schema
@@ -142,6 +148,7 @@ def _stamp(
     category: ToolCategory,
     confirm: str | None,
     summary: str | None,
+    summary_template: str | None,
 ) -> dict[str, Any]:
     schema[X_CATEGORY_KEY] = category.value
     if destructive:
@@ -150,7 +157,18 @@ def _stamp(
         schema[X_CONFIRM_KEY] = confirm
     if summary is not None:
         schema[X_SUMMARY_KEY] = summary
+    if summary_template is not None:
+        schema[X_SUMMARY_TEMPLATE_KEY] = summary_template
     return schema
+
+
+def _check_placeholders(template: str | None, names: list[str]) -> None:
+    unknown = [name for name in _PLACEHOLDER.findall(template or "") if name not in names]
+    if unknown:
+        raise ValueError(
+            f"summary_template {template!r} names {unknown!r}, which are not among "
+            f"the tool's arguments {names!r}"
+        )
 
 
 def _resolve(hint: Any, globalns: dict[str, Any]) -> Any:

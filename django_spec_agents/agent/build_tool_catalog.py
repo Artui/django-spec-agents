@@ -18,10 +18,12 @@ def build_tool_catalog(
     browser and a web component cannot read an ``x-summary`` off it. This catalog
     is that channel: the component fetches it and maps tool name to label.
 
-    Each entry is ``{"name", "summary", "description"?}``. ``summary`` is always
-    present, resolved from ``@tool(summary=...)`` for registry tools and from
-    ``display_name`` then ``title`` for an MCP server's, falling back to a
-    prettified name. ``description`` is carried through when the source has one.
+    Each entry is ``{"name", "summary", "summary_template"?, "description"?}``.
+    ``summary`` is always present, resolved from ``@tool(summary=...)`` for
+    registry tools and from ``display_name`` then ``title`` for an MCP server's,
+    falling back to a prettified name. ``summary_template`` is a registry tool's
+    ``@tool(summary_template=...)``, present only when set, and ``description`` is
+    carried through when the source has one.
 
     **The catalog covers these sources and no others.** A tool attached through
     a transport's ``capabilities=`` / ``toolsets=`` is not listed and its card
@@ -46,7 +48,7 @@ def build_tool_catalog(
     seen: set[str] = set()
     for binding in registry:
         spec = binding.spec
-        catalog.append(_entry(spec.name, spec.summary, spec.description))
+        catalog.append(_entry(spec.name, spec.summary, spec.description, spec.summary_template))
         seen.add(spec.name)
     if mcp_server is not None:
         for binding in mcp_server.tools.all():
@@ -67,8 +69,12 @@ def build_tool_catalog(
     return catalog
 
 
-def _entry(name: str, summary: str | None, description: str | None) -> dict[str, Any]:
+def _entry(
+    name: str, summary: str | None, description: str | None, template: str | None = None
+) -> dict[str, Any]:
     entry: dict[str, Any] = {"name": name, "summary": summary or _prettify(name)}
+    if template is not None:
+        entry["summary_template"] = template
     if description:
         entry["description"] = description
     return entry

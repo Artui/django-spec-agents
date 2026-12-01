@@ -118,6 +118,7 @@ def _registry() -> ToolRegistry:
         category=ToolCategory.UI_WRITE,
         confirm="Delete this record?",
         summary="Delete a record",
+        summary_template="Delete record {record_id}",
     )
     def delete_record(record_id: int) -> None:
         """Delete a record."""

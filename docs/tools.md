@@ -44,7 +44,7 @@ Sync and async callables both work. `ToolRegistry.acall` dispatches either; `Too
 
 ## Metadata, and where it surfaces
 
-`@tool` takes four pieces of metadata beyond name and description. All of them
+`@tool` takes five pieces of metadata beyond name and description. All of them
 end up as JSON-Schema extension keys, because a schema is the one channel that
 reaches a client without inventing a side channel:
 
@@ -54,11 +54,12 @@ reaches a client without inventing a side channel:
 | `category=` | `x-category` | Coarse grouping (`ToolCategory`) so a frontend can group or filter, or a system prompt can reason about capability classes. |
 | `confirm="Activate this project?"` | `x-confirm` | The confirmation prompt shown instead of a generic "Run *tool*?". |
 | `summary="Query orders"` | `x-summary` | A short display label shown on a tool-call card instead of the raw tool name. |
+| `summary_template="Search orders for {query}"` | `x-summary-template` | A label whose `{name}` placeholders a client fills from the call's top-level arguments, keeping `summary` when one is missing or not a scalar. Every placeholder must name a parameter: registering the tool raises `ValueError` otherwise. The values are interpolated raw. |
 
 **`category` does not gate anything.** It is advisory metadata for grouping and
 policy; `destructive` is the flag that drives the approval gate.
 
-There is a fifth key that is *not* a schema stamp: `DESTRUCTIVE_METADATA_KEY`
+There is a sixth key that is *not* a schema stamp: `DESTRUCTIVE_METADATA_KEY`
 (`"django_spec_agents.destructive"`) rides pydantic-ai's `ToolDefinition`
 metadata rather than the schema, because metadata is the channel a *bridge*
 controls where the schema belongs to the tool's author. It is read
@@ -77,8 +78,10 @@ guard through the schema is the case where `build_input_schema` was used
 
 Server-side tools execute server-side, so their JSON Schema never reaches the
 browser — which means a web component can't read an `x-summary` off it. That is
-what `build_tool_catalog` is for: a list of `{"name", "summary", "description"?}`
-entries a frontend fetches to label tool-call cards.
+what `build_tool_catalog` is for: a list of
+`{"name", "summary", "summary_template"?, "description"?}` entries a frontend fetches to
+label tool-call cards. `summary_template` is present only for a registry tool that sets
+`@tool(summary_template=…)`.
 
 `summary` is always present, resolved through a fallback chain — for registry
 tools, `@tool(summary=…)` then a prettified name; for the tools of the server

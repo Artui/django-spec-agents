@@ -79,9 +79,14 @@ def test_primitive_parameters() -> None:
             {"x-confirm": "Activate this project?"},
             "x-summary",
         ),
-        ({"summary": "Query orders"}, {"x-summary": "Query orders"}, "x-confirm"),
+        ({"summary": "Query orders"}, {"x-summary": "Query orders"}, "x-summary-template"),
+        (
+            {"summary_template": "Query {value}"},
+            {"x-summary-template": "Query {value}"},
+            "x-summary",
+        ),
     ],
-    ids=["destructive-and-category", "confirm", "summary"],
+    ids=["destructive-and-category", "confirm", "summary", "summary-template"],
 )
 def test_extensions_are_stamped_only_when_supplied(
     kwargs: dict[str, Any], stamped: dict[str, Any], absent: str
@@ -501,3 +506,33 @@ class TestTheRunContextParameterIsNotAToolArgument:
             del ctx
 
         assert build_input_schema(fn)["properties"] == {"ctx": {"type": "string"}}
+
+
+@pytest.mark.parametrize(
+    "template",
+    ["Query {value}", "{value} and {value}", "No placeholder", "Odd { brace", "{{value}}"],
+)
+def test_a_template_naming_only_arguments_is_stamped(template: str) -> None:
+    def fn(value: str) -> None:
+        del value
+
+    assert build_input_schema(fn, summary_template=template)["x-summary-template"] == template
+
+
+@pytest.mark.parametrize(
+    ("template", "unknown"),
+    [
+        ("Query {missing}", "missing"),
+        ("Query {value} as {ctx}", "ctx"),
+        ("Query {args}", "args"),
+        ("Query {value.attr}", "value.attr"),
+        ("Query {}", ""),
+    ],
+    ids=["missing", "run-context", "var-positional", "attribute", "empty"],
+)
+def test_a_placeholder_naming_no_argument_is_refused(template: str, unknown: str) -> None:
+    def fn(ctx: RunContext[AgentDeps], value: str, *args: str) -> None:
+        del ctx, value, args
+
+    with pytest.raises(ValueError, match=re.escape(f"names [{unknown!r}]")):
+        build_input_schema(fn, summary_template=template)
