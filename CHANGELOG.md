@@ -7,6 +7,18 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- **A row's link names the tool to call, as on spec-mcp.** When a spec's rows carry
+  `affordances` whose target is a spec this toolset also serves, each available link's
+  entry gains `tool`, that tool's name, and `arguments`, the row's values for the target's
+  reads less those its `tool_server_arguments` fill. A target no tool holds, a target two
+  tools hold and a refused link keep their answer as before. The arguments are read before
+  the audience projection, as spec-mcp reads them, and the return schema names the two keys
+  on each linked answer. A spec whose link cannot bind (a field the rows lack, or one marked
+  `HIDDEN`) is refused when the toolset is built, naming the tool, where before the link was
+  never read. See [Links between tools](https://artui.github.io/django-spec-agents/spec-tools/links/).
+
 ### Changed
 
 - **The toolset merges a spec's `metadata["json_schema"]` through the kernel.** The

@@ -17,6 +17,7 @@ from asgiref.sync import sync_to_async
 from django.core.exceptions import ImproperlyConfigured, PermissionDenied
 from django.db import connections
 from django_service_specs import (
+    AFFORDANCES_KEY,
     DEFAULT_PAGE_SIZE,
     DEFAULT_POOL_SEEDS,
     NON_FIELD_KEYS,
@@ -53,9 +54,12 @@ from django_service_specs import (
     dispatch,
     file_output,
     kernel_spec,
+    link_bindings,
     operation_affordances,
     paginate_output,
-    present_for_audience,
+    present,
+    project_payload,
+    row_links,
     seeded_pool,
     spec_caller_input_schema,
     spec_description,
@@ -667,7 +671,11 @@ class SpecToolset(AbstractToolset[Any]):
             _validate_many_argument(name, spec, seeds=pool_seeds)
             with _refusals_name_the_tool(name):
                 file_output(spec)
+                link_bindings(spec)
         _validate_inputs_pagination_takes(self._specs)
+        self._compiled: tuple[tuple[str, Spec], ...] = tuple(
+            (name, kernel_spec(spec)) for name, spec in self._specs.items()
+        )
         self._projections: dict[str, AudienceProjection] = {}
         for name, spec in self._specs.items():
             with _refusals_name_the_tool(name):
@@ -1125,9 +1133,12 @@ class SpecToolset(AbstractToolset[Any]):
         after this returns. The default is the kernel's
         ``present_for_audience``: the spec's presenter, handed each value with
         the call's ``PresentationContext`` -- its seeds, its context and the
-        read-shaping arguments the caller sent, on ``shapes`` -- then the
-        output's audience markings, using the projection this toolset resolved
-        once at registration. ``result.instance`` (the pre-mutation target),
+        read-shaping arguments the caller sent, on ``shapes`` -- then each
+        available link to a tool of this toolset named on its row's
+        ``affordances`` entry, as ``tool`` and ``arguments``, read off the
+        presented row as spec-mcp reads it, then the output's audience
+        markings, using the projection this toolset resolved once at
+        registration. ``result.instance`` (the pre-mutation target),
         ``result.data`` (the validated input) and ``result.service_result``
         (the flags an upsert's ``created`` rides on) are here for an override
         that wants them.
@@ -1164,10 +1175,49 @@ class SpecToolset(AbstractToolset[Any]):
         closed unread.
         """
         del ctx
-        presented = present_for_audience(spec, result, projection=projection)
+        compiled = kernel_spec(spec)
+        presented = self._with_tool_links(compiled, present(compiled, result))
         if isinstance(presented, FileResult):
             return _file_for_the_model(presented, self._attachment_inline, ceiling=max_bytes)
-        return presented
+        if projection is None:
+            projection = audience_projection_for_spec(compiled)
+        return project_payload(presented, projection)
+
+    def _with_tool_links(self, spec: Spec, presented: Any) -> Any:
+        """``presented`` with each available link's ``tool`` and ``arguments``, as spec-mcp's."""
+        if not link_bindings(spec):
+            return presented
+        named: dict[str, tuple[str, frozenset[str]] | None] = {}
+        if isinstance(presented, list | tuple):
+            return [self._linked(spec, row, named) for row in presented]
+        return self._linked(spec, presented, named)
+
+    def _linked(
+        self, spec: Spec, row: Any, named: dict[str, tuple[str, frozenset[str]] | None]
+    ) -> Any:
+        if not isinstance(row, Mapping) or AFFORDANCES_KEY not in row:
+            return row
+        entries = dict(row[AFFORDANCES_KEY])
+        for name, link in row_links(spec, row).items():
+            if not link["available"]:
+                continue
+            if name not in named:
+                named[name] = self._tool_of(link["spec"], name)
+            target = named[name]
+            if target is None:
+                continue
+            tool, filled = target
+            arguments = {read: v for read, v in link["arguments"].items() if read not in filled}
+            entries[name] = {**entries[name], "tool": tool, "arguments": arguments}
+        return {**row, AFFORDANCES_KEY: entries}
+
+    def _tool_of(self, target: Spec, name: str) -> tuple[str, frozenset[str]] | None:
+        wanted = kernel_spec(target)
+        holders = [name for name, compiled in self._compiled if compiled is wanted]
+        if len(holders) > 1:
+            logger.warning("Affordance %r links to the tools %r, so it names none.", name, holders)
+            return None
+        return (holders[0], self._server_names(holders[0])) if holders else None
 
     def enforce_result_bytes(
         self, payload: Any, *, ctx: RunContext[Any], max_bytes: int | None, label: str
@@ -1684,9 +1734,38 @@ def _return_schema(
         projection=projection,
         handle_description=_render(conventions.handle_field_description),
     )
+    if derived is not None:
+        derived = _with_link_entries(derived, spec, paginate=paginate)
     if derived is not None and not paginate and _is_a_list(derived):
         derived = _rows_under_items(derived)
     return with_schema_fragment(derived, spec, "output")
+
+
+def _with_link_entries(schema: dict[str, Any], spec: Spec, *, paginate: bool) -> dict[str, Any]:
+    """``schema`` with an optional ``tool`` and ``arguments`` on each linked answer of its rows."""
+    linked = frozenset(link_bindings(spec))
+    if not linked:
+        return schema
+    if paginate:
+        envelope = schema["properties"]["items"]
+        rows = {**envelope, "items": _row_with_links(envelope["items"], linked)}
+        return {**schema, "properties": {**schema["properties"], "items": rows}}
+    if "items" in schema:
+        return {**schema, "items": _row_with_links(schema["items"], linked)}
+    return _row_with_links(schema, linked)
+
+
+def _row_with_links(row: dict[str, Any], linked: frozenset[str]) -> dict[str, Any]:
+    answers = row["properties"][AFFORDANCES_KEY]
+    link = {"tool": {"type": "string"}, "arguments": {"type": "object"}}
+    entries = {
+        name: {**entry, "properties": {**entry["properties"], **link}} if name in linked else entry
+        for name, entry in answers["properties"].items()
+    }
+    return {
+        **row,
+        "properties": {**row["properties"], AFFORDANCES_KEY: {**answers, "properties": entries}},
+    }
 
 
 def _is_a_list(schema: dict[str, Any]) -> bool:
