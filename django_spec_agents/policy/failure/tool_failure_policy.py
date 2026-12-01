@@ -11,7 +11,7 @@ from pydantic_ai.messages import ToolCallPart
 from pydantic_ai.tools import ToolDefinition
 
 from django_spec_agents.policy.failure.types.tool_failure_config import ToolFailureConfig
-from django_spec_agents.policy.failure.utils import PolicyToolFailed
+from django_spec_agents.policy.failure.utils import PolicyToolFailed, is_vouched_for_the_caller
 
 _logger = logging.getLogger("django_pydantic_agent.failure")
 _CALLER_STAGES = frozenset({"caller", "scope"})
@@ -135,11 +135,15 @@ class ToolFailurePolicy(AbstractCapability[Any]):
 
     def _named(self, error: Exception) -> bool:
         """Whether ``reraise`` names the caller denial's own class, not only a base of it."""
+        if self._config.reraise is None:
+            return False
         own = self._staged + self._unavailable
         return any(isinstance(error, c) and issubclass(c, own) for c in self._reraise)
 
     def _is_about_the_caller(self, error: Exception) -> bool:
-        """Whether ``error`` refuses the caller, so it cannot tell the model a row exists."""
+        """Whether a spec tool vouched ``error`` refuses the caller, so it shows no row."""
+        if not is_vouched_for_the_caller(error):
+            return False
         if isinstance(error, self._staged):
             return getattr(error, "stage", None) in _CALLER_STAGES
         return isinstance(error, self._unavailable)
@@ -157,10 +161,10 @@ class ToolFailurePolicy(AbstractCapability[Any]):
 def _denial_types() -> tuple[type[BaseException], ...]:
     """The default pass-through set: an authorization refusal, in each flavour."""
     try:
-        from django_service_specs import NotPermitted
+        from django_service_specs import NotPermitted, PrincipalUnavailable
     except ImportError:
         return (DjangoPermissionDenied,)
-    return (DjangoPermissionDenied, NotPermitted)
+    return (DjangoPermissionDenied, NotPermitted, PrincipalUnavailable)
 
 
 def _caller_denial_types() -> tuple[

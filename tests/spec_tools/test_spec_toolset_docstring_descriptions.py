@@ -32,6 +32,17 @@ async def test_a_docstring_is_not_a_description_by_default() -> None:
     assert await _description(toolset) is None
 
 
+def _undocumented(user: Any) -> None:
+    return None
+
+
+def test_an_opted_in_spec_without_a_docstring_is_warned_about_as_such() -> None:
+    with pytest.warns(UndescribedToolWarning, match="and the spec has no docstring") as caught:
+        SpecToolset({"ping": _spec(_undocumented)}, docstring_descriptions=True)
+
+    assert "docstring_descriptions=True" not in str(caught[0].message)
+
+
 async def test_docstring_descriptions_reads_the_callables_docstring() -> None:
     with warnings.catch_warnings():
         warnings.simplefilter("error", UndescribedToolWarning)

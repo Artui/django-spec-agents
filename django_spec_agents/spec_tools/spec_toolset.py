@@ -79,6 +79,7 @@ from django_spec_agents.agent.utils import (
     over_limit_note,
     unread_note,
 )
+from django_spec_agents.policy.failure.utils import vouch_for_the_caller
 from django_spec_agents.spec_tools.types.agent_conventions import AgentConventions
 from django_spec_agents.spec_tools.types.agent_transport import AGENT_TRANSPORT
 
@@ -968,6 +969,8 @@ class SpecToolset(AbstractToolset[Any]):
             )
             if isinstance(exc, PermissionCheckDenied) and exc.spec is not kernel_spec(spec):
                 raise NotPermitted(str(exc)) from exc
+            if isinstance(exc, (PermissionCheckDenied, PrincipalUnavailable)):
+                vouch_for_the_caller(exc)
             raise
         logger.debug(
             "Tool %r on toolset %r took %.1f ms",
@@ -1315,10 +1318,14 @@ def _validate_descriptions(
         resolved[name] = text
     if blank:
         names: str = ", ".join(repr(name) for name in sorted(blank))
+        source: str = (
+            "and the spec has no docstring"
+            if docstrings
+            else "and docstring_descriptions=True would read the spec's docstring"
+        )
         warnings.warn(
             f"SpecToolset tool(s) {names} have no description: no "
-            "descriptions={...} entry, and docstring_descriptions=True would read "
-            "the spec's docstring. A model picks tools almost entirely by "
+            f"descriptions={{...}} entry, {source}. A model picks tools almost entirely by "
             "description, so an undescribed tool is one it will call at the wrong "
             "time or not at all.",
             UndescribedToolWarning,

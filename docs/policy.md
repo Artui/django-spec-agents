@@ -387,7 +387,7 @@ To have a spent budget end the run, name the exception in `reraise`:
 
 ```python
 from django.core.exceptions import PermissionDenied as DjangoPermissionDenied
-from django_service_specs import NotPermitted
+from django_service_specs import NotPermitted, PrincipalUnavailable
 from pydantic_ai.exceptions import UnexpectedModelBehavior
 
 AgentConfig(
@@ -397,6 +397,7 @@ AgentConfig(
             UnexpectedModelBehavior,
             DjangoPermissionDenied,
             NotPermitted,
+            PrincipalUnavailable,
         ),
     ),
 )
@@ -409,9 +410,9 @@ refusal class of any other stack your own tools call.
 Two caveats:
 
 - **`reraise` replaces the default set, it does not extend it.** The default is
-  `django.core.exceptions.PermissionDenied`, and `NotPermitted` from
-  `django_service_specs` when the kernel is installed (the `[specs]` or `[mcp]`
-  extra) ([a denial about a row is not a tool failure](#a-denial-about-a-row-is-not-a-tool-failure)).
+  `django.core.exceptions.PermissionDenied`, and `NotPermitted` and
+  `PrincipalUnavailable` from `django_service_specs` when the kernel is
+  installed (the `[specs]` or `[mcp]` extra) ([a denial about a row is not a tool failure](#a-denial-about-a-row-is-not-a-tool-failure)).
   A tuple that leaves them out converts denials again, so re-list each one your
   project can raise. A denial about the caller is answered whichever base you
   list.
@@ -423,8 +424,8 @@ Two caveats:
 ### A denial about a row is not a tool failure
 
 A refusal that could tell the model a row exists ends the run, exactly as it
-would with the policy off. A refusal about the caller cannot, so it reaches the
-model as a failed result and the run goes on.
+would with the policy off. A spec tool's refusal about the caller cannot, so it
+reaches the model as a failed result and the run goes on.
 
 **Answered, the run continues.** The model reads `The <tool> tool refused the
 call: <message>`, where the message is the refusal's own, whatever
@@ -439,6 +440,11 @@ call: <message>`, where the message is the refusal's own, whatever
   collection the call reads.
 - `django_service_specs.PrincipalUnavailable`: the acting principal cannot act
   at all, such as a deactivated account, refused before any check.
+
+Each is answered only when a `SpecToolset` tool's own spec raised it, which the
+toolset vouches for. The same class from a function tool or a sub-agent ends
+the run: such a tool may have looked a row up and dispatched as its owner, and
+the refusal would then say the row exists.
 
 django-spec-rest's `DRFPermissionCheckDenied` and
 `DRFPermissionCheckNotAuthenticated` subclass `PermissionCheckDenied` and carry
@@ -463,7 +469,7 @@ its stage, `"caller"` from a DRF permission class's `has_permission` and
   [MCP bridge](integrations.md) raises it for a permission refusing the user
   (JSON-RPC `-32006`), whose stage the wire does not carry.
 
-**Only the dispatched spec's own check counts.** A service that dispatches
+**Only the tool's own spec counts.** A service that dispatches
 another spec inside its own call can let that spec's `PermissionCheckDenied`
 propagate, and its stage answers a question about the inner call's rows, not the
 tool's. `SpecToolset` re-raises a denial whose `spec` is not the tool's own as a

@@ -8,13 +8,14 @@ from django_service_specs import (
     NotPermitted,
     PermissionCheck,
     PermissionCheckDenied,
+    PrincipalUnavailable,
     ServiceSpec,
     Unrestricted,
     dispatch,
 )
 from pydantic_ai.models.test import TestModel
 
-from django_spec_agents import AgentConfig, AgentDeps, ToolRegistry, build_agent
+from django_spec_agents import AgentConfig, AgentDeps, ToolRegistry, build_agent, tool
 from django_spec_agents.spec_tools import SpecCapability, SpecToolset
 from tests.spec_tools.test_spec_toolset import ctx_for
 from tests.tool_retries import tool_answers
@@ -86,3 +87,56 @@ async def test_a_nested_specs_caller_denial_is_raised_bare_so_it_ends_the_run() 
     assert type(raised.value) is NotPermitted
     assert str(raised.value) == "Join a club first."
     assert isinstance(raised.value.__cause__, PermissionCheckDenied)
+
+
+@pytest.mark.django_db(transaction=True)
+async def test_a_deactivated_caller_is_answered_through_a_spec_tool() -> None:
+    user = await User.objects.acreate(username="u", is_active=False)
+    agent = build_agent(
+        ToolRegistry(),
+        AgentConfig(
+            model=TestModel(call_tools=["ping"]),
+            capabilities=[SpecCapability({"ping": _spec(_ping, Unrestricted())})],
+        ),
+    )
+
+    result = await agent.run("go", deps=AgentDeps(user=user))
+
+    answer = tool_answers(result.all_messages())[0]
+    assert answer.outcome == "failed"
+    assert answer.content.startswith("The ping tool refused the call: ")
+
+
+def _act_as(row: Any) -> None:
+    dispatch(_INNER, principal=row, arguments={})
+
+
+def _unavailable(row: Any) -> None:
+    raise PrincipalUnavailable("off")
+
+
+@pytest.mark.parametrize(
+    ("refused", "raised"),
+    [
+        pytest.param(_act_as, PermissionCheckDenied, id="caller-stage"),
+        pytest.param(_unavailable, PrincipalUnavailable, id="principal"),
+    ],
+)
+@pytest.mark.django_db(transaction=True)
+async def test_a_function_tools_denial_after_reading_a_row_ends_the_run(
+    refused: Any, raised: type[Exception]
+) -> None:
+    await User.objects.acreate(username="victim")
+    me = await User.objects.acreate(username="me")
+    registry = ToolRegistry()
+
+    @tool(registry)
+    def reset_password() -> str:
+        """Reset a user's password."""
+        refused(User.objects.get(username="victim"))
+        return "ok"
+
+    agent = build_agent(registry, AgentConfig(model=TestModel(call_tools=["reset_password"])))
+
+    with pytest.raises(raised):
+        await agent.run("go", deps=AgentDeps(user=me))

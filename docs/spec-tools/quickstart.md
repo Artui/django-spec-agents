@@ -1334,7 +1334,7 @@ The toolset maps the kernel's failure kinds onto the Pydantic-AI model loop:
     "Aborts the run" is what a plain `pydantic_ai.Agent` does: nothing catches
     the exception, so it propagates out of `agent.run`. This package's
     tool-failure policy, which `build_agent` composes and `django-ag-ui`
-    inherits, answers a denial about the caller instead: the model reads
+    inherits, answers this toolset's denial about the caller instead: the model reads
     `The <tool> tool refused the call: <the check's message>` and the run goes
     on. A denial about a row (stage `target`), one with no stage (a bare
     `NotPermitted`, a check raising its own refusal) and Django's

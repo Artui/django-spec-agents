@@ -36,7 +36,7 @@ from django_spec_agents.contrib.store.default_step_store import DefaultStepStore
 from django_spec_agents.policy.failure import tool_failure_policy as failure_policy_module
 from django_spec_agents.policy.failure.tool_failure_policy import ToolFailurePolicy
 from django_spec_agents.policy.failure.types.tool_failure_config import ToolFailureConfig
-from django_spec_agents.policy.failure.utils import PolicyToolFailed
+from django_spec_agents.policy.failure.utils import PolicyToolFailed, vouch_for_the_caller
 from django_spec_agents.registry.decorator import tool
 from django_spec_agents.registry.tool_registry import ToolRegistry
 from tests.policy.audit.capturing_audit_logger import CapturingAuditLogger
@@ -535,8 +535,14 @@ class _Refuses(PermissionCheck):
         return False
 
 
-def _denied(stage: Any) -> PermissionCheckDenied:
-    return PermissionCheckDenied(check=_Refuses(), spec=None, stage=stage)
+def _vouched(error: BaseException) -> Any:
+    vouch_for_the_caller(error)
+    return error
+
+
+def _denied(stage: Any, *, vouched: bool = True) -> PermissionCheckDenied:
+    error = PermissionCheckDenied(check=_Refuses(), spec=None, stage=stage)
+    return _vouched(error) if vouched else error
 
 
 class TestAuthorizationIsNotAToolFailure:
@@ -568,13 +574,15 @@ class TestAuthorizationIsNotAToolFailure:
             pytest.param(NotPermitted("not yours"), None, id="kernel-not-permitted"),
             pytest.param(_denied("target"), None, id="target-stage"),
             pytest.param(_denied(None), None, id="no-stage"),
+            pytest.param(_denied("caller", vouched=False), None, id="unvouched-caller"),
+            pytest.param(PrincipalUnavailable("deactivated"), None, id="unvouched-principal"),
             pytest.param(
                 _denied("caller"),
                 ToolFailureConfig(reraise=(PermissionCheckDenied,)),
                 id="project-reraise-caller",
             ),
             pytest.param(
-                PrincipalUnavailable("deactivated"),
+                _vouched(PrincipalUnavailable("deactivated")),
                 ToolFailureConfig(reraise=(PrincipalUnavailable,)),
                 id="project-reraise-principal",
             ),
@@ -619,7 +627,9 @@ class TestAuthorizationIsNotAToolFailure:
         [
             pytest.param(_denied("caller"), "Join a club first.", id="caller-stage"),
             pytest.param(_denied("scope"), "Join a club first.", id="scope-stage"),
-            pytest.param(PrincipalUnavailable("deactivated"), "deactivated", id="no-principal"),
+            pytest.param(
+                _vouched(PrincipalUnavailable("deactivated")), "deactivated", id="no-principal"
+            ),
         ],
     )
     async def test_a_denial_about_the_caller_is_a_failed_result_carrying_its_message(
@@ -660,7 +670,11 @@ def test_the_default_set_is_djangos_denial_and_the_kernels() -> None:
         "rest_framework.exceptions": exceptions,
     }
     with mock.patch.dict(sys.modules, stack):
-        assert failure_policy_module._denial_types() == (DjangoPermissionDenied, NotPermitted)
+        assert failure_policy_module._denial_types() == (
+            DjangoPermissionDenied,
+            NotPermitted,
+            PrincipalUnavailable,
+        )
 
 
 async def test_the_default_set_survives_the_kernel_not_being_installed() -> None:
@@ -687,6 +701,11 @@ async def test_an_emptied_reraise_set_still_answers_a_caller_denial_with_its_mes
 
     with pytest.raises(ToolFailed, match="returned no result"):
         await _handle(ToolFailurePolicy(ToolFailureConfig(reraise=())), _denied("target"))
+
+    with pytest.raises(ToolFailed, match="returned no result"):
+        await _handle(
+            ToolFailurePolicy(ToolFailureConfig(reraise=())), _denied("caller", vouched=False)
+        )
 
 
 async def test_a_reraise_set_naming_only_a_base_still_answers_a_caller_denial() -> None:
