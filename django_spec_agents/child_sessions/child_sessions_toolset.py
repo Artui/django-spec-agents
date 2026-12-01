@@ -20,6 +20,7 @@ from django_spec_agents.child_sessions.types.inbound_queue import InboundQueue
 from django_spec_agents.headless.types.headless_runner import HeadlessRunner
 from django_spec_agents.persistence.types.child_lineage_record import ChildLineageRecord
 from django_spec_agents.persistence.types.thread_ref import ThreadRef
+from django_spec_agents.types.connector_metadata_key import CONNECTOR_METADATA_KEY
 
 _LINEAGE_ID = "child_session_lineage"
 _START_DESCRIPTION = (
@@ -85,13 +86,19 @@ class ChildSessionsToolset(FunctionToolset[Any]):
         self.add_function(self.ask_parent, name="ask_parent", prepare=_offer_to_children)
 
     async def start_session(
-        self, ctx: RunContext[Any], agent: str, prompt: str
+        self,
+        ctx: RunContext[Any],
+        agent: str,
+        prompt: str,
+        connectors: list[str] | None = None,
     ) -> ChildSessionReceipt | ChildSessionRefusal:
         """Start a child session; its description is set where the toolset is built.
 
         Args:
             agent: The id of the agent to start, one of those listed in this tool's description.
             prompt: The child's task, complete in itself: it sees nothing of this conversation.
+            connectors: The connectors whose tools the child may use, each by the part of
+                their tool names before `__`; the child gets none unless named here.
         """
         if agent not in self._agents:
             known = ", ".join(sorted(self._agents)) or "none"
@@ -110,6 +117,9 @@ class ChildSessionsToolset(FunctionToolset[Any]):
             return ChildSessionRefusal("max_running_per_user", "your child sessions are busy")
         root = here if lineage is None else lineage.root
         tools, gated = _tool_names(ctx), _tool_names(ctx, "unapproved")
+        remote = _connector_tools(ctx)
+        passed = frozenset(n for n, prefix in remote.items() if prefix in (connectors or ()))
+        tools, gated = tools - (remote.keys() - passed), gated | passed
         if self._spend is not None:
             budgets = child_session_budgets(self._spend, root, _owner(ctx))
             if refused := await _exhausted(budgets):
@@ -244,6 +254,12 @@ def _request(ctx: RunContext[Any]) -> HttpRequest:
 def _tool_names(ctx: RunContext[Any], kind: str | None = None) -> frozenset[str]:
     tools = (ctx.tool_manager.tools if ctx.tool_manager is not None else None) or {}
     return frozenset(n for n, t in tools.items() if kind in (None, t.tool_def.kind))
+
+
+def _connector_tools(ctx: RunContext[Any]) -> dict[str, str]:
+    tools = (ctx.tool_manager.tools if ctx.tool_manager is not None else None) or {}
+    marked = {n: (t.tool_def.metadata or {}).get(CONNECTOR_METADATA_KEY) for n, t in tools.items()}
+    return {n: marker["prefix"] for n, marker in marked.items() if isinstance(marker, dict)}
 
 
 def _owner(ctx: RunContext[Any]) -> str:

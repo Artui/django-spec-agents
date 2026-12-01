@@ -38,6 +38,7 @@ from django_spec_agents.persistence.types.run_waiting import RunWaiting
 from django_spec_agents.persistence.types.thread_ref import ThreadRef
 from django_spec_agents.persistence.types.thread_run_status import ThreadRunStatus
 from django_spec_agents.testing import tool_calling_model
+from django_spec_agents.types.connector_metadata_key import CONNECTOR_METADATA_KEY
 from django_spec_agents.types.self_gated_metadata_key import SELF_GATED_METADATA_KEY
 
 _HERE = ThreadRef("p1", "main")
@@ -646,3 +647,51 @@ async def test_a_gated_tool_that_gates_itself_is_never_flipped_in_the_child() ->
     prepared = await lineage.prepare_tools(None, defs)  # ty: ignore[invalid-argument-type]
 
     assert [(d.name, d.kind) for d in prepared] == [("w", "function")]
+
+
+@dataclass
+class _MarkConnectors(AbstractCapability[Any]):
+    async def prepare_tools(
+        self, ctx: Any, tool_defs: list[ToolDefinition]
+    ) -> list[ToolDefinition]:
+        return [_marked(d) if "__" in d.name else d for d in tool_defs]
+
+
+def _marked(tool_def: ToolDefinition) -> ToolDefinition:
+    marker = {"id": "1", "prefix": tool_def.name.split("__")[0], "host": "mcp.example.com"}
+    return replace(tool_def, metadata={CONNECTOR_METADATA_KEY: marker})
+
+
+def gh__search() -> str:
+    return "found"
+
+
+def jira__find() -> str:
+    return "found"
+
+
+@pytest.mark.parametrize(
+    ("connectors", "passed"),
+    [(None, set()), (["gh"], {"gh__search"}), (["gh", "jira"], {"gh__search", "jira__find"})],
+    ids=["none-by-default", "one-passed", "both-passed"],
+)
+async def test_a_child_gets_only_the_connectors_the_call_passes_and_they_ask(
+    connectors: list[str] | None, passed: set[str]
+) -> None:
+    runner = _Runner()
+    args: dict[str, Any] = {"agent": "research", "prompt": "L"}
+    if connectors is not None:
+        args["connectors"] = connectors
+    agent = Agent(
+        tool_calling_model("start_session", args),
+        toolsets=[_toolset(runner=runner), FunctionToolset([_lookup, gh__search, jira__find])],
+        capabilities=[_MarkConnectors()],
+    )
+    deps = AgentDeps(user=_User(), call_context={"request": HttpRequest()})
+
+    await agent.run("go", deps=deps, conversation_id="p1")
+    lineage = _composed(runner.starts[0])[0]
+
+    assert lineage.tools & {"gh__search", "jira__find"} == passed
+    assert "_lookup" in lineage.tools
+    assert lineage.gated == passed

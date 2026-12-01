@@ -28,6 +28,44 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   falls back to an empty fragment. A `gettext_lazy` label is not a `str`: serialise a
   `ToolBinding.input_schema` with an encoder that knows lazy strings
   (`DjangoJSONEncoder`).
+- **Connectors: every call asks, only what the user approved runs, and each call is
+  bounded and audited.** `connector_toolsets` now returns a `ConnectorToolset` around each
+  connector's `MCPToolset` (its `wrapped`; the id is still `connector-<pk>`), and takes
+  `claimed=`, keyword-only and required: every tool name the run already offers. What
+  this release settles:
+  - **Approval on every call, with the tool guard off.** Each connector tool is offered
+    as `unapproved` and refused again at call time unless approved, so a server's
+    `readOnlyHint: true` no longer runs a tool unasked. A stored always-allowed name runs
+    without asking only when `ConnectorPolicy.can_always_allow(request, connector, name)`
+    admits it for the request that builds the run.
+  - **Only allowed, approved tools are offered.** A tool needs its name in
+    `allowed_tools` (`None` allows none, now enforced) and its name and schema hash in
+    `approved_tools`. One renamed, re-described or re-schemed on its server after
+    approval leaves the run and is listed to the model as unavailable, under the heading
+    the `[mcp]` bridge and `SpecToolset` use, with the reason and that the user
+    re-approves it. Only approved names are listed, never one a server advertises. A
+    new tool nobody approved is left out quietly. `snapshot_tool(tool_def)` builds the
+    snapshot entry from a listed tool, so an editor and a run hash the same thing.
+  - **Names are namespaced and lose to the host's.** A tool is offered as
+    `<prefix>__<tool>`: the prefix is the connector's name, lowercased, each run of
+    other characters an underscore, at most 24 characters, `connector` when nothing is
+    left, with `_<pk>` added to a later connector that would share it. A name outside
+    `^[a-zA-Z0-9_-]{1,64}$` or in `claimed` is not offered, so a registry, bridge or
+    spec tool of the same name keeps it.
+  - **Bounds refuse rather than truncate.** `AbstractConnector.connector_limits()`
+    returns `ConnectorLimits(max_result_bytes=262_144, call_timeout=60.0)`; a result
+    over the ceiling (measured as JSON, binary in base64) or a call past the deadline
+    fails as `ToolFailed`, as the bridge's own bounds do, with a message that tells the
+    model to narrow the request. The session survives a call cut off at the deadline.
+  - **Routines and children.** `pin_preapproved_tools` refuses a connector tool, and a
+    call a `routine:` grant approved anyway fails. An approval reviewer configured for a
+    connector tool (by name or `"all"`) answers it in the person's place, marked as
+    usual. `start_session` takes `connectors`, the prefixes whose tools the child gets;
+    by default it gets none, and a passed connector's tools ask in the child too.
+  - **Audit.** `AuditEvent` gains `connector_id` and `connector_host` (the connector's
+    primary key and its URL's host), filled for every connector call and written by
+    `LoggingAuditLogger` as `connector=` and `connector_host=`. As for every tool,
+    nothing is recorded without an audit logger.
 
 ## [0.30.0] — 2026-12-01
 

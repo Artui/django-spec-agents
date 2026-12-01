@@ -9,6 +9,7 @@ from django.db import models
 
 from django_spec_agents.connectors.connector_url_refused_error import ConnectorUrlRefusedError
 from django_spec_agents.connectors.types.approved_tool import ApprovedTool
+from django_spec_agents.connectors.types.connector_limits import ConnectorLimits
 from django_spec_agents.connectors.types.connector_policy import ConnectorPolicy
 from django_spec_agents.connectors.types.max_connector_name_length import (
     MAX_CONNECTOR_NAME_LENGTH,
@@ -54,6 +55,11 @@ class AbstractConnector(models.Model):
     def url_policy(cls) -> UrlPolicy:
         """Where this model's connectors may point, on save and on connect; override to widen."""
         return UrlPolicy()
+
+    @classmethod
+    def connector_limits(cls) -> ConnectorLimits:
+        """The result ceiling and call deadline of this model's connectors; override to change."""
+        return ConnectorLimits()
 
     def save(self, *args: Any, **kwargs: Any) -> None:
         """Save, refusing a new or changed URL the `url_policy` refuses."""

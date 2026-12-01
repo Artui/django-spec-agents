@@ -132,13 +132,17 @@ client registration, PKCE) is yours to build on these.
 
 ## Connecting a run
 
-`connector_toolsets(policy, request, store)` returns one `MCPToolset` per enabled
-connector the caller sees. Call it per request, where you build the run's toolsets:
+`connector_toolsets(policy, request, store, claimed=...)` returns one `ConnectorToolset`
+per enabled connector the caller sees, each wrapping an `MCPToolset`. Call it per
+request, where you build the run's toolsets, and pass as `claimed` every tool name the
+run already offers (the registry, the `[mcp]` bridge, specs, attachments):
 
 ```python
 from django_spec_agents.connectors import connector_toolsets
 
-toolsets = connector_toolsets(Connector.connector_policy(), request, store)
+toolsets = connector_toolsets(
+    Connector.connector_policy(), request, store, claimed=names_the_host_offers
+)
 ```
 
 Each toolset:
@@ -153,3 +157,67 @@ Each toolset:
 
 pydantic-ai never closes a client it is given, so each call's clients close when they
 are garbage collected.
+
+## What a run is offered
+
+A server tool reaches the model only when all of these hold:
+
+- the connector's `allowed_tools` names it (`None` allows none);
+- its name and `tool_schema_hash` of its description and input schema are in the
+  approved snapshot, `approved_tools`;
+- its offered name fits `^[a-zA-Z0-9_-]{1,64}$`, the limit model providers share;
+- no name in `claimed` is the same.
+
+The offered name is `<prefix>__<tool>`. The prefix is the connector's name, lowercased,
+each run of other characters an underscore, cut to 24 characters, `connector` when
+nothing is left; two connectors of one call that would share it get `_<pk>` added to
+the later one. `ConnectorToolset.tool_name(server_name)` gives the offered name, and
+`snapshot_tool(tool_def)` the snapshot entry for a tool as an `MCPToolset` lists it, so
+an editor approves with the same hash a run compares against.
+
+**A tool that changed after approval leaves the run.** When the server renames a tool,
+changes its description or changes its input schema, the approved entry no longer
+matches, so the tool is not offered and the model is told it exists but is unavailable,
+under the same heading the `[mcp]` bridge and `SpecToolset` use, with the reason that it
+changed on its server (or is no longer offered) and that the user re-approves it. Only
+approved, allowed names are listed there: a name a server advertises is never written
+into the instructions. A new server tool nobody approved is left out without a word.
+
+## Approval on every call
+
+Every connector tool asks for approval on every call, whatever `ToolGuardConfig` says:
+the tool guard is off by default and honours a server's `readOnlyHint`, and a remote
+server's hints are its own claim. The toolset offers each tool as `unapproved`, and
+refuses again at call time a call that was not approved, so a capability that rewrites
+the tool's kind cannot un-gate it.
+
+**"Always allow" is the policy's to permit.** A name in `always_allowed_tools` runs
+without asking only when `policy.can_always_allow(request, connector, name)` admits it
+for the request that builds the run; the default is to ask.
+
+**Who may answer.** A person, on the approval card. A routine's grant cannot:
+`pin_preapproved_tools` refuses a connector tool, and a firing whose grant answers one
+anyway gets a failed call. An approval reviewer configured to answer a connector tool
+(by its name or `"all"`) does answer it, in the person's place, and the call carries
+its `answered_by` mark like any other.
+
+**Children.** `start_session` gives a child none of the parent's connector tools unless
+its `connectors` argument names the connector, by its prefix; a passed connector's
+tools ask for approval in the child too.
+
+## Bounds
+
+`AbstractConnector.connector_limits()` returns the `ConnectorLimits` of a model's
+connectors, `max_result_bytes=262_144` and `call_timeout=60.0` seconds by default;
+override it to change them. A result over the ceiling, measured as JSON with binary
+content in base64, and a call past the deadline fail with a message that tells the model
+to narrow the request. The result is never truncated: a partial payload would look
+complete.
+
+## Audit
+
+Every connector call reaches the `AuditLogger` as any tool's does, with
+`AuditEvent.connector_id` (the connector's primary key) and `connector_host` (the host
+of its URL when the run was built); `LoggingAuditLogger` writes them as `connector=`
+and `connector_host=`. With no audit logger, or the `NullAuditLogger`, nothing is
+recorded, as for every other tool.
