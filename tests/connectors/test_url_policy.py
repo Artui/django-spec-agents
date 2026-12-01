@@ -26,6 +26,15 @@ REFUSED = [
     "fd00:ec2::254",
     "::ffff:127.0.0.1",
     "::ffff:10.0.0.1",
+    "::ffff:168.63.129.16",
+    "64:ff9b::7f00:1",
+    "64:ff9b::a9fe:a9fe",
+    "64:ff9b::a00:7",
+    "::7f00:1",
+    "::ffff:0:7f00:1",
+    "::ffff:0:a9fe:a9fe",
+    "2002:7f00:1::",
+    "fec0::1",
 ]
 
 
@@ -34,7 +43,9 @@ def test_a_loopback_private_link_local_or_metadata_address_is_refused(address: s
     assert not UrlPolicy().address_allowed(ip_address(address))
 
 
-@pytest.mark.parametrize("address", ["93.184.216.34", "2606:4700::1111", "::ffff:93.184.216.34"])
+@pytest.mark.parametrize(
+    "address", ["93.184.216.34", "2606:4700::1111", "::ffff:93.184.216.34", "64:ff9b::5db8:d822"]
+)
 def test_a_global_address_is_allowed(address: str) -> None:
     assert UrlPolicy().address_allowed(ip_address(address))
 

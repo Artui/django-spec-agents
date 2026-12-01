@@ -82,15 +82,16 @@ installed connector model whose `connector_policy()` returns `None`
 `UrlPolicy` is the one default that ships, because it is a safety default. A connector
 URL must be https, carry no userinfo, and resolve only to global addresses: loopback,
 private, link-local, shared (CGNAT), multicast and cloud metadata addresses are refused,
-IPv4-mapped IPv6 included.
+including when IPv6 carries them (IPv4-mapped, NAT64, SIIT, IPv4-compatible).
 
 The check runs twice. `save()` checks a new or changed URL, and `clean()` reports the
 same refusal as a form error on `url`. Each connect checks again, because a name that
 resolved to a public address on save can resolve to `127.0.0.1` an hour later. The
 client a connector runs through resolves the host on every request, checks every
 address, and sends the request to the address it checked, under the original name for
-the `Host` header and TLS. It stores no cookie, follows no redirect and reads no proxy
-from the environment.
+the `Host` header and TLS, through a connection pool of that name's own. It stores no
+cookie and reads no proxy from the environment. The client follows no redirect itself;
+the MCP client follows a same-origin one, and that hop is checked again like any other.
 
 To widen it, override `url_policy()` on your model:
 
@@ -149,3 +150,6 @@ Each toolset:
   connects with none, which is what a public server needs;
 - connects through the guarded client above, one client per connector;
 - leaves the server's instructions out of the agent's.
+
+pydantic-ai never closes a client it is given, so each call's clients close when they
+are garbage collected.

@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+from collections.abc import Callable
 from http.cookiejar import CookieJar, DefaultCookiePolicy
 
 import httpx2
@@ -16,11 +17,12 @@ class _NoCookies(DefaultCookiePolicy):
 
 
 def connector_http_client(
-    url_policy: UrlPolicy, transport: httpx2.AsyncBaseTransport | None = None
+    url_policy: UrlPolicy,
+    transport_factory: Callable[[], httpx2.AsyncBaseTransport] | None = None,
 ) -> httpx2.AsyncClient:
-    """A client for one connector: guarded, cookieless, no proxy from the env, no redirects."""
+    """A client for one connector: guarded, cookieless, no proxy from the env, no own redirects."""
     return httpx2.AsyncClient(
-        transport=GuardedTransport(url_policy, transport),
+        transport=GuardedTransport(url_policy, transport_factory),
         cookies=CookieJar(policy=_NoCookies()),
         trust_env=False,
         follow_redirects=False,

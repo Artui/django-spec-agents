@@ -47,3 +47,15 @@ imports from `django_spec_agents.connectors`.
 ## `ConnectorUrlRefusedError`
 
 ::: django_spec_agents.connectors.ConnectorUrlRefusedError
+
+## `Credential`
+
+::: django_spec_agents.connectors.Credential
+
+## Constants
+
+::: django_spec_agents.connectors.MAX_CONNECTOR_NAME_LENGTH
+
+::: django_spec_agents.connectors.MAX_CONNECTOR_URL_LENGTH
+
+::: django_spec_agents.connectors.METADATA_ADDRESSES

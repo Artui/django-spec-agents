@@ -88,7 +88,7 @@ def wire(settings: Any, monkeypatch: pytest.MonkeyPatch) -> _Wire:
     monkeypatch.setattr(
         toolsets_module,
         "connector_http_client",
-        lambda url_policy: connector_http_client(url_policy, transport),
+        lambda url_policy: connector_http_client(url_policy, lambda: transport),
     )
     return wire
 

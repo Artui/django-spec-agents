@@ -3,13 +3,22 @@ from __future__ import annotations
 import socket
 from collections.abc import Iterable
 from dataclasses import dataclass
-from ipaddress import IPv4Address, IPv4Network, IPv6Address, IPv6Network, ip_address
+from ipaddress import (
+    IPv4Address,
+    IPv4Network,
+    IPv6Address,
+    IPv6Network,
+    ip_address,
+    ip_network,
+)
 from urllib.parse import urlsplit
 
 from django_spec_agents.connectors.connector_url_refused_error import ConnectorUrlRefusedError
 from django_spec_agents.connectors.types.metadata_addresses import METADATA_ADDRESSES
 
 _DEFAULT_PORTS = {"https": 443, "http": 80}
+# NAT64, SIIT and IPv4-compatible forms: the low 32 bits are the IPv4 address reached.
+_EMBEDS_IPV4 = (ip_network("64:ff9b::/96"), ip_network("::ffff:0:0:0/96"), ip_network("::/96"))
 
 
 @dataclass(frozen=True)
@@ -36,7 +45,7 @@ class UrlPolicy:
             raise ConnectorUrlRefusedError(
                 f"A connector URL must use {allowed}, not {scheme or 'no scheme'}."
             )
-        if parts.username is not None or parts.password is not None:
+        if parts.username is not None:
             raise ConnectorUrlRefusedError(
                 "A connector URL carries no credentials; the credential store holds them."
             )
@@ -73,10 +82,21 @@ class UrlPolicy:
 
     def address_allowed(self, address: IPv4Address | IPv6Address) -> bool:
         """Whether a connector may reach `address`: never metadata, else global or allowed."""
-        if isinstance(address, IPv6Address) and address.ipv4_mapped is not None:
-            address = address.ipv4_mapped
+        address = _reached(address)
         if address in METADATA_ADDRESSES:
             return False
         if any(address in network for network in self.allowed_networks):
             return True
-        return address.is_global and not address.is_multicast
+        site_local = isinstance(address, IPv6Address) and address.is_site_local
+        return address.is_global and not address.is_multicast and not site_local
+
+
+def _reached(address: IPv4Address | IPv6Address) -> IPv4Address | IPv6Address:
+    """The IPv4 address an IPv6 one carries (mapped, NAT64, SIIT, compatible), else itself."""
+    if isinstance(address, IPv4Address):
+        return address
+    if address.ipv4_mapped is not None:
+        return address.ipv4_mapped
+    if any(address in network for network in _EMBEDS_IPV4):
+        return IPv4Address(int(address) & 0xFFFFFFFF)
+    return address

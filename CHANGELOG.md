@@ -21,10 +21,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   returns `None` (`django_spec_agents.E003`). `CredentialStore` and `AuthorizationFlow`
   are protocols with no implementation. `UrlPolicy`, the one default, allows https to
   global addresses only and refuses loopback, private, link-local, shared, multicast and
-  metadata addresses; `save()` and `clean()` check the URL, and every connect checks it
+  metadata addresses, also when IPv6 carries them (mapped, NAT64, SIIT); `save()` and `clean()` check the URL, and every connect checks it
   again through `connector_http_client`, whose `GuardedTransport` resolves the host,
-  checks every address and sends the request to the address it checked, so a name that
-  rebinds to loopback after the save is refused. `connector_toolsets(policy, request,
+  checks every address and sends a copy of the request to the address it checked under
+  its own name, so a name that rebinds to loopback after the save is refused. `connector_toolsets(policy, request,
   store)` builds one `MCPToolset` per enabled connector the caller sees, with the id
   `connector-<pk>`, the store's `get` for the run's `ctx.deps.user` as its `auth` (each
   run its own session as its own user), its own cookieless client, and
