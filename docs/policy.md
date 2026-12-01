@@ -387,7 +387,7 @@ To have a spent budget end the run, name the exception in `reraise`:
 
 ```python
 from django.core.exceptions import PermissionDenied as DjangoPermissionDenied
-from django_service_specs import NotPermitted, PrincipalUnavailable
+from django_service_specs import NotPermitted
 from pydantic_ai.exceptions import UnexpectedModelBehavior
 
 AgentConfig(
@@ -397,7 +397,6 @@ AgentConfig(
             UnexpectedModelBehavior,
             DjangoPermissionDenied,
             NotPermitted,
-            PrincipalUnavailable,
         ),
     ),
 )
@@ -410,52 +409,88 @@ refusal class of any other stack your own tools call.
 Two caveats:
 
 - **`reraise` replaces the default set, it does not extend it.** The default is
-  `django.core.exceptions.PermissionDenied`, and `NotPermitted` and
-  `PrincipalUnavailable` from `django_service_specs` when the kernel is installed (the `[specs]` or `[mcp]` extra)
-  ([a denial is not a tool failure](#a-denial-is-not-a-tool-failure)). A tuple
-  that leaves them out converts denials again, so re-list each one your project
-  can raise.
+  `django.core.exceptions.PermissionDenied`, and `NotPermitted` from
+  `django_service_specs` when the kernel is installed (the `[specs]` or `[mcp]`
+  extra) ([a denial about a row is not a tool failure](#a-denial-about-a-row-is-not-a-tool-failure)).
+  A tuple that leaves them out converts denials again, so re-list each one your
+  project can raise. A denial about the caller is answered whichever base you
+  list.
 - **It ends the run for every `UnexpectedModelBehavior` a tool raises**, not
   only for its own spent budget: a tool that lets a sub-agent's exhausted
   budget propagate ends the run too. The two cannot be told apart by type or
   `__cause__`: both are `UnexpectedModelBehavior` with a `ModelRetry` cause.
 
-### A denial is not a tool failure
+### A denial about a row is not a tool failure
 
-An authorization refusal passes through untouched and ends the run, exactly as
-it would with the policy off. Three classes are in the default set, because
-Django's and the kernel's are unrelated:
+A refusal that could tell the model a row exists ends the run, exactly as it
+would with the policy off. A refusal about the caller cannot, so it reaches the
+model as a failed result and the run goes on.
 
+**Answered, the run continues.** The model reads `The <tool> tool refused the
+call: <message>`, where the message is the refusal's own, whatever
+`include_detail` says, and the policy logs one warning line with no traceback:
+
+- `django_service_specs.PermissionCheckDenied` with `stage` `"caller"`: a
+  declared check's `has_permission` answered `False`, before any row was looked
+  up. An outsider, or a run with no club, learns nothing by trying another id,
+  and ending the run would cost the user the whole turn for a sentence the model
+  can relay.
+- The same class with `stage` `"scope"`: `has_scope_permission` refused the
+  collection the call reads.
+- `django_service_specs.PrincipalUnavailable`: the acting principal cannot act
+  at all, such as a deactivated account, refused before any check.
+
+django-spec-rest's `DRFPermissionCheckDenied` and
+`DRFPermissionCheckNotAuthenticated` subclass `PermissionCheckDenied` and carry
+its stage, `"caller"` from a DRF permission class's `has_permission` and
+`"target"` from its `has_object_permission`, so a spec checked through
+`DRFPermissionCheck` is answered the same way with nothing to configure.
+
+**Ending the run**, in the default set:
+
+- `PermissionCheckDenied` with `stage` `"target"`: `has_object_permission`
+  refused the row the call acts on. Converted, it would leave the model free to
+  call the same tool on the next id, and a refusal stays distinguishable from a
+  missing row, so a sweep over ids turns the permission boundary into an
+  existence oracle over rows the acting user cannot read, inside one turn,
+  spending no retry budget, bounded by nothing `build_agent` sets.
+- `PermissionCheckDenied` with no stage, built by hand: the stricter case.
+- A bare `django_service_specs.NotPermitted`: a grant or a seeds carrier that does
+  not cover the call, a service's own refusal, or a check (a DRF permission
+  class among them) that raises its own denial. None says which question it
+  answers, so none can be told apart from a refusal about a row.
 - `django.core.exceptions.PermissionDenied`, always. The
   [MCP bridge](integrations.md) raises it for a permission refusing the user
-  (JSON-RPC `-32006`).
-- `django_service_specs.NotPermitted`, when the kernel is installed (the
-  `[specs]` or `[mcp]` extra); the kernel's dispatch raises it when a permission check
-  refuses the principal.
-- `django_service_specs.PrincipalUnavailable`, with it; the kernel raises it for
-  a principal that cannot act at all, such as a deactivated account.
+  (JSON-RPC `-32006`), whose stage the wire does not carry.
 
-Converting one would leave the run alive with the model free to try the next
-row, and a converted denial stays distinguishable from a missing row. A sweep
-over ids therefore turns the permission boundary into an existence oracle over
-rows the acting user cannot read — inside a single turn, spending no retry
-budget, bounded by nothing `build_agent` sets.
+**Only the dispatched spec's own check counts.** A service that dispatches
+another spec inside its own call can let that spec's `PermissionCheckDenied`
+propagate, and its stage answers a question about the inner call's rows, not the
+tool's. `SpecToolset` re-raises a denial whose `spec` is not the tool's own as a
+bare `NotPermitted` with the same message, so it ends the run.
 
 A tool of your own that calls into another stack may raise that stack's refusal
-class, which is in none of the above. Name it in `reraise=`, with the three
-above, to keep it exempt.
+class, which is in none of the above. Name it in `reraise=`, with the two
+classes above, to keep it exempt.
 
-A missing row and a converted denial share an `outcome` — both are `failed` —
-so the two are not told apart by the result's *shape*. They are still told apart
-by its *words*: one says the row is not there and the other says the tool
-failed. An oracle needs one bit, and a message is a place to find one.
+A missing row and a converted target denial would share an `outcome` — both are
+`failed` — so the two are not told apart by the result's *shape*. They are still
+told apart by its *words*: one says the row is not there and the other says the
+tool failed. An oracle needs one bit, and a message is a place to find one.
 
 The set is a project decision:
 
 ```python
 ToolFailureConfig(reraise=())  # convert everything, denials included
 ToolFailureConfig(reraise=(PermissionDenied, LookupError))
+ToolFailureConfig(reraise=(PermissionDenied, NotPermitted, PermissionCheckDenied))
 ```
+
+The last also ends the run on a caller's denial. A denial about the caller is
+answered unless `reraise` names its own class, `PermissionCheckDenied` or
+`PrincipalUnavailable` (or a subclass the error is): naming `NotPermitted`, its
+base, is not enough, so a set that only adds a class to the default keeps the
+answer. With the policy off (`enabled=False`) every denial ends the run.
 
 ## A run that loops
 

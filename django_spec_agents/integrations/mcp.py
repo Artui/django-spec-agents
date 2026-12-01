@@ -199,7 +199,8 @@ class MCPToolset(AbstractToolset[Any]):
       model reads the sentence and the call is recorded ``outcome="failed"``;
     - a permission refusing the user (``-32006``) raises Django's
       ``PermissionDenied``, which ``ToolFailurePolicy`` passes through by
-      default, so the run ends;
+      default, so the run ends: the wire carries no stage, so a refusal of the
+      caller cannot be told from one of a row;
     - every other protocol fault raises ``RuntimeError``: auth, rate limits,
       and an internal error (``-32603``), which is also the answer to a
       service asking for an input its spec does not declare in ``reads=``,

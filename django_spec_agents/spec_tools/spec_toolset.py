@@ -36,6 +36,7 @@ from django_service_specs import (
     NotPermitted,
     OutputPage,
     Parameter,
+    PermissionCheckDenied,
     PoolSeeds,
     PrincipalUnavailable,
     ProgressReporter,
@@ -947,13 +948,17 @@ class SpecToolset(AbstractToolset[Any]):
                 label=name,
                 extra=_run_extra(ctx),
             )
-        except (NotPermitted, PrincipalUnavailable, PermissionDenied):
+        except (NotPermitted, PrincipalUnavailable, PermissionDenied) as exc:
+            stage = getattr(exc, "stage", None)
             logger.warning(
-                "Permission denied calling tool %r on toolset %r",
+                "Permission denied calling tool %r on toolset %r (stage %s)",
                 name,
                 self._id,
+                stage,
                 extra=_run_extra(ctx),
             )
+            if isinstance(exc, PermissionCheckDenied) and exc.spec is not kernel_spec(spec):
+                raise NotPermitted(str(exc)) from exc
             raise
         logger.debug(
             "Tool %r on toolset %r took %.1f ms",

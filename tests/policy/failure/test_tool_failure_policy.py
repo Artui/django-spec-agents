@@ -9,7 +9,12 @@ from unittest import mock
 
 import pytest
 from django.core.exceptions import PermissionDenied as DjangoPermissionDenied
-from django_service_specs import NotPermitted, PrincipalUnavailable
+from django_service_specs import (
+    NotPermitted,
+    PermissionCheck,
+    PermissionCheckDenied,
+    PrincipalUnavailable,
+)
 from pydantic_ai import Agent, ModelRetry, RunContext
 from pydantic_ai.capabilities import AbstractCapability, CapabilityOrdering
 from pydantic_ai.exceptions import ToolFailed, UnexpectedModelBehavior
@@ -523,6 +528,17 @@ async def test_a_model_retry_still_reaches_the_model_as_a_retry() -> None:
     assert len(calls) == 2
 
 
+class _Refuses(PermissionCheck):
+    message = "Join a club first."
+
+    def has_permission(self, principal: Any, spec: Any) -> bool:
+        return False
+
+
+def _denied(stage: Any) -> PermissionCheckDenied:
+    return PermissionCheckDenied(check=_Refuses(), spec=None, stage=stage)
+
+
 class TestAuthorizationIsNotAToolFailure:
     """A denial is the one failure the policy must not absorb."""
 
@@ -550,8 +566,17 @@ class TestAuthorizationIsNotAToolFailure:
             pytest.param(DjangoPermissionDenied("not yours"), None, id="django-denial"),
             # The kernel's refusals are not Django's class, so a spec must still end the run.
             pytest.param(NotPermitted("not yours"), None, id="kernel-not-permitted"),
+            pytest.param(_denied("target"), None, id="target-stage"),
+            pytest.param(_denied(None), None, id="no-stage"),
             pytest.param(
-                PrincipalUnavailable("deactivated"), None, id="kernel-principal-unavailable"
+                _denied("caller"),
+                ToolFailureConfig(reraise=(PermissionCheckDenied,)),
+                id="project-reraise-caller",
+            ),
+            pytest.param(
+                PrincipalUnavailable("deactivated"),
+                ToolFailureConfig(reraise=(PrincipalUnavailable,)),
+                id="project-reraise-principal",
             ),
             pytest.param(
                 LookupError("tenant missing"),
@@ -589,6 +614,32 @@ class TestAuthorizationIsNotAToolFailure:
 
         assert _tool_returns(result)[0].outcome == "failed"
 
+    @pytest.mark.parametrize(
+        ("error", "message"),
+        [
+            pytest.param(_denied("caller"), "Join a club first.", id="caller-stage"),
+            pytest.param(_denied("scope"), "Join a club first.", id="scope-stage"),
+            pytest.param(PrincipalUnavailable("deactivated"), "deactivated", id="no-principal"),
+        ],
+    )
+    async def test_a_denial_about_the_caller_is_a_failed_result_carrying_its_message(
+        self, error: BaseException, message: str
+    ) -> None:
+        result = await self._denying_agent(error).run("go", deps=AgentDeps(user=None))
+
+        answer = _tool_returns(result)[0]
+        assert answer.outcome == "failed"
+        assert answer.content == f"The get_invoice tool refused the call: {message}"
+
+    async def test_a_denial_about_the_caller_is_not_logged_as_a_failure(
+        self, caplog: pytest.LogCaptureFixture
+    ) -> None:
+        with caplog.at_level(logging.DEBUG, logger="django_pydantic_agent.failure"):
+            await self._denying_agent(_denied("caller")).run("go", deps=AgentDeps(user=None))
+
+        assert [r.exc_info for r in caplog.records] == [None]
+        assert "refused the call" in caplog.records[0].getMessage()
+
 
 async def _handle(policy: ToolFailurePolicy, error: Exception) -> None:
     await policy.on_tool_execute_error(
@@ -609,11 +660,7 @@ def test_the_default_set_is_djangos_denial_and_the_kernels() -> None:
         "rest_framework.exceptions": exceptions,
     }
     with mock.patch.dict(sys.modules, stack):
-        assert failure_policy_module._denial_types() == (
-            DjangoPermissionDenied,
-            NotPermitted,
-            PrincipalUnavailable,
-        )
+        assert failure_policy_module._denial_types() == (DjangoPermissionDenied, NotPermitted)
 
 
 async def test_the_default_set_survives_the_kernel_not_being_installed() -> None:
@@ -629,3 +676,24 @@ async def test_the_default_set_survives_the_kernel_not_being_installed() -> None
 
     with pytest.raises(ToolFailed):
         await _handle(policy, PrincipalUnavailable("nope"))
+
+    with pytest.raises(ToolFailed, match="returned no result"):
+        await _handle(policy, _denied("caller"))
+
+
+async def test_an_emptied_reraise_set_still_answers_a_caller_denial_with_its_message() -> None:
+    with pytest.raises(ToolFailed, match="refused the call: Join a club first."):
+        await _handle(ToolFailurePolicy(ToolFailureConfig(reraise=())), _denied("caller"))
+
+    with pytest.raises(ToolFailed, match="returned no result"):
+        await _handle(ToolFailurePolicy(ToolFailureConfig(reraise=())), _denied("target"))
+
+
+async def test_a_reraise_set_naming_only_a_base_still_answers_a_caller_denial() -> None:
+    policy = ToolFailurePolicy(ToolFailureConfig(reraise=(NotPermitted, PrincipalUnavailable)))
+
+    with pytest.raises(ToolFailed, match="refused the call: Join a club first."):
+        await _handle(policy, _denied("caller"))
+
+    with pytest.raises(PermissionCheckDenied):
+        await _handle(policy, _denied("target"))

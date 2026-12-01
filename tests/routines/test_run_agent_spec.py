@@ -208,7 +208,7 @@ def test_the_kernel_still_refuses_a_preapproved_tool_the_principal_may_not_call(
 
     assert ran == []
     assert worker.rows[run_id].state == "SUCCEEDED"
-    assert worker.rows[run_id].output["outcome"] == "error"
+    assert worker.rows[run_id].output["outcome"] == "completed"
 
 
 def test_a_firing_past_its_timeout_ends_timed_out(member: AbstractBaseUser) -> None:

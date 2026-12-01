@@ -40,12 +40,17 @@ class ToolFailureConfig:
 
     ``None`` means the built-in set: an authorization refusal, in each flavour
     this package's stack raises it — ``django.core.exceptions``'
-    ``PermissionDenied``, and ``django_service_specs``' ``NotPermitted`` and
-    ``PrincipalUnavailable`` when the kernel is installed. Pass a tuple to
-    replace that set wholesale, or ``()`` to convert every exception. Replacing
-    means re-listing each of those classes your project can raise to keep
-    denials exempt, and it is how a project whose own stack raises another
-    refusal class keeps that one exempt too.
+    ``PermissionDenied``, and ``django_service_specs``' ``NotPermitted`` when the
+    kernel is installed. Pass a tuple to replace that set wholesale, or ``()``
+    to convert every exception. Replacing means re-listing each of those classes
+    your project can raise to keep denials exempt, and it is how a project whose
+    own stack raises another refusal class keeps that one exempt too.
+
+    **A denial about the caller is answered, not raised.** A
+    ``PermissionCheckDenied`` with stage ``caller`` or ``scope``, and a
+    ``PrincipalUnavailable``, reach the model as a failed result carrying the
+    refusal's message, unless this tuple names that class itself (or a subclass
+    the error is); naming ``NotPermitted``, the base, is not enough.
 
     **A spent tool retry budget.** Add ``UnexpectedModelBehavior`` (from
     ``pydantic_ai.exceptions``) to end the run when a tool's own ``ModelRetry``
@@ -54,13 +59,13 @@ class ToolFailureConfig:
     a sub-agent's exhausted budget the tool propagates, and ``__cause__``
     cannot tell the two apart.
 
-    **Why a denial is not a tool failure.** A converted denial leaves the run
-    alive and the model free to call the same tool on the next row, while a
-    failed result stays distinguishable from a "not found" one — so a sweep over
-    ids turns a permission boundary into an existence oracle inside a single
-    turn. A ``ToolFailed`` spends no retry budget, so nothing bounds the sweep
-    but run-level ``UsageLimits``. Refusing to run is the *answer* to a denied
-    call, not a fault to route around."""
+    **Why a denial about a row is not a tool failure.** A converted denial
+    leaves the run alive and the model free to call the same tool on the next
+    row, while a failed result stays distinguishable from a "not found" one — so
+    a sweep over ids turns a permission boundary into an existence oracle inside
+    a single turn. A ``ToolFailed`` spends no retry budget, so nothing bounds the
+    sweep but run-level ``UsageLimits``. A denial about the caller is answered
+    before any row is looked up, so it reveals nothing a sweep could use."""
 
 
 __all__ = ["ToolFailureConfig"]

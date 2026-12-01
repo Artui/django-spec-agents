@@ -310,7 +310,7 @@ not only the newest. It returns at the run's first stop, presenting `{thread_id,
 | `completed` | The run ended with an answer |
 | `waiting` | A gated call the routine did not pre-approve parked the thread; `waiting` lists each call it parked on |
 | `timed_out` | The run passed `timeout`; what it produced is kept |
-| `error` | The run failed, a refused tool call included |
+| `error` | The run failed, a tool call refused about a row included |
 
 Each is a firing that ran, so the task ends `SUCCEEDED` whatever the outcome. A parked
 thread is resumed by a person on its approval card, never by the queue.
@@ -323,7 +323,9 @@ The run is composed with three things beside the mount's own:
   `answered_by: "routine:<pk>"`. A tool granted ungated and declared destructive since is
   not among them, so its call parks. The approval is the only step it skips: the kernel's
   own authorization still runs, so a pre-approved spec tool the principal may not call is
-  refused, and the run ends `error`.
+  refused. A refusal of the caller reaches the model as a failed result and the run goes
+  on; a refusal about a row ends it `error`
+  ([which denials end the run](policy.md#a-denial-about-a-row-is-not-a-tool-failure)).
 - The grant, recorded on the thread: the firing's first request carries, under
   `ROUTINE_GRANT_KEY` in its `metadata`, the routine's id, its last edit (`updated_at`), the
   `answered_by` mark and the pre-approved tools as granted, each with its pinned flag.
