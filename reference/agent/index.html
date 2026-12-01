@@ -3040,10 +3040,24 @@ on the model that answered, across later runs continuing the stored history.</p>
 <p>Server-side tools execute server-side, so their JSON Schema never reaches the
 browser and a web component cannot read an <code>x-summary</code> off it. This catalog
 is that channel: the component fetches it and maps tool name to label.</p>
-<p>Each entry is <code>{"name", "summary", "description"?}</code>. <code>summary</code> is always
-present, resolved from <code>@tool(summary=...)</code> for registry tools and from
-<code>display_name</code> then <code>title</code> for an MCP server's, falling back to a
-prettified name. <code>description</code> is carried through when the source has one.</p>
+<p>Each entry is
+<code>{"name", "summary", "summary_template"?, "description"?, "arguments"?}</code>.
+<code>summary</code> is always present, resolved from <code>@tool(summary=...)</code> for
+registry tools and from <code>display_name</code> then <code>title</code> for an MCP server's,
+falling back to a prettified name. <code>summary_template</code> is a registry tool's
+<code>@tool(summary_template=...)</code>, present only when set, and <code>description</code> is
+carried through when the source has one.</p>
+<p><code>arguments</code> maps a top-level argument to what its input schema says about
+showing it, and nothing else: its <code>title</code>, its <code>format</code>, its choices as
+<code>oneOf: [{"const", "title"?}]</code> and <code>x-hidden: true</code>. The schema is the
+registry binding's <code>input_schema</code>, or the kernel's
+<code>spec_caller_input_schema</code> for an MCP server's tool (under the server's
+<code>pool_seeds</code> and the binding's <code>server_arguments</code>) and for a service
+spec. A <code>$ref</code> and a nullable union are read through. A title that only
+prettifies the key, as pydantic's are, is left out, and so are choices
+whose titles only repeat their values. Lazy strings are rendered in the
+language active now. An argument with nothing to say is left out, and an
+entry with no such argument has no <code>arguments</code> key.</p>
 <p><strong>The catalog covers these sources and no others.</strong> A tool attached through
 a transport's <code>capabilities=</code> / <code>toolsets=</code> is not listed and its card
 falls back to a prettified name — a degraded label, not a broken call.

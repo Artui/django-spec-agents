@@ -1664,8 +1664,8 @@ project with its own <code>deps_factory</code> must put the request there too, o
 </thead>
 <tbody>
 <tr>
-<td><code>start_session(agent, prompt)</code></td>
-<td>Starts a child on one of <code>agents</code> and returns a receipt</td>
+<td><code>start_session(agent, prompt, connectors=None)</code></td>
+<td>Starts a child on one of <code>agents</code> and returns a receipt; the child gets the tools of the <a href="../connectors/">connectors</a> <code>connectors</code> names, by prefix, and of no other</td>
 </tr>
 <tr>
 <td><code>list_tasks()</code></td>

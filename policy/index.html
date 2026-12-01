@@ -1984,7 +1984,9 @@ rule: a model's <code>no</code> runs the call, and no person sees it. The review
 so every call it does not clear still reaches the person, and the audit record names
 the reviewer for every call it cleared. It is a filter on what a person is asked, not
 a security boundary: a tool that destroys data, spends money or exposes secrets still
-needs its own authorization.</p>
+needs its own authorization. A <a href="../connectors/">connector</a>'s tool is the exception the
+reviewer never answers: only a person approves one, so a reviewer's approval of a
+connector call, even under <code>"all"</code>, fails the call.</p>
 </div>
 <h2 id="what-a-raising-tool-costs">What a raising tool costs<a class="headerlink" href="#what-a-raising-tool-costs" title="Permanent link">&para;</a></h2>
 <p>Without a policy, a tool that raises ends the run. The transport emits

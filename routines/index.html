@@ -1786,7 +1786,9 @@ or edited, and that edit is where a person approves it.</p>
 <p>The grant pins each tool's flag. <code>pin_preapproved_tools(guard, tool_defs, names)</code> asks
 the agent's <code>ToolGuard.requires_approval</code> about each named definition and records the
 answer as <code>destructive</code>. A name none of <code>tool_defs</code> carries raises
-<code>InvalidRoutineError</code>, so a typo is never recorded as a grant. <code>create_routine</code> and
+<code>InvalidRoutineError</code>, so a typo is never recorded as a grant, and so does a
+<a href="../connectors/">connector</a>'s tool, which only a person approves (no routine, reviewer or
+other grant). <code>create_routine</code> and
 <code>update_routine</code> pin through it, checking every granted name against the agent's tools
 on each write. While the agent stays the same, an update keeps the flag already pinned
 for a tool the routine held, so an unrelated edit never re-approves a tool declared

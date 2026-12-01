@@ -1047,6 +1047,17 @@
 </li>
         
           <li class="md-nav__item">
+  <a href="#django_spec_agents.ToolSpec.summary_template" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        summary_template
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
   <a href="#django_spec_agents.ToolSpec.schema_strategy" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -1262,6 +1273,62 @@
     <span class="md-ellipsis">
       
         X_SUMMARY_KEY
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#django_spec_agents.types.x_summary_template_key" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        x_summary_template_key
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="x_summary_template_key">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#django_spec_agents.types.x_summary_template_key.X_SUMMARY_TEMPLATE_KEY" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        X_SUMMARY_TEMPLATE_KEY
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#django_spec_agents.types.x_hidden_key" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        x_hidden_key
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="x_hidden_key">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#django_spec_agents.types.x_hidden_key.X_HIDDEN_KEY" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        X_HIDDEN_KEY
       
     </span>
   </a>
@@ -1996,6 +2063,17 @@
 </li>
         
           <li class="md-nav__item">
+  <a href="#django_spec_agents.ToolSpec.summary_template" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        summary_template
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
   <a href="#django_spec_agents.ToolSpec.schema_strategy" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -2223,6 +2301,62 @@
 </li>
       
         <li class="md-nav__item">
+  <a href="#django_spec_agents.types.x_summary_template_key" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        x_summary_template_key
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="x_summary_template_key">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#django_spec_agents.types.x_summary_template_key.X_SUMMARY_TEMPLATE_KEY" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        X_SUMMARY_TEMPLATE_KEY
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#django_spec_agents.types.x_hidden_key" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        x_hidden_key
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="x_hidden_key">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#django_spec_agents.types.x_hidden_key.X_HIDDEN_KEY" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        X_HIDDEN_KEY
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+      
+        <li class="md-nav__item">
   <a href="#django_spec_agents.types.destructive_metadata_key" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -2386,8 +2520,9 @@ offers the model for a registry tool is pydantic-ai's own, whichever is set.</p>
             </td>
             <td>
               <div class="doc-md-description">
-                <p>when <code>spec.name</code> is already registered, or its
-<code>schema_strategy</code> is not a <code>SchemaStrategy</code>.</p>
+                <p>when <code>spec.name</code> is already registered, its
+<code>schema_strategy</code> is not a <code>SchemaStrategy</code>, or a
+<code>summary_template</code> placeholder names no parameter.</p>
               </div>
             </td>
           </tr>
@@ -2527,8 +2662,9 @@ parameter and no <code>ctx</code> was given.</p>
 </span><span id="__span-0-7"><a id="__codelineno-0-7" name="__codelineno-0-7" href="#__codelineno-0-7"></a>    <span class="n">category</span><span class="p">:</span> <span class="n">ToolCategory</span> <span class="o">=</span> <span class="n">ToolCategory</span><span class="o">.</span><span class="n">OTHER</span><span class="p">,</span>
 </span><span id="__span-0-8"><a id="__codelineno-0-8" name="__codelineno-0-8" href="#__codelineno-0-8"></a>    <span class="n">confirm</span><span class="p">:</span> <span class="nb">str</span> <span class="o">|</span> <span class="kc">None</span> <span class="o">=</span> <span class="kc">None</span><span class="p">,</span>
 </span><span id="__span-0-9"><a id="__codelineno-0-9" name="__codelineno-0-9" href="#__codelineno-0-9"></a>    <span class="n">summary</span><span class="p">:</span> <span class="nb">str</span> <span class="o">|</span> <span class="kc">None</span> <span class="o">=</span> <span class="kc">None</span><span class="p">,</span>
-</span><span id="__span-0-10"><a id="__codelineno-0-10" name="__codelineno-0-10" href="#__codelineno-0-10"></a>    <span class="n">schema_strategy</span><span class="p">:</span> <span class="n">SchemaStrategy</span> <span class="o">|</span> <span class="kc">None</span> <span class="o">=</span> <span class="kc">None</span><span class="p">,</span>
-</span><span id="__span-0-11"><a id="__codelineno-0-11" name="__codelineno-0-11" href="#__codelineno-0-11"></a><span class="p">)</span> <span class="o">-&gt;</span> <span class="n">Callable</span><span class="p">[[</span><span class="n">F</span><span class="p">],</span> <span class="n">F</span><span class="p">]</span>
+</span><span id="__span-0-10"><a id="__codelineno-0-10" name="__codelineno-0-10" href="#__codelineno-0-10"></a>    <span class="n">summary_template</span><span class="p">:</span> <span class="nb">str</span> <span class="o">|</span> <span class="kc">None</span> <span class="o">=</span> <span class="kc">None</span><span class="p">,</span>
+</span><span id="__span-0-11"><a id="__codelineno-0-11" name="__codelineno-0-11" href="#__codelineno-0-11"></a>    <span class="n">schema_strategy</span><span class="p">:</span> <span class="n">SchemaStrategy</span> <span class="o">|</span> <span class="kc">None</span> <span class="o">=</span> <span class="kc">None</span><span class="p">,</span>
+</span><span id="__span-0-12"><a id="__codelineno-0-12" name="__codelineno-0-12" href="#__codelineno-0-12"></a><span class="p">)</span> <span class="o">-&gt;</span> <span class="n">Callable</span><span class="p">[[</span><span class="n">F</span><span class="p">],</span> <span class="n">F</span><span class="p">]</span>
 </span></code></pre></div>
 
     <div class="doc doc-contents first">
@@ -2536,8 +2672,9 @@ parameter and no <code>ctx</code> was given.</p>
         <p>Register the decorated callable on <code>registry</code> as a tool.</p>
 <p><code>name</code> defaults to the function's name and <code>description</code> to the first
 paragraph of its docstring. <code>confirm</code> is the confirmation prompt for a
-destructive tool and <code>summary</code> a short display label; both reach the client
-as the matching <code>x-*</code> schema key. <code>schema_strategy</code> overrides the
+destructive tool, <code>summary</code> a short display label and <code>summary_template</code>
+a label with <code>{name}</code> placeholders filled from the call's arguments; each
+reaches the client as the matching <code>x-*</code> schema key. <code>schema_strategy</code> overrides the
 registry's for this tool's schema; <code>None</code> keeps the registry's.</p>
 
 
@@ -2769,6 +2906,34 @@ instead of the raw tool name.</p>
 
 
 
+<h3 id="django_spec_agents.ToolSpec.summary_template" class="doc doc-heading">
+            <span class="doc doc-object-name doc-attribute-name">summary_template</span>
+
+
+  <span class="doc doc-labels">
+      <small class="doc doc-label doc-label-class-attribute"><code>class-attribute</code></small>
+      <small class="doc doc-label doc-label-instance-attribute"><code>instance-attribute</code></small>
+  </span>
+
+<a href="#django_spec_agents.ToolSpec.summary_template" class="headerlink" title="Permanent link">&para;</a></h3>
+<div class="language-python doc-signature highlight"><pre><span></span><code><span id="__span-0-1"><a id="__codelineno-0-1" name="__codelineno-0-1" href="#__codelineno-0-1"></a><span class="n">summary_template</span><span class="p">:</span> <span class="nb">str</span> <span class="o">|</span> <span class="kc">None</span> <span class="o">=</span> <span class="kc">None</span>
+</span></code></pre></div>
+
+    <div class="doc doc-contents ">
+
+        <p>A label with <code>{name}</code> placeholders, stamped as <code>x-summary-template</code>,
+which a client fills from the call's arguments and falls back to <code>summary</code>
+when it cannot. Every placeholder must name a parameter of <code>fn</code>; the
+registry refuses the tool otherwise.</p>
+
+    </div>
+
+</div>
+
+<div class="doc doc-object doc-attribute">
+
+
+
 <h3 id="django_spec_agents.ToolSpec.schema_strategy" class="doc doc-heading">
             <span class="doc doc-object-name doc-attribute-name">schema_strategy</span>
 
@@ -2873,8 +3038,9 @@ so a tool listing does not re-introspect on every request.</p>
 </span><span id="__span-0-5"><a id="__codelineno-0-5" name="__codelineno-0-5" href="#__codelineno-0-5"></a>    <span class="n">category</span><span class="p">:</span> <span class="n">ToolCategory</span> <span class="o">=</span> <span class="n">ToolCategory</span><span class="o">.</span><span class="n">OTHER</span><span class="p">,</span>
 </span><span id="__span-0-6"><a id="__codelineno-0-6" name="__codelineno-0-6" href="#__codelineno-0-6"></a>    <span class="n">confirm</span><span class="p">:</span> <span class="nb">str</span> <span class="o">|</span> <span class="kc">None</span> <span class="o">=</span> <span class="kc">None</span><span class="p">,</span>
 </span><span id="__span-0-7"><a id="__codelineno-0-7" name="__codelineno-0-7" href="#__codelineno-0-7"></a>    <span class="n">summary</span><span class="p">:</span> <span class="nb">str</span> <span class="o">|</span> <span class="kc">None</span> <span class="o">=</span> <span class="kc">None</span><span class="p">,</span>
-</span><span id="__span-0-8"><a id="__codelineno-0-8" name="__codelineno-0-8" href="#__codelineno-0-8"></a>    <span class="n">schema_strategy</span><span class="p">:</span> <span class="n">SchemaStrategy</span> <span class="o">=</span> <span class="n">SchemaStrategy</span><span class="o">.</span><span class="n">HAND_BUILT</span><span class="p">,</span>
-</span><span id="__span-0-9"><a id="__codelineno-0-9" name="__codelineno-0-9" href="#__codelineno-0-9"></a><span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">dict</span><span class="p">[</span><span class="nb">str</span><span class="p">,</span> <span class="n">Any</span><span class="p">]</span>
+</span><span id="__span-0-8"><a id="__codelineno-0-8" name="__codelineno-0-8" href="#__codelineno-0-8"></a>    <span class="n">summary_template</span><span class="p">:</span> <span class="nb">str</span> <span class="o">|</span> <span class="kc">None</span> <span class="o">=</span> <span class="kc">None</span><span class="p">,</span>
+</span><span id="__span-0-9"><a id="__codelineno-0-9" name="__codelineno-0-9" href="#__codelineno-0-9"></a>    <span class="n">schema_strategy</span><span class="p">:</span> <span class="n">SchemaStrategy</span> <span class="o">=</span> <span class="n">SchemaStrategy</span><span class="o">.</span><span class="n">HAND_BUILT</span><span class="p">,</span>
+</span><span id="__span-0-10"><a id="__codelineno-0-10" name="__codelineno-0-10" href="#__codelineno-0-10"></a><span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">dict</span><span class="p">[</span><span class="nb">str</span><span class="p">,</span> <span class="n">Any</span><span class="p">]</span>
 </span></code></pre></div>
 
     <div class="doc doc-contents first">
@@ -2882,16 +3048,21 @@ so a tool listing does not re-introspect on every request.</p>
         <p>Derive a JSON Schema object from <code>fn</code>'s parameters.</p>
 <p><code>schema_strategy</code> picks the derivation. The default,
 <code>SchemaStrategy.HAND_BUILT</code>, covers <code>str</code>, <code>int</code>, <code>float</code>,
-<code>bool</code>, <code>list[T]</code>, <code>dict[str, Any]</code> and <code>X | None</code> unions, and
-reads <code>Annotated[T, ...]</code> as <code>T</code> plus what its metadata maps to: a
-<code>Field</code>'s <code>description</code>, <code>title</code> and <code>examples</code>, and the bounds of a
-<code>Field</code> or of <code>annotated_types</code> metadata. A string or forward reference
+<code>bool</code>, <code>list[T]</code>, <code>dict[str, Any]</code> and <code>X | None</code> unions, a
+<code>date</code> or <code>datetime</code> (a string with a <code>format</code>), and an <code>Enum</code>
+(Django choices included) or <code>Literal</code> as <code>oneOf</code> a <code>const</code> and a
+<code>title</code> per value, a lazy choice label kept lazy. It reads
+<code>Annotated[T, ...]</code> as <code>T</code> plus what its metadata maps to: a
+<code>Field</code>'s <code>description</code>, <code>title</code>, <code>examples</code> and an <code>x-hidden</code>
+in its <code>json_schema_extra</code>, and the bounds of a <code>Field</code> or of
+<code>annotated_types</code> metadata. A string or forward reference
 nested in an annotation is resolved in the globals the top level is
 evaluated in. Anything richer, or a nested reference that does not resolve,
 falls back to an empty fragment, imposing no type constraint but staying
 wire-valid; so
 does a bound that is not an <code>int</code> or <code>float</code> (a <code>Decimal</code>, a
-<code>date</code>), and <code>examples</code> that do not serialise to JSON. An annotation
+<code>date</code>), <code>examples</code> that do not serialise to JSON, and an enum with a
+value that does not. An annotation
 that does not evaluate at the top level raises <code>NameError</code> under either
 strategy, from <code>inspect.signature</code>.</p>
 <p><code>SchemaStrategy.PYDANTIC</code> builds a pydantic model over the same
@@ -2900,9 +3071,10 @@ does, keyed by parameter name rather than a <code>Field</code> alias, and raises
 where pydantic does: on a type it cannot schematise, an
 unresolvable reference (<code>NameError</code>), or a parameter pydantic would not
 hold as a field (<code>TypeError</code>).</p>
-<p><code>destructive</code> / <code>category</code> / <code>confirm</code> / <code>summary</code> are stamped at the
-schema root as the matching <code>x-*</code> extension keys, which AG-UI passes
-through verbatim to the client.</p>
+<p><code>destructive</code> / <code>category</code> / <code>confirm</code> / <code>summary</code> /
+<code>summary_template</code> are stamped at the schema root as the matching <code>x-*</code>
+extension keys, which AG-UI passes through verbatim to the client. Every
+<code>{name}</code> placeholder in <code>summary_template</code> must name an argument.</p>
 <p>A leading <code>ctx: RunContext[...]</code> parameter is <strong>not</strong> an argument and is
 left out. Pydantic-AI fills it from the run — it is how a tool reaches the
 acting user — so advertising it would ask the model to invent a value for
@@ -2924,7 +3096,8 @@ something it cannot supply.</p>
             </td>
             <td>
               <div class="doc-md-description">
-                <p>when <code>schema_strategy</code> is not a <code>SchemaStrategy</code>.</p>
+                <p>when <code>schema_strategy</code> is not a <code>SchemaStrategy</code>, or a
+<code>summary_template</code> placeholder names no argument.</p>
               </div>
             </td>
           </tr>
@@ -3295,6 +3468,137 @@ only place its author said so.</p>
 
 <a href="#django_spec_agents.types.x_summary_key.X_SUMMARY_KEY" class="headerlink" title="Permanent link">&para;</a></h3>
 <div class="language-python doc-signature highlight"><pre><span></span><code><span id="__span-0-1"><a id="__codelineno-0-1" name="__codelineno-0-1" href="#__codelineno-0-1"></a><span class="n">X_SUMMARY_KEY</span> <span class="o">=</span> <span class="s1">'x-summary'</span>
+</span></code></pre></div>
+
+    <div class="doc doc-contents ">
+
+    </div>
+
+</div>
+
+
+
+
+
+
+  </div>
+
+    </div>
+
+</div>
+
+<div class="doc doc-object doc-module">
+
+
+
+<h2 id="django_spec_agents.types.x_summary_template_key" class="doc doc-heading">
+            <span class="doc doc-object-name doc-module-name">x_summary_template_key</span>
+
+
+<a href="#django_spec_agents.types.x_summary_template_key" class="headerlink" title="Permanent link">&para;</a></h2>
+
+    <div class="doc doc-contents first">
+
+        <p><code>x-summary-template</code>: a label with <code>{name}</code> placeholders, stamped at the schema root.</p>
+<p>A client fills each placeholder from the call's top-level argument of that name and
+keeps <code>x-summary</code> when it cannot.</p>
+
+
+
+
+
+
+
+
+
+
+<div class="doc doc-children">
+
+
+
+
+
+
+
+<div class="doc doc-object doc-attribute">
+
+
+
+<h3 id="django_spec_agents.types.x_summary_template_key.X_SUMMARY_TEMPLATE_KEY" class="doc doc-heading">
+            <span class="doc doc-object-name doc-attribute-name">X_SUMMARY_TEMPLATE_KEY</span>
+
+
+  <span class="doc doc-labels">
+      <small class="doc doc-label doc-label-module-attribute"><code>module-attribute</code></small>
+  </span>
+
+<a href="#django_spec_agents.types.x_summary_template_key.X_SUMMARY_TEMPLATE_KEY" class="headerlink" title="Permanent link">&para;</a></h3>
+<div class="language-python doc-signature highlight"><pre><span></span><code><span id="__span-0-1"><a id="__codelineno-0-1" name="__codelineno-0-1" href="#__codelineno-0-1"></a><span class="n">X_SUMMARY_TEMPLATE_KEY</span> <span class="o">=</span> <span class="s1">'x-summary-template'</span>
+</span></code></pre></div>
+
+    <div class="doc doc-contents ">
+
+    </div>
+
+</div>
+
+
+
+
+
+
+  </div>
+
+    </div>
+
+</div>
+
+<div class="doc doc-object doc-module">
+
+
+
+<h2 id="django_spec_agents.types.x_hidden_key" class="doc doc-heading">
+            <span class="doc doc-object-name doc-module-name">x_hidden_key</span>
+
+
+<a href="#django_spec_agents.types.x_hidden_key" class="headerlink" title="Permanent link">&para;</a></h2>
+
+    <div class="doc doc-contents first">
+
+        <p><code>x-hidden</code>: a property a readable view leaves out, stamped on that property.</p>
+<p>Set with <code>Field(json_schema_extra={"x-hidden": True})</code>; a raw view still shows it.</p>
+
+
+
+
+
+
+
+
+
+
+<div class="doc doc-children">
+
+
+
+
+
+
+
+<div class="doc doc-object doc-attribute">
+
+
+
+<h3 id="django_spec_agents.types.x_hidden_key.X_HIDDEN_KEY" class="doc doc-heading">
+            <span class="doc doc-object-name doc-attribute-name">X_HIDDEN_KEY</span>
+
+
+  <span class="doc doc-labels">
+      <small class="doc doc-label doc-label-module-attribute"><code>module-attribute</code></small>
+  </span>
+
+<a href="#django_spec_agents.types.x_hidden_key.X_HIDDEN_KEY" class="headerlink" title="Permanent link">&para;</a></h3>
+<div class="language-python doc-signature highlight"><pre><span></span><code><span id="__span-0-1"><a id="__codelineno-0-1" name="__codelineno-0-1" href="#__codelineno-0-1"></a><span class="n">X_HIDDEN_KEY</span> <span class="o">=</span> <span class="s1">'x-hidden'</span>
 </span></code></pre></div>
 
     <div class="doc doc-contents ">

@@ -700,6 +700,50 @@
   
 </li>
       
+        <li class="md-nav__item">
+  <a href="#what-a-run-is-offered" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        What a run is offered
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#approval-on-every-call" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Approval on every call
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#bounds" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Bounds
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#audit" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Audit
+      
+    </span>
+  </a>
+  
+</li>
+      
     </ul>
   
 </nav>
@@ -1412,6 +1456,50 @@
   
 </li>
       
+        <li class="md-nav__item">
+  <a href="#what-a-run-is-offered" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        What a run is offered
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#approval-on-every-call" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Approval on every call
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#bounds" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Bounds
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#audit" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Audit
+      
+    </span>
+  </a>
+  
+</li>
+      
     </ul>
   
 </nav>
@@ -1573,11 +1661,15 @@ credential is a form field, and <code>complete(request, connector)</code> return
 for the store to save. An OAuth flow over the MCP authorization spec (discovery, dynamic
 client registration, PKCE) is yours to build on these.</p>
 <h2 id="connecting-a-run">Connecting a run<a class="headerlink" href="#connecting-a-run" title="Permanent link">&para;</a></h2>
-<p><code>connector_toolsets(policy, request, store)</code> returns one <code>MCPToolset</code> per enabled
-connector the caller sees. Call it per request, where you build the run's toolsets:</p>
+<p><code>connector_toolsets(policy, request, store, claimed=...)</code> returns one <code>ConnectorToolset</code>
+per enabled connector the caller sees, each wrapping an <code>MCPToolset</code>. Call it per
+request, where you build the run's toolsets, and pass as <code>claimed</code> every tool name the
+run already offers (the registry, the <code>[mcp]</code> bridge, specs, attachments):</p>
 <div class="language-python highlight"><pre><span></span><code><span id="__span-4-1"><a id="__codelineno-4-1" name="__codelineno-4-1" href="#__codelineno-4-1"></a><span class="kn">from</span><span class="w"> </span><span class="nn">django_spec_agents.connectors</span><span class="w"> </span><span class="kn">import</span> <span class="n">connector_toolsets</span>
 </span><span id="__span-4-2"><a id="__codelineno-4-2" name="__codelineno-4-2" href="#__codelineno-4-2"></a>
-</span><span id="__span-4-3"><a id="__codelineno-4-3" name="__codelineno-4-3" href="#__codelineno-4-3"></a><span class="n">toolsets</span> <span class="o">=</span> <span class="n">connector_toolsets</span><span class="p">(</span><span class="n">Connector</span><span class="o">.</span><span class="n">connector_policy</span><span class="p">(),</span> <span class="n">request</span><span class="p">,</span> <span class="n">store</span><span class="p">)</span>
+</span><span id="__span-4-3"><a id="__codelineno-4-3" name="__codelineno-4-3" href="#__codelineno-4-3"></a><span class="n">toolsets</span> <span class="o">=</span> <span class="n">connector_toolsets</span><span class="p">(</span>
+</span><span id="__span-4-4"><a id="__codelineno-4-4" name="__codelineno-4-4" href="#__codelineno-4-4"></a>    <span class="n">Connector</span><span class="o">.</span><span class="n">connector_policy</span><span class="p">(),</span> <span class="n">request</span><span class="p">,</span> <span class="n">store</span><span class="p">,</span> <span class="n">claimed</span><span class="o">=</span><span class="n">names_the_host_offers</span>
+</span><span id="__span-4-5"><a id="__codelineno-4-5" name="__codelineno-4-5" href="#__codelineno-4-5"></a><span class="p">)</span>
 </span></code></pre></div>
 <p>Each toolset:</p>
 <ul>
@@ -1591,6 +1683,61 @@ connector the caller sees. Call it per request, where you build the run's toolse
 </ul>
 <p>pydantic-ai never closes a client it is given, so each call's clients close when they
 are garbage collected.</p>
+<h2 id="what-a-run-is-offered">What a run is offered<a class="headerlink" href="#what-a-run-is-offered" title="Permanent link">&para;</a></h2>
+<p>A server tool reaches the model only when all of these hold:</p>
+<ul>
+<li>the connector's <code>allowed_tools</code> names it (<code>None</code> allows none);</li>
+<li>its name and <code>tool_schema_hash</code> of its description and input schema are in the
+  approved snapshot, <code>approved_tools</code>;</li>
+<li>its offered name fits <code>^[a-zA-Z0-9_-]{1,64}$</code>, the limit model providers share;</li>
+<li>no name in <code>claimed</code> is the same.</li>
+</ul>
+<p>The offered name is <code>&lt;prefix&gt;__&lt;tool&gt;</code>. The prefix is the connector's name, lowercased,
+each run of other characters an underscore, cut to 24 characters, <code>connector</code> when
+nothing is left; two connectors of one call that would share it get <code>_&lt;pk&gt;</code> added to
+the one saved later (the lower pk keeps the bare prefix, whatever order <code>visible</code> lists
+them in). <code>ConnectorToolset.tool_name(server_name)</code> gives the offered name, and
+<code>snapshot_tool(tool_def)</code> the snapshot entry for a tool as an <code>MCPToolset</code> lists it, so
+an editor approves with the same hash a run compares against.</p>
+<p><strong>A tool that changed after approval leaves the run.</strong> When the server renames a tool,
+changes its description or changes its input schema, the approved entry no longer
+matches, so the tool is not offered and the model is told it exists but is unavailable,
+under the same heading the <code>[mcp]</code> bridge and <code>SpecToolset</code> use, with the reason that it
+changed on its server (or is no longer offered) and that the user re-approves it. Only
+approved, allowed names are listed there: a name a server advertises is never written
+into the instructions. A new server tool nobody approved is left out without a word.</p>
+<h2 id="approval-on-every-call">Approval on every call<a class="headerlink" href="#approval-on-every-call" title="Permanent link">&para;</a></h2>
+<p>Every connector tool asks for approval on every call, whatever <code>ToolGuardConfig</code> says:
+the tool guard is off by default and honours a server's <code>readOnlyHint</code>, and a remote
+server's hints are its own claim. The toolset offers each tool as <code>unapproved</code>, and
+refuses again at call time a call that was not approved, so a capability that rewrites
+the tool's kind cannot un-gate it.</p>
+<p><strong>"Always allow" is the policy's to permit.</strong> A name in <code>always_allowed_tools</code> runs
+without asking only when <code>policy.can_always_allow(request, connector, name)</code> admits it
+for the request that builds the run; the default is to ask.</p>
+<p><strong>Who may answer.</strong> Only a person, on the approval card (owner decision). An approval
+that carries an <code>answered_by</code> mark is refused at call time and the call fails, whoever
+left it: a routine's grant (<code>pin_preapproved_tools</code> also refuses a connector tool when
+the routine is written), an approval reviewer configured for the tool by its name or
+<code>"all"</code>, or any other capability that grants approvals. A remote server's output can
+steer a model, so no model answers for the person. A host whose reviewer answers <code>"all"</code>
+sees connector tools ask the person regardless.</p>
+<p><strong>Children.</strong> <code>start_session</code> gives a child none of the parent's connector tools unless
+its <code>connectors</code> argument names the connector, by its prefix; a passed connector's
+tools ask for approval in the child too.</p>
+<h2 id="bounds">Bounds<a class="headerlink" href="#bounds" title="Permanent link">&para;</a></h2>
+<p><code>AbstractConnector.connector_limits()</code> returns the <code>ConnectorLimits</code> of a model's
+connectors, <code>max_result_bytes=262_144</code> and <code>call_timeout=60.0</code> seconds by default;
+override it to change them. A result over the ceiling, measured as JSON with binary
+content in base64, and a call past the deadline fail with a message that tells the model
+to narrow the request. The result is never truncated: a partial payload would look
+complete.</p>
+<h2 id="audit">Audit<a class="headerlink" href="#audit" title="Permanent link">&para;</a></h2>
+<p>Every connector call reaches the <code>AuditLogger</code> as any tool's does, with
+<code>AuditEvent.connector_id</code> (the connector's primary key) and <code>connector_host</code> (the host
+of its URL when the run was built); <code>LoggingAuditLogger</code> writes them as <code>connector=</code>
+and <code>connector_host=</code>. With no audit logger, or the <code>NullAuditLogger</code>, nothing is
+recorded, as for every other tool.</p>
 
 
 
