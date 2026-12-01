@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.31.0] — 2026-12-01
+
 ### Added
 
 - **`@tool(summary_template=...)`: a tool-call label filled from the call's arguments.**
@@ -1887,7 +1889,8 @@ starts at [Moving from the old packages](https://artui.github.io/django-spec-age
   and `UrlKwarg` from `rest_framework_services`; the `spec_tools.types` modules for
   them are gone.
 
-[Unreleased]: https://github.com/Artui/django-spec-agents/compare/v0.30.0...HEAD
+[Unreleased]: https://github.com/Artui/django-spec-agents/compare/v0.31.0...HEAD
+[0.31.0]: https://github.com/Artui/django-spec-agents/compare/v0.30.0...v0.31.0
 [0.30.0]: https://github.com/Artui/django-spec-agents/compare/v0.29.0...v0.30.0
 [0.29.0]: https://github.com/Artui/django-spec-agents/compare/v0.28.0...v0.29.0
 [0.28.0]: https://github.com/Artui/django-spec-agents/compare/v0.27.0...v0.28.0
