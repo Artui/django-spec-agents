@@ -18,7 +18,11 @@ from pydantic_ai.mcp import MCPToolset
 from pydantic_ai.models.test import TestModel
 
 from django_spec_agents import AgentDeps
-from django_spec_agents.connectors import ConnectorUrlRefusedError, connector_toolsets
+from django_spec_agents.connectors import (
+    ConnectorToolset,
+    ConnectorUrlRefusedError,
+    connector_toolsets,
+)
 from django_spec_agents.connectors.connector_http_client import connector_http_client
 from django_spec_agents.connectors.types.credential import Credential
 from tests.connectors.conftest import request_as
@@ -98,14 +102,14 @@ def _connector(**fields: Any) -> TenantConnector:
 
 
 async def _run(toolset: Any, user: AbstractBaseUser) -> None:
-    agent = Agent(TestModel(call_tools=["echo"]), toolsets=[toolset], deps_type=AgentDeps)
+    agent = Agent(TestModel(call_tools=[]), toolsets=[toolset], deps_type=AgentDeps)
     await agent.run("go", deps=AgentDeps(user=user))
 
 
 def _built(
     policy: PersonalAndTeamPolicy, user: AbstractBaseUser, store: _Store
 ) -> Callable[[], Awaitable[list[Any]]]:
-    return sync_to_async(lambda: connector_toolsets(policy, request_as(user), store))
+    return sync_to_async(lambda: connector_toolsets(policy, request_as(user), store, claimed=()))
 
 
 @pytest.mark.parametrize(
@@ -175,11 +179,13 @@ def test_one_toolset_per_enabled_visible_connector_keyed_by_its_pk(
     _connector(owner=member, enabled=False)
     _connector(owner=other)
 
-    toolsets = connector_toolsets(policy, request_as(member), _Store({}))
+    toolsets = connector_toolsets(policy, request_as(member), _Store({}), claimed=())
 
     assert [t.id for t in toolsets] == [f"connector-{team.pk}", f"connector-{mine.pk}"]
-    assert all(isinstance(t, MCPToolset) and not t.include_instructions for t in toolsets)
-    clients = [t._client_options["http_client"] for t in toolsets]
+    assert all(isinstance(t, ConnectorToolset) for t in toolsets)
+    assert all(isinstance(t.wrapped, MCPToolset) for t in toolsets)
+    assert not any(t.wrapped.include_instructions for t in toolsets)
+    clients = [t.wrapped._client_options["http_client"] for t in toolsets]
     assert clients[0] is not clients[1]
 
 
@@ -191,7 +197,7 @@ def test_the_id_stays_the_key_when_the_url_changes(
     connector.url = "https://other.example.com/mcp/"
     connector.save()
 
-    [toolset] = connector_toolsets(policy, request_as(member), _Store({}))
+    [toolset] = connector_toolsets(policy, request_as(member), _Store({}), claimed=())
 
     assert toolset.id == f"connector-{connector.pk}"
     assert "example" not in (toolset.id or "")
@@ -204,4 +210,23 @@ class _UnsavedPolicy(PersonalAndTeamPolicy):
 
 def test_an_unsaved_connector_is_refused(member: Any) -> None:
     with pytest.raises(ValueError, match="saved before"):
-        connector_toolsets(_UnsavedPolicy(), request_as(member), _Store({}))
+        connector_toolsets(_UnsavedPolicy(), request_as(member), _Store({}), claimed=())
+
+
+class _ReversedPolicy(PersonalAndTeamPolicy):
+    def visible(self, request: Any) -> list[TenantConnector]:
+        return list(reversed(super().visible(request)))
+
+
+def test_a_policy_that_lists_the_rows_in_another_order_gives_the_same_prefixes(
+    member: Any,
+) -> None:
+    first = _connector()
+    second = _connector(owner=member)
+
+    toolsets = connector_toolsets(_ReversedPolicy(), request_as(member), _Store({}), claimed=())
+
+    assert [(t.id, t.prefix) for t in toolsets] == [
+        (f"connector-{second.pk}", f"remote_{second.pk}"),
+        (f"connector-{first.pk}", "remote"),
+    ]

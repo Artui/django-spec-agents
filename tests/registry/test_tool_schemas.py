@@ -1,15 +1,17 @@
 from __future__ import annotations
 
 import dataclasses
+import datetime
 import difflib
 import enum
 import json
 import os
 from pathlib import Path
-from typing import Annotated, Any, Optional
+from typing import Annotated, Any, Literal, Optional
 
 import annotated_types
 import pytest
+from django.db import models
 from pydantic import BaseModel, Field
 from pydantic_ai import RunContext
 
@@ -28,6 +30,16 @@ SPEC_SKIPPED = ("fn",)
 class _Colour(enum.Enum):
     RED = "red"
     BLUE = "blue"
+
+
+class _Status(models.TextChoices):
+    OPEN = "open", "Open"
+    IN_REVIEW = "in_review", "In review"
+
+
+class _Priority(models.IntegerChoices):
+    LOW = 1, "Low"
+    HIGH = 2, "High"
 
 
 class _Address(BaseModel):
@@ -98,6 +110,19 @@ def _registry() -> ToolRegistry:
         """Take types the hand-built schema leaves unconstrained."""
 
     @tool(registry)
+    def display(
+        status: _Status,
+        priority: _Priority,
+        colour: _Colour,
+        mode: Literal["fast", "slow"],
+        day: datetime.date,
+        at: datetime.datetime,
+        secret: Annotated[str, Field(json_schema_extra={"x-hidden": True})],
+        token: str = Field("", json_schema_extra={"x-hidden": True}),
+    ) -> None:
+        """Take parameters a readable view labels, formats or hides."""
+
+    @tool(registry)
     def with_context(ctx: RunContext[AgentDeps], target: str) -> str:
         """Read the acting user through the run context."""
         return target
@@ -118,6 +143,7 @@ def _registry() -> ToolRegistry:
         category=ToolCategory.UI_WRITE,
         confirm="Delete this record?",
         summary="Delete a record",
+        summary_template="Delete record {record_id}",
     )
     def delete_record(record_id: int) -> None:
         """Delete a record."""

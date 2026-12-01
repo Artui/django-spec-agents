@@ -1,6 +1,8 @@
 from __future__ import annotations
 
 import contextlib
+import datetime
+import enum
 import functools
 import inspect
 import json
@@ -21,7 +23,9 @@ from django_spec_agents.types.tool_category import ToolCategory
 from django_spec_agents.types.x_category_key import X_CATEGORY_KEY
 from django_spec_agents.types.x_confirm_key import X_CONFIRM_KEY
 from django_spec_agents.types.x_destructive_key import X_DESTRUCTIVE_KEY
+from django_spec_agents.types.x_hidden_key import X_HIDDEN_KEY
 from django_spec_agents.types.x_summary_key import X_SUMMARY_KEY
+from django_spec_agents.types.x_summary_template_key import X_SUMMARY_TEMPLATE_KEY
 
 # Constraint attributes shared by `annotated_types` metadata and pydantic's own
 # (``Field(pattern=...)``), read by name so either kind maps the same way.
@@ -40,6 +44,17 @@ _LENGTH_KEYS = {
     "object": ("minProperties", "maxProperties"),
 }
 
+# ``bool`` before ``int``: it is a subclass, and JSON tells the two apart.
+_JSON_TYPES = (
+    (bool, "boolean"),
+    (str, "string"),
+    (int, "integer"),
+    (float, "number"),
+    (type(None), "null"),
+)
+
+_PLACEHOLDER = re.compile(r"\{([^{}]*)\}")
+
 
 def build_input_schema(
     fn: Callable[..., Any],
@@ -48,22 +63,28 @@ def build_input_schema(
     category: ToolCategory = ToolCategory.OTHER,
     confirm: str | None = None,
     summary: str | None = None,
+    summary_template: str | None = None,
     schema_strategy: SchemaStrategy = SchemaStrategy.HAND_BUILT,
 ) -> dict[str, Any]:
     """Derive a JSON Schema object from ``fn``'s parameters.
 
     ``schema_strategy`` picks the derivation. The default,
     ``SchemaStrategy.HAND_BUILT``, covers ``str``, ``int``, ``float``,
-    ``bool``, ``list[T]``, ``dict[str, Any]`` and ``X | None`` unions, and
-    reads ``Annotated[T, ...]`` as ``T`` plus what its metadata maps to: a
-    ``Field``'s ``description``, ``title`` and ``examples``, and the bounds of a
-    ``Field`` or of ``annotated_types`` metadata. A string or forward reference
+    ``bool``, ``list[T]``, ``dict[str, Any]`` and ``X | None`` unions, a
+    ``date`` or ``datetime`` (a string with a ``format``), and an ``Enum``
+    (Django choices included) or ``Literal`` as ``oneOf`` a ``const`` and a
+    ``title`` per value, a lazy choice label kept lazy. It reads
+    ``Annotated[T, ...]`` as ``T`` plus what its metadata maps to: a
+    ``Field``'s ``description``, ``title``, ``examples`` and an ``x-hidden``
+    in its ``json_schema_extra``, and the bounds of a ``Field`` or of
+    ``annotated_types`` metadata. A string or forward reference
     nested in an annotation is resolved in the globals the top level is
     evaluated in. Anything richer, or a nested reference that does not resolve,
     falls back to an empty fragment, imposing no type constraint but staying
     wire-valid; so
     does a bound that is not an ``int`` or ``float`` (a ``Decimal``, a
-    ``date``), and ``examples`` that do not serialise to JSON. An annotation
+    ``date``), ``examples`` that do not serialise to JSON, and an enum with a
+    value that does not. An annotation
     that does not evaluate at the top level raises ``NameError`` under either
     strategy, from `inspect.signature`.
 
@@ -74,9 +95,10 @@ def build_input_schema(
     unresolvable reference (``NameError``), or a parameter pydantic would not
     hold as a field (``TypeError``).
 
-    ``destructive`` / ``category`` / ``confirm`` / ``summary`` are stamped at the
-    schema root as the matching ``x-*`` extension keys, which AG-UI passes
-    through verbatim to the client.
+    ``destructive`` / ``category`` / ``confirm`` / ``summary`` /
+    ``summary_template`` are stamped at the schema root as the matching ``x-*``
+    extension keys, which AG-UI passes through verbatim to the client. Every
+    ``{name}`` placeholder in ``summary_template`` must name an argument.
 
     A leading ``ctx: RunContext[...]`` parameter is **not** an argument and is
     left out. Pydantic-AI fills it from the run — it is how a tool reaches the
@@ -84,7 +106,8 @@ def build_input_schema(
     something it cannot supply.
 
     Raises:
-        ValueError: when ``schema_strategy`` is not a ``SchemaStrategy``.
+        ValueError: when ``schema_strategy`` is not a ``SchemaStrategy``, or a
+            ``summary_template`` placeholder names no argument.
     """
     strategy = SchemaStrategy(schema_strategy)
     sig = inspect.signature(fn, eval_str=True)
@@ -96,10 +119,10 @@ def build_input_schema(
         if name != context_parameter
         and param.kind not in (inspect.Parameter.VAR_POSITIONAL, inspect.Parameter.VAR_KEYWORD)
     ]
+    _check_placeholders(summary_template, [param.name for param in arguments])
+    stamps = (destructive, category, confirm, summary, summary_template)
     if strategy is SchemaStrategy.PYDANTIC:
-        return _stamp(
-            _pydantic_schema(fn, arguments, globalns), destructive, category, confirm, summary
-        )
+        return _stamp(_pydantic_schema(fn, arguments, globalns), *stamps)
     properties: dict[str, Any] = {}
     required: list[str] = []
     for param in arguments:
@@ -116,7 +139,7 @@ def build_input_schema(
         "properties": properties,
         "additionalProperties": False,
     }
-    _stamp(schema, destructive, category, confirm, summary)
+    _stamp(schema, *stamps)
     if required:
         schema["required"] = required
     return schema
@@ -142,6 +165,7 @@ def _stamp(
     category: ToolCategory,
     confirm: str | None,
     summary: str | None,
+    summary_template: str | None,
 ) -> dict[str, Any]:
     schema[X_CATEGORY_KEY] = category.value
     if destructive:
@@ -150,7 +174,18 @@ def _stamp(
         schema[X_CONFIRM_KEY] = confirm
     if summary is not None:
         schema[X_SUMMARY_KEY] = summary
+    if summary_template is not None:
+        schema[X_SUMMARY_TEMPLATE_KEY] = summary_template
     return schema
+
+
+def _check_placeholders(template: str | None, names: list[str]) -> None:
+    unknown = [name for name in _PLACEHOLDER.findall(template or "") if name not in names]
+    if unknown:
+        raise ValueError(
+            f"summary_template {template!r} names {unknown!r}, which are not among "
+            f"the tool's arguments {names!r}"
+        )
 
 
 def _resolve(hint: Any, globalns: dict[str, Any]) -> Any:
@@ -198,6 +233,10 @@ def _hint_to_schema(hint: Any, globalns: dict[str, Any]) -> dict[str, Any]:
         base, *metadata = typing.get_args(hint)
         schema = _hint_to_schema(base, globalns)
         return {**schema, **_metadata_schema(metadata, schema.get("type"))}
+    if isinstance(hint, type) and issubclass(hint, enum.Enum):
+        return _options_schema(list(hint))
+    if origin is typing.Literal:
+        return _options_schema(list(typing.get_args(hint)))
     if origin is None:
         return _scalar_schema(hint)
     if origin in (list, tuple, set, frozenset):
@@ -242,6 +281,9 @@ def _metadata_schema(metadata: Iterable[Any], base_type: str | None) -> dict[str
             if item.examples is not None:
                 with contextlib.suppress(PydanticSerializationError, ValueError):
                     schema["examples"] = _json_value(item.examples)
+            extra = item.json_schema_extra
+            if isinstance(extra, dict) and extra.get(X_HIDDEN_KEY) is True:
+                schema[X_HIDDEN_KEY] = True
             schema.update(_metadata_schema(item.metadata, base_type))
             continue
         for attribute, key in _BOUND_KEYS:
@@ -262,6 +304,33 @@ def _metadata_schema(metadata: Iterable[Any], base_type: str | None) -> dict[str
     return schema
 
 
+def _options_schema(values: list[Any]) -> dict[str, Any]:
+    """``oneOf`` a ``const`` and ``title`` per value, a lazy choice label left lazy."""
+    options = []
+    for value in values:
+        member = value if isinstance(value, enum.Enum) else None
+        raw = value.value if member is not None else value
+        try:
+            const = _json_value(raw)
+        except (PydanticSerializationError, ValueError):
+            return {}
+        if member is None:
+            title = const if isinstance(const, str) else json.dumps(const)
+        else:
+            title = getattr(member, "label", member.name)
+        options.append({"const": const, "title": title})
+    schema: dict[str, Any] = {}
+    kinds = {_json_type(option["const"]) for option in options}
+    if len(kinds) == 1 and None not in kinds:
+        schema["type"] = kinds.pop()
+    schema["oneOf"] = options
+    return schema
+
+
+def _json_type(value: Any) -> str | None:
+    return next((name for kind, name in _JSON_TYPES if isinstance(value, kind)), None)
+
+
 def _scalar_schema(hint: Any) -> dict[str, Any]:
     if hint is bool:
         return {"type": "boolean"}
@@ -271,6 +340,10 @@ def _scalar_schema(hint: Any) -> dict[str, Any]:
         return {"type": "integer"}
     if hint is float:
         return {"type": "number"}
+    if hint is datetime.datetime:
+        return {"type": "string", "format": "date-time"}
+    if hint is datetime.date:
+        return {"type": "string", "format": "date"}
     if hint is type(None):
         return {"type": "null"}
     if hint in (list, tuple, set, frozenset):

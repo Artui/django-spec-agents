@@ -19,6 +19,8 @@ class ApprovalReviewerConfig:
     those a ``ToolGuardrail`` or ``ToolCallJudge`` raises and tools added later
     included. Under either, the tools in
     [`NEVER_AUTO_APPROVED`][django_spec_agents.NEVER_AUTO_APPROVED] are never reviewed.
+    Nor does it answer for a connector's tool: only a person approves one, and a
+    reviewer's approval of one fails the call.
     """
 
     model: Any

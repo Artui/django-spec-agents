@@ -49,6 +49,7 @@ from django_spec_agents.policy.guard.types.tool_guard_config import ToolGuardCon
 from django_spec_agents.registry.decorator import tool
 from django_spec_agents.registry.tool_registry import ToolRegistry
 from django_spec_agents.spec_tools import SpecCapability
+from django_spec_agents.types.connector_metadata_key import CONNECTOR_METADATA_KEY
 from tests.policy.approvals.approval_runs import returns
 from tests.policy.audit.capturing_audit_logger import CapturingAuditLogger
 
@@ -1781,3 +1782,19 @@ async def test_a_call_that_needed_no_approval_records_no_answerer() -> None:
 
     [event] = audit.events
     assert event.answered_by is None
+
+
+async def test_a_foreign_value_under_the_connector_key_records_no_connector() -> None:
+    audit = CapturingAuditLogger()
+    foreign = Tool(ping, metadata={CONNECTOR_METADATA_KEY: "someone else's"})
+    agent = Agent(
+        TestModel(call_tools=["ping"]),
+        toolsets=[FunctionToolset([foreign])],
+        capabilities=[AuditCapability(audit)],
+    )
+
+    await agent.run("go", deps=_deps())
+
+    [event] = audit.events
+    assert (event.tool_name, event.success) == ("ping", True)
+    assert (event.connector_id, event.connector_host) == (None, None)

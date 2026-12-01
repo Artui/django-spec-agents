@@ -44,7 +44,7 @@ Sync and async callables both work. `ToolRegistry.acall` dispatches either; `Too
 
 ## Metadata, and where it surfaces
 
-`@tool` takes four pieces of metadata beyond name and description. All of them
+`@tool` takes five pieces of metadata beyond name and description. All of them
 end up as JSON-Schema extension keys, because a schema is the one channel that
 reaches a client without inventing a side channel:
 
@@ -54,11 +54,12 @@ reaches a client without inventing a side channel:
 | `category=` | `x-category` | Coarse grouping (`ToolCategory`) so a frontend can group or filter, or a system prompt can reason about capability classes. |
 | `confirm="Activate this project?"` | `x-confirm` | The confirmation prompt shown instead of a generic "Run *tool*?". |
 | `summary="Query orders"` | `x-summary` | A short display label shown on a tool-call card instead of the raw tool name. |
+| `summary_template="Search orders for {query}"` | `x-summary-template` | A label whose `{name}` placeholders a client fills from the call's top-level arguments, keeping `summary` when one is missing or not a scalar. Every placeholder must name a parameter: registering the tool raises `ValueError` otherwise. The values are interpolated raw. |
 
 **`category` does not gate anything.** It is advisory metadata for grouping and
 policy; `destructive` is the flag that drives the approval gate.
 
-There is a fifth key that is *not* a schema stamp: `DESTRUCTIVE_METADATA_KEY`
+There is a sixth key that is *not* a schema stamp: `DESTRUCTIVE_METADATA_KEY`
 (`"django_spec_agents.destructive"`) rides pydantic-ai's `ToolDefinition`
 metadata rather than the schema, because metadata is the channel a *bridge*
 controls where the schema belongs to the tool's author. It is read
@@ -77,8 +78,10 @@ guard through the schema is the case where `build_input_schema` was used
 
 Server-side tools execute server-side, so their JSON Schema never reaches the
 browser — which means a web component can't read an `x-summary` off it. That is
-what `build_tool_catalog` is for: a list of `{"name", "summary", "description"?}`
-entries a frontend fetches to label tool-call cards.
+what `build_tool_catalog` is for: a list of
+`{"name", "summary", "summary_template"?, "description"?, "arguments"?}` entries a
+frontend fetches to label tool-call cards. `summary_template` is present only for a registry tool that sets
+`@tool(summary_template=…)`.
 
 `summary` is always present, resolved through a fallback chain — for registry
 tools, `@tool(summary=…)` then a prettified name; for the tools of the server
@@ -89,6 +92,49 @@ from django_spec_agents import build_tool_catalog
 
 catalog = build_tool_catalog(registry, mcp_server=server, service_specs=specs)
 ```
+
+### Argument display
+
+An entry may also carry `arguments`, which says how to show each top-level argument
+of a call: its `title`, its `format`, the labels of its choices and whether to hide
+it. These are the keys a tool's input schema itself uses, so a client reads the same
+ones off a client tool's parameter schema:
+
+```json
+{
+  "name": "file_ticket",
+  "summary": "File a ticket",
+  "arguments": {
+    "due_date": {"format": "date"},
+    "status": {"oneOf": [{"const": "open", "title": "Open"}, {"const": "done", "title": "Done"}]},
+    "note": {"title": "Note text", "x-hidden": true}
+  }
+}
+```
+
+It is a projection of the tool's input schema and carries those four keys only, so
+the catalog shows a client no more of a tool than they need. An argument with
+nothing to say is left out, and an entry with nothing to project has no `arguments`
+key at all. Titles and labels given as `gettext_lazy` strings are rendered when the
+catalog is built, in the language active then, so a view that builds it per request
+serves each request its own language.
+
+What each source states:
+
+| Source | `title` | `format` | choice labels | `x-hidden` |
+| --- | --- | --- | --- | --- |
+| a `@tool`, hand-built schema | `Field(title=...)` | `date`, `datetime` | `Enum`, Django choices, `Literal` | `Field(json_schema_extra={"x-hidden": True})` |
+| a `@tool`, `SchemaStrategy.PYDANTIC` | `Field(title=...)` | whatever pydantic states | only a schema that titles them | as hand-built |
+| an MCP server's tool, a service spec | none | the parameter's `format` | labelled `choices` | none |
+
+A title that only prettifies the argument's name, as pydantic gives every field, is
+left out, and so are choices whose titles only repeat their values, as a `Literal`'s
+do. Pydantic labels no enum on its own, so a `PYDANTIC` tool's choices show their
+values. A kernel parameter has no title of its own and no hidden flag, so a spec's
+arguments carry neither. An MCP tool's argument the server fills, from a pool seed or
+`server_arguments`, is never listed. A service spec's arguments are read as declared,
+under the default pool seeds: a transport's own seeds or server arguments do not
+narrow them.
 
 ### What the catalog does not cover
 
@@ -131,8 +177,23 @@ raises rather than being handed `None`.
 ### What the hand-built schema carries
 
 The default derivation maps `str`, `int`, `float`, `bool`, `list[T]` (and
-`tuple`, `set`, `frozenset`), `dict`, `X | None` and other unions. Anything else,
-a model or an enum say, is an empty fragment: it constrains nothing and stays
+`tuple`, `set`, `frozenset`), `dict`, `X | None` and other unions, and these, for a
+readable view of the arguments:
+
+| Type | Schema |
+| --- | --- |
+| `datetime.date` | `{"type": "string", "format": "date"}` |
+| `datetime.datetime` | `{"type": "string", "format": "date-time"}` |
+| an `Enum`, Django `TextChoices` / `IntegerChoices`, or `Literal[...]` | `oneOf: [{"const": value, "title": ...}]`, plus `type` when every value shares one |
+
+A choice's `title` is its `label`; a plain `Enum` member's is its name, `"RED"`; a
+`Literal` value's is its text, `"fast"` or `"1"`. A `gettext_lazy` label stays lazy in
+the schema, so the tool catalog resolves it in each request's language; serialise the
+schema with an encoder that knows lazy strings (`DjangoJSONEncoder`). An enum alias adds
+no option of its own, and a value that does not serialise to JSON turns the whole
+fragment empty.
+
+Anything else, a model say, is an empty fragment: it constrains nothing and stays
 wire-valid.
 
 `Annotated[T, ...]` is read as `T` plus what its metadata maps to:
@@ -144,9 +205,11 @@ wire-valid.
 | `min_length`, `max_length` (or `annotated_types.Len`) | `minLength` / `maxLength` on a string, `minItems` / `maxItems` on a list, `minProperties` / `maxProperties` on a dict, nothing on a union |
 | `pattern`, a string or a compiled `str` pattern | `pattern` |
 
-A `title` appears only when the `Field` passes one. Other `Field` arguments
-(`alias`, `json_schema_extra`, `deprecated`) are not carried, nor is any other
-metadata, such as a plain string.
+A `title` appears only when the `Field` passes one. Of `json_schema_extra`, only
+`{"x-hidden": True}` is carried, as `x-hidden` (`X_HIDDEN_KEY`) on the property: a
+readable view of the arguments leaves it out, a raw one keeps it, and the model is
+still offered it. Other `Field` arguments (`alias`, the rest of `json_schema_extra`,
+`deprecated`) are not carried, nor is any other metadata, such as a plain string.
 
 A `Field` given as the parameter's default, `n: int = Field(ge=1)`, reads as one
 inside `Annotated` does, after the annotation's own metadata, so its keys win. A
@@ -194,7 +257,9 @@ It takes a `SchemaStrategy`:
 - `SchemaStrategy.PYDANTIC`: a pydantic model over the same parameters (the
   `RunContext` and `*args` / `**kwargs` left out), with extra keys forbidden, and
   its `model_json_schema()`. It carries whatever pydantic does, models and enums
-  included.
+  included: `format` on a date, all of `json_schema_extra` (so `x-hidden` too), but
+  an enum or choices class as a `$defs` `enum` list with no labels, and a `title`
+  made from every parameter's name (`"Due Date"` for `due_date`).
 
 Under either, a property is keyed by its parameter's name, never by a `Field`
 alias (`alias=` or `validation_alias=`), because `ToolRegistry.call` binds the

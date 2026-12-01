@@ -7,6 +7,108 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.31.0] — 2026-12-01
+
+### Added
+
+- **`@tool(summary_template=...)`: a tool-call label filled from the call's arguments.**
+  `"Search orders for {query}"` is stamped at the schema root as `x-summary-template`
+  (`X_SUMMARY_TEMPLATE_KEY`) and carried in the tool's `build_tool_catalog` entry as
+  `summary_template`; a client fills each `{name}` placeholder from the top-level argument
+  of that name and keeps `summary` when it cannot. Every placeholder must name a parameter
+  of the tool: registering it raises `ValueError` otherwise. A tool without a template
+  produces the same schema and catalog entry as before.
+- **The hand-built schema labels choices, formats dates and marks hidden arguments.** An
+  `Enum` (Django `TextChoices` and `IntegerChoices` included) or a `Literal` parameter is
+  `oneOf: [{const, title}]`, with `type` when every value shares one: a choice's title
+  is its `label`, kept lazy when it is a `gettext_lazy` string so the catalog resolves it
+  per request; a plain `Enum` member's is its name and a `Literal` value's its text. A
+  `date` is `{"type": "string", "format": "date"}` and a `datetime` `format: date-time`.
+  `Field(json_schema_extra={"x-hidden": True})` stamps `x-hidden` (`X_HIDDEN_KEY`) on the
+  property, for a readable view to leave out. Each of these was an empty fragment before;
+  a schema with none of them is unchanged. A value pydantic cannot render as JSON still
+  falls back to an empty fragment.
+- **The tool catalog says how to show each argument.** A `build_tool_catalog` entry may
+  carry `arguments`: per top-level argument its `title`, `format`, choices as
+  `oneOf: [{const, title}]` and `x-hidden`, projected from the tool's input schema and
+  nothing more of it. A registry tool's comes from its binding's schema; an MCP server's
+  tool and a service spec's from the kernel's caller schema, which states formats and
+  choice labels but no title or hidden flag. A title that only prettifies the argument's
+  name (pydantic's) and choices whose titles only repeat their values are left out, and
+  lazy strings are rendered when the catalog is built. An entry with nothing to project
+  is unchanged.
+- **Connectors: every call asks, only what the user approved runs, and each call is
+  bounded and audited.** `connector_toolsets` now returns a `ConnectorToolset` around each
+  connector's `MCPToolset` (its `wrapped`; the id is still `connector-<pk>`), and takes
+  `claimed=`, keyword-only and required: every tool name the run already offers. What
+  this release settles:
+  - **Approval on every call, with the tool guard off.** Each connector tool is offered
+    as `unapproved` and refused again at call time unless approved, so a server's
+    `readOnlyHint: true` no longer runs a tool unasked. A stored always-allowed name runs
+    without asking only when `ConnectorPolicy.can_always_allow(request, connector, name)`
+    admits it for the request that builds the run.
+  - **Only allowed, approved tools are offered.** A tool needs its name in
+    `allowed_tools` (`None` allows none, now enforced) and its name and schema hash in
+    `approved_tools`. One renamed, re-described or re-schemed on its server after
+    approval leaves the run and is listed to the model as unavailable, under the heading
+    the `[mcp]` bridge and `SpecToolset` use, with the reason and that the user
+    re-approves it. Only approved names are listed, never one a server advertises. A
+    new tool nobody approved is left out quietly. `snapshot_tool(tool_def)` builds the
+    snapshot entry from a listed tool, so an editor and a run hash the same thing.
+  - **Names are namespaced and lose to the host's.** A tool is offered as
+    `<prefix>__<tool>`: the prefix is the connector's name, lowercased, each run of
+    other characters an underscore, at most 24 characters, `connector` when nothing is
+    left, with `_<pk>` added to the connector saved later when two would share it, so adding a
+    same-named connector never renames the existing one and the order `visible` lists
+    them in changes nothing. A name outside
+    `^[a-zA-Z0-9_-]{1,64}$` or in `claimed` is not offered, so a registry, bridge or
+    spec tool of the same name keeps it.
+  - **Bounds refuse rather than truncate.** `AbstractConnector.connector_limits()`
+    returns `ConnectorLimits(max_result_bytes=262_144, call_timeout=60.0)`; a result
+    over the ceiling (measured as JSON, binary in base64) or a call past the deadline
+    fails as `ToolFailed`, as the bridge's own bounds do, with a message that tells the
+    model to narrow the request. The session survives a call cut off at the deadline.
+  - **Routines and children.** `pin_preapproved_tools` refuses a connector tool, and a
+    call a `routine:` grant approved anyway fails. Only a person approves a connector
+    call: an approval carrying any `answered_by` mark (a routine, an approval reviewer,
+    any other granting capability) is refused at call time. `start_session` takes
+    `connectors`, the prefixes whose tools the child gets; by default it gets none, and a
+    passed connector's tools ask in the child too.
+  - **Audit.** `AuditEvent` gains `connector_id` and `connector_host` (the connector's
+    primary key and its URL's host), filled for every connector call and written by
+    `LoggingAuditLogger` as `connector=` and `connector_host=`. As for every tool,
+    nothing is recorded without an audit logger.
+
+### Changed
+
+- **Breaks for 0.30.0 callers.** Each of these changes what a caller or a stored value sees:
+  - **`connector_toolsets` requires `claimed=`.** It is a keyword-only argument: pass every
+    tool name the run already offers (registry, bridge, spec and attachment tools), or `()`
+    when there are none.
+  - **`allowed_tools=None` offers nothing.** 0.30.0 left it unenforced; a connector now
+    offers a tool only when it is listed in `allowed_tools` and approved in the snapshot.
+  - **`connector_toolsets` returns `ConnectorToolset`s, not `MCPToolset`s.** Each wraps the
+    `MCPToolset` as `.wrapped`, so `isinstance(toolset, MCPToolset)` is false and an
+    attribute read off the toolset goes through `.wrapped`. The id is still `connector-<pk>`.
+  - **Connector tools are offered as `<prefix>__<tool>`.** A `ToolGuardConfig` list, an audit
+    query or a label keyed on the server's own tool name stops matching; key it on the
+    prefixed name.
+  - **A `readOnlyHint` connector tool now asks.** One that ran unasked in 0.30.0
+    now waits for the user's approval of the call, unless it is always allowed and
+    `ConnectorPolicy.can_always_allow` admits that.
+  - **An approval reviewer no longer answers a connector tool.** A host whose
+    `ApprovalReviewerConfig` names a connector tool, or `"all"`, sees connector tools ask
+    the person again: a reviewer's approval of one fails the call.
+  - **A child session gets no connector tools** unless `start_session(connectors=...)`
+    names their prefixes.
+  - **`ToolBinding.input_schema` is no longer empty for an `Enum`, `Literal`, `date` or
+    `datetime` argument.** Each was `{}` and is now a constraining `oneOf: [{const, title}]`
+    or `format`, so a stored copy of the schema, or a client that validated against it,
+    sees a stricter one.
+  - **A choice's title may be a lazy `gettext_lazy` string, which is not a `str`.** A plain
+    `json.dumps(binding.input_schema)` raises `TypeError`: serialise it with an encoder that
+    knows lazy strings (`DjangoJSONEncoder`).
+
 ## [0.30.0] — 2026-12-01
 
 ### Added
@@ -1787,7 +1889,8 @@ starts at [Moving from the old packages](https://artui.github.io/django-spec-age
   and `UrlKwarg` from `rest_framework_services`; the `spec_tools.types` modules for
   them are gone.
 
-[Unreleased]: https://github.com/Artui/django-spec-agents/compare/v0.30.0...HEAD
+[Unreleased]: https://github.com/Artui/django-spec-agents/compare/v0.31.0...HEAD
+[0.31.0]: https://github.com/Artui/django-spec-agents/compare/v0.30.0...v0.31.0
 [0.30.0]: https://github.com/Artui/django-spec-agents/compare/v0.29.0...v0.30.0
 [0.29.0]: https://github.com/Artui/django-spec-agents/compare/v0.28.0...v0.29.0
 [0.28.0]: https://github.com/Artui/django-spec-agents/compare/v0.27.0...v0.28.0

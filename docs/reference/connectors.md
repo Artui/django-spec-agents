@@ -28,6 +28,18 @@ imports from `django_spec_agents.connectors`.
 
 ::: django_spec_agents.connectors.connector_toolsets
 
+## `ConnectorToolset`
+
+::: django_spec_agents.connectors.ConnectorToolset
+
+## `ConnectorLimits`
+
+::: django_spec_agents.connectors.ConnectorLimits
+
+## `snapshot_tool`
+
+::: django_spec_agents.connectors.snapshot_tool
+
 ## `connector_http_client`
 
 ::: django_spec_agents.connectors.connector_http_client

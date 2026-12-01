@@ -97,3 +97,27 @@ def test_decorator_sets_the_tools_schema_strategy() -> None:
     assert reg.get("titled").input_schema["title"] == "titled"
     assert reg.get("flat").spec.schema_strategy is None
     assert "title" not in reg.get("flat").input_schema
+
+
+def test_decorator_passes_the_summary_template_through() -> None:
+    reg = ToolRegistry()
+
+    @tool(reg, summary="Search orders", summary_template="Search orders for {query}")
+    def search(query: str) -> None:
+        del query
+
+    binding = reg.get("search")
+    assert binding.spec.summary_template == "Search orders for {query}"
+    assert binding.input_schema["x-summary-template"] == "Search orders for {query}"
+
+
+def test_a_template_naming_no_parameter_fails_at_registration() -> None:
+    reg = ToolRegistry()
+
+    with pytest.raises(ValueError, match=r"names \['term'\]"):
+
+        @tool(reg, summary_template="Search for {term}")
+        def search(query: str) -> None:
+            del query
+
+    assert "search" not in reg

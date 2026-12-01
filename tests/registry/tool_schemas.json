@@ -36,7 +36,8 @@
       },
       "name": "scalars",
       "schema_strategy": null,
-      "summary": null
+      "summary": null,
+      "summary_template": null
     },
     {
       "category": "other",
@@ -61,7 +62,8 @@
       },
       "name": "defaults",
       "schema_strategy": null,
-      "summary": null
+      "summary": null,
+      "summary_template": null
     },
     {
       "category": "other",
@@ -98,7 +100,8 @@
       },
       "name": "unions",
       "schema_strategy": null,
-      "summary": null
+      "summary": null,
+      "summary_template": null
     },
     {
       "category": "other",
@@ -155,7 +158,8 @@
       },
       "name": "annotated",
       "schema_strategy": null,
-      "summary": null
+      "summary": null,
+      "summary_template": null
     },
     {
       "category": "other",
@@ -190,7 +194,8 @@
       },
       "name": "field_defaults",
       "schema_strategy": null,
-      "summary": null
+      "summary": null,
+      "summary_template": null
     },
     {
       "category": "other",
@@ -248,7 +253,8 @@
       },
       "name": "containers",
       "schema_strategy": null,
-      "summary": null
+      "summary": null,
+      "summary_template": null
     },
     {
       "category": "other",
@@ -261,7 +267,19 @@
           "address": {
             "nullable": true
           },
-          "colour": {}
+          "colour": {
+            "oneOf": [
+              {
+                "const": "red",
+                "title": "RED"
+              },
+              {
+                "const": "blue",
+                "title": "BLUE"
+              }
+            ],
+            "type": "string"
+          }
         },
         "required": [
           "colour"
@@ -271,7 +289,103 @@
       },
       "name": "unmapped",
       "schema_strategy": null,
-      "summary": null
+      "summary": null,
+      "summary_template": null
+    },
+    {
+      "category": "other",
+      "confirm": null,
+      "description": "Take parameters a readable view labels, formats or hides.",
+      "destructive": false,
+      "input_schema": {
+        "additionalProperties": false,
+        "properties": {
+          "at": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "colour": {
+            "oneOf": [
+              {
+                "const": "red",
+                "title": "RED"
+              },
+              {
+                "const": "blue",
+                "title": "BLUE"
+              }
+            ],
+            "type": "string"
+          },
+          "day": {
+            "format": "date",
+            "type": "string"
+          },
+          "mode": {
+            "oneOf": [
+              {
+                "const": "fast",
+                "title": "fast"
+              },
+              {
+                "const": "slow",
+                "title": "slow"
+              }
+            ],
+            "type": "string"
+          },
+          "priority": {
+            "oneOf": [
+              {
+                "const": 1,
+                "title": "Low"
+              },
+              {
+                "const": 2,
+                "title": "High"
+              }
+            ],
+            "type": "integer"
+          },
+          "secret": {
+            "type": "string",
+            "x-hidden": true
+          },
+          "status": {
+            "oneOf": [
+              {
+                "const": "open",
+                "title": "Open"
+              },
+              {
+                "const": "in_review",
+                "title": "In review"
+              }
+            ],
+            "type": "string"
+          },
+          "token": {
+            "default": "",
+            "type": "string",
+            "x-hidden": true
+          }
+        },
+        "required": [
+          "status",
+          "priority",
+          "colour",
+          "mode",
+          "day",
+          "at",
+          "secret"
+        ],
+        "type": "object",
+        "x-category": "other"
+      },
+      "name": "display",
+      "schema_strategy": null,
+      "summary": null,
+      "summary_template": null
     },
     {
       "category": "other",
@@ -293,7 +407,8 @@
       },
       "name": "with_context",
       "schema_strategy": null,
-      "summary": null
+      "summary": null,
+      "summary_template": null
     },
     {
       "category": "other",
@@ -315,7 +430,8 @@
       },
       "name": "fetch_remote",
       "schema_strategy": null,
-      "summary": null
+      "summary": null,
+      "summary_template": null
     },
     {
       "category": "other",
@@ -337,7 +453,8 @@
       },
       "name": "undocumented",
       "schema_strategy": null,
-      "summary": null
+      "summary": null,
+      "summary_template": null
     },
     {
       "category": "ui_write",
@@ -358,11 +475,13 @@
         "x-category": "ui_write",
         "x-confirm": "Delete this record?",
         "x-destructive": true,
-        "x-summary": "Delete a record"
+        "x-summary": "Delete a record",
+        "x-summary-template": "Delete record {record_id}"
       },
       "name": "delete_record",
       "schema_strategy": null,
-      "summary": "Delete a record"
+      "summary": "Delete a record",
+      "summary_template": "Delete record {record_id}"
     },
     {
       "category": "introspect",
@@ -377,7 +496,8 @@
       },
       "name": "introspect",
       "schema_strategy": null,
-      "summary": null
+      "summary": null,
+      "summary_template": null
     },
     {
       "category": "other",
@@ -453,7 +573,8 @@
       },
       "name": "pydantic_derived",
       "schema_strategy": "pydantic",
-      "summary": "Register a visit"
+      "summary": "Register a visit",
+      "summary_template": null
     }
   ],
   "default_pydantic": [
@@ -502,7 +623,8 @@
       },
       "name": "merge",
       "schema_strategy": null,
-      "summary": null
+      "summary": null,
+      "summary_template": null
     },
     {
       "category": "other",
@@ -522,7 +644,8 @@
       },
       "name": "hand_built",
       "schema_strategy": "hand_built",
-      "summary": null
+      "summary": null,
+      "summary_template": null
     }
   ]
 }

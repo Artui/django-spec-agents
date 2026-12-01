@@ -77,6 +77,28 @@ def test_registry_tools_use_summary_or_prettified_name_with_description() -> Non
     assert by_name["list_open_orders"]["summary"] == "List open orders"
 
 
+def test_a_registry_tools_summary_template_is_carried_only_when_set() -> None:
+    reg = ToolRegistry()
+
+    @tool(reg, summary="Search orders", summary_template="Search orders for {query}")
+    def search(query: str) -> None:
+        """Search the orders."""
+
+    @tool(reg, summary="Count orders")
+    def count() -> None:
+        """Count the orders."""
+
+    assert build_tool_catalog(reg) == [
+        {
+            "name": "search",
+            "summary": "Search orders",
+            "summary_template": "Search orders for {query}",
+            "description": "Search the orders.",
+        },
+        {"name": "count", "summary": "Count orders", "description": "Count the orders."},
+    ]
+
+
 def test_a_spec_mcp_servers_tools_resolve_their_labels() -> None:
     by_name = {
         e["name"]: e

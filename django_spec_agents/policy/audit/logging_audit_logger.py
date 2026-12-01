@@ -45,6 +45,8 @@ def _context_suffix(event: AuditEvent) -> str:
             ("target", _target(event)),
             ("ip", event.ip_address),
             ("answered_by", event.answered_by),
+            ("connector", event.connector_id),
+            ("connector_host", event.connector_host),
         )
         if value is not None
     ]

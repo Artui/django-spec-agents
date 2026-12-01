@@ -1,17 +1,23 @@
 from __future__ import annotations
 
 import datetime
+import enum
 import functools
 import json
 import re
 from collections.abc import Callable, Mapping
 from decimal import Decimal
-from typing import Annotated, Any, Union
+from typing import Annotated, Any, Literal, Union
 
 import annotated_types
+import jsonschema
 import pytest
+from django.db import models
+from django.utils import translation
+from django.utils.functional import Promise
+from django.utils.translation import gettext_lazy
 from pydantic import Field
-from pydantic_ai import RunContext
+from pydantic_ai import RunContext, Tool
 
 from django_spec_agents.agent.types.agent_deps import AgentDeps
 from django_spec_agents.registry.build_input_schema import build_input_schema
@@ -79,9 +85,14 @@ def test_primitive_parameters() -> None:
             {"x-confirm": "Activate this project?"},
             "x-summary",
         ),
-        ({"summary": "Query orders"}, {"x-summary": "Query orders"}, "x-confirm"),
+        ({"summary": "Query orders"}, {"x-summary": "Query orders"}, "x-summary-template"),
+        (
+            {"summary_template": "Query {value}"},
+            {"x-summary-template": "Query {value}"},
+            "x-summary",
+        ),
     ],
-    ids=["destructive-and-category", "confirm", "summary"],
+    ids=["destructive-and-category", "confirm", "summary", "summary-template"],
 )
 def test_extensions_are_stamped_only_when_supplied(
     kwargs: dict[str, Any], stamped: dict[str, Any], absent: str
@@ -241,7 +252,7 @@ def test_every_value_carried_serialises_to_json() -> None:
 
     props = build_input_schema(fn)["properties"]
     json.dumps(props)
-    assert props["day"] == {}
+    assert props["day"] == {"type": "string", "format": "date"}
     assert props["amount"] == {}
     assert props["price"] == {"type": "number", "exclusiveMinimum": 0}
     assert props["rate"] == {"type": "number", "examples": ["1.5"]}
@@ -304,7 +315,7 @@ def test_a_field_default_that_is_not_json_is_left_out() -> None:
     props = build_input_schema(fn)["properties"]
     json.dumps(props, allow_nan=False)
     # JSON mode, as pydantic renders a default.
-    assert props["when"] == {"default": "2020-01-01"}
+    assert props["when"] == {"type": "string", "format": "date", "default": "2020-01-01"}
     assert props["opaque"] == {}
     assert props["ratio"] == {"type": "number"}
 
@@ -501,3 +512,245 @@ class TestTheRunContextParameterIsNotAToolArgument:
             del ctx
 
         assert build_input_schema(fn)["properties"] == {"ctx": {"type": "string"}}
+
+
+@pytest.mark.parametrize(
+    "template",
+    ["Query {value}", "{value} and {value}", "No placeholder", "Odd { brace", "{{value}}"],
+)
+def test_a_template_naming_only_arguments_is_stamped(template: str) -> None:
+    def fn(value: str) -> None:
+        del value
+
+    assert build_input_schema(fn, summary_template=template)["x-summary-template"] == template
+
+
+@pytest.mark.parametrize(
+    ("template", "unknown"),
+    [
+        ("Query {missing}", "missing"),
+        ("Query {value} as {ctx}", "ctx"),
+        ("Query {args}", "args"),
+        ("Query {value.attr}", "value.attr"),
+        ("Query {}", ""),
+    ],
+    ids=["missing", "run-context", "var-positional", "attribute", "empty"],
+)
+def test_a_placeholder_naming_no_argument_is_refused(template: str, unknown: str) -> None:
+    def fn(ctx: RunContext[AgentDeps], value: str, *args: str) -> None:
+        del ctx, value, args
+
+    with pytest.raises(ValueError, match=re.escape(f"names [{unknown!r}]")):
+        build_input_schema(fn, summary_template=template)
+
+
+class _Colour(enum.Enum):
+    RED = "red"
+    DARK_BLUE = "blue"
+    CRIMSON = "red"
+
+
+class _Size(enum.IntEnum):
+    SMALL = 1
+    LARGE = 2
+
+
+class _Status(models.TextChoices):
+    OPEN = "open", "Open"
+    IN_REVIEW = "in_review", "In review"
+
+
+class _Priority(models.IntegerChoices):
+    LOW = 1, "Low"
+    HIGH = 2, "High"
+
+
+class _Translated(models.TextChoices):
+    DRAFT = "draft", gettext_lazy("Draft")
+
+
+class _Opaque(enum.Enum):
+    POINT = (1, object())
+
+
+def _display(
+    colour: _Colour,
+    size: _Size,
+    status: _Status,
+    priority: _Priority,
+    mode: Literal["fast", "slow"],
+    day: datetime.date,
+    at: datetime.datetime,
+    secret: Annotated[str, Field(json_schema_extra={"x-hidden": True})],
+    token: str = Field("", json_schema_extra={"x-hidden": True}),
+) -> None:
+    del colour, size, status, priority, mode, day, at, secret, token
+
+
+def test_an_enum_a_literal_and_choices_are_one_of_const_and_title() -> None:
+    props = build_input_schema(_display)["properties"]
+    # An alias is not a member of its own, so it adds no second ``const``.
+    assert props["colour"] == {
+        "type": "string",
+        "oneOf": [{"const": "red", "title": "RED"}, {"const": "blue", "title": "DARK_BLUE"}],
+    }
+    assert props["size"] == {
+        "type": "integer",
+        "oneOf": [{"const": 1, "title": "SMALL"}, {"const": 2, "title": "LARGE"}],
+    }
+    assert props["status"] == {
+        "type": "string",
+        "oneOf": [
+            {"const": "open", "title": "Open"},
+            {"const": "in_review", "title": "In review"},
+        ],
+    }
+    assert props["priority"] == {
+        "type": "integer",
+        "oneOf": [{"const": 1, "title": "Low"}, {"const": 2, "title": "High"}],
+    }
+    assert props["mode"] == {
+        "type": "string",
+        "oneOf": [{"const": "fast", "title": "fast"}, {"const": "slow", "title": "slow"}],
+    }
+
+
+def test_a_date_and_a_datetime_are_strings_with_a_format() -> None:
+    props = build_input_schema(_display)["properties"]
+    assert props["day"] == {"type": "string", "format": "date"}
+    assert props["at"] == {"type": "string", "format": "date-time"}
+
+
+def test_x_hidden_comes_from_json_schema_extra_in_annotated_or_the_default() -> None:
+    def fn(
+        shown: Annotated[str, Field(json_schema_extra={"x-hidden": False, "other": 1})],
+        dynamic: Annotated[str, Field(json_schema_extra=lambda schema: None)],
+    ) -> None:
+        del shown, dynamic
+
+    props = build_input_schema(_display)["properties"]
+    assert props["secret"] == {"type": "string", "x-hidden": True}
+    assert props["token"] == {"type": "string", "x-hidden": True, "default": ""}
+    assert build_input_schema(fn)["properties"] == {
+        "shown": {"type": "string"},
+        "dynamic": {"type": "string"},
+    }
+
+
+@pytest.mark.parametrize("value", ["yes", 1, "true", None], ids=repr)
+def test_only_the_literal_true_stamps_x_hidden(value: Any) -> None:
+    def fn(field: str = Field("", json_schema_extra={"x-hidden": value})) -> None:
+        del field
+
+    assert build_input_schema(fn)["properties"] == {"field": {"type": "string", "default": ""}}
+
+
+def test_a_literal_mixes_types_and_enum_members() -> None:
+    def fn(
+        pick: Literal["a", 1, True, None],
+        member: Literal[_Status.OPEN, _Priority.HIGH],
+        optional: _Size | None = None,
+    ) -> None:
+        del pick, member, optional
+
+    props = build_input_schema(fn)["properties"]
+    assert props["pick"] == {
+        "oneOf": [
+            {"const": "a", "title": "a"},
+            {"const": 1, "title": "1"},
+            {"const": True, "title": "true"},
+            {"const": None, "title": "null"},
+        ]
+    }
+    assert props["member"] == {
+        "oneOf": [{"const": "open", "title": "Open"}, {"const": 2, "title": "High"}]
+    }
+    assert props["optional"]["nullable"] is True
+    assert props["optional"]["type"] == "integer"
+
+
+def test_an_enum_whose_value_is_not_json_is_an_empty_fragment() -> None:
+    def fn(point: _Opaque, odd: Literal["x", _Opaque.POINT], raw: Literal[b"y"]) -> None:
+        del point, odd, raw
+
+    props = build_input_schema(fn)["properties"]
+    assert props["point"] == {}
+    assert props["odd"] == {}
+    # Bytes read as pydantic renders them in JSON mode.
+    assert props["raw"] == {"type": "string", "oneOf": [{"const": "y", "title": "y"}]}
+
+
+def test_a_lazy_choice_label_stays_lazy_until_the_catalog_resolves_it() -> None:
+    def fn(state: _Translated) -> None:
+        del state
+
+    (option,) = build_input_schema(fn)["properties"]["state"]["oneOf"]
+    assert isinstance(option["title"], Promise)
+    with translation.override("en"):
+        assert str(option["title"]) == "Draft"
+
+
+_SAMPLES = [
+    ({"colour": "red", "size": 1, "status": "open", "priority": 2, "mode": "fast"}, True),
+    ({"colour": "blue", "size": 2, "status": "in_review", "priority": 1, "mode": "slow"}, True),
+    ({"colour": "green", "size": 1, "status": "open", "priority": 2, "mode": "fast"}, False),
+    ({"colour": "red", "size": 3, "status": "open", "priority": 2, "mode": "fast"}, False),
+    ({"colour": "red", "size": 1, "status": "closed", "priority": 2, "mode": "fast"}, False),
+    ({"colour": "red", "size": 1, "status": "open", "priority": 9, "mode": "fast"}, False),
+    ({"colour": "red", "size": 1, "status": "open", "priority": 2, "mode": "medium"}, False),
+    ({"colour": "RED", "size": "1", "status": "Open", "priority": "2", "mode": "fast"}, False),
+]
+_DATES = {"day": "2026-12-01", "at": "2026-12-01T10:00:00Z", "secret": "s", "flag": True}
+
+
+def _labelled(
+    colour: _Colour,
+    size: _Size,
+    status: _Status,
+    priority: _Priority,
+    mode: Literal["fast", "slow"],
+    day: datetime.date,
+    at: datetime.datetime,
+    secret: Annotated[str, Field(json_schema_extra={"x-hidden": True})],
+    flag: Literal[True, False],
+) -> None:
+    del colour, size, status, priority, mode, day, at, secret, flag
+
+
+@pytest.mark.parametrize(("arguments", "valid"), _SAMPLES)
+def test_the_schema_is_valid_json_schema_and_agrees_with_the_model_facing_one(
+    arguments: dict[str, Any], valid: bool
+) -> None:
+    payload = {**arguments, **_DATES}
+    hand_built = build_input_schema(_labelled)
+    model_facing = Tool(_labelled).tool_def.parameters_json_schema
+    verdicts = []
+    for schema in (hand_built, model_facing):
+        validator_class = jsonschema.validators.validator_for(schema)
+        validator_class.check_schema(schema)
+        validator = validator_class(schema, format_checker=validator_class.FORMAT_CHECKER)
+        verdicts.append(validator.is_valid(payload))
+    assert verdicts == [valid, valid]
+
+
+def test_the_date_format_is_checked_by_a_format_checker() -> None:
+    schema = build_input_schema(_labelled)
+    checker = jsonschema.Draft202012Validator.FORMAT_CHECKER
+    validator = jsonschema.Draft202012Validator(schema, format_checker=checker)
+    assert not validator.is_valid({**_SAMPLES[0][0], **_DATES, "day": "1 December"})
+
+
+class _Shape(enum.Enum):
+    POINT = (0, 0)
+    ORIGIN = (1, 1)
+
+
+def test_values_of_no_json_scalar_type_carry_no_type() -> None:
+    def fn(shape: _Shape, only: Literal[None]) -> None:
+        del shape, only
+
+    props = build_input_schema(fn)["properties"]
+    assert props["shape"] == {
+        "oneOf": [{"const": [0, 0], "title": "POINT"}, {"const": [1, 1], "title": "ORIGIN"}]
+    }
+    assert props["only"] == {"type": "null", "oneOf": [{"const": None, "title": "null"}]}

@@ -161,6 +161,8 @@ dev = [
     "pytest-asyncio>=0.24",
     "flake8-tidy-imports>=4.12.0",
     "django-stubs>=5.0",
+    # Validates the derived schemas in the registry tests, rather than through ``mcp``.
+    "jsonschema>=4.23",
     # The [mcp] extra's backing package, so its bridge + tests run in dev, at
     # the extra's floor.
     "django-spec-mcp>=0.18.0",
@@ -282,7 +284,7 @@ root = ["./django_spec_agents"]
 # django_spec_agents/version.py and promotes the CHANGELOG [Unreleased] block
 # under a new dated heading.
 [tool.bumpversion]
-current_version = "0.30.0"
+current_version = "0.31.0"
 allow_dirty = false
 commit = false
 tag = false
