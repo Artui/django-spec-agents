@@ -2709,9 +2709,9 @@ migrating.</p>
             </td>
             <td>
               <div class="doc-md-description">
-                <p>Overrides <code>spec.description</code> per tool — the docstring an
+                <p>Each tool's description, by tool name — the docstring an
 API developer reads is rarely the sentence a model needs. A tool left
-with no description anywhere gets an <code>UndescribedToolWarning</code>.</p>
+with no description gets an <code>UndescribedToolWarning</code>.</p>
               </div>
             </td>
             <td>
@@ -2774,74 +2774,56 @@ what varies per call belongs in its resolver, which declares
                   <code><a class="autorefs autorefs-external" title="django_service_specs.DEFAULT_POOL_SEEDS" href="https://artui.github.io/django-service-specs/reference/#django_service_specs.pool.pool_seeds.DEFAULT_POOL_SEEDS">DEFAULT_POOL_SEEDS</a></code>
             </td>
           </tr>
-      </tbody>
-    </table>
-
-
-<p><span class="doc-section-title">Raises:</span></p>
-    <table>
-      <thead>
-        <tr>
-          <th>Type</th>
-          <th>Description</th>
-        </tr>
-      </thead>
-      <tbody>
           <tr class="doc-section-item">
             <td>
-                  <code><span title="django.core.exceptions.ImproperlyConfigured">ImproperlyConfigured</span></code>
+                <code>docstring_descriptions</code>
+            </td>
+            <td>
+                  <code><span title="bool">bool</span></code>
             </td>
             <td>
               <div class="doc-md-description">
-                <p><code>unknown_arguments</code> is neither <code>REJECT</code> nor
-<code>IGNORE</code>, a spec declares no permissions and
-<code>require_permissions</code> is set, a spec reads a registered pool seed's
-name, a <code>many</code> spec's list is named after a registered pool seed or
-<code>request</code> / <code>view</code>, a selector takes a parameter that a list tool's <code>page</code> /
-<code>limit</code> takes out of the call before it runs (a spec's own
-read of an input's name is not one: it is where the input comes
-from, and is served as the input), a shape takes the
-name <code>page</code>, <code>limit</code> or <code>ordering</code>,
-<code>tool_server_arguments</code> names something django-service-specs'
-<code>check_server_arguments</code> refuses for the tool's spec,
-<code>instructions=</code> is given beside a
-<code>conventions=</code> that changes a line of the block it replaces, a
-spec's Validator names a required field no call can send, or the
-kernel or a spec's own library refuses a spec while the toolset
-compiles it, reads its input schema or projects its output -- a
-malformed <code>metadata["json_schema"]</code> fragment, or two output
-fields marked <code>FieldMarking.label()</code>. The refusing message is
-prefixed <code>SpecToolset tool '&lt;name&gt;':</code>.</p>
+                <p>Whether a tool with no <code>descriptions=</code> entry
+takes its spec's docstring, read through the kernel's
+<code>spec_description</code>: the selector's or service's, or the function
+a <code>functools.partial</code> wraps. Off by default, as on django-spec-mcp:
+a docstring is written for the next developer, not for a model, so
+such a tool gets an <code>UndescribedToolWarning</code> and no description.</p>
               </div>
             </td>
-          </tr>
-          <tr class="doc-section-item">
             <td>
-                  <code><span title="TypeError">TypeError</span></code>
-            </td>
-            <td>
-              <div class="doc-md-description">
-                <p>A value in <code>specs</code> is not one <code>kernel_spec</code> compiles
--- a registry's entry rather than its spec, say, or a declaration
-of several specs, whose variants each take their own name. The
-kernel's message, prefixed with the tool's name.</p>
-              </div>
-            </td>
-          </tr>
-          <tr class="doc-section-item">
-            <td>
-                  <code><span title="ValueError">ValueError</span></code>
-            </td>
-            <td>
-              <div class="doc-md-description">
-                <p>A tool name is outside <code>^[a-zA-Z0-9_-]{1,64}$</code>, or a
-per-tool mapping, <code>tool_server_arguments</code> included, names a tool
-this toolset does not expose.</p>
-              </div>
+                  <code>False</code>
             </td>
           </tr>
       </tbody>
     </table>
+        <p>Raises:
+    ImproperlyConfigured: <code>unknown_arguments</code> is neither <code>REJECT</code> nor
+        <code>IGNORE</code>, a spec declares no permissions and
+        <code>require_permissions</code> is set, a spec reads a registered pool seed's
+        name, a <code>many</code> spec's list is named after a registered pool seed or
+        <code>request</code> / <code>view</code>, a selector takes a parameter that a list tool's <code>page</code> /
+        <code>limit</code> takes out of the call before it runs (a spec's own
+        read of an input's name is not one: it is where the input comes
+        from, and is served as the input), a shape takes the
+        name <code>page</code>, <code>limit</code> or <code>ordering</code>,
+        <code>tool_server_arguments</code> names something django-service-specs'
+        <code>check_server_arguments</code> refuses for the tool's spec,
+        <code>instructions=</code> is given beside a
+        <code>conventions=</code> that changes a line of the block it replaces, a
+        spec's Validator names a required field no call can send, or the
+        kernel or a spec's own library refuses a spec while the toolset
+        compiles it, reads its input schema or projects its output -- a
+        malformed <code>metadata["json_schema"]</code> fragment, or two output
+        fields marked <code>FieldMarking.label()</code>. The refusing message is
+        prefixed <code>SpecToolset tool '&lt;name&gt;':</code>.
+    TypeError: A value in <code>specs</code> is not one <code>kernel_spec</code> compiles
+        -- a registry's entry rather than its spec, say, or a declaration
+        of several specs, whose variants each take their own name. The
+        kernel's message, prefixed with the tool's name.
+    ValueError: A tool name is outside <code>^[a-zA-Z0-9_-]{1,64}$</code>, or a
+        per-tool mapping, <code>tool_server_arguments</code> included, names a tool
+        this toolset does not expose.</p>
 
 
 
@@ -3322,15 +3304,12 @@ that wants them.</p>
 as "derive one from the spec", so the payload is projected anyway. An
 override that wants the unprojected payload calls the kernel's
 <code>present(spec, result)</code> directly.</p>
-<p>Two cases want that. A <strong>chaining pipeline</strong> feeding one spec's output
+<p>One case wants that. A <strong>chaining pipeline</strong> feeding one spec's output
 into the next needs the handles the next step reads by, and the kernel
 says so in <code>present_for_audience</code>'s own docstring: project them away
-and the next step has nothing to key on. And an output field declaring
-<code>choices</code> whose display differs from its value is projected
-<strong>without any marking being declared</strong> -- <code>choice_labels</code> is derived
-from the field itself -- so "we marked nothing, so nothing is
-projected" is not true, and an override is how a project that means it
-says so.</p>
+and the next step has nothing to key on. A choice is not one of them:
+the payload keeps its stored value, and its display reaches the model
+only as the output schema's <code>oneOf</code> title.</p>
 <p><strong>A file is read the way <code>read_attachment</code> reads an attachment</strong>, with
 the toolset's <code>attachment_inline</code> config (<code>AttachmentInlineConfig()</code>
 when none was given). A spec presenting a <code>FileResult</code> (through the

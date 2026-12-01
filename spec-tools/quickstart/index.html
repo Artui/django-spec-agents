@@ -2028,11 +2028,20 @@ dataclasses:</p>
 </span><span id="__span-1-4"><a id="__codelineno-1-4" name="__codelineno-1-4" href="#__codelineno-1-4"></a>    <span class="p">{</span>
 </span><span id="__span-1-5"><a id="__codelineno-1-5" name="__codelineno-1-5" href="#__codelineno-1-5"></a>        <span class="s2">"list_orders"</span><span class="p">:</span> <span class="n">list_orders_spec</span><span class="p">,</span>
 </span><span id="__span-1-6"><a id="__codelineno-1-6" name="__codelineno-1-6" href="#__codelineno-1-6"></a>        <span class="s2">"create_order"</span><span class="p">:</span> <span class="n">create_order_spec</span><span class="p">,</span>
-</span><span id="__span-1-7"><a id="__codelineno-1-7" name="__codelineno-1-7" href="#__codelineno-1-7"></a>    <span class="p">}</span>
-</span><span id="__span-1-8"><a id="__codelineno-1-8" name="__codelineno-1-8" href="#__codelineno-1-8"></a><span class="p">)</span>
+</span><span id="__span-1-7"><a id="__codelineno-1-7" name="__codelineno-1-7" href="#__codelineno-1-7"></a>    <span class="p">},</span>
+</span><span id="__span-1-8"><a id="__codelineno-1-8" name="__codelineno-1-8" href="#__codelineno-1-8"></a>    <span class="n">descriptions</span><span class="o">=</span><span class="p">{</span>
+</span><span id="__span-1-9"><a id="__codelineno-1-9" name="__codelineno-1-9" href="#__codelineno-1-9"></a>        <span class="s2">"list_orders"</span><span class="p">:</span> <span class="s2">"Use when the user asks what they have ordered."</span><span class="p">,</span>
+</span><span id="__span-1-10"><a id="__codelineno-1-10" name="__codelineno-1-10" href="#__codelineno-1-10"></a>        <span class="s2">"create_order"</span><span class="p">:</span> <span class="s2">"Place an order for the acting user."</span><span class="p">,</span>
+</span><span id="__span-1-11"><a id="__codelineno-1-11" name="__codelineno-1-11" href="#__codelineno-1-11"></a>    <span class="p">},</span>
+</span><span id="__span-1-12"><a id="__codelineno-1-12" name="__codelineno-1-12" href="#__codelineno-1-12"></a><span class="p">)</span>
 </span></code></pre></div>
-<p>Each key is the tool name. The description comes from the selector/service
-docstring, the parameter schema from the selector's reads or the service's
+<p>Each key is the tool name. The description is the <code>descriptions=</code> entry, the
+sentence a model picks the tool by. A tool with none gets an
+<code>UndescribedToolWarning</code> and reaches the model undescribed: a selector's or
+service's docstring is written for the next developer, so it is read only when
+you opt in with <code>docstring_descriptions=True</code>, through the kernel's
+<code>spec_description</code>, as django-spec-mcp's <code>DOCSTRING_DESCRIPTIONS</code> does. An entry
+wins over the docstring either way. The parameter schema comes from the selector's reads or the service's
 Validator and target lookup (see
 <a href="#what-a-tool-asks-the-model-for">What a tool asks the model for</a>), the
 <code>return_schema</code> from its presenter's output, and the <code>readOnlyHint</code> annotation
@@ -2602,6 +2611,10 @@ or withholds for the tool is refused at the call too, with
 <code>ImproperlyConfigured</code> naming the tool, as the same seed on the mount is when
 the toolset is built; a bound Validator field of that name is not, and takes the
 bound value while the service parameter takes the seed.</p>
+<p>A stand-in view for DRF permission classes that read <code>view.kwargs</code> off REST goes
+here, as <code>view</code>: return django-spec-rest's <code>django_spec_rest.offline_view(...)</code>
+resolver from <code>call_seeds</code>. The mount's <code>pool_seeds</code> keeps refusing <code>view</code>,
+since the toolset registers it on every call itself.</p>
 <h2 id="what-a-permission-check-sees">What a permission check sees<a class="headerlink" href="#what-a-permission-check-sees" title="Permanent link">&para;</a></h2>
 <p>Every call is authorized by the spec's <code>permissions</code>, the kernel's
 <code>PermissionCheck</code>s, inside the kernel's dispatch: <code>has_permission</code> before
@@ -3236,8 +3249,8 @@ not try.</p>
 <td>Django's <code>FieldError</code> propagates — an author's error the model cannot correct by picking a different sort, and one that can't be checked at construction without a queryset</td>
 </tr>
 <tr>
-<td>A denied permission check (class-level <code>has_permission</code> <strong>or</strong> object-level <code>has_object_permission</code>), raised as the kernel's <code>NotPermitted</code>, Django's own <code>PermissionDenied</code> raised bare by a service, or a deactivated principal (<code>PrincipalUnavailable</code>, refused before any check)</td>
-<td>The refusal is raised, logged at <code>WARNING</code> naming the tool, and aborts the run — see the caveat below</td>
+<td>A denied permission check (class-level <code>has_permission</code>, object-level <code>has_object_permission</code> or <code>has_scope_permission</code>), raised as the kernel's <code>PermissionCheckDenied</code> with its <code>stage</code>; any other <code>NotPermitted</code>; Django's own <code>PermissionDenied</code> raised bare by a service; or a deactivated principal (<code>PrincipalUnavailable</code>, refused before any check)</td>
+<td>The refusal is raised from <code>call_tool</code> and logged at <code>WARNING</code> naming the tool and the stage. Under this package's tool-failure policy a denial about the caller (stage <code>caller</code> or <code>scope</code> from the tool's own spec, or <code>PrincipalUnavailable</code> for the run's own deactivated user) reaches the model as a failed result carrying its message, and every other refusal aborts the run — see the caveat below</td>
 </tr>
 <tr>
 <td>Another library's permission or validation exception, raised by a spec</td>
@@ -3263,18 +3276,25 @@ spec carries <code>readOnlyHint: False</code> in its <code>annotations</code> me
 covers them.</p>
 </div>
 <div class="admonition warning">
-<p class="admonition-title">A tool-failure policy does <em>not</em> change the last row</p>
+<p class="admonition-title">Which denials end the run</p>
 <p>"Aborts the run" is what a plain <code>pydantic_ai.Agent</code> does: nothing catches
-the exception, so it propagates out of <code>agent.run</code>. A tool-failure policy
-normally converts an escaping exception into a failed-tool result and lets
-the run continue — but this package's exempts an authorization
-refusal from exactly that, by default, and <code>django-ag-ui</code> inherits the
-exemption. So a denial aborts the run under those hosts too.</p>
-<p>That exemption is deliberate and worth knowing rather than working around:
-converting a denial would leave the run alive with the model free to try the
-next row, and a refusal a model can tell apart from a missing row turns a
-permission boundary into an existence oracle over rows the acting user
-cannot read — inside one turn, spending no retry budget.</p>
+the exception, so it propagates out of <code>agent.run</code>. This package's
+tool-failure policy, which <code>build_agent</code> composes and <code>django-ag-ui</code>
+inherits, answers this toolset's denial about the caller instead: the model reads
+<code>The &lt;tool&gt; tool refused the call: &lt;the check's message&gt;</code> and the run goes
+on. A denial about a row (stage <code>target</code>), one with no stage (a bare
+<code>NotPermitted</code>, a check raising its own refusal) and Django's
+<code>PermissionDenied</code> still end the run.</p>
+<p>That line is deliberate: converting a denial about a row would leave the
+run alive with the model free to try the next one, and a refusal a model can
+tell apart from a missing row turns a permission boundary into an existence
+oracle over rows the acting user cannot read — inside one turn, spending no
+retry budget. A denial about the caller is answered before any row is
+looked up, so trying another id learns nothing. See
+<a href="../../policy/#a-denial-about-a-row-is-not-a-tool-failure">a denial about a row is not a tool failure</a>.</p>
+<p>A service that dispatches another spec inside its call and lets that
+spec's denial propagate is refused as a bare <code>NotPermitted</code>, whatever its
+stage: the stage answers a question about the inner spec, not the tool.</p>
 <p>The denial itself is unaffected on every host: nothing is dispatched and no
 data is rendered.</p>
 </div>

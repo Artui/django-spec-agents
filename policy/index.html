@@ -655,10 +655,10 @@
 </li>
         
           <li class="md-nav__item">
-  <a href="#a-denial-is-not-a-tool-failure" class="md-nav__link">
+  <a href="#a-denial-about-a-row-is-not-a-tool-failure" class="md-nav__link">
     <span class="md-ellipsis">
       
-        A denial is not a tool failure
+        A denial about a row is not a tool failure
       
     </span>
   </a>
@@ -1566,10 +1566,10 @@
 </li>
         
           <li class="md-nav__item">
-  <a href="#a-denial-is-not-a-tool-failure" class="md-nav__link">
+  <a href="#a-denial-about-a-row-is-not-a-tool-failure" class="md-nav__link">
     <span class="md-ellipsis">
       
-        A denial is not a tool failure
+        A denial about a row is not a tool failure
       
     </span>
   </a>
@@ -2027,45 +2027,85 @@ refusal class of any other stack your own tools call.</p>
 <ul>
 <li><strong><code>reraise</code> replaces the default set, it does not extend it.</strong> The default is
   <code>django.core.exceptions.PermissionDenied</code>, and <code>NotPermitted</code> and
-  <code>PrincipalUnavailable</code> from <code>django_service_specs</code> when the kernel is installed (the <code>[specs]</code> or <code>[mcp]</code> extra)
-  (<a href="#a-denial-is-not-a-tool-failure">a denial is not a tool failure</a>). A tuple
-  that leaves them out converts denials again, so re-list each one your project
-  can raise.</li>
+  <code>PrincipalUnavailable</code> from <code>django_service_specs</code> when the kernel is
+  installed (the <code>[specs]</code> or <code>[mcp]</code> extra) (<a href="#a-denial-about-a-row-is-not-a-tool-failure">a denial about a row is not a tool failure</a>).
+  A tuple that leaves them out converts denials again, so re-list each one your
+  project can raise. A denial about the caller is answered whichever base you
+  list.</li>
 <li><strong>It ends the run for every <code>UnexpectedModelBehavior</code> a tool raises</strong>, not
   only for its own spent budget: a tool that lets a sub-agent's exhausted
   budget propagate ends the run too. The two cannot be told apart by type or
   <code>__cause__</code>: both are <code>UnexpectedModelBehavior</code> with a <code>ModelRetry</code> cause.</li>
 </ul>
-<h3 id="a-denial-is-not-a-tool-failure">A denial is not a tool failure<a class="headerlink" href="#a-denial-is-not-a-tool-failure" title="Permanent link">&para;</a></h3>
-<p>An authorization refusal passes through untouched and ends the run, exactly as
-it would with the policy off. Three classes are in the default set, because
-Django's and the kernel's are unrelated:</p>
+<h3 id="a-denial-about-a-row-is-not-a-tool-failure">A denial about a row is not a tool failure<a class="headerlink" href="#a-denial-about-a-row-is-not-a-tool-failure" title="Permanent link">&para;</a></h3>
+<p>A refusal that could tell the model a row exists ends the run, exactly as it
+would with the policy off. A spec tool's refusal about the caller cannot, so it
+reaches the model as a failed result and the run goes on.</p>
+<p><strong>Answered, the run continues.</strong> The model reads <code>The &lt;tool&gt; tool refused the
+call: &lt;message&gt;</code>, where the message is the refusal's own, whatever
+<code>include_detail</code> says, and the policy logs one warning line with no traceback:</p>
 <ul>
+<li><code>django_service_specs.PermissionCheckDenied</code> with <code>stage</code> <code>"caller"</code>: a
+  declared check's <code>has_permission</code> answered <code>False</code>, before any row was looked
+  up. An outsider, or a run with no club, learns nothing by trying another id,
+  and ending the run would cost the user the whole turn for a sentence the model
+  can relay.</li>
+<li>The same class with <code>stage</code> <code>"scope"</code>: <code>has_scope_permission</code> refused the
+  collection the call reads.</li>
+<li><code>django_service_specs.PrincipalUnavailable</code>: the run's own user is a
+  deactivated account, refused before any check.</li>
+</ul>
+<p>Each is answered only when a <code>SpecToolset</code> tool's own spec raised it, which the
+toolset vouches for. The same class from a function tool or a sub-agent ends
+the run: such a tool may have looked a row up and dispatched as its owner, and
+the refusal would then say the row exists.</p>
+<p>django-spec-rest's <code>DRFPermissionCheckDenied</code> and
+<code>DRFPermissionCheckNotAuthenticated</code> subclass <code>PermissionCheckDenied</code> and carry
+its stage, <code>"caller"</code> from a DRF permission class's <code>has_permission</code> and
+<code>"target"</code> from its <code>has_object_permission</code>, so a spec checked through
+<code>DRFPermissionCheck</code> is answered the same way with nothing to configure.</p>
+<p><strong>Ending the run</strong>, in the default set:</p>
+<ul>
+<li><code>PermissionCheckDenied</code> with <code>stage</code> <code>"target"</code>: <code>has_object_permission</code>
+  refused the row the call acts on. Converted, it would leave the model free to
+  call the same tool on the next id, and a refusal stays distinguishable from a
+  missing row, so a sweep over ids turns the permission boundary into an
+  existence oracle over rows the acting user cannot read, inside one turn,
+  spending no retry budget, bounded by nothing <code>build_agent</code> sets.</li>
+<li><code>PermissionCheckDenied</code> with no stage, built by hand: the stricter case.</li>
+<li>A bare <code>django_service_specs.NotPermitted</code>: a grant or a seeds carrier that does
+  not cover the call, a service's own refusal, or a check (a DRF permission
+  class among them) that raises its own denial. None says which question it
+  answers, so none can be told apart from a refusal about a row.</li>
 <li><code>django.core.exceptions.PermissionDenied</code>, always. The
   <a href="../integrations/">MCP bridge</a> raises it for a permission refusing the user
-  (JSON-RPC <code>-32006</code>).</li>
-<li><code>django_service_specs.NotPermitted</code>, when the kernel is installed (the
-  <code>[specs]</code> or <code>[mcp]</code> extra); the kernel's dispatch raises it when a permission check
-  refuses the principal.</li>
-<li><code>django_service_specs.PrincipalUnavailable</code>, with it; the kernel raises it for
-  a principal that cannot act at all, such as a deactivated account.</li>
+  (JSON-RPC <code>-32006</code>), whose stage the wire does not carry.</li>
 </ul>
-<p>Converting one would leave the run alive with the model free to try the next
-row, and a converted denial stays distinguishable from a missing row. A sweep
-over ids therefore turns the permission boundary into an existence oracle over
-rows the acting user cannot read — inside a single turn, spending no retry
-budget, bounded by nothing <code>build_agent</code> sets.</p>
+<p><strong>Only the tool's own spec counts.</strong> A service that dispatches
+another spec inside its own call can let that spec's <code>PermissionCheckDenied</code>
+propagate, and its stage answers a question about the inner call's rows, not the
+tool's. <code>SpecToolset</code> re-raises a denial whose <code>spec</code> is not the tool's own as a
+bare <code>NotPermitted</code> with the same message, so it ends the run. A
+<code>PrincipalUnavailable</code> from a dispatch acting as someone else, such as a row the
+service looked up, ends the run too: only the run's own deactivated user is
+answered.</p>
 <p>A tool of your own that calls into another stack may raise that stack's refusal
-class, which is in none of the above. Name it in <code>reraise=</code>, with the three
-above, to keep it exempt.</p>
-<p>A missing row and a converted denial share an <code>outcome</code> — both are <code>failed</code> —
-so the two are not told apart by the result's <em>shape</em>. They are still told apart
-by its <em>words</em>: one says the row is not there and the other says the tool
-failed. An oracle needs one bit, and a message is a place to find one.</p>
+class, which is in none of the above. Name it in <code>reraise=</code>, with the two
+classes above, to keep it exempt.</p>
+<p>A missing row and a converted target denial would share an <code>outcome</code> — both are
+<code>failed</code> — so the two are not told apart by the result's <em>shape</em>. They are still
+told apart by its <em>words</em>: one says the row is not there and the other says the
+tool failed. An oracle needs one bit, and a message is a place to find one.</p>
 <p>The set is a project decision:</p>
 <div class="language-python highlight"><pre><span></span><code><span id="__span-6-1"><a id="__codelineno-6-1" name="__codelineno-6-1" href="#__codelineno-6-1"></a><span class="n">ToolFailureConfig</span><span class="p">(</span><span class="n">reraise</span><span class="o">=</span><span class="p">())</span>  <span class="c1"># convert everything, denials included</span>
 </span><span id="__span-6-2"><a id="__codelineno-6-2" name="__codelineno-6-2" href="#__codelineno-6-2"></a><span class="n">ToolFailureConfig</span><span class="p">(</span><span class="n">reraise</span><span class="o">=</span><span class="p">(</span><span class="n">PermissionDenied</span><span class="p">,</span> <span class="ne">LookupError</span><span class="p">))</span>
+</span><span id="__span-6-3"><a id="__codelineno-6-3" name="__codelineno-6-3" href="#__codelineno-6-3"></a><span class="n">ToolFailureConfig</span><span class="p">(</span><span class="n">reraise</span><span class="o">=</span><span class="p">(</span><span class="n">PermissionDenied</span><span class="p">,</span> <span class="n">NotPermitted</span><span class="p">,</span> <span class="n">PermissionCheckDenied</span><span class="p">))</span>
 </span></code></pre></div>
+<p>The last also ends the run on a caller's denial. A denial about the caller is
+answered unless <code>reraise</code> names its own class, <code>PermissionCheckDenied</code> or
+<code>PrincipalUnavailable</code> (or a subclass the error is): naming <code>NotPermitted</code>, its
+base, is not enough, so a set that only adds a class to the default keeps the
+answer. With the policy off (<code>enabled=False</code>) every denial ends the run.</p>
 <h2 id="a-run-that-loops">A run that loops<a class="headerlink" href="#a-run-that-loops" title="Permanent link">&para;</a></h2>
 <p><code>AgentConfig.loop_detection</code> composes pydantic-ai-harness's <code>DetectLoops</code> (the
 <code>[harness]</code> extra), which watches the run for the same tool call made again and again,

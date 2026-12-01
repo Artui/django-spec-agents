@@ -1419,15 +1419,17 @@ audience too:</p>
 <p>A presenter of your own carries the same marking on each <code>OutputField</code> its
 <code>output()</code> declares, as <code>marking=</code>.</p>
 <p>Nothing changes at the toolset. A tool rendering through that presenter returns:</p>
-<div class="language-python highlight"><pre><span></span><code><span id="__span-1-1"><a id="__codelineno-1-1" name="__codelineno-1-1" href="#__codelineno-1-1"></a><span class="p">{</span><span class="s2">"items"</span><span class="p">:</span> <span class="p">[{</span><span class="s2">"id"</span><span class="p">:</span> <span class="mi">1</span><span class="p">,</span> <span class="s2">"name"</span><span class="p">:</span> <span class="s2">"Sprocket"</span><span class="p">,</span> <span class="s2">"status"</span><span class="p">:</span> <span class="s2">"In stock"</span><span class="p">}],</span> <span class="s2">"page"</span><span class="p">:</span> <span class="mi">1</span><span class="p">,</span> <span class="o">...</span><span class="p">}</span>
+<div class="language-python highlight"><pre><span></span><code><span id="__span-1-1"><a id="__codelineno-1-1" name="__codelineno-1-1" href="#__codelineno-1-1"></a><span class="p">{</span><span class="s2">"items"</span><span class="p">:</span> <span class="p">[{</span><span class="s2">"id"</span><span class="p">:</span> <span class="mi">1</span><span class="p">,</span> <span class="s2">"name"</span><span class="p">:</span> <span class="s2">"Sprocket"</span><span class="p">,</span> <span class="s2">"status"</span><span class="p">:</span> <span class="s2">"IN_STOCK"</span><span class="p">}],</span> <span class="s2">"page"</span><span class="p">:</span> <span class="mi">1</span><span class="p">,</span> <span class="o">...</span><span class="p">}</span>
 </span></code></pre></div>
 <p>(the <a href="../quickstart/#every-list-result-is-a-page">pagination envelope</a> is the
 list-tool wrapper; the projection lands on the rows inside it, never on the
 envelope's own keys, which belong to no presenter).</p>
-<p><code>price</code> is gone. <code>status</code> reads as a person would say it: a field with choices
-is rendered for the agent as its display, which the kernel takes from a Django
-<code>Choices</code> enum's label. <code>id</code> is untouched — a
-handle is another tool's input, so its value is never re-spelled.</p>
+<p><code>price</code> is gone. <code>status</code> keeps its stored value, the one a call sends back,
+and the tool's output schema names each value with its display as a <code>oneOf</code>
+of <code>const</code> and <code>title</code>, which the kernel takes from a Django <code>Choices</code> enum's
+label. So the model reads <code>"In stock"</code> beside <code>"IN_STOCK"</code> and passes the value
+on. <code>id</code> is untouched — a handle is another tool's input, so its value is never
+re-spelled.</p>
 <p>The derived instructions gain one line, and only when some tool in the toolset
 actually returns a handle:</p>
 <blockquote>

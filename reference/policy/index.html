@@ -4678,19 +4678,28 @@ replace that set wholesale, or <code>()</code> to convert every exception. Repla
 means re-listing each of those classes your project can raise to keep
 denials exempt, and it is how a project whose own stack raises another
 refusal class keeps that one exempt too.</p>
+<p><strong>A denial about the caller is answered, not raised.</strong> A
+<code>PermissionCheckDenied</code> with stage <code>caller</code> or <code>scope</code> raised by a
+<code>SpecToolset</code> tool's own spec, and its <code>PrincipalUnavailable</code> for the
+run's own deactivated user, reach the model as a failed result carrying the
+refusal's message, unless a tuple passed here names that class itself (or a
+subclass the error is); naming <code>NotPermitted</code>, the base, is not enough.
+The same denial raised by any other tool, which may have read a row first,
+is not answered.</p>
 <p><strong>A spent tool retry budget.</strong> Add <code>UnexpectedModelBehavior</code> (from
 <code>pydantic_ai.exceptions</code>) to end the run when a tool's own <code>ModelRetry</code>
 has no retries left, rather than converting it into a failed result. It
 ends the run for every <code>UnexpectedModelBehavior</code> a tool raises, including
 a sub-agent's exhausted budget the tool propagates, and <code>__cause__</code>
 cannot tell the two apart.</p>
-<p><strong>Why a denial is not a tool failure.</strong> A converted denial leaves the run
-alive and the model free to call the same tool on the next row, while a
-failed result stays distinguishable from a "not found" one — so a sweep over
-ids turns a permission boundary into an existence oracle inside a single
-turn. A <code>ToolFailed</code> spends no retry budget, so nothing bounds the sweep
-but run-level <code>UsageLimits</code>. Refusing to run is the <em>answer</em> to a denied
-call, not a fault to route around.</p>
+<p><strong>Why a denial about a row is not a tool failure.</strong> A converted denial
+leaves the run alive and the model free to call the same tool on the next
+row, while a failed result stays distinguishable from a "not found" one — so
+a sweep over ids turns a permission boundary into an existence oracle inside
+a single turn. A <code>ToolFailed</code> spends no retry budget, so nothing bounds the
+sweep but run-level <code>UsageLimits</code>. A spec tool's own denial about the
+caller is raised before any row is looked up, so it reveals nothing a sweep
+could use.</p>
 
     </div>
 
@@ -4779,9 +4788,14 @@ bounded by the model taking the failed result's "do not retry" (with
 <code>include_detail</code> off) or by pydantic-ai's default request limit. Naming
 <code>UnexpectedModelBehavior</code> in <code>ToolFailureConfig.reraise</code> ends the run
 instead, and ends it for a sub-agent's exhausted budget a tool propagates too.</p>
-<p><strong>An authorization refusal is exempt</strong> and ends the run as it would without
-the policy — see <code>ToolFailureConfig.reraise</code>, which is also how a project
-exempts more, or nothing at all.</p>
+<p><strong>A refusal about a row ends the run; a refusal about the caller does not.</strong>
+A denial the kernel's <code>PermissionCheckDenied</code> marks as stage <code>caller</code> or
+<code>scope</code>, and a <code>PrincipalUnavailable</code>, reaches the model as a failed
+result carrying the refusal's own message, whatever <code>include_detail</code> says,
+and is logged at warning with no traceback, unless <code>reraise</code> names its own
+class. Every other refusal ends the run as it would without the policy — see
+<code>ToolFailureConfig.reraise</code>, which is also how a project exempts more, or
+nothing at all.</p>
 
 
 

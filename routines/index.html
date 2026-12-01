@@ -1875,7 +1875,7 @@ not only the newest. It returns at the run's first stop, presenting <code>{threa
 </tr>
 <tr>
 <td><code>error</code></td>
-<td>The run failed, a refused tool call included</td>
+<td>The run failed, a tool call refused about a row included</td>
 </tr>
 </tbody>
 </table>
@@ -1889,7 +1889,9 @@ thread is resumed by a person on its approval card, never by the queue.</p>
   <code>answered_by: "routine:&lt;pk&gt;"</code>. A tool granted ungated and declared destructive since is
   not among them, so its call parks. The approval is the only step it skips: the kernel's
   own authorization still runs, so a pre-approved spec tool the principal may not call is
-  refused, and the run ends <code>error</code>.</li>
+  refused. A refusal of the caller reaches the model as a failed result and the run goes
+  on; a refusal about a row ends it <code>error</code>
+  (<a href="../policy/#a-denial-about-a-row-is-not-a-tool-failure">which denials end the run</a>).</li>
 <li>The grant, recorded on the thread: the firing's first request carries, under
   <code>ROUTINE_GRANT_KEY</code> in its <code>metadata</code>, the routine's id, its last edit (<code>updated_at</code>), the
   <code>answered_by</code> mark and the pre-approved tools as granted, each with its pinned flag.</li>

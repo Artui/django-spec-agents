@@ -1805,9 +1805,10 @@ model gets to recover:</p>
   no retry budget is spent, and the call is recorded <code>outcome="failed"</code> for
   anything streaming the run;</li>
 <li>a permission refusing the user (<code>-32006</code>) → Django's <code>PermissionDenied</code>,
-  which the <a href="../policy/#a-denial-is-not-a-tool-failure">tool-failure policy</a>
-  passes through by default, so the run ends. Converted, a refusal would leave
-  the model free to try the next id;</li>
+  which the <a href="../policy/#a-denial-about-a-row-is-not-a-tool-failure">tool-failure policy</a>
+  passes through by default, so the run ends. The wire carries no stage, so a
+  refusal of the caller cannot be told from one of a row, and converted, a
+  refusal would leave the model free to try the next id;</li>
 <li>every other protocol fault → <code>RuntimeError</code>: nothing the model can rewrite
   its way out of. These are auth, rate limits, and an internal error
   (<code>-32603</code>). The last is also the answer to a service asking, through
