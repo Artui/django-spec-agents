@@ -16,6 +16,18 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   of that name and keeps `summary` when it cannot. Every placeholder must name a parameter
   of the tool: registering it raises `ValueError` otherwise. A tool without a template
   produces the same schema and catalog entry as before.
+- **The hand-built schema labels choices, formats dates and marks hidden arguments.** An
+  `Enum` (Django `TextChoices` and `IntegerChoices` included) or a `Literal` parameter is
+  `oneOf: [{const, title}]`, with `type` when every value shares one: a choice's title
+  is its `label`, kept lazy when it is a `gettext_lazy` string so the catalog resolves it
+  per request; a plain `Enum` member's is its name and a `Literal` value's its text. A
+  `date` is `{"type": "string", "format": "date"}` and a `datetime` `format: date-time`.
+  `Field(json_schema_extra={"x-hidden": True})` stamps `x-hidden` (`X_HIDDEN_KEY`) on the
+  property, for a readable view to leave out. Each of these was an empty fragment before;
+  a schema with none of them is unchanged. A value pydantic cannot render as JSON still
+  falls back to an empty fragment. A `gettext_lazy` label is not a `str`: serialise a
+  `ToolBinding.input_schema` with an encoder that knows lazy strings
+  (`DjangoJSONEncoder`).
 
 ## [0.30.0] — 2026-12-01
 
