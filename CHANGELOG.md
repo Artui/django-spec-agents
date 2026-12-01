@@ -37,6 +37,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   project or test that expected a caller's denial to end the run names
   `PermissionCheckDenied` in `reraise`.
 
+- **The `[mcp]` floor is `django-spec-mcp>=0.18.0`**, which floors the kernel at 0.39.0
+  as `[specs]` does, so a spec reached through the bridge and one served in process both
+  give the model a choice's value.
 - **The `[specs]` floor is `django-service-specs>=0.39.0`.** Its agent projection keeps a
   choice field's stored value in a tool's result, where 0.38.0 replaced it with the
   display, and names each value's display in the output schema as a `oneOf` of `const`

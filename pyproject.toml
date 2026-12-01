@@ -67,9 +67,10 @@ google = ["pydantic-ai-slim[google]>=2.69,<3"]
 # the wire the bridge reads a result off: a list served as ``{"items": [...]}``
 # under an object ``outputSchema``, as ``[specs]`` serves the same spec, and a
 # scalar as its JSON text block with no ``structuredContent``; 0.14.0 is the first
-# ``aread_resource``, which serves a tool's MCP Apps view. It brings the kernel at
-# the floor it requires, so no kernel line is needed here.
-mcp = ["django-spec-mcp>=0.14.0"]
+# ``aread_resource``, which serves a tool's MCP Apps view; 0.18.0 floors the kernel
+# at 0.39.0, the one ``[specs]`` needs, so both spec routes serve a choice as its
+# value. It brings the kernel at the floor it requires, so no kernel line is needed here.
+mcp = ["django-spec-mcp>=0.18.0"]
 # Expose django-service-specs specs directly as agent tools via ``spec_tools``'
 # SpecCapability, with no MCP server in the path. A spec is whatever the
 # kernel's ``kernel_spec`` compiles, and every read the toolset makes is the
@@ -122,6 +123,8 @@ specs = [
     # namesake, served; below it the toolset refuses the spec at build.
     # 0.37.0: ``paginate_output`` and ``spec_output_schema`` take ``include_total``, which the
     # toolset passes; below it the keyword is refused.
+    # 0.39.0: ``spec_description``, which spec_toolset imports at module level, and the
+    # denial ``stage`` the failure policy reads; below it the [specs] extra does not import.
     "django-service-specs>=0.39.0",
 ]
 # pydantic-ai-harness capabilities (lazy-imported; the core install stays slim):
@@ -156,7 +159,7 @@ dev = [
     "django-stubs>=5.0",
     # The [mcp] extra's backing package, so its bridge + tests run in dev, at
     # the extra's floor.
-    "django-spec-mcp>=0.14.0",
+    "django-spec-mcp>=0.18.0",
     # The [specs] extra's requirement, so ``spec_tools`` and its tests run in
     # dev, at the extra's floor.
     "django-service-specs>=0.39.0",
