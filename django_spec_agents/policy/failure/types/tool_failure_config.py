@@ -48,12 +48,13 @@ class ToolFailureConfig:
     refusal class keeps that one exempt too.
 
     **A denial about the caller is answered, not raised.** A
-    ``PermissionCheckDenied`` with stage ``caller`` or ``scope``, and a
-    ``PrincipalUnavailable``, raised by a ``SpecToolset`` tool's own spec, reach
-    the model as a failed result carrying the refusal's message, unless a tuple
-    passed here names that class itself (or a subclass the error is); naming
-    ``NotPermitted``, the base, is not enough. The same denial raised by any
-    other tool, which may have read a row first, is not answered.
+    ``PermissionCheckDenied`` with stage ``caller`` or ``scope`` raised by a
+    ``SpecToolset`` tool's own spec, and its ``PrincipalUnavailable`` for the
+    run's own deactivated user, reach the model as a failed result carrying the
+    refusal's message, unless a tuple passed here names that class itself (or a
+    subclass the error is); naming ``NotPermitted``, the base, is not enough.
+    The same denial raised by any other tool, which may have read a row first,
+    is not answered.
 
     **A spent tool retry budget.** Add ``UnexpectedModelBehavior`` (from
     ``pydantic_ai.exceptions``) to end the run when a tool's own ``ModelRetry``

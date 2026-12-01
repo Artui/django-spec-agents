@@ -20,23 +20,24 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - **A denial about the caller is a tool result; only a denial about a row ends the
   run.** Under `ToolFailurePolicy` (on by default through `build_agent`), the kernel's
-  `PermissionCheckDenied` with `stage` `"caller"` or `"scope"`, and
-  `PrincipalUnavailable`, raised by a `SpecToolset` tool's own spec, reach the model as
-  a failed result reading `The <tool> tool refused the call: <message>`, the refusal's
-  own message whatever `include_detail` says, and the run goes on. The same denial from
-  a function tool or a sub-agent still ends the run, since such a tool may have read a
-  row first. A denial with `stage` `"target"`, one with no stage (a bare `NotPermitted`:
-  a grant, a seeds carrier, a service's own refusal, a check raising its own denial) and
-  Django's `PermissionDenied` (the MCP bridge's `-32006` among them) still end the run,
-  because a sweep over ids could read a row's existence off them. django-spec-rest
-  0.18.0's `DRFPermissionCheckDenied` and `DRFPermissionCheckNotAuthenticated` carry the
-  stage, so a DRF-checked spec is answered the same way. The default `reraise` set is
-  unchanged. A `reraise=` tuple still overrides: a tuple naming `PermissionCheckDenied`
-  or `PrincipalUnavailable` ends the run on a caller's denial too, while naming only
-  `NotPermitted`, the base, keeps the answer. `SpecToolset` raises a
-  `PermissionCheckDenied` from another spec a service dispatched inside its call as a
-  bare `NotPermitted`, and its warning line names the stage. A project or test that
-  expected a caller's denial to end the run names `PermissionCheckDenied` in `reraise`.
+  `PermissionCheckDenied` with `stage` `"caller"` or `"scope"` raised by a `SpecToolset`
+  tool's own spec, and its `PrincipalUnavailable` for the run's own deactivated user,
+  reach the model as a failed result reading `The <tool> tool refused the call:
+  <message>`, the refusal's own message whatever `include_detail` says, and the run goes
+  on. The same denial from a function tool or a sub-agent still ends the run, since such
+  a tool may have read a row first. A denial with `stage` `"target"`, one with no stage
+  (a bare `NotPermitted`: a grant, a seeds carrier, a service's own refusal, a check
+  raising its own denial) and Django's `PermissionDenied` (the MCP bridge's `-32006`
+  among them) still end the run, because a sweep over ids could read a row's existence
+  off them. django-spec-rest 0.18.0's `DRFPermissionCheckDenied` and
+  `DRFPermissionCheckNotAuthenticated` carry the stage, so a DRF-checked spec is
+  answered the same way. The default `reraise` set is unchanged. A `reraise=` tuple
+  still overrides: a tuple naming `PermissionCheckDenied` or `PrincipalUnavailable` ends
+  the run on a caller's denial too, while naming only `NotPermitted`, the base, keeps
+  the answer. `SpecToolset` raises a `PermissionCheckDenied` from another spec a service
+  dispatched inside its call as a bare `NotPermitted`, and its warning line names the
+  stage. A project or test that expected a caller's denial to end the run names
+  `PermissionCheckDenied` in `reraise`.
 
 - **The `[mcp]` floor is `django-spec-mcp>=0.18.0`**, which floors the kernel at 0.39.0
   as `[specs]` does, so a spec reached through the bridge and one served in process both

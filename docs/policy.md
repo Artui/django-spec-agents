@@ -438,8 +438,8 @@ call: <message>`, where the message is the refusal's own, whatever
   can relay.
 - The same class with `stage` `"scope"`: `has_scope_permission` refused the
   collection the call reads.
-- `django_service_specs.PrincipalUnavailable`: the acting principal cannot act
-  at all, such as a deactivated account, refused before any check.
+- `django_service_specs.PrincipalUnavailable`: the run's own user is a
+  deactivated account, refused before any check.
 
 Each is answered only when a `SpecToolset` tool's own spec raised it, which the
 toolset vouches for. The same class from a function tool or a sub-agent ends
@@ -473,7 +473,10 @@ its stage, `"caller"` from a DRF permission class's `has_permission` and
 another spec inside its own call can let that spec's `PermissionCheckDenied`
 propagate, and its stage answers a question about the inner call's rows, not the
 tool's. `SpecToolset` re-raises a denial whose `spec` is not the tool's own as a
-bare `NotPermitted` with the same message, so it ends the run.
+bare `NotPermitted` with the same message, so it ends the run. A
+`PrincipalUnavailable` from a dispatch acting as someone else, such as a row the
+service looked up, ends the run too: only the run's own deactivated user is
+answered.
 
 A tool of your own that calls into another stack may raise that stack's refusal
 class, which is in none of the above. Name it in `reraise=`, with the two

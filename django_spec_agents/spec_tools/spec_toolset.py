@@ -969,7 +969,7 @@ class SpecToolset(AbstractToolset[Any]):
             )
             if isinstance(exc, PermissionCheckDenied) and exc.spec is not kernel_spec(spec):
                 raise NotPermitted(str(exc)) from exc
-            if isinstance(exc, (PermissionCheckDenied, PrincipalUnavailable)):
+            if isinstance(exc, PermissionCheckDenied) or _deactivated(exc, user):
                 vouch_for_the_caller(exc)
             raise
         logger.debug(
@@ -1295,6 +1295,11 @@ class UnguardedSpecWarning(UserWarning):
 
 class UndescribedToolWarning(UserWarning):
     """A spec was exposed as a tool with nothing to tell the model it exists for."""
+
+
+def _deactivated(exc: Exception, user: Any) -> bool:
+    """Whether ``exc`` is this call refusing its own deactivated user, not a nested dispatch's."""
+    return isinstance(exc, PrincipalUnavailable) and getattr(user, "is_active", True) is False
 
 
 def _validate_descriptions(

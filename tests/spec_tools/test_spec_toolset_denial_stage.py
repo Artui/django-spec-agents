@@ -140,3 +140,25 @@ async def test_a_function_tools_denial_after_reading_a_row_ends_the_run(
 
     with pytest.raises(raised):
         await agent.run("go", deps=AgentDeps(user=me))
+
+
+def _as_the_row(user: Any) -> Any:
+    """Act as another account."""
+    row = User.objects.get(username="victim")
+    return dispatch(_spec(_ping, Unrestricted()), principal=row, arguments={}).service_result
+
+
+@pytest.mark.django_db(transaction=True)
+async def test_a_nested_dispatch_as_a_deactivated_row_ends_the_run() -> None:
+    await User.objects.acreate(username="victim", is_active=False)
+    me = await User.objects.acreate(username="me")
+    agent = build_agent(
+        ToolRegistry(),
+        AgentConfig(
+            model=TestModel(call_tools=["outer"]),
+            capabilities=[SpecCapability({"outer": _spec(_as_the_row, Unrestricted())})],
+        ),
+    )
+
+    with pytest.raises(PrincipalUnavailable):
+        await agent.run("go", deps=AgentDeps(user=me))
