@@ -49,7 +49,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   - **Names are namespaced and lose to the host's.** A tool is offered as
     `<prefix>__<tool>`: the prefix is the connector's name, lowercased, each run of
     other characters an underscore, at most 24 characters, `connector` when nothing is
-    left, with `_<pk>` added to a later connector that would share it. A name outside
+    left, with `_<pk>` added to the connector saved later when two would share it, so adding a
+    same-named connector never renames the existing one and the order `visible` lists
+    them in changes nothing. A name outside
     `^[a-zA-Z0-9_-]{1,64}$` or in `claimed` is not offered, so a registry, bridge or
     spec tool of the same name keeps it.
   - **Bounds refuse rather than truncate.** `AbstractConnector.connector_limits()`
@@ -66,6 +68,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
     primary key and its URL's host), filled for every connector call and written by
     `LoggingAuditLogger` as `connector=` and `connector_host=`. As for every tool,
     nothing is recorded without an audit logger.
+
+### Changed
+
+- **`connector_toolsets` has two breaks for 0.30.0 callers.** `claimed=` is now a required
+  keyword-only argument: pass every tool name the run already offers (registry, bridge,
+  spec and attachment tools), or `()` when there are none. And `allowed_tools=None` now
+  offers nothing, where 0.30.0 left it unenforced: a connector offers a tool only when it
+  is listed in `allowed_tools` and approved in the snapshot.
 
 ## [0.30.0] — 2026-12-01
 

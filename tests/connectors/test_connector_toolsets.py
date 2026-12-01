@@ -211,3 +211,22 @@ class _UnsavedPolicy(PersonalAndTeamPolicy):
 def test_an_unsaved_connector_is_refused(member: Any) -> None:
     with pytest.raises(ValueError, match="saved before"):
         connector_toolsets(_UnsavedPolicy(), request_as(member), _Store({}), claimed=())
+
+
+class _ReversedPolicy(PersonalAndTeamPolicy):
+    def visible(self, request: Any) -> list[TenantConnector]:
+        return list(reversed(super().visible(request)))
+
+
+def test_a_policy_that_lists_the_rows_in_another_order_gives_the_same_prefixes(
+    member: Any,
+) -> None:
+    first = _connector()
+    second = _connector(owner=member)
+
+    toolsets = connector_toolsets(_ReversedPolicy(), request_as(member), _Store({}), claimed=())
+
+    assert [(t.id, t.prefix) for t in toolsets] == [
+        (f"connector-{second.pk}", f"remote_{second.pk}"),
+        (f"connector-{first.pk}", "remote"),
+    ]

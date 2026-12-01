@@ -17,7 +17,7 @@ from django_spec_mcp.auth.backends.allow_any_backend import AllowAnyBackend
 from pydantic_ai import Agent, DeferredToolRequests, DeferredToolResults
 from pydantic_ai.capabilities import AbstractCapability
 from pydantic_ai.mcp import MCPToolset
-from pydantic_ai.messages import ModelResponse, TextPart, ToolCallPart
+from pydantic_ai.messages import ModelResponse, TextPart, ToolCallPart, ToolReturnPart
 from pydantic_ai.models.function import AgentInfo, FunctionModel
 from pydantic_ai.tools import ToolDefinition
 
@@ -49,7 +49,6 @@ def _echo(*, word: str) -> dict[str, Any]:
 
 def _slow() -> dict[str, Any]:
     time.sleep(0.5)
-    CALLS.append("slow")
     return {}
 
 
@@ -306,8 +305,15 @@ async def test_a_call_past_the_deadline_is_refused_and_the_session_goes_on(
 
     result = await _run(script, member)
 
-    assert "did not answer within this connector's 0.1 second deadline" in _texts(result)
-    assert CALLS[-1] == "after"
+    assert _texts(result).count("did not answer within this connector's 0.1 second deadline") == 1
+    assert CALLS == ["after"]
+    returned = [
+        part
+        for message in result.all_messages()
+        for part in message.parts
+        if isinstance(part, ToolReturnPart) and part.tool_name == "remote__echo"
+    ]
+    assert [part.content for part in returned] == [{"word": "after"}]
 
 
 @pytest.mark.django_db(transaction=True)

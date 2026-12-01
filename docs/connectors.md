@@ -171,7 +171,8 @@ A server tool reaches the model only when all of these hold:
 The offered name is `<prefix>__<tool>`. The prefix is the connector's name, lowercased,
 each run of other characters an underscore, cut to 24 characters, `connector` when
 nothing is left; two connectors of one call that would share it get `_<pk>` added to
-the later one. `ConnectorToolset.tool_name(server_name)` gives the offered name, and
+the one saved later (the lower pk keeps the bare prefix, whatever order `visible` lists
+them in). `ConnectorToolset.tool_name(server_name)` gives the offered name, and
 `snapshot_tool(tool_def)` the snapshot entry for a tool as an `MCPToolset` lists it, so
 an editor approves with the same hash a run compares against.
 

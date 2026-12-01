@@ -38,7 +38,8 @@ def connector_toolsets(
     `^[a-zA-Z0-9_-]{1,64}$`, and no name in `claimed` (every tool name the host already
     offers) has it. The prefix is the connector's name, lowercased, every run of other
     characters an underscore, at most 24 characters (`connector` when nothing is left), with
-    `_<pk>` added while another connector of this call holds it. Every offered tool asks for
+    `_<pk>` added while an earlier-saved connector of this call holds it, so the order
+    `policy.visible` lists them in never changes a prefix. Every offered tool asks for
     approval on every call, unless its name is in the connector's always-allowed tools and
     `policy.can_always_allow` admits it for this request. Needs the `[connectors]` extra;
     call it per request.
@@ -46,15 +47,15 @@ def connector_toolsets(
     # Optional dependency: `pydantic_ai.mcp` needs fastmcp, which only the extra installs.
     from pydantic_ai.mcp import MCPToolset
 
+    enabled = [connector for connector in policy.visible(request) if connector.enabled]
+    if any(connector.pk is None for connector in enabled):
+        raise ValueError("A connector is saved before it reaches a run.")
+    prefixes: dict[int, str] = {}
+    for connector in sorted(enabled, key=lambda c: c.pk):
+        prefixes[connector.pk] = _prefix(connector, set(prefixes.values()))
     toolsets: list[AbstractToolset[Any]] = []
-    prefixes: set[str] = set()
-    for connector in policy.visible(request):
-        if not connector.enabled:
-            continue
-        if connector.pk is None:
-            raise ValueError("A connector is saved before it reaches a run.")
-        prefix = _prefix(connector, prefixes)
-        prefixes.add(prefix)
+    for connector in enabled:
+        prefix = prefixes[connector.pk]
         always = connector.get_always_allowed_tools()
         mcp = MCPToolset(
             connector.url,
