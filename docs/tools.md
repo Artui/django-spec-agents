@@ -97,8 +97,8 @@ catalog = build_tool_catalog(registry, mcp_server=server, service_specs=specs)
 
 An entry may also carry `arguments`, which says how to show each top-level argument
 of a call: its `title`, its `format`, the labels of its choices and whether to hide
-it. These are JSON Schema's own keys, so a client reads the same ones off a client
-tool's parameter schema:
+it. These are the keys a tool's input schema itself uses, so a client reads the same
+ones off a client tool's parameter schema:
 
 ```json
 {
@@ -132,7 +132,9 @@ left out, and so are choices whose titles only repeat their values, as a `Litera
 do. Pydantic labels no enum on its own, so a `PYDANTIC` tool's choices show their
 values. A kernel parameter has no title of its own and no hidden flag, so a spec's
 arguments carry neither. An MCP tool's argument the server fills, from a pool seed or
-`server_arguments`, is never listed.
+`server_arguments`, is never listed. A service spec's arguments are read as declared,
+under the default pool seeds: a transport's own seeds or server arguments do not
+narrow them.
 
 ### What the catalog does not cover
 
