@@ -297,6 +297,127 @@
       "return_schema": null
     },
     {
+      "description": "Archive a widget.",
+      "metadata": {
+        "annotations": {
+          "readOnlyHint": false
+        }
+      },
+      "name": "archive_widget",
+      "parameters_json_schema": {
+        "additionalProperties": false,
+        "properties": {
+          "id": {
+            "type": "integer"
+          }
+        },
+        "required": [
+          "id"
+        ],
+        "type": "object"
+      },
+      "return_schema": null
+    },
+    {
+      "description": "List widgets with what can be done to each.",
+      "metadata": {
+        "annotations": {
+          "readOnlyHint": true
+        }
+      },
+      "name": "widget_rows",
+      "parameters_json_schema": {
+        "additionalProperties": false,
+        "properties": {
+          "limit": {
+            "description": "Maximum number of items per page. Defaults to 50; the result reports `totalPages` and `hasNext`.",
+            "maximum": 50,
+            "minimum": 1,
+            "type": "integer"
+          },
+          "page": {
+            "description": "1-based page number.",
+            "minimum": 1,
+            "type": "integer"
+          }
+        },
+        "type": "object"
+      },
+      "return_schema": {
+        "properties": {
+          "hasNext": {
+            "type": "boolean"
+          },
+          "items": {
+            "items": {
+              "properties": {
+                "affordances": {
+                  "properties": {
+                    "archive": {
+                      "properties": {
+                        "arguments": {
+                          "type": "object"
+                        },
+                        "available": {
+                          "type": "boolean"
+                        },
+                        "code": {
+                          "enum": [
+                            "archived"
+                          ],
+                          "type": "string"
+                        },
+                        "reason": {
+                          "type": "string"
+                        },
+                        "tool": {
+                          "type": "string"
+                        }
+                      },
+                      "required": [
+                        "available"
+                      ],
+                      "type": "object"
+                    }
+                  },
+                  "required": [
+                    "archive"
+                  ],
+                  "type": "object"
+                },
+                "id": {
+                  "type": "integer"
+                },
+                "name": {
+                  "type": "string"
+                }
+              },
+              "required": [
+                "id",
+                "name",
+                "affordances"
+              ],
+              "type": "object"
+            },
+            "type": "array"
+          },
+          "page": {
+            "type": "integer"
+          },
+          "totalPages": {
+            "type": "integer"
+          }
+        },
+        "required": [
+          "items",
+          "page",
+          "totalPages",
+          "hasNext"
+        ],
+        "type": "object"
+      }
+    },
+    {
       "description": "Send a notification.",
       "metadata": {
         "annotations": {
