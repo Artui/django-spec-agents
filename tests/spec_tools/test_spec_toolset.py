@@ -363,8 +363,8 @@ async def test_get_tools_builds_function_tools():
     assert all(tool.tool_def.kind == "function" for tool in tools.values())
 
 
-async def test_get_tools_description_from_docstring():
-    toolset = SpecToolset({"list_widgets": list_spec()})
+async def test_get_tools_description_from_docstring_when_opted_in():
+    toolset = SpecToolset({"list_widgets": list_spec()}, docstring_descriptions=True)
     tools = await toolset.get_tools(None)
     assert tools["list_widgets"].tool_def.description == "List widgets owned by the acting user."
 

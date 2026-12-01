@@ -1,7 +1,6 @@
 from __future__ import annotations
 
 import asyncio
-import inspect
 import json
 import logging
 import re
@@ -58,6 +57,7 @@ from django_service_specs import (
     present_for_audience,
     seeded_pool,
     spec_caller_input_schema,
+    spec_description,
     spec_output_schema,
     unmet_operation_affordance,
 )
@@ -532,9 +532,9 @@ class SpecToolset(AbstractToolset[Any]):
             is neither refused nor warned about. ``False``
             downgrades the refusal to an ``UnguardedSpecWarning`` while
             migrating.
-        descriptions: Overrides ``spec.description`` per tool — the docstring an
+        descriptions: Each tool's description, by tool name — the docstring an
             API developer reads is rarely the sentence a model needs. A tool left
-            with no description anywhere gets an ``UndescribedToolWarning``.
+            with no description gets an ``UndescribedToolWarning``.
         exception_map: Maps an exception type to a handler returning the tool's
             result (or raising ``ModelRetry``). Matched along
             the MRO, most specific first, and consulted **before** the built-in
@@ -562,6 +562,12 @@ class SpecToolset(AbstractToolset[Any]):
             what varies per call belongs in its resolver, which declares
             ``user`` / ``request`` to receive them.
 
+        docstring_descriptions: Whether a tool with no ``descriptions=`` entry
+            takes its spec's docstring, read through the kernel's
+            ``spec_description``: the selector's or service's, or the function
+            a ``functools.partial`` wraps. Off by default, as on django-spec-mcp:
+            a docstring is written for the next developer, not for a model, so
+            such a tool gets an ``UndescribedToolWarning`` and no description.
     Raises:
         ImproperlyConfigured: ``unknown_arguments`` is neither ``REJECT`` nor
             ``IGNORE``, a spec declares no permissions and
@@ -615,6 +621,7 @@ class SpecToolset(AbstractToolset[Any]):
         pool_seeds: PoolSeeds = DEFAULT_POOL_SEEDS,
         thread_sensitive: bool = True,
         executor: ThreadPoolExecutor | None = None,
+        docstring_descriptions: bool = False,
     ) -> None:
         # First, because it reads only the argument: a refused policy is wrong whatever the specs.
         _validate_unknown_arguments(unknown_arguments)
@@ -624,7 +631,9 @@ class SpecToolset(AbstractToolset[Any]):
         self._tool_server_arguments: dict[str, ServerArguments] = _validate_server_arguments(
             tool_server_arguments, resolved, pool_seeds=pool_seeds
         )
-        self._descriptions: dict[str, str] = _validate_descriptions(resolved, descriptions)
+        self._descriptions: dict[str, str] = _validate_descriptions(
+            resolved, descriptions, docstrings=docstring_descriptions
+        )
         self._id = id
         self._instructions_override = instructions
         self._conventions = conventions if conventions is not None else _DEFAULT_CONVENTIONS
@@ -1288,6 +1297,8 @@ class UndescribedToolWarning(UserWarning):
 def _validate_descriptions(
     specs: Mapping[str, Spec],
     descriptions: Mapping[str, str] | None,
+    *,
+    docstrings: bool,
 ) -> dict[str, str]:
     """Resolve each tool's description, warning about the ones that say nothing."""
     for tool_name in descriptions or {}:
@@ -1295,7 +1306,9 @@ def _validate_descriptions(
     resolved: dict[str, str] = {}
     blank: list[str] = []
     for name, spec in specs.items():
-        text: str = ((descriptions or {}).get(name) or _spec_description(spec) or "").strip()
+        text: str = ((descriptions or {}).get(name) or "").strip()
+        if not text and docstrings:
+            text = spec_description(spec) or ""
         if not text:
             blank.append(name)
             continue
@@ -1303,10 +1316,11 @@ def _validate_descriptions(
     if blank:
         names: str = ", ".join(repr(name) for name in sorted(blank))
         warnings.warn(
-            f"SpecToolset tool(s) {names} have no description: neither a "
-            "descriptions={...} entry nor a docstring on the spec's callable. A "
-            "model picks tools almost entirely by description, so an undescribed "
-            "tool is one it will call at the wrong time or not at all.",
+            f"SpecToolset tool(s) {names} have no description: no "
+            "descriptions={...} entry, and docstring_descriptions=True would read "
+            "the spec's docstring. A model picks tools almost entirely by "
+            "description, so an undescribed tool is one it will call at the wrong "
+            "time or not at all.",
             UndescribedToolWarning,
             stacklevel=3,
         )
@@ -1738,13 +1752,6 @@ def _unpaged_rows(spec: Spec, rendered: Any) -> Any:
     if isinstance(rendered, list | tuple):
         return {"items": list(rendered)}
     return rendered
-
-
-def _spec_description(spec: Spec) -> str | None:
-    """The tool description: the docstring of the compiled spec's selector / service."""
-    compiled = kernel_spec(spec)
-    callable_ = compiled.selector if isinstance(compiled, KernelSelectorSpec) else compiled.service
-    return inspect.getdoc(callable_) if callable_ is not None else None
 
 
 def _input_schema(

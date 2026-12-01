@@ -68,12 +68,21 @@ toolset = SpecToolset(
     {
         "list_orders": list_orders_spec,
         "create_order": create_order_spec,
-    }
+    },
+    descriptions={
+        "list_orders": "Use when the user asks what they have ordered.",
+        "create_order": "Place an order for the acting user.",
+    },
 )
 ```
 
-Each key is the tool name. The description comes from the selector/service
-docstring, the parameter schema from the selector's reads or the service's
+Each key is the tool name. The description is the `descriptions=` entry, the
+sentence a model picks the tool by. A tool with none gets an
+`UndescribedToolWarning` and reaches the model undescribed: a selector's or
+service's docstring is written for the next developer, so it is read only when
+you opt in with `docstring_descriptions=True`, through the kernel's
+`spec_description`, as django-spec-mcp's `DOCSTRING_DESCRIPTIONS` does. An entry
+wins over the docstring either way. The parameter schema comes from the selector's reads or the service's
 Validator and target lookup (see
 [What a tool asks the model for](#what-a-tool-asks-the-model-for)), the
 `return_schema` from its presenter's output, and the `readOnlyHint` annotation

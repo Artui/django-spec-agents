@@ -9,6 +9,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
+- **A spec's docstring is no longer a tool's description unless you opt in.**
+  `SpecToolset`, `SpecCapability` and `build_spec_capability` take
+  `docstring_descriptions=False`; off, a tool with no `descriptions=` entry gets an
+  `UndescribedToolWarning` and reaches the model with no description, as on
+  django-spec-mcp. To keep the old behaviour, pass `docstring_descriptions=True`. The
+  docstring is read through the kernel's `spec_description`, so a `functools.partial`
+  is described by the function it wraps, and `build_tool_catalog` reads it the same way
+  for the tool card (where it was the partial's own docstring).
+
 - **A denial about the caller is a tool result; only a denial about a row ends the run.**
   Under `ToolFailurePolicy` (on by default through `build_agent`), the kernel's
   `PermissionCheckDenied` with `stage` `"caller"` or `"scope"`, and `PrincipalUnavailable`,

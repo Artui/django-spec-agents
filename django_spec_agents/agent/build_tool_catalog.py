@@ -1,6 +1,5 @@
 from __future__ import annotations
 
-import inspect
 import re
 from typing import Any
 
@@ -37,7 +36,8 @@ def build_tool_catalog(
         mcp_server: A django-spec-mcp ``MCPServer`` whose registered tools are
             appended.
         service_specs: A ``name -> spec`` mapping whose tools are appended, each
-            described by its service or selector callable's docstring.
+            described by the kernel's ``spec_description``, its service's or
+            selector's docstring, for the person reading the tool card.
 
     Returns:
         One entry per tool, in that source order.
@@ -57,18 +57,14 @@ def build_tool_catalog(
             catalog.append(_entry(binding.name, summary, description))
             seen.add(binding.name)
     if service_specs is not None:
+        from django_service_specs import spec_description
+
         for name, spec in service_specs.items():
             if name in seen:
                 continue
-            catalog.append(_entry(name, None, _spec_description(spec)))
+            catalog.append(_entry(name, None, spec_description(spec)))
             seen.add(name)
     return catalog
-
-
-def _spec_description(spec: Any) -> str | None:
-    """A spec tool's blurb: the docstring of its service / selector callable."""
-    callable_ = getattr(spec, "service", None) or getattr(spec, "selector", None)
-    return inspect.getdoc(callable_) if callable_ is not None else None
 
 
 def _entry(name: str, summary: str | None, description: str | None) -> dict[str, Any]:

@@ -105,6 +105,7 @@ class SpecCapability(AbstractCapability[Any]):
         pool_seeds: PoolSeeds = DEFAULT_POOL_SEEDS,
         thread_sensitive: bool = True,
         executor: ThreadPoolExecutor | None = None,
+        docstring_descriptions: bool = False,
     ) -> None:
         toolset = SpecToolset(
             specs,
@@ -128,6 +129,7 @@ class SpecCapability(AbstractCapability[Any]):
             pool_seeds=pool_seeds,
             thread_sensitive=thread_sensitive,
             executor=executor,
+            docstring_descriptions=docstring_descriptions,
         )
         self._configure(toolset, defer_loading=defer_loading, description=description)
 

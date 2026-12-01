@@ -13,6 +13,7 @@ def build_spec_capability(
     *,
     exclude_names: frozenset[str] = frozenset(),
     attachment_inline: AttachmentInlineConfig | None = None,
+    docstring_descriptions: bool = False,
 ) -> Any:
     """A ``SpecCapability`` over ``specs``, acting as the run's ``deps.user``.
 
@@ -55,16 +56,20 @@ def build_spec_capability(
         attachment_inline: The ``AttachmentInlineConfig`` a spec tool's file
             result is read with, as ``SpecToolset``'s keyword of that name. Pass
             the one ``read_attachment`` is given, so one config governs both.
+        docstring_descriptions: Whether a tool takes its spec's docstring as
+            its description, as ``SpecToolset``'s keyword of that name. Off by
+            default: an undescribed spec warns and reaches the model with none.
     """
     from django_spec_agents.spec_tools import SpecCapability
 
     resolved = resolve_spec_mapping(specs)
     selected = [name for name in resolved if name not in exclude_names]
     subset = getattr(specs, "subset", None)
-    if subset is not None:
-        return SpecCapability(subset(*selected), attachment_inline=attachment_inline)
+    source = subset(*selected) if subset is not None else {n: resolved[n] for n in selected}
     return SpecCapability(
-        {name: resolved[name] for name in selected}, attachment_inline=attachment_inline
+        source,
+        attachment_inline=attachment_inline,
+        docstring_descriptions=docstring_descriptions,
     )
 
 

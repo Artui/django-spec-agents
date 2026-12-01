@@ -161,6 +161,10 @@ class _Variants:
         )
 
 
+def _described(source: Any) -> SpecToolset:
+    return SpecToolset(source, docstring_descriptions=True)
+
+
 class TestANativeSpecIsServed:
     """A kernel spec is a tool however it reaches the toolset."""
 
@@ -168,9 +172,12 @@ class TestANativeSpecIsServed:
     @pytest.mark.parametrize(
         ("build", "source"),
         [
-            (SpecToolset, _native_registry),
-            (SpecToolset, lambda: _native_registry().specs()),
-            (lambda source: SpecCapability(source).get_toolset(), _native_registry),
+            (_described, _native_registry),
+            (_described, lambda: _native_registry().specs()),
+            (
+                lambda source: SpecCapability(source, docstring_descriptions=True).get_toolset(),
+                _native_registry,
+            ),
         ],
         ids=["registry", "mapping", "capability"],
     )
