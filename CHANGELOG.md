@@ -7,6 +7,16 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Changed
+
+- **The toolset merges a spec's `metadata["json_schema"]` through the kernel.** The
+  fragment reaches the tool's parameters and return schema through django-service-specs'
+  `with_schema_fragment`, and a malformed one is refused at build by its
+  `spec_schema_fragment`, in place of the toolset's own copy of both. What a tool
+  advertises is unchanged: the pinned schema dump and the fragment tests pass as they were.
+  The reserved paging arguments and the tool-name rule are the kernel's `PAGING_ARGUMENTS`
+  and `PORTABLE_NAME`. The `[specs]` extra requires django-service-specs 0.40.0.
+
 ## [0.31.0] — 2026-12-01
 
 ### Added
