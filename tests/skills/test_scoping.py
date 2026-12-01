@@ -117,4 +117,4 @@ def test_ty_refuses_a_scope_outside_the_two_values(tmp_path: Path) -> None:
     result = _ty(tmp_path, _POLICIES + team)
 
     assert result.returncode == 1
-    assert "invalid-return-type" in result.stdout
+    assert 'found `Literal["team"]`' in result.stdout
