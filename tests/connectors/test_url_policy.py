@@ -60,6 +60,16 @@ def test_allowed_networks_widen_the_policy_but_never_to_metadata() -> None:
 
 
 @pytest.mark.parametrize(
+    ("network", "address"),
+    [("::1/128", "::1"), ("64:ff9b::/96", "64:ff9b::a00:1"), ("10.0.0.0/8", "::ffff:10.0.0.1")],
+)
+def test_allowed_networks_match_an_ipv6_address_as_written_or_as_the_ipv4_it_carries(
+    network: str, address: str
+) -> None:
+    assert UrlPolicy(allowed_networks=(ip_network(network),)).address_allowed(ip_address(address))
+
+
+@pytest.mark.parametrize(
     ("url", "message"),
     [
         ("http://mcp.example.com/", "must use https, not http"),

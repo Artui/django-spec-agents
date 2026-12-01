@@ -82,10 +82,10 @@ class UrlPolicy:
 
     def address_allowed(self, address: IPv4Address | IPv6Address) -> bool:
         """Whether a connector may reach `address`: never metadata, else global or allowed."""
-        address = _reached(address)
+        written, address = address, _reached(address)
         if address in METADATA_ADDRESSES:
             return False
-        if any(address in network for network in self.allowed_networks):
+        if any(address in net or written in net for net in self.allowed_networks):
             return True
         site_local = isinstance(address, IPv6Address) and address.is_site_local
         return address.is_global and not address.is_multicast and not site_local
