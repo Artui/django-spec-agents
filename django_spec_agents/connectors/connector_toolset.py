@@ -72,8 +72,9 @@ class ConnectorToolset(WrapperToolset[Any]):
         self, name: str, tool_args: dict[str, Any], ctx: RunContext[Any], tool: ToolsetTool[Any]
     ) -> Any:
         server_name = name.removeprefix(self.prefix + _SEPARATOR)
-        if str(answered_by_mark(ctx) or "").startswith("routine:"):
-            raise ToolFailed(f"A routine cannot approve {name}; the user has to.")
+        mark = answered_by_mark(ctx)
+        if mark is not None:
+            raise ToolFailed(f"Only the user can approve {name}, not {mark}.")
         if not ctx.tool_call_approved and server_name not in self.always_allowed:
             raise ApprovalRequired
         try:

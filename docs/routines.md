@@ -180,7 +180,8 @@ The grant pins each tool's flag. `pin_preapproved_tools(guard, tool_defs, names)
 the agent's `ToolGuard.requires_approval` about each named definition and records the
 answer as `destructive`. A name none of `tool_defs` carries raises
 `InvalidRoutineError`, so a typo is never recorded as a grant, and so does a
-[connector](connectors.md)'s tool, which only a person approves. `create_routine` and
+[connector](connectors.md)'s tool, which only a person approves (no routine, reviewer or
+other grant). `create_routine` and
 `update_routine` pin through it, checking every granted name against the agent's tools
 on each write. While the agent stays the same, an update keeps the flag already pinned
 for a tool the routine held, so an unrelated edit never re-approves a tool declared

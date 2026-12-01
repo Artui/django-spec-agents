@@ -196,11 +196,13 @@ the tool's kind cannot un-gate it.
 without asking only when `policy.can_always_allow(request, connector, name)` admits it
 for the request that builds the run; the default is to ask.
 
-**Who may answer.** A person, on the approval card. A routine's grant cannot:
-`pin_preapproved_tools` refuses a connector tool, and a firing whose grant answers one
-anyway gets a failed call. An approval reviewer configured to answer a connector tool
-(by its name or `"all"`) does answer it, in the person's place, and the call carries
-its `answered_by` mark like any other.
+**Who may answer.** Only a person, on the approval card (owner decision). An approval
+that carries an `answered_by` mark is refused at call time and the call fails, whoever
+left it: a routine's grant (`pin_preapproved_tools` also refuses a connector tool when
+the routine is written), an approval reviewer configured for the tool by its name or
+`"all"`, or any other capability that grants approvals. A remote server's output can
+steer a model, so no model answers for the person. A host whose reviewer answers `"all"`
+sees connector tools ask the person regardless.
 
 **Children.** `start_session` gives a child none of the parent's connector tools unless
 its `connectors` argument names the connector, by its prefix; a passed connector's

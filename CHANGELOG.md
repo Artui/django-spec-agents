@@ -67,9 +67,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
     fails as `ToolFailed`, as the bridge's own bounds do, with a message that tells the
     model to narrow the request. The session survives a call cut off at the deadline.
   - **Routines and children.** `pin_preapproved_tools` refuses a connector tool, and a
-    call a `routine:` grant approved anyway fails. An approval reviewer configured for a
-    connector tool (by name or `"all"`) answers it in the person's place, marked as
-    usual. `start_session` takes `connectors`, the prefixes whose tools the child gets;
+    call a `routine:` grant approved anyway fails. Only a person approves a connector
+    call: an approval carrying any `answered_by` mark (a routine, an approval reviewer,
+    any other granting capability) is refused at call time. `start_session` takes `connectors`, the prefixes whose tools the child gets;
     by default it gets none, and a passed connector's tools ask in the child too.
   - **Audit.** `AuditEvent` gains `connector_id` and `connector_host` (the connector's
     primary key and its URL's host), filled for every connector call and written by
@@ -93,6 +93,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   - **A `readOnlyHint` connector tool now asks.** One that ran unasked in 0.30.0
     now waits for the user's approval of the call, unless it is always allowed and
     `ConnectorPolicy.can_always_allow` admits that.
+  - **An approval reviewer no longer answers a connector tool.** A host whose
+    `ApprovalReviewerConfig` names a connector tool, or `"all"`, sees connector tools ask
+    the person again: a reviewer's approval of one fails the call.
   - **A child session gets no connector tools** unless `start_session(connectors=...)`
     names their prefixes.
   - **`ToolBinding.input_schema` is no longer empty for an `Enum`, `Literal`, `date` or

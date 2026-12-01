@@ -361,20 +361,16 @@ async def test_a_binary_result_is_measured_as_base64(
     assert ("over this connector's 1000 byte ceiling" in _texts(result)) == refused
 
 
-@pytest.mark.parametrize(
-    ("answered_by", "calls"), [("routine:1", []), ("reviewer:test", ["hi"])], ids=str
-)
+@pytest.mark.parametrize("answered_by", ["routine:1", "reviewer:test", "auto", "host-grant"])
 @pytest.mark.django_db(transaction=True)
-async def test_a_routine_grant_cannot_approve_a_connector_call_and_a_reviewer_can(
-    member: Any, answered_by: str, calls: list[str]
-) -> None:
+async def test_only_a_person_approves_a_connector_call(member: Any, answered_by: str) -> None:
     await _approved(["echo"])
     grant = GrantedApprovals({"remote__echo"}, answered_by)
 
     result = await _run(_Script([("remote__echo", {"word": "hi"})]), member, capabilities=[grant])
 
-    assert ("A routine cannot approve remote__echo" in _texts(result)) == (not calls)
-    assert calls == CALLS
+    assert f"Only the user can approve remote__echo, not {answered_by}." in _texts(result)
+    assert CALLS == []
 
 
 @dataclass
