@@ -1122,15 +1122,12 @@ class SpecToolset(AbstractToolset[Any]):
         override that wants the unprojected payload calls the kernel's
         ``present(spec, result)`` directly.
 
-        Two cases want that. A **chaining pipeline** feeding one spec's output
+        One case wants that. A **chaining pipeline** feeding one spec's output
         into the next needs the handles the next step reads by, and the kernel
         says so in ``present_for_audience``'s own docstring: project them away
-        and the next step has nothing to key on. And an output field declaring
-        ``choices`` whose display differs from its value is projected
-        **without any marking being declared** -- ``choice_labels`` is derived
-        from the field itself -- so "we marked nothing, so nothing is
-        projected" is not true, and an override is how a project that means it
-        says so.
+        and the next step has nothing to key on. A choice is not one of them:
+        the payload keeps its stored value, and its display reaches the model
+        only as the output schema's ``oneOf`` title.
 
         **A file is read the way ``read_attachment`` reads an attachment**, with
         the toolset's ``attachment_inline`` config (``AttachmentInlineConfig()``

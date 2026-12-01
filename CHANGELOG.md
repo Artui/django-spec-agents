@@ -7,6 +7,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Changed
+
+- **The `[specs]` floor is `django-service-specs>=0.39.0`.** Its agent projection keeps a
+  choice field's stored value in a tool's result, where 0.38.0 replaced it with the
+  display, and names each value's display in the output schema as a `oneOf` of `const`
+  and `title`. The model reads `"In stock"` beside `"IN_STOCK"` and sends back the value
+  the next call validates, where before it sent a display the call refused. A project
+  whose own code read the display out of a spec tool's result reads the value now.
+
 ## [0.28.0] — 2026-11-25
 
 ### Added
