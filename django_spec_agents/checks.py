@@ -8,6 +8,7 @@ from django.apps import AppConfig, apps
 from django.core.checks import CheckMessage, Error
 from django.db import models
 
+from django_spec_agents.connectors.abstract_connector import AbstractConnector
 from django_spec_agents.routines.abstract_routine import AbstractRoutine
 from django_spec_agents.skills.abstract_skill import AbstractSkill
 
@@ -34,6 +35,12 @@ _GUARDED_BASES = (
         policy=lambda model: model.routine_policy(),
         hint="Override routine_policy() on the model to return its RoutinePolicy.",
         no_policy_id="django_spec_agents.E002",
+    ),
+    _GuardedBase(
+        base=AbstractConnector,
+        policy=lambda model: model.connector_policy(),
+        hint="Override connector_policy() on the model to return its ConnectorPolicy.",
+        no_policy_id="django_spec_agents.E003",
     ),
 )
 

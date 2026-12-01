@@ -1,0 +1,49 @@
+# Connectors
+
+The connector model, its policy, the credential protocols, the URL policy and the
+resolver. See [Connectors](../connectors.md) for the narrative. Everything here
+imports from `django_spec_agents.connectors`.
+
+## `AbstractConnector`
+
+::: django_spec_agents.connectors.AbstractConnector
+
+## `ConnectorPolicy`
+
+::: django_spec_agents.connectors.ConnectorPolicy
+
+## `CredentialStore`
+
+::: django_spec_agents.connectors.CredentialStore
+
+## `AuthorizationFlow`
+
+::: django_spec_agents.connectors.AuthorizationFlow
+
+## `UrlPolicy`
+
+::: django_spec_agents.connectors.UrlPolicy
+
+## `connector_toolsets`
+
+::: django_spec_agents.connectors.connector_toolsets
+
+## `connector_http_client`
+
+::: django_spec_agents.connectors.connector_http_client
+
+## `GuardedTransport`
+
+::: django_spec_agents.connectors.GuardedTransport
+
+## `ApprovedTool`
+
+::: django_spec_agents.connectors.ApprovedTool
+
+## `tool_schema_hash`
+
+::: django_spec_agents.connectors.tool_schema_hash
+
+## `ConnectorUrlRefusedError`
+
+::: django_spec_agents.connectors.ConnectorUrlRefusedError

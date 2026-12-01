@@ -7,6 +7,31 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- **Connectors: remote MCP servers a user connects, behind the `[connectors]` extra.**
+  `django_spec_agents.connectors` ships the shape and the safety, and leaves the secrets
+  and the rules to you. `AbstractConnector` is the model to subclass: `name`, `url`,
+  `enabled`, an allow-list of tool names (`null` allows none), the approved snapshot of
+  the server's tools (`ApprovedTool`, each a name and a `tool_schema_hash`), the tool
+  names the user chose to always allow (empty by default), and no credential field.
+  `ConnectorPolicy` asks `visible`, `can_write` and `new_connector` as `SkillPolicy`
+  does, plus `can_always_allow`; personal and team connectors are its answer, not a
+  field, and the system check refuses an installed model whose `connector_policy()`
+  returns `None` (`django_spec_agents.E003`). `CredentialStore` and `AuthorizationFlow`
+  are protocols with no implementation. `UrlPolicy`, the one default, allows https to
+  global addresses only and refuses loopback, private, link-local, shared, multicast and
+  metadata addresses; `save()` and `clean()` check the URL, and every connect checks it
+  again through `connector_http_client`, whose `GuardedTransport` resolves the host,
+  checks every address and sends the request to the address it checked, so a name that
+  rebinds to loopback after the save is refused. `connector_toolsets(policy, request,
+  store)` builds one `MCPToolset` per enabled connector the caller sees, with the id
+  `connector-<pk>`, the store's `get` for the run's `ctx.deps.user` as its `auth` (each
+  run its own session as its own user), its own cookieless client, and
+  `include_instructions=False`. Nothing reads the allow-list, the snapshot or "always
+  allow" yet: offer connector tools only behind your own approval until the trust
+  wrapping ships.
+
 ## [0.29.0] — 2026-12-01
 
 ### Changed

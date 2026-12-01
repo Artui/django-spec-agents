@@ -765,6 +765,10 @@ dependencies = [
 anthropic = [
     { name = "pydantic-ai-slim", extra = ["anthropic"] },
 ]
+connectors = [
+    { name = "fastmcp-slim", extra = ["client"] },
+    { name = "pydantic-ai-slim", extra = ["mcp"] },
+]
 google = [
     { name = "pydantic-ai-slim", extra = ["google"] },
 ]
@@ -809,15 +813,17 @@ requires-dist = [
     { name = "django", specifier = ">=4.2" },
     { name = "django-service-specs", marker = "extra == 'specs'", specifier = ">=0.39.0" },
     { name = "django-spec-mcp", marker = "extra == 'mcp'", specifier = ">=0.18.0" },
+    { name = "fastmcp-slim", extras = ["client"], marker = "extra == 'connectors'", specifier = ">=4.0.0,<5" },
     { name = "pydantic", specifier = ">=2.12" },
     { name = "pydantic-ai-harness", extras = ["code-mode"], marker = "extra == 'harness'", specifier = ">=0.69" },
     { name = "pydantic-ai-slim", specifier = ">=2.69,<3" },
     { name = "pydantic-ai-slim", extras = ["anthropic"], marker = "extra == 'anthropic'", specifier = ">=2.69,<3" },
     { name = "pydantic-ai-slim", extras = ["google"], marker = "extra == 'google'", specifier = ">=2.69,<3" },
+    { name = "pydantic-ai-slim", extras = ["mcp"], marker = "extra == 'connectors'", specifier = ">=2.69,<3" },
     { name = "pydantic-ai-slim", extras = ["openai"], marker = "extra == 'openai'", specifier = ">=2.69,<3" },
     { name = "typing-extensions", specifier = ">=4.14.1" },
 ]
-provides-extras = ["anthropic", "google", "harness", "mcp", "openai", "specs"]
+provides-extras = ["anthropic", "connectors", "google", "harness", "mcp", "openai", "specs"]
 
 [package.metadata.requires-dev]
 dev = [

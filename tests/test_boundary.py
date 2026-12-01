@@ -110,13 +110,19 @@ def test_the_opt_in_app_loads_skills_and_checks_and_nothing_an_extra_installs() 
     modules = _modules_after(
         HOST_ONLY_WITH_APP,
         "import django\ndjango.setup()\n"
-        "import django_spec_agents.skills\nimport django_spec_agents.checks",
+        "import django_spec_agents.skills\nimport django_spec_agents.checks\n"
+        "import django_spec_agents.connectors",
     )
 
-    assert {"django_spec_agents.skills", "django_spec_agents.checks"} <= modules
+    assert {
+        "django_spec_agents.skills",
+        "django_spec_agents.checks",
+        "django_spec_agents.connectors.connector_toolsets",
+    } <= modules
     loaded = sorted(p for p in NOT_FROM_THE_ROOT if any(_is_or_under(m, p) for m in modules))
     assert loaded == []
     assert not any(_is_or_under(m, "pydantic_ai_harness") for m in modules)
+    assert not any(_is_or_under(m, p) for m in modules for p in ("fastmcp", "pydantic_ai.mcp"))
 
 
 @pytest.mark.skipif(
