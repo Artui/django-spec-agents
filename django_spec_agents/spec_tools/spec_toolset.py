@@ -1146,7 +1146,7 @@ class SpecToolset(AbstractToolset[Any]):
         that wants them.
 
         **This is the opt-out of projecting**, and the only one. Passing
-        ``projection=None`` is not it -- ``present_for_audience`` reads ``None``
+        ``projection=None`` is not it -- this default reads ``None``
         as "derive one from the spec", so the payload is projected anyway. An
         override that wants the unprojected payload calls the kernel's
         ``present(spec, result)`` directly, and so drops the links as well.
