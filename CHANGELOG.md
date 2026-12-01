@@ -15,9 +15,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   reads less those its `tool_server_arguments` fill. A target no tool holds, a target two
   tools hold and a refused link keep their answer as before. The arguments are read before
   the audience projection, as spec-mcp reads them, and the return schema names the two keys
-  on each linked answer. A spec whose link cannot bind (a field the rows lack, or one marked
-  `HIDDEN`) is refused when the toolset is built, naming the tool, where before the link was
-  never read. See [Links between tools](https://artui.github.io/django-spec-agents/spec-tools/links/).
+  on each linked answer. The default `render_output` is now the kernel's `present`, the
+  links, then `project_payload`: an override that wants the links calls `super()`, since
+  `present_for_audience` names no tool. See
+  [Links between tools](https://artui.github.io/django-spec-agents/spec-tools/links/).
 
 ### Changed
 
@@ -28,6 +29,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   advertises is unchanged: the pinned schema dump and the fragment tests pass as they were.
   The reserved paging arguments and the tool-name rule are the kernel's `PAGING_ARGUMENTS`
   and `PORTABLE_NAME`. The `[specs]` extra requires django-service-specs 0.40.0.
+- **A spec whose link cannot bind is refused when the toolset is built**, naming the tool:
+  a link binding a read to a field the rows lack, to one marked `HIDDEN`, or leaving a
+  required read of its target unbound, whether or not the target is mounted. Before, the
+  toolset never read the link and served the spec; spec-mcp refuses it at every call.
 
 ## [0.31.0] — 2026-12-01
 

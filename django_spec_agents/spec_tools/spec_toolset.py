@@ -1130,15 +1130,17 @@ class SpecToolset(AbstractToolset[Any]):
         ``result`` is the kernel's
         [`DispatchResult`][django_service_specs.DispatchResult]: for a paged
         tool, with the page's rows as its ``value``, and the envelope is added
-        after this returns. The default is the kernel's
-        ``present_for_audience``: the spec's presenter, handed each value with
-        the call's ``PresentationContext`` -- its seeds, its context and the
-        read-shaping arguments the caller sent, on ``shapes`` -- then each
-        available link to a tool of this toolset named on its row's
-        ``affordances`` entry, as ``tool`` and ``arguments``, read off the
-        presented row as spec-mcp reads it, then the output's audience
-        markings, using the projection this toolset resolved once at
-        registration. ``result.instance`` (the pre-mutation target),
+        after this returns. The default is the kernel's ``present``: the
+        spec's presenter, handed each value with the call's
+        ``PresentationContext`` -- its seeds, its context and the read-shaping
+        arguments the caller sent, on ``shapes`` -- then each available link
+        to a tool of this toolset named on its row's ``affordances`` entry, as
+        ``tool`` and ``arguments``, read off the presented row as spec-mcp
+        reads it, then the kernel's ``project_payload`` with the output's
+        audience markings, using the projection this toolset resolved once at
+        registration. An override that wants the links calls ``super()``:
+        the kernel's ``present_for_audience`` presents and projects, and names
+        no tool. ``result.instance`` (the pre-mutation target),
         ``result.data`` (the validated input) and ``result.service_result``
         (the flags an upsert's ``created`` rides on) are here for an override
         that wants them.
@@ -1147,7 +1149,7 @@ class SpecToolset(AbstractToolset[Any]):
         ``projection=None`` is not it -- ``present_for_audience`` reads ``None``
         as "derive one from the spec", so the payload is projected anyway. An
         override that wants the unprojected payload calls the kernel's
-        ``present(spec, result)`` directly.
+        ``present(spec, result)`` directly, and so drops the links as well.
 
         One case wants that. A **chaining pipeline** feeding one spec's output
         into the next needs the handles the next step reads by, and the kernel
@@ -1401,7 +1403,7 @@ def _validate_tool_names(specs: Mapping[str, Spec]) -> None:
     invalid = sorted(name for name in specs if not PORTABLE_NAME.match(name))
     if invalid:
         raise ValueError(
-            "SpecToolset tool names must match ^[a-zA-Z0-9_-]{1,64}$ (model provider "
+            f"SpecToolset tool names must match {PORTABLE_NAME.pattern} (model provider "
             f"function-name constraint); invalid name(s): {invalid}."
         )
 

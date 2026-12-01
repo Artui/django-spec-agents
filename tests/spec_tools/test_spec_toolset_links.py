@@ -238,3 +238,65 @@ async def test_a_link_bound_to_a_hidden_field_is_refused_at_build():
 
     with pytest.raises(ImproperlyConfigured, match="SpecToolset tool 'orders'.*HIDDEN"):
         SpecToolset({"orders": _orders({"cancel": link}, number=number)})
+
+
+@pytest.mark.django_db
+async def test_an_equal_spec_mounted_in_its_place_names_no_tool():
+    """The target is matched by identity: an equal spec is another declaration."""
+    cancel = _target()
+    twin = ServiceSpec(
+        service=cancel.service,
+        atomic=False,
+        permissions=cancel.permissions,
+        reads=cancel.reads,
+        affordances=cancel.affordances,
+    )
+    assert twin == cancel
+
+    payload = await _payload({"orders": _orders({"cancel": cancel}), "twin": twin}, "orders")
+
+    assert payload["items"][0]["affordances"] == {"cancel": {"available": True}}
+
+
+def test_a_link_on_a_spec_with_no_output_is_refused_at_build():
+    """With no output schema to bind against, the toolset still binds the link at build."""
+    resolving = ServiceSpec(
+        service=_void,
+        atomic=False,
+        permissions=allow(),
+        instance_selector_spec=SelectorSpec(
+            kind=SelectorKind.RETRIEVE,
+            selector=_row,
+            reads=Parameters((Parameter("order_id", "string", required=True),)),
+        ),
+    )
+    orders = SelectorSpec(
+        kind=SelectorKind.LIST,
+        selector=_rows,
+        affordances={"cancel": resolving},
+        permissions=allow(),
+    )
+
+    with pytest.raises(ImproperlyConfigured, match="SpecToolset tool 'orders'.*'order_id'"):
+        SpecToolset({"orders": orders})
+
+
+@pytest.mark.django_db
+async def test_an_override_calling_super_keeps_the_links():
+    """``render_output``'s default names the tool, so an override through ``super()`` keeps it."""
+
+    class Stamped(SpecToolset):
+        def render_output(self, spec, result, **kwargs):
+            return {**super().render_output(spec, result, **kwargs), "stamped": True}
+
+    cancel = _target()
+    toolset = Stamped(
+        {"order": _orders({"cancel": cancel}, kind=SelectorKind.RETRIEVE), "cancel": cancel},
+        descriptions={"order": "order", "cancel": "cancel"},
+    )
+    tools = await toolset.get_tools(ctx_for(AnonymousUser()))
+
+    payload = await toolset.call_tool("order", {}, ctx_for(AnonymousUser()), tools["order"])
+
+    assert payload["stamped"] is True
+    assert payload["affordances"]["cancel"]["tool"] == "cancel"

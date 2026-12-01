@@ -32,8 +32,9 @@ declared it:
   **`spec_output_schema`** its `return_schema`, projected for the audience;
 - **`paginate_output`**, the kernel's, slices a list selector into the page the
   tool returns, the same shaper the MCP transport uses;
-- **`present_for_audience`**, the kernel's, renders the result through the
-  spec's presenter and applies the field markings.
+- **`present`** and **`project_payload`**, the kernel's, render the result through
+  the spec's presenter and apply the field markings, with each row's
+  [links](links.md) named between the two.
 
 The result is that an agent driving these tools sees exactly what an HTTP client
 would: the same validation errors, the same permission checks (class-level
