@@ -14,7 +14,7 @@ from django.urls import clear_url_caches, path
 from django_service_specs import Parameter, Parameters, ServiceSpec, Unrestricted
 from django_spec_mcp import MCPServer
 from django_spec_mcp.auth.backends.allow_any_backend import AllowAnyBackend
-from pydantic_ai import Agent, DeferredToolRequests, DeferredToolResults
+from pydantic_ai import Agent, BinaryContent, DeferredToolRequests, DeferredToolResults
 from pydantic_ai.capabilities import AbstractCapability
 from pydantic_ai.mcp import MCPToolset
 from pydantic_ai.messages import ModelResponse, TextPart, ToolCallPart, ToolReturnPart
@@ -331,6 +331,36 @@ async def test_a_result_over_the_ceiling_is_refused_not_truncated(
     assert CALLS == ["big"]
 
 
+def _raw(size: int) -> bytes:
+    return b"a" * size
+
+
+def _image(size: int) -> BinaryContent:
+    return BinaryContent(data=b"a" * size, media_type="image/png")
+
+
+@pytest.mark.parametrize(
+    ("make", "size", "refused"),
+    [(_raw, 600, False), (_raw, 800, True), (_image, 600, False), (_image, 800, True)],
+    ids=["bytes_fit", "bytes_base64_over", "image_fit", "image_over"],
+)
+@pytest.mark.django_db(transaction=True)
+async def test_a_binary_result_is_measured_as_base64(
+    member: Any, monkeypatch: pytest.MonkeyPatch, make: Any, size: int, refused: bool
+) -> None:
+    async def binary(self: Any, name: str, args: Any, *, use_task: bool = False) -> Any:
+        return make(size)
+
+    monkeypatch.setattr(MCPToolset, "direct_call_tool", binary)
+    monkeypatch.setattr(TenantConnector, "connector_limits", _limited(max_result_bytes=1000))
+    member.is_staff = True
+    await _approved(["big"], always_allowed_tools=["big"])
+
+    result = await _run(_Script([("remote__big", {})]), member)
+
+    assert ("over this connector's 1000 byte ceiling" in _texts(result)) == refused
+
+
 @pytest.mark.parametrize(
     ("answered_by", "calls"), [("routine:1", []), ("reviewer:test", ["hi"])], ids=str
 )
@@ -371,8 +401,9 @@ async def test_a_call_a_capability_ungated_still_asks(member: Any) -> None:
         (["Remote", "remote"], ["remote", "remote_{1}"]),
         (["GitHub (work)", "!!!"], ["github_work", "connector"]),
         (["A" * 30 + " b"], ["a" * 24]),
+        (["A" * 23 + " b"], ["a" * 23]),
     ],
-    ids=["clash", "sanitised", "truncated"],
+    ids=["clash", "sanitised", "truncated", "cut_at_a_separator"],
 )
 def test_each_connector_gets_its_own_prefix(
     policy: PersonalAndTeamPolicy, member: Any, names: list[str], prefixes: list[str]

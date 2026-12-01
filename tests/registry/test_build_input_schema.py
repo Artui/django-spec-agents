@@ -637,6 +637,14 @@ def test_x_hidden_comes_from_json_schema_extra_in_annotated_or_the_default() -> 
     }
 
 
+@pytest.mark.parametrize("value", ["yes", 1, "true", None], ids=repr)
+def test_only_the_literal_true_stamps_x_hidden(value: Any) -> None:
+    def fn(field: str = Field("", json_schema_extra={"x-hidden": value})) -> None:
+        del field
+
+    assert build_input_schema(fn)["properties"] == {"field": {"type": "string", "default": ""}}
+
+
 def test_a_literal_mixes_types_and_enum_members() -> None:
     def fn(
         pick: Literal["a", 1, True, None],
@@ -692,7 +700,7 @@ _SAMPLES = [
     ({"colour": "red", "size": 1, "status": "open", "priority": 2, "mode": "medium"}, False),
     ({"colour": "RED", "size": "1", "status": "Open", "priority": "2", "mode": "fast"}, False),
 ]
-_DATES = {"day": "2026-12-01", "at": "2026-12-01T10:00:00Z", "secret": "s"}
+_DATES = {"day": "2026-12-01", "at": "2026-12-01T10:00:00Z", "secret": "s", "flag": True}
 
 
 def _labelled(
@@ -704,8 +712,9 @@ def _labelled(
     day: datetime.date,
     at: datetime.datetime,
     secret: Annotated[str, Field(json_schema_extra={"x-hidden": True})],
+    flag: Literal[True, False],
 ) -> None:
-    del colour, size, status, priority, mode, day, at, secret
+    del colour, size, status, priority, mode, day, at, secret, flag
 
 
 @pytest.mark.parametrize(("arguments", "valid"), _SAMPLES)

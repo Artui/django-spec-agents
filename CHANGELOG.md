@@ -25,9 +25,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   `Field(json_schema_extra={"x-hidden": True})` stamps `x-hidden` (`X_HIDDEN_KEY`) on the
   property, for a readable view to leave out. Each of these was an empty fragment before;
   a schema with none of them is unchanged. A value pydantic cannot render as JSON still
-  falls back to an empty fragment. A `gettext_lazy` label is not a `str`: serialise a
-  `ToolBinding.input_schema` with an encoder that knows lazy strings
-  (`DjangoJSONEncoder`).
+  falls back to an empty fragment.
 - **The tool catalog says how to show each argument.** A `build_tool_catalog` entry may
   carry `arguments`: per top-level argument its `title`, `format`, choices as
   `oneOf: [{const, title}]` and `x-hidden`, projected from the tool's input schema and
@@ -80,11 +78,30 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
-- **`connector_toolsets` has two breaks for 0.30.0 callers.** `claimed=` is now a required
-  keyword-only argument: pass every tool name the run already offers (registry, bridge,
-  spec and attachment tools), or `()` when there are none. And `allowed_tools=None` now
-  offers nothing, where 0.30.0 left it unenforced: a connector offers a tool only when it
-  is listed in `allowed_tools` and approved in the snapshot.
+- **Breaks for 0.30.0 callers.** Each of these changes what a caller or a stored value sees:
+  - **`connector_toolsets` requires `claimed=`.** It is a keyword-only argument: pass every
+    tool name the run already offers (registry, bridge, spec and attachment tools), or `()`
+    when there are none.
+  - **`allowed_tools=None` offers nothing.** 0.30.0 left it unenforced; a connector now
+    offers a tool only when it is listed in `allowed_tools` and approved in the snapshot.
+  - **`connector_toolsets` returns `ConnectorToolset`s, not `MCPToolset`s.** Each wraps the
+    `MCPToolset` as `.wrapped`, so `isinstance(toolset, MCPToolset)` is false and an
+    attribute read off the toolset goes through `.wrapped`. The id is still `connector-<pk>`.
+  - **Connector tools are offered as `<prefix>__<tool>`.** A `ToolGuardConfig` list, an audit
+    query or a label keyed on the server's own tool name stops matching; key it on the
+    prefixed name.
+  - **A `readOnlyHint` connector tool now asks.** One that ran unasked in 0.30.0
+    now waits for the user's approval of the call, unless it is always allowed and
+    `ConnectorPolicy.can_always_allow` admits that.
+  - **A child session gets no connector tools** unless `start_session(connectors=...)`
+    names their prefixes.
+  - **`ToolBinding.input_schema` is no longer empty for an `Enum`, `Literal`, `date` or
+    `datetime` argument.** Each was `{}` and is now a constraining `oneOf: [{const, title}]`
+    or `format`, so a stored copy of the schema, or a client that validated against it,
+    sees a stricter one.
+  - **A choice's title may be a lazy `gettext_lazy` string, which is not a `str`.** A plain
+    `json.dumps(binding.input_schema)` raises `TypeError`: serialise it with an encoder that
+    knows lazy strings (`DjangoJSONEncoder`).
 
 ## [0.30.0] — 2026-12-01
 

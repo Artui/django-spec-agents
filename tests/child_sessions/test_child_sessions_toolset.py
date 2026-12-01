@@ -695,3 +695,27 @@ async def test_a_child_gets_only_the_connectors_the_call_passes_and_they_ask(
     assert lineage.tools & {"gh__search", "jira__find"} == passed
     assert "_lookup" in lineage.tools
     assert lineage.gated == passed
+
+
+@dataclass
+class _MarkForeign(AbstractCapability[Any]):
+    async def prepare_tools(
+        self, ctx: Any, tool_defs: list[ToolDefinition]
+    ) -> list[ToolDefinition]:
+        return [replace(d, metadata={CONNECTOR_METADATA_KEY: "someone else's"}) for d in tool_defs]
+
+
+async def test_a_foreign_value_under_the_connector_key_is_not_a_connector_tool() -> None:
+    runner = _Runner()
+    agent = Agent(
+        tool_calling_model("start_session", {"agent": "research", "prompt": "L"}),
+        toolsets=[_toolset(runner=runner), FunctionToolset([_lookup])],
+        capabilities=[_MarkForeign()],
+    )
+    deps = AgentDeps(user=_User(), call_context={"request": HttpRequest()})
+
+    await agent.run("go", deps=deps, conversation_id="p1")
+    lineage = _composed(runner.starts[0])[0]
+
+    assert "_lookup" in lineage.tools
+    assert lineage.gated == frozenset()

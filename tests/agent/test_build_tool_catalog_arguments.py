@@ -106,6 +106,16 @@ def test_a_pydantic_tool_drops_auto_titles_and_reads_through_refs_and_unions() -
     }
 
 
+def test_a_union_of_two_non_null_branches_projects_neither() -> None:
+    reg = ToolRegistry()
+
+    @tool(reg, schema_strategy=SchemaStrategy.PYDANTIC)
+    def schedule(at: datetime.date | int | None = None) -> None:
+        """Schedule."""
+
+    assert _arguments(build_tool_catalog(reg), "schedule") is None
+
+
 class _TicketForm(forms.Form):
     status = forms.ChoiceField(choices=[("open", "Open"), ("done", "Done")])
     stage = forms.ChoiceField(choices=[("", "Unset"), ("a", "A")], required=False)

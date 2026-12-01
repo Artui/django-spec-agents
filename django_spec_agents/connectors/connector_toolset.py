@@ -76,8 +76,6 @@ class ConnectorToolset(WrapperToolset[Any]):
             raise ToolFailed(f"A routine cannot approve {name}; the user has to.")
         if not ctx.tool_call_approved and server_name not in self.always_allowed:
             raise ApprovalRequired
-        ctx = replace(ctx, tool_name=server_name)
-        tool = replace(tool, tool_def=replace(tool.tool_def, name=server_name))
         try:
             async with asyncio.timeout(self.limits.call_timeout):
                 result = await self.wrapped.call_tool(server_name, tool_args, ctx, tool)
