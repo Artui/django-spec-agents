@@ -711,6 +711,11 @@ or withholds for the tool is refused at the call too, with
 the toolset is built; a bound Validator field of that name is not, and takes the
 bound value while the service parameter takes the seed.
 
+A stand-in view for DRF permission classes that read `view.kwargs` off REST goes
+here, as `view`: return django-spec-rest's `django_spec_rest.offline_view(...)`
+resolver from `call_seeds`. The mount's `pool_seeds` keeps refusing `view`,
+since the toolset registers it on every call itself.
+
 ## What a permission check sees
 
 Every call is authorized by the spec's `permissions`, the kernel's
