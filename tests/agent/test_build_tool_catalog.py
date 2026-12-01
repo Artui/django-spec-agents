@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import functools
 from typing import Any
 
 import pytest
@@ -126,3 +127,15 @@ def test_registry_wins_on_name_collision(sources: dict[str, Any]) -> None:
 
     entries = [e for e in build_tool_catalog(reg, **sources) if e["name"] == "ping"]
     assert entries == [{"name": "ping", "summary": "Local ping", "description": "Local ping."}]
+
+
+def test_a_spec_wrapping_a_partial_is_described_by_the_function_it_wraps() -> None:
+    specs = {
+        "ping": ServiceSpec(
+            service=functools.partial(ping), atomic=False, permissions=[Unrestricted()]
+        )
+    }
+
+    catalog = build_tool_catalog(ToolRegistry(), service_specs=specs)
+
+    assert catalog == [{"name": "ping", "summary": "Ping", "description": "Ping the server."}]

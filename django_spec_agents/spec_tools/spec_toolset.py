@@ -1,7 +1,6 @@
 from __future__ import annotations
 
 import asyncio
-import inspect
 import json
 import logging
 import re
@@ -36,6 +35,7 @@ from django_service_specs import (
     NotPermitted,
     OutputPage,
     Parameter,
+    PermissionCheckDenied,
     PoolSeeds,
     PrincipalUnavailable,
     ProgressReporter,
@@ -57,6 +57,7 @@ from django_service_specs import (
     present_for_audience,
     seeded_pool,
     spec_caller_input_schema,
+    spec_description,
     spec_output_schema,
     unmet_operation_affordance,
 )
@@ -78,6 +79,7 @@ from django_spec_agents.agent.utils import (
     over_limit_note,
     unread_note,
 )
+from django_spec_agents.policy.failure.utils import vouch_for_the_caller
 from django_spec_agents.spec_tools.types.agent_conventions import AgentConventions
 from django_spec_agents.spec_tools.types.agent_transport import AGENT_TRANSPORT
 
@@ -531,9 +533,9 @@ class SpecToolset(AbstractToolset[Any]):
             is neither refused nor warned about. ``False``
             downgrades the refusal to an ``UnguardedSpecWarning`` while
             migrating.
-        descriptions: Overrides ``spec.description`` per tool — the docstring an
+        descriptions: Each tool's description, by tool name — the docstring an
             API developer reads is rarely the sentence a model needs. A tool left
-            with no description anywhere gets an ``UndescribedToolWarning``.
+            with no description gets an ``UndescribedToolWarning``.
         exception_map: Maps an exception type to a handler returning the tool's
             result (or raising ``ModelRetry``). Matched along
             the MRO, most specific first, and consulted **before** the built-in
@@ -561,6 +563,12 @@ class SpecToolset(AbstractToolset[Any]):
             what varies per call belongs in its resolver, which declares
             ``user`` / ``request`` to receive them.
 
+        docstring_descriptions: Whether a tool with no ``descriptions=`` entry
+            takes its spec's docstring, read through the kernel's
+            ``spec_description``: the selector's or service's, or the function
+            a ``functools.partial`` wraps. Off by default, as on django-spec-mcp:
+            a docstring is written for the next developer, not for a model, so
+            such a tool gets an ``UndescribedToolWarning`` and no description.
     Raises:
         ImproperlyConfigured: ``unknown_arguments`` is neither ``REJECT`` nor
             ``IGNORE``, a spec declares no permissions and
@@ -614,6 +622,7 @@ class SpecToolset(AbstractToolset[Any]):
         pool_seeds: PoolSeeds = DEFAULT_POOL_SEEDS,
         thread_sensitive: bool = True,
         executor: ThreadPoolExecutor | None = None,
+        docstring_descriptions: bool = False,
     ) -> None:
         # First, because it reads only the argument: a refused policy is wrong whatever the specs.
         _validate_unknown_arguments(unknown_arguments)
@@ -623,7 +632,9 @@ class SpecToolset(AbstractToolset[Any]):
         self._tool_server_arguments: dict[str, ServerArguments] = _validate_server_arguments(
             tool_server_arguments, resolved, pool_seeds=pool_seeds
         )
-        self._descriptions: dict[str, str] = _validate_descriptions(resolved, descriptions)
+        self._descriptions: dict[str, str] = _validate_descriptions(
+            resolved, descriptions, docstrings=docstring_descriptions
+        )
         self._id = id
         self._instructions_override = instructions
         self._conventions = conventions if conventions is not None else _DEFAULT_CONVENTIONS
@@ -947,13 +958,19 @@ class SpecToolset(AbstractToolset[Any]):
                 label=name,
                 extra=_run_extra(ctx),
             )
-        except (NotPermitted, PrincipalUnavailable, PermissionDenied):
+        except (NotPermitted, PrincipalUnavailable, PermissionDenied) as exc:
+            stage = getattr(exc, "stage", None)
             logger.warning(
-                "Permission denied calling tool %r on toolset %r",
+                "Permission denied calling tool %r on toolset %r (stage %s)",
                 name,
                 self._id,
+                stage,
                 extra=_run_extra(ctx),
             )
+            if isinstance(exc, PermissionCheckDenied) and exc.spec is not kernel_spec(spec):
+                raise NotPermitted(str(exc)) from exc
+            if isinstance(exc, PermissionCheckDenied) or _deactivated(exc, user):
+                vouch_for_the_caller(exc)
             raise
         logger.debug(
             "Tool %r on toolset %r took %.1f ms",
@@ -1122,15 +1139,12 @@ class SpecToolset(AbstractToolset[Any]):
         override that wants the unprojected payload calls the kernel's
         ``present(spec, result)`` directly.
 
-        Two cases want that. A **chaining pipeline** feeding one spec's output
+        One case wants that. A **chaining pipeline** feeding one spec's output
         into the next needs the handles the next step reads by, and the kernel
         says so in ``present_for_audience``'s own docstring: project them away
-        and the next step has nothing to key on. And an output field declaring
-        ``choices`` whose display differs from its value is projected
-        **without any marking being declared** -- ``choice_labels`` is derived
-        from the field itself -- so "we marked nothing, so nothing is
-        projected" is not true, and an override is how a project that means it
-        says so.
+        and the next step has nothing to key on. A choice is not one of them:
+        the payload keeps its stored value, and its display reaches the model
+        only as the output schema's ``oneOf`` title.
 
         **A file is read the way ``read_attachment`` reads an attachment**, with
         the toolset's ``attachment_inline`` config (``AttachmentInlineConfig()``
@@ -1283,9 +1297,16 @@ class UndescribedToolWarning(UserWarning):
     """A spec was exposed as a tool with nothing to tell the model it exists for."""
 
 
+def _deactivated(exc: Exception, user: Any) -> bool:
+    """Whether ``exc`` is this call refusing its own deactivated user, not a nested dispatch's."""
+    return isinstance(exc, PrincipalUnavailable) and getattr(user, "is_active", True) is False
+
+
 def _validate_descriptions(
     specs: Mapping[str, Spec],
     descriptions: Mapping[str, str] | None,
+    *,
+    docstrings: bool,
 ) -> dict[str, str]:
     """Resolve each tool's description, warning about the ones that say nothing."""
     for tool_name in descriptions or {}:
@@ -1293,18 +1314,25 @@ def _validate_descriptions(
     resolved: dict[str, str] = {}
     blank: list[str] = []
     for name, spec in specs.items():
-        text: str = ((descriptions or {}).get(name) or _spec_description(spec) or "").strip()
+        text: str = ((descriptions or {}).get(name) or "").strip()
+        if not text and docstrings:
+            text = spec_description(spec) or ""
         if not text:
             blank.append(name)
             continue
         resolved[name] = text
     if blank:
         names: str = ", ".join(repr(name) for name in sorted(blank))
+        source: str = (
+            "and the spec has no docstring"
+            if docstrings
+            else "and docstring_descriptions=True would read the spec's docstring"
+        )
         warnings.warn(
-            f"SpecToolset tool(s) {names} have no description: neither a "
-            "descriptions={...} entry nor a docstring on the spec's callable. A "
-            "model picks tools almost entirely by description, so an undescribed "
-            "tool is one it will call at the wrong time or not at all.",
+            f"SpecToolset tool(s) {names} have no description: no "
+            f"descriptions={{...}} entry, {source}. A model picks tools almost entirely by "
+            "description, so an undescribed tool is one it will call at the wrong "
+            "time or not at all.",
             UndescribedToolWarning,
             stacklevel=3,
         )
@@ -1736,13 +1764,6 @@ def _unpaged_rows(spec: Spec, rendered: Any) -> Any:
     if isinstance(rendered, list | tuple):
         return {"items": list(rendered)}
     return rendered
-
-
-def _spec_description(spec: Spec) -> str | None:
-    """The tool description: the docstring of the compiled spec's selector / service."""
-    compiled = kernel_spec(spec)
-    callable_ = compiled.selector if isinstance(compiled, KernelSelectorSpec) else compiled.service
-    return inspect.getdoc(callable_) if callable_ is not None else None
 
 
 def _input_schema(

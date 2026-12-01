@@ -363,8 +363,8 @@ async def test_get_tools_builds_function_tools():
     assert all(tool.tool_def.kind == "function" for tool in tools.values())
 
 
-async def test_get_tools_description_from_docstring():
-    toolset = SpecToolset({"list_widgets": list_spec()})
+async def test_get_tools_description_from_docstring_when_opted_in():
+    toolset = SpecToolset({"list_widgets": list_spec()}, docstring_descriptions=True)
     tools = await toolset.get_tools(None)
     assert tools["list_widgets"].tool_def.description == "List widgets owned by the acting user."
 
@@ -3296,7 +3296,7 @@ def test_specs_reflects_a_registry_source_resolved():
 
 
 class _AgentWidget(RowPresenter):
-    """A widget marked for an agent: its handle, its label, a hidden price, a spoken status."""
+    """A widget marked for an agent: its handle, its label, a hidden price, a titled status."""
 
     def __init__(self) -> None:
         super().__init__(
@@ -3325,14 +3325,24 @@ def agent_list_spec(**kwargs):
 
 
 @pytest.mark.django_db
-def test_hidden_fields_leave_the_payload_and_choices_are_spoken():
-    """The payload half of the projection; the schema half is asserted below."""
+def test_hidden_fields_leave_the_payload_and_choices_keep_their_value():
+    """The payload half of the projection: a choice stays the value a call sends back."""
     user = User.objects.create(username="u")
     Widget.objects.create(name="Sprocket", price=100, owner=user)
 
     rows = _dispatch(agent_list_spec(), user)
 
-    assert _rows(rows) == [{"id": 1, "name": "Sprocket", "status": "In stock"}]
+    assert _rows(rows) == [{"id": 1, "name": "Sprocket", "status": "IN_STOCK"}]
+
+
+async def test_a_choice_reaches_the_output_schema_as_its_value_titled_by_its_display():
+    tools = await SpecToolset({"widgets": agent_list_spec()}).get_tools(None)
+
+    row = tools["widgets"].tool_def.return_schema["properties"]["items"]["items"]
+    assert row["properties"]["status"]["oneOf"] == [
+        {"const": "IN_STOCK", "title": "In stock"},
+        {"const": "BACKORDER", "title": "On backorder"},
+    ]
 
 
 # ``transaction=True`` because neither write below can be rolled back.
@@ -3344,7 +3354,7 @@ async def test_call_tool_uses_the_projection_built_at_construction():
 
     rows = await toolset.call_tool("widgets", {}, ctx_for(user), None)
 
-    assert _rows(rows) == [{"id": widget.pk, "name": "Sprocket", "status": "In stock"}]
+    assert _rows(rows) == [{"id": widget.pk, "name": "Sprocket", "status": "IN_STOCK"}]
 
 
 async def test_handle_instruction_present_only_when_a_tool_has_a_handle():
@@ -5640,7 +5650,7 @@ def test_the_envelope_carries_projected_rows_and_is_not_itself_projected():
 
     result = _dispatch(agent_list_spec(), user)
 
-    assert _rows(result) == [{"id": widget.pk, "name": "Sprocket", "status": "In stock"}]
+    assert _rows(result) == [{"id": widget.pk, "name": "Sprocket", "status": "IN_STOCK"}]
     assert result["page"] == 1
 
 
