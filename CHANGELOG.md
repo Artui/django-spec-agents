@@ -28,6 +28,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   falls back to an empty fragment. A `gettext_lazy` label is not a `str`: serialise a
   `ToolBinding.input_schema` with an encoder that knows lazy strings
   (`DjangoJSONEncoder`).
+- **The tool catalog says how to show each argument.** A `build_tool_catalog` entry may
+  carry `arguments`: per top-level argument its `title`, `format`, choices as
+  `oneOf: [{const, title}]` and `x-hidden`, projected from the tool's input schema and
+  nothing more of it. A registry tool's comes from its binding's schema; an MCP server's
+  tool and a service spec's from the kernel's caller schema, which states formats and
+  choice labels but no title or hidden flag. A title that only prettifies the argument's
+  name (pydantic's) and choices whose titles only repeat their values are left out, and
+  lazy strings are rendered when the catalog is built. An entry with nothing to project
+  is unchanged.
 - **Connectors: every call asks, only what the user approved runs, and each call is
   bounded and audited.** `connector_toolsets` now returns a `ConnectorToolset` around each
   connector's `MCPToolset` (its `wrapped`; the id is still `connector-<pk>`), and takes

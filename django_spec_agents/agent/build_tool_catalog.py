@@ -1,9 +1,12 @@
 from __future__ import annotations
 
+import json
 import re
+from collections.abc import Mapping
 from typing import Any
 
 from django_spec_agents.registry.tool_registry import ToolRegistry
+from django_spec_agents.types.x_hidden_key import X_HIDDEN_KEY
 
 
 def build_tool_catalog(
@@ -18,12 +21,25 @@ def build_tool_catalog(
     browser and a web component cannot read an ``x-summary`` off it. This catalog
     is that channel: the component fetches it and maps tool name to label.
 
-    Each entry is ``{"name", "summary", "summary_template"?, "description"?}``.
+    Each entry is
+    ``{"name", "summary", "summary_template"?, "description"?, "arguments"?}``.
     ``summary`` is always present, resolved from ``@tool(summary=...)`` for
     registry tools and from ``display_name`` then ``title`` for an MCP server's,
     falling back to a prettified name. ``summary_template`` is a registry tool's
     ``@tool(summary_template=...)``, present only when set, and ``description`` is
     carried through when the source has one.
+
+    ``arguments`` maps a top-level argument to what its input schema says about
+    showing it, and nothing else: its ``title``, its ``format``, its choices as
+    ``oneOf: [{"const", "title"?}]`` and ``x-hidden: true``. The schema is the
+    registry binding's ``input_schema``, or the kernel's
+    ``spec_caller_input_schema`` for an MCP server's tool (under the server's
+    ``pool_seeds`` and the binding's ``server_arguments``) and for a service
+    spec. A ``$ref`` and a nullable union are read through. A title that only
+    prettifies the key, as pydantic's are, is left out, and so are choices
+    whose titles only repeat their values. Lazy strings are rendered in the
+    language active now. An argument with nothing to say is left out, and an
+    entry with no such argument has no ``arguments`` key.
 
     **The catalog covers these sources and no others.** A tool attached through
     a transport's ``capabilities=`` / ``toolsets=`` is not listed and its card
@@ -48,23 +64,33 @@ def build_tool_catalog(
     seen: set[str] = set()
     for binding in registry:
         spec = binding.spec
-        catalog.append(_entry(spec.name, spec.summary, spec.description, spec.summary_template))
+        entry = _entry(spec.name, spec.summary, spec.description, spec.summary_template)
+        catalog.append(_with_arguments(entry, binding.input_schema))
         seen.add(spec.name)
     if mcp_server is not None:
+        from django_service_specs import spec_caller_input_schema
+
         for binding in mcp_server.tools.all():
             if binding.name in seen:
                 continue
             summary = getattr(binding, "display_name", None) or getattr(binding, "title", None)
             description = getattr(binding, "display_description", None) or binding.description
-            catalog.append(_entry(binding.name, summary, description))
+            schema = spec_caller_input_schema(
+                binding.spec,
+                pool_seeds=mcp_server.pool_seeds,
+                server_arguments=binding.server_arguments,
+                unknown_arguments=binding.unknown_arguments,
+            )
+            catalog.append(_with_arguments(_entry(binding.name, summary, description), schema))
             seen.add(binding.name)
     if service_specs is not None:
-        from django_service_specs import spec_description
+        from django_service_specs import spec_caller_input_schema, spec_description
 
         for name, spec in service_specs.items():
             if name in seen:
                 continue
-            catalog.append(_entry(name, None, spec_description(spec)))
+            schema = spec_caller_input_schema(spec)
+            catalog.append(_with_arguments(_entry(name, None, spec_description(spec)), schema))
             seen.add(name)
     return catalog
 
@@ -78,6 +104,68 @@ def _entry(
     if description:
         entry["description"] = description
     return entry
+
+
+def _with_arguments(entry: dict[str, Any], schema: Mapping[str, Any]) -> dict[str, Any]:
+    defs = schema.get("$defs", {})
+    arguments = {}
+    for key, prop in schema.get("properties", {}).items():
+        projected = _project(key, prop, defs)
+        if projected:
+            arguments[key] = projected
+    if arguments:
+        entry["arguments"] = arguments
+    return entry
+
+
+def _project(key: str, prop: Mapping[str, Any], defs: Mapping[str, Any]) -> dict[str, Any]:
+    """Title, format, enum labels and hidden flag; a lazy string resolves in the active locale."""
+    projected: dict[str, Any] = {}
+    title = prop.get("title")
+    if title is not None and str(title) not in (_prettify(key), key.replace("_", " ").title()):
+        projected["title"] = str(title)
+    value = _value_schema(prop, defs)
+    if "format" in value:
+        projected["format"] = str(value["format"])
+    labels = _labels(value)
+    if labels:
+        projected["oneOf"] = labels
+    if prop.get(X_HIDDEN_KEY):
+        projected[X_HIDDEN_KEY] = True
+    return projected
+
+
+def _value_schema(prop: Mapping[str, Any], defs: Mapping[str, Any]) -> Mapping[str, Any]:
+    """The schema a ``$ref`` names, or a nullable union's one non-null branch."""
+    if "$ref" in prop:
+        return defs.get(prop["$ref"].rpartition("/")[2], {})
+    branches = [branch for branch in prop.get("anyOf", ()) if branch != {"type": "null"}]
+    if len(branches) == 1 and "const" not in branches[0]:
+        return _value_schema(branches[0], defs)
+    return prop
+
+
+def _labels(value: Mapping[str, Any]) -> list[dict[str, Any]]:
+    """The ``{const, title}`` choices, empty unless some title says more than its value."""
+    choices: list[dict[str, Any]] = []
+    for option in value.get("oneOf") or value.get("anyOf") or ():
+        if "const" in option:
+            choice = {"const": option["const"]}
+        elif option.get("type") == "null":
+            choice = {"const": None}
+        else:
+            continue
+        if "title" in option:
+            choice["title"] = str(option["title"])
+        choices.append(choice)
+    if not any(_names_more(choice) for choice in choices):
+        return []
+    return choices
+
+
+def _names_more(choice: Mapping[str, Any]) -> bool:
+    const = choice["const"]
+    return choice.get("title", str(const)) not in (str(const), json.dumps(const))
 
 
 def _prettify(name: str) -> str:
