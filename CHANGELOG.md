@@ -7,6 +7,52 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.33.0] — 2026-12-02
+
+### Added
+
+- **A connector can carry one credential for everyone.** `AbstractConnector` gains
+  `shared_credential` (default off): when set, the credential is the connector's, such
+  as a company-owned API key, kept by the store under `user=None`, and every member's run
+  connects with it. The new `credential_user(connector, user)` holds the rule (`None` for
+  a shared connector, else `user`); the resolver calls it, and a host calls it at every
+  store call, so a custom `CredentialStore` must accept `user=None` once a host sets the
+  flag. A concrete connector model needs a migration for the new field. Approval is
+  unchanged: every call still asks the member running it. See
+  [One credential for everyone](https://artui.github.io/django-spec-agents/connectors/#one-credential-for-everyone).
+
+### Changed
+
+- **"Always allow" is honoured only for a caller who can write the connector.**
+  `connector_toolsets` skips approval for a stored always-allowed tool only where both
+  `policy.can_write` and `policy.can_always_allow` admit the request; before, a policy that
+  admitted a member to always allow let an editor's answer skip approval in that member's
+  run, under the member's credential. A member who may use but not edit a team connector is
+  now asked on every call.
+- **Removing a connector revokes every member's credential for it.** The new
+  `delete_connector(connector, store)` calls the store's `revoke_all(connector)`, then
+  deletes the row; a revoke that raises keeps the row. Before, an editor revoked only the
+  caller's credential, so the other members' stored credentials for a team connector
+  stayed. Breaking for a custom store: a `CredentialStore` must now implement
+  `async def revoke_all(self, connector) -> None`, forgetting every principal's credential
+  for that connector. A queryset delete or a tenant cascade revokes nothing. See
+  [Removing a connector](https://artui.github.io/django-spec-agents/connectors/#removing-a-connector).
+
+### Fixed
+
+- **A connector whose server refuses the connection leaves the run instead of ending it.**
+  A connector the user has not signed in to (its server answers 401), one that is down,
+  one whose address is refused at connect time, one whose credential the store fails to
+  give, or one whose tool listing fails no longer
+  ends the whole run with the MCP client's error: the run goes on with every other
+  toolset, the model is told that connector's approved tools are unavailable (not
+  reachable, or not signed in; no server detail), and the failure is logged as a warning.
+  A cancelled run stays cancelled. A connector's tools are listed once per run rather than
+  once for the tools and again for the instructions.
+- **A bridged tool carries its MCP annotations in its metadata.** The `[mcp]` bridge now
+  keeps each tool's `annotations` under `metadata["annotations"]`, so a bridged tool with
+  `readOnlyHint` true reaches an answer run that keeps read-only tools without being named.
+
 ## [0.32.0] — 2026-12-01
 
 ### Added
@@ -1918,7 +1964,8 @@ starts at [Moving from the old packages](https://artui.github.io/django-spec-age
   and `UrlKwarg` from `rest_framework_services`; the `spec_tools.types` modules for
   them are gone.
 
-[Unreleased]: https://github.com/Artui/django-spec-agents/compare/v0.32.0...HEAD
+[Unreleased]: https://github.com/Artui/django-spec-agents/compare/v0.33.0...HEAD
+[0.33.0]: https://github.com/Artui/django-spec-agents/compare/v0.32.0...v0.33.0
 [0.32.0]: https://github.com/Artui/django-spec-agents/compare/v0.31.0...v0.32.0
 [0.31.0]: https://github.com/Artui/django-spec-agents/compare/v0.30.0...v0.31.0
 [0.30.0]: https://github.com/Artui/django-spec-agents/compare/v0.29.0...v0.30.0

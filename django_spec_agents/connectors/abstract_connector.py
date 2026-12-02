@@ -30,6 +30,7 @@ class AbstractConnector(models.Model):
     name = models.CharField(max_length=MAX_CONNECTOR_NAME_LENGTH)
     url = models.URLField(max_length=MAX_CONNECTOR_URL_LENGTH)
     enabled = models.BooleanField(default=True)
+    shared_credential = models.BooleanField(default=False)
     allowed_tools = models.JSONField(null=True, blank=True, default=None)
     approved_tools = models.JSONField(blank=True, default=list)
     always_allowed_tools = models.JSONField(blank=True, default=list)

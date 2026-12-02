@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import importlib
+import logging
 from collections.abc import Awaitable, Callable
 from typing import Any
 
@@ -71,17 +72,20 @@ class _Wire:
 
 
 class _Store:
-    def __init__(self, tokens: dict[str, str | None]) -> None:
+    def __init__(self, tokens: dict[str | None, str | None]) -> None:
         self.tokens = tokens
-        self.asked: list[tuple[int, str]] = []
+        self.asked: list[tuple[int, str | None]] = []
 
     async def get(self, connector: Any, user: Any) -> Credential | None:
-        self.asked.append((connector.pk, user.username))
-        return self.tokens[user.username]
+        username = None if user is None else user.username
+        self.asked.append((connector.pk, username))
+        return self.tokens[username]
 
     async def save(self, connector: Any, user: Any, credential: Credential) -> None: ...
 
     async def revoke(self, connector: Any, user: Any) -> None: ...
+
+    async def revoke_all(self, connector: Any) -> None: ...
 
 
 @pytest.fixture
@@ -150,18 +154,49 @@ async def test_a_missing_credential_connects_with_none(
 
 
 @pytest.mark.django_db(transaction=True)
-async def test_a_name_that_rebinds_to_loopback_after_the_save_is_refused_at_connect(
-    wire: _Wire, policy: PersonalAndTeamPolicy, member: Any, dns: dict[str, list[str]]
+async def test_a_name_that_rebinds_to_loopback_after_the_save_leaves_the_run_unasked(
+    wire: _Wire,
+    policy: PersonalAndTeamPolicy,
+    member: Any,
+    dns: dict[str, list[str]],
+    caplog: pytest.LogCaptureFixture,
 ) -> None:
     await sync_to_async(_connector)()
     [toolset] = await _built(policy, member, _Store({"member": "member-token"}))()
     dns["mcp.example.com"] = ["127.0.0.1"]
 
-    with pytest.raises(BaseException) as raised:
-        await _run(toolset, member)
+    await _run(toolset, member)
 
-    assert _chain_holds(raised.value, ConnectorUrlRefusedError)
     assert wire.requests == []
+    [record] = [r for r in caplog.records if "left the run" in r.getMessage()]
+    assert (record.name, record.levelno) == (toolset.__module__, logging.WARNING)
+    assert "(mcp.example.com)" in record.getMessage()
+    assert record.exc_info is not None
+    assert _chain_holds(record.exc_info[1], ConnectorUrlRefusedError)
+
+
+@pytest.mark.parametrize(
+    ("shared", "asked", "token"),
+    [(True, None, "team-key"), (False, "member", "member-token")],
+    ids=["shared", "per-member"],
+)
+@pytest.mark.django_db(transaction=True)
+async def test_a_shared_credential_connector_asks_the_store_for_no_user(
+    wire: _Wire,
+    policy: PersonalAndTeamPolicy,
+    member: Any,
+    shared: bool,
+    asked: str | None,
+    token: str,
+) -> None:
+    connector = await sync_to_async(_connector)(shared_credential=shared)
+    store = _Store({None: "team-key", "member": "member-token"})
+    [toolset] = await _built(policy, member, store)()
+
+    await _run(toolset, member)
+
+    assert store.asked == [(connector.pk, asked)]
+    assert {r.get("authorization") for r in wire.requests} == {f"Bearer {token}"}
 
 
 def _chain_holds(error: BaseException, kind: type[BaseException]) -> bool:

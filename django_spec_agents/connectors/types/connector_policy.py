@@ -24,5 +24,5 @@ class ConnectorPolicy(Protocol, Generic[ConnectorT]):
         ...
 
     def can_always_allow(self, request: HttpRequest, connector: ConnectorT, tool_name: str) -> bool:
-        """Whether the caller may store "always allow" for `tool_name`; the default is ask."""
+        """Whether a caller `can_write` admits may store and have honoured "always allow"."""
         ...

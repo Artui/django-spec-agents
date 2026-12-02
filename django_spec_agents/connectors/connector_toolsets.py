@@ -12,6 +12,7 @@ from pydantic_ai.toolsets import AbstractToolset
 from django_spec_agents.connectors.abstract_connector import AbstractConnector
 from django_spec_agents.connectors.connector_http_client import connector_http_client
 from django_spec_agents.connectors.connector_toolset import ConnectorToolset
+from django_spec_agents.connectors.credential_user import credential_user
 from django_spec_agents.connectors.types.connector_policy import ConnectorPolicy
 from django_spec_agents.connectors.types.credential import Credential
 from django_spec_agents.connectors.types.credential_store import CredentialStore
@@ -28,10 +29,10 @@ def connector_toolsets(
     connector the caller sees, each run connecting as its user.
 
     Each wraps an `MCPToolset` whose id is `connector-<pk>`, never derived from the URL. Its
-    `auth` asks `store` for the credential of the run's `ctx.deps.user`, so every run opens its
-    own session as its own user; a `None` credential connects with none. Each connector has its
-    own client, whose transport refuses an address the model's `url_policy` refuses at connect
-    time. Server instructions are left out.
+    `auth` asks `store` for the credential of the run's `ctx.deps.user`, or of `None` for a
+    `shared_credential` connector, so every run opens its own session; a `None` credential
+    connects with none. Each connector has its own client, whose transport refuses an address
+    the model's `url_policy` refuses at connect time. Server instructions are left out.
 
     A server tool is offered as `<prefix>__<name>` only when the connector allows it, its
     name and schema hash are in the approved snapshot, the offered name fits
@@ -40,9 +41,9 @@ def connector_toolsets(
     characters an underscore, at most 24 characters (`connector` when nothing is left), with
     `_<pk>` added while an earlier-saved connector of this call holds it, so the order
     `policy.visible` lists them in never changes a prefix. Every offered tool asks for
-    approval on every call, unless its name is in the connector's always-allowed tools and
-    `policy.can_always_allow` admits it for this request. Needs the `[connectors]` extra;
-    call it per request.
+    approval on every call, unless its name is in the connector's always-allowed tools and both
+    `policy.can_write` and `policy.can_always_allow` admit it for this request. Needs the
+    `[connectors]` extra; call it per request.
     """
     # Optional dependency: `pydantic_ai.mcp` needs fastmcp, which only the extra installs.
     from pydantic_ai.mcp import MCPToolset
@@ -56,7 +57,9 @@ def connector_toolsets(
     toolsets: list[AbstractToolset[Any]] = []
     for connector in enabled:
         prefix = prefixes[connector.pk]
-        always = connector.get_always_allowed_tools()
+        always = (
+            connector.get_always_allowed_tools() if policy.can_write(request, connector) else ()
+        )
         mcp = MCPToolset(
             connector.url,
             id=f"connector-{connector.pk}",
@@ -93,6 +96,6 @@ def _auth_for(
     connector: AbstractConnector, store: CredentialStore
 ) -> Callable[[RunContext[Any]], Awaitable[Credential | None]]:
     async def auth(ctx: RunContext[Any]) -> Credential | None:
-        return await store.get(connector, ctx.deps.user)
+        return await store.get(connector, credential_user(connector, ctx.deps.user))
 
     return auth

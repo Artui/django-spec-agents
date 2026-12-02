@@ -95,6 +95,8 @@ class _Store:
 
     async def revoke(self, connector: Any, user: Any) -> None: ...
 
+    async def revoke_all(self, connector: Any) -> None: ...
+
 
 class _Script:
     """A model that takes one step per request and keeps what each request offered."""
@@ -128,9 +130,25 @@ async def _approved(names: Sequence[str], **fields: Any) -> TenantConnector:
     return connector
 
 
-async def _toolsets(user: Any, claimed: Sequence[str] = ()) -> list[Any]:
+class _Gate(PersonalAndTeamPolicy):
+    """Answers `can_write` and `can_always_allow` as set, apart from each other."""
+
+    def __init__(self, *, writes: bool, always: bool) -> None:
+        self.writes = writes
+        self.always = always
+
+    def can_write(self, request: Any, connector: TenantConnector) -> bool:
+        return self.writes
+
+    def can_always_allow(self, request: Any, connector: TenantConnector, tool_name: str) -> bool:
+        return self.always
+
+
+async def _toolsets(
+    user: Any, claimed: Sequence[str] = (), policy: PersonalAndTeamPolicy | None = None
+) -> list[Any]:
     build = lambda: connector_toolsets(  # noqa: E731
-        PersonalAndTeamPolicy(), request_as(user), _Store(), claimed=claimed
+        policy or PersonalAndTeamPolicy(), request_as(user), _Store(), claimed=claimed
     )
     return await sync_to_async(build)()
 
@@ -142,13 +160,14 @@ async def _run(
     registry: ToolRegistry | None = None,
     capabilities: Sequence[Any] = (),
     audit: CapturingAuditLogger | None = None,
+    policy: PersonalAndTeamPolicy | None = None,
     **run: Any,
 ) -> Any:
     registry = registry or ToolRegistry()
     claimed = [binding.spec.name for binding in registry]
     config = AgentConfig(
         model=FunctionModel(script),
-        toolsets=await _toolsets(user, claimed),
+        toolsets=await _toolsets(user, claimed, policy),
         capabilities=list(capabilities),
         audit_logger=audit,
     )
@@ -248,6 +267,24 @@ async def test_always_allow_is_honoured_only_where_the_policy_permits(
     await _approved(["echo"], always_allowed_tools=["echo"])
 
     result = await _run(_Script([("remote__echo", {"word": "hi"})]), member)
+
+    assert isinstance(result.output, DeferredToolRequests) is asks
+    assert ([] if asks else ["hi"]) == CALLS
+
+
+@pytest.mark.parametrize(
+    ("writes", "always", "asks"),
+    [(False, True, True), (True, False, True), (True, True, False)],
+    ids=["member-the-policy-admits", "editor-the-policy-refuses", "editor-the-policy-admits"],
+)
+@pytest.mark.django_db(transaction=True)
+async def test_always_allow_is_honoured_only_for_a_caller_who_can_write_the_connector(
+    member: Any, writes: bool, always: bool, asks: bool
+) -> None:
+    await _approved(["echo"], always_allowed_tools=["echo"])
+    policy = _Gate(writes=writes, always=always)
+
+    result = await _run(_Script([("remote__echo", {"word": "hi"})]), member, policy=policy)
 
     assert isinstance(result.output, DeferredToolRequests) is asks
     assert ([] if asks else ["hi"]) == CALLS
