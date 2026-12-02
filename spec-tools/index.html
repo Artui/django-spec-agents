@@ -1050,6 +1050,8 @@
       
         
       
+        
+      
     
     
     
@@ -1175,6 +1177,34 @@
     
   
     Hide plumbing from the model
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="links/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Links between tools
   
 
     
@@ -1366,8 +1396,9 @@ declared it:</p>
   <strong><code>spec_output_schema</code></strong> its <code>return_schema</code>, projected for the audience;</li>
 <li><strong><code>paginate_output</code></strong>, the kernel's, slices a list selector into the page the
   tool returns, the same shaper the MCP transport uses;</li>
-<li><strong><code>present_for_audience</code></strong>, the kernel's, renders the result through the
-  spec's presenter and applies the field markings.</li>
+<li><strong><code>present</code></strong> and <strong><code>project_payload</code></strong>, the kernel's, render the result through
+  the spec's presenter and apply the field markings, with each row's
+  <a href="links/">links</a> named between the two.</li>
 </ul>
 <p>The result is that an agent driving these tools sees exactly what an HTTP client
 would: the same validation errors, the same permission checks (class-level

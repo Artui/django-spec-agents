@@ -1048,6 +1048,8 @@
       
         
       
+        
+      
     
     
     
@@ -1173,6 +1175,34 @@
     
   
     Hide plumbing from the model
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../links/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Links between tools
   
 
     
@@ -3350,20 +3380,25 @@ keep <code>total</code> on every page, since every tool advertises it.</p>
 <p><code>result</code> is the kernel's
 <a class="autorefs autorefs-external" href="https://artui.github.io/django-service-specs/reference/#django_service_specs.dispatch.dispatch_result.DispatchResult"><code>DispatchResult</code></a>: for a paged
 tool, with the page's rows as its <code>value</code>, and the envelope is added
-after this returns. The default is the kernel's
-<code>present_for_audience</code>: the spec's presenter, handed each value with
-the call's <code>PresentationContext</code> -- its seeds, its context and the
-read-shaping arguments the caller sent, on <code>shapes</code> -- then the
-output's audience markings, using the projection this toolset resolved
-once at registration. <code>result.instance</code> (the pre-mutation target),
+after this returns. The default is the kernel's <code>present</code>: the
+spec's presenter, handed each value with the call's
+<code>PresentationContext</code> -- its seeds, its context and the read-shaping
+arguments the caller sent, on <code>shapes</code> -- then each available link
+to a tool of this toolset named on its row's <code>affordances</code> entry, as
+<code>tool</code> and <code>arguments</code>, read off the presented row as spec-mcp
+reads it, then the kernel's <code>project_payload</code> with the output's
+audience markings, using the projection this toolset resolved once at
+registration. An override that wants the links calls <code>super()</code>:
+the kernel's <code>present_for_audience</code> presents and projects, and names
+no tool. <code>result.instance</code> (the pre-mutation target),
 <code>result.data</code> (the validated input) and <code>result.service_result</code>
 (the flags an upsert's <code>created</code> rides on) are here for an override
 that wants them.</p>
 <p><strong>This is the opt-out of projecting</strong>, and the only one. Passing
-<code>projection=None</code> is not it -- <code>present_for_audience</code> reads <code>None</code>
+<code>projection=None</code> is not it -- this default reads <code>None</code>
 as "derive one from the spec", so the payload is projected anyway. An
 override that wants the unprojected payload calls the kernel's
-<code>present(spec, result)</code> directly.</p>
+<code>present(spec, result)</code> directly, and so drops the links as well.</p>
 <p>One case wants that. A <strong>chaining pipeline</strong> feeding one spec's output
 into the next needs the handles the next step reads by, and the kernel
 says so in <code>present_for_audience</code>'s own docstring: project them away
