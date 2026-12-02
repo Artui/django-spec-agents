@@ -11,6 +11,7 @@ from typing import Any
 import django_filters
 import pytest
 from django_service_specs import (
+    Affordance,
     FieldMarking,
     OutputField,
     Parameter,
@@ -88,6 +89,15 @@ class _FieldToTheAgent(Validator):
         return dict(arguments)
 
 
+def _archive_widget(*, id: int) -> None:
+    """Archive a widget."""
+
+
+def _widget_rows(**_: Any) -> list[dict[str, Any]]:
+    """List widgets with what can be done to each."""
+    return []
+
+
 def _notify(*, data: dict[str, Any]) -> dict[str, Any]:
     """Send a notification."""
     return data
@@ -157,6 +167,23 @@ def _toolset() -> SpecToolset:
     )
     registry.register(
         "ping", SelectorSpec(kind=SelectorKind.RETRIEVE, selector=_ping, permissions=allow())
+    )
+    archive = ServiceSpec(
+        service=_archive_widget,
+        reads=Parameters.of(Parameter("id", "integer", required=True)),
+        affordances=[Affordance(code="archived", reason="Already archived.", when=lambda: True)],
+        permissions=allow(),
+    )
+    registry.register("archive_widget", archive)
+    registry.register(
+        "widget_rows",
+        SelectorSpec(
+            kind=SelectorKind.LIST,
+            selector=_widget_rows,
+            presenter=RowPresenter(OutputField("id", "integer"), OutputField("name", "string")),
+            affordances={"archive": archive},
+            permissions=allow(),
+        ),
     )
     registry.register(
         "notify",

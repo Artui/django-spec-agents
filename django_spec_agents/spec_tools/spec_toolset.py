@@ -3,7 +3,6 @@ from __future__ import annotations
 import asyncio
 import json
 import logging
-import re
 import time
 import warnings
 from collections.abc import Callable, Collection, Generator, Iterator, Mapping, Sequence
@@ -18,9 +17,12 @@ from asgiref.sync import sync_to_async
 from django.core.exceptions import ImproperlyConfigured, PermissionDenied
 from django.db import connections
 from django_service_specs import (
+    AFFORDANCES_KEY,
     DEFAULT_PAGE_SIZE,
     DEFAULT_POOL_SEEDS,
     NON_FIELD_KEYS,
+    PAGING_ARGUMENTS,
+    PORTABLE_NAME,
     UNSET,
     ActionUnavailable,
     AdditionalInputRequired,
@@ -52,14 +54,19 @@ from django_service_specs import (
     dispatch,
     file_output,
     kernel_spec,
+    link_bindings,
     operation_affordances,
     paginate_output,
-    present_for_audience,
+    present,
+    project_payload,
+    row_links,
     seeded_pool,
     spec_caller_input_schema,
     spec_description,
     spec_output_schema,
+    spec_schema_fragment,
     unmet_operation_affordance,
+    with_schema_fragment,
 )
 from django_service_specs import SelectorSpec as KernelSelectorSpec
 from django_service_specs import ServiceSpec as KernelServiceSpec
@@ -175,11 +182,7 @@ def _refusals_name_the_tool(name: str) -> Generator[None, None, None]:
 # taken out of the call to serve the page and never reach the presenter, and a
 # shape named ``ordering`` would be advertised as the tool's sort while nothing
 # sorts (``_validate_declared_reads``).
-_RESERVED_PARAM_NAMES = frozenset({"page", "limit", "ordering"})
-
-# Tool names are surfaced verbatim to the model provider, which constrains them
-# to this shape (OpenAI / Anthropic function-name rules).
-_TOOL_NAME_RE = re.compile(r"^[a-zA-Z0-9_-]{1,64}$")
+_RESERVED_PARAM_NAMES = PAGING_ARGUMENTS | {"ordering"}
 
 # A no-op: the advertised parameter schemas are advisory (the kernel's
 # ``spec_caller_input_schema``, not a Pydantic model) and the real validation is the
@@ -668,7 +671,11 @@ class SpecToolset(AbstractToolset[Any]):
             _validate_many_argument(name, spec, seeds=pool_seeds)
             with _refusals_name_the_tool(name):
                 file_output(spec)
+                link_bindings(spec)
         _validate_inputs_pagination_takes(self._specs)
+        self._compiled: tuple[tuple[str, Spec], ...] = tuple(
+            (name, kernel_spec(spec)) for name, spec in self._specs.items()
+        )
         self._projections: dict[str, AudienceProjection] = {}
         for name, spec in self._specs.items():
             with _refusals_name_the_tool(name):
@@ -1123,21 +1130,26 @@ class SpecToolset(AbstractToolset[Any]):
         ``result`` is the kernel's
         [`DispatchResult`][django_service_specs.DispatchResult]: for a paged
         tool, with the page's rows as its ``value``, and the envelope is added
-        after this returns. The default is the kernel's
-        ``present_for_audience``: the spec's presenter, handed each value with
-        the call's ``PresentationContext`` -- its seeds, its context and the
-        read-shaping arguments the caller sent, on ``shapes`` -- then the
-        output's audience markings, using the projection this toolset resolved
-        once at registration. ``result.instance`` (the pre-mutation target),
+        after this returns. The default is the kernel's ``present``: the
+        spec's presenter, handed each value with the call's
+        ``PresentationContext`` -- its seeds, its context and the read-shaping
+        arguments the caller sent, on ``shapes`` -- then each available link
+        to a tool of this toolset named on its row's ``affordances`` entry, as
+        ``tool`` and ``arguments``, read off the presented row as spec-mcp
+        reads it, then the kernel's ``project_payload`` with the output's
+        audience markings, using the projection this toolset resolved once at
+        registration. An override that wants the links calls ``super()``:
+        the kernel's ``present_for_audience`` presents and projects, and names
+        no tool. ``result.instance`` (the pre-mutation target),
         ``result.data`` (the validated input) and ``result.service_result``
         (the flags an upsert's ``created`` rides on) are here for an override
         that wants them.
 
         **This is the opt-out of projecting**, and the only one. Passing
-        ``projection=None`` is not it -- ``present_for_audience`` reads ``None``
+        ``projection=None`` is not it -- this default reads ``None``
         as "derive one from the spec", so the payload is projected anyway. An
         override that wants the unprojected payload calls the kernel's
-        ``present(spec, result)`` directly.
+        ``present(spec, result)`` directly, and so drops the links as well.
 
         One case wants that. A **chaining pipeline** feeding one spec's output
         into the next needs the handles the next step reads by, and the kernel
@@ -1165,10 +1177,49 @@ class SpecToolset(AbstractToolset[Any]):
         closed unread.
         """
         del ctx
-        presented = present_for_audience(spec, result, projection=projection)
+        compiled = kernel_spec(spec)
+        presented = self._with_tool_links(compiled, present(compiled, result))
         if isinstance(presented, FileResult):
             return _file_for_the_model(presented, self._attachment_inline, ceiling=max_bytes)
-        return presented
+        if projection is None:
+            projection = audience_projection_for_spec(compiled)
+        return project_payload(presented, projection)
+
+    def _with_tool_links(self, spec: Spec, presented: Any) -> Any:
+        """``presented`` with each available link's ``tool`` and ``arguments``, as spec-mcp's."""
+        if not link_bindings(spec):
+            return presented
+        named: dict[str, tuple[str, frozenset[str]] | None] = {}
+        if isinstance(presented, list | tuple):
+            return [self._linked(spec, row, named) for row in presented]
+        return self._linked(spec, presented, named)
+
+    def _linked(
+        self, spec: Spec, row: Any, named: dict[str, tuple[str, frozenset[str]] | None]
+    ) -> Any:
+        if not isinstance(row, Mapping) or AFFORDANCES_KEY not in row:
+            return row
+        entries = dict(row[AFFORDANCES_KEY])
+        for name, link in row_links(spec, row).items():
+            if not link["available"]:
+                continue
+            if name not in named:
+                named[name] = self._tool_of(link["spec"], name)
+            target = named[name]
+            if target is None:
+                continue
+            tool, filled = target
+            arguments = {read: v for read, v in link["arguments"].items() if read not in filled}
+            entries[name] = {**entries[name], "tool": tool, "arguments": arguments}
+        return {**row, AFFORDANCES_KEY: entries}
+
+    def _tool_of(self, target: Spec, name: str) -> tuple[str, frozenset[str]] | None:
+        wanted = kernel_spec(target)
+        holders = [name for name, compiled in self._compiled if compiled is wanted]
+        if len(holders) > 1:
+            logger.warning("Affordance %r links to the tools %r, so it names none.", name, holders)
+            return None
+        return (holders[0], self._server_names(holders[0])) if holders else None
 
     def enforce_result_bytes(
         self, payload: Any, *, ctx: RunContext[Any], max_bytes: int | None, label: str
@@ -1349,10 +1400,10 @@ def _refuse_an_unknown_tool(knob: str, tool_name: str, specs: Mapping[str, Spec]
 
 def _validate_tool_names(specs: Mapping[str, Spec]) -> None:
     """Fail fast when a tool name violates the model provider's name constraint."""
-    invalid = sorted(name for name in specs if not _TOOL_NAME_RE.match(name))
+    invalid = sorted(name for name in specs if not PORTABLE_NAME.match(name))
     if invalid:
         raise ValueError(
-            "SpecToolset tool names must match ^[a-zA-Z0-9_-]{1,64}$ (model provider "
+            f"SpecToolset tool names must match {PORTABLE_NAME.pattern} (model provider "
             f"function-name constraint); invalid name(s): {invalid}."
         )
 
@@ -1373,21 +1424,14 @@ def _validate_server_arguments(
     return bindings
 
 
-# The names ``_pop_pagination`` takes out of every list tool's call. Not
-# ``_RESERVED_PARAM_NAMES``: ``ordering`` is left in the call for a spec that
-# advertises it, so a selector taking ``ordering`` receives it.
-_PAGINATION_ARGUMENTS = frozenset({"page", "limit"})
-
-
 def _validate_inputs_pagination_takes(specs: Mapping[str, Spec]) -> None:
     """Refuse a list selector's parameter that the pagination arguments take away."""
     for tool_name, spec in specs.items():
         with _refusals_name_the_tool(tool_name):
             own = kernel_spec(spec).parameters().names()
-            for phase in _SCHEMA_PHASES:
-                _schema_fragment(spec, phase)
+            spec_schema_fragment(spec, "input")
             _refuse_unsendable_fields(spec)
-        pagination = sorted(own & _PAGINATION_ARGUMENTS) if _is_list_selector(spec) else []
+        pagination = sorted(own & PAGING_ARGUMENTS) if _is_list_selector(spec) else []
         if pagination:
             raise ImproperlyConfigured(
                 f"SpecToolset tool {tool_name!r}: the selector takes parameter(s) "
@@ -1412,46 +1456,6 @@ def _refuse_unsendable_fields(spec: Spec) -> None:
             "REJECT or has it dropped under IGNORE, and the Validator then fails every "
             "call for the missing field. Rename the field or make it optional."
         )
-
-
-# ``metadata["json_schema"]``, keyed by phase: a schema fragment a spec
-# declares over its derived schema. The kernel's schema builders read no
-# metadata, so the toolset reads the fragment itself, to keep a consumer's
-# declaration reaching the model.
-_JSON_SCHEMA_METADATA_KEY = "json_schema"
-_SCHEMA_PHASES = ("input", "output")
-
-
-def _schema_fragment(spec: Spec, phase: str) -> Mapping[str, Any] | None:
-    """The spec's ``metadata["json_schema"][phase]`` fragment, or ``None`` if undeclared."""
-    declared = (kernel_spec(spec).metadata or {}).get(_JSON_SCHEMA_METADATA_KEY)
-    if declared is None:
-        return None
-    label = f"{type(spec).__name__}.metadata[{_JSON_SCHEMA_METADATA_KEY!r}]"
-    if not isinstance(declared, Mapping):
-        raise ImproperlyConfigured(
-            f"{label} must be a mapping keyed by schema phase "
-            f"({' / '.join(repr(name) for name in _SCHEMA_PHASES)}); got "
-            f"{type(declared).__name__}."
-        )
-    unknown = sorted(str(key) for key in declared if key not in _SCHEMA_PHASES)
-    if unknown:
-        raise ImproperlyConfigured(
-            f"{label} declares {', '.join(repr(name) for name in unknown)}, which name no "
-            f"schema phase. Nest the fragment under "
-            f"{' or '.join(repr(name) for name in _SCHEMA_PHASES)} \u2014 an input schema and an "
-            "output schema describe different things and cannot share one title or one "
-            "description."
-        )
-    fragment = declared.get(phase)
-    if fragment is None:
-        return None
-    if not isinstance(fragment, Mapping):
-        raise ImproperlyConfigured(
-            f"{label}[{phase!r}] must be a mapping of JSON Schema keys to merge; got "
-            f"{type(fragment).__name__}."
-        )
-    return fragment
 
 
 def _declared_reads(compiled: KernelServiceSpec | KernelSelectorSpec) -> tuple[Parameter, ...]:
@@ -1724,7 +1728,6 @@ def _return_schema(
     conventions: AgentConventions = _DEFAULT_CONVENTIONS,
 ) -> dict[str, Any] | None:
     """The shape of what this tool returns, or ``None`` when the spec declares none."""
-    fragment = _schema_fragment(spec, "output")
     paginate = _is_list_selector(spec)
     derived = spec_output_schema(
         spec,
@@ -1733,11 +1736,38 @@ def _return_schema(
         projection=projection,
         handle_description=_render(conventions.handle_field_description),
     )
+    if derived is not None:
+        derived = _with_link_entries(derived, spec, paginate=paginate)
     if derived is not None and not paginate and _is_a_list(derived):
         derived = _rows_under_items(derived)
-    if derived is None or fragment is None:
-        return derived
-    return {**derived, **fragment}
+    return with_schema_fragment(derived, spec, "output")
+
+
+def _with_link_entries(schema: dict[str, Any], spec: Spec, *, paginate: bool) -> dict[str, Any]:
+    """``schema`` with an optional ``tool`` and ``arguments`` on each linked answer of its rows."""
+    linked = frozenset(link_bindings(spec))
+    if not linked:
+        return schema
+    if paginate:
+        envelope = schema["properties"]["items"]
+        rows = {**envelope, "items": _row_with_links(envelope["items"], linked)}
+        return {**schema, "properties": {**schema["properties"], "items": rows}}
+    if "items" in schema:
+        return {**schema, "items": _row_with_links(schema["items"], linked)}
+    return _row_with_links(schema, linked)
+
+
+def _row_with_links(row: dict[str, Any], linked: frozenset[str]) -> dict[str, Any]:
+    answers = row["properties"][AFFORDANCES_KEY]
+    link = {"tool": {"type": "string"}, "arguments": {"type": "object"}}
+    entries = {
+        name: {**entry, "properties": {**entry["properties"], **link}} if name in linked else entry
+        for name, entry in answers["properties"].items()
+    }
+    return {
+        **row,
+        "properties": {**row["properties"], AFFORDANCES_KEY: {**answers, "properties": entries}},
+    }
 
 
 def _is_a_list(schema: dict[str, Any]) -> bool:
@@ -1785,9 +1815,7 @@ def _input_schema(
         unknown_arguments=unknown_arguments,
         call_context=call_context,
     )
-    fragment = _schema_fragment(spec, "input")
-    if fragment is not None:
-        schema = {**schema, **fragment}
+    schema = with_schema_fragment(schema, spec, "input")
     if _is_list_selector(spec):
         schema = {
             **schema,

@@ -109,5 +109,6 @@ nav:
       - Quickstart: spec-tools/quickstart.md
       - Shared spec registry: spec-tools/spec-registry.md
       - Hide plumbing from the model: spec-tools/agent-audience.md
+      - Links between tools: spec-tools/links.md
       - Running from a worker: spec-tools/background-runs.md
       - Reference: spec-tools/reference.md

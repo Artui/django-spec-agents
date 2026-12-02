@@ -7,6 +7,35 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.32.0] — 2026-12-01
+
+### Added
+
+- **A row's link names the tool to call, as on spec-mcp.** When a spec's rows carry
+  `affordances` whose target is a spec this toolset also serves, each available link's
+  entry gains `tool`, that tool's name, and `arguments`, the row's values for the target's
+  reads less those its `tool_server_arguments` fill. A target no tool holds, a target two
+  tools hold and a refused link keep their answer as before. The arguments are read before
+  the audience projection, as spec-mcp reads them, and the return schema names the two keys
+  on each linked answer. The default `render_output` is now the kernel's `present`, the
+  links, then `project_payload`: an override that wants the links calls `super()`, since
+  `present_for_audience` names no tool. See
+  [Links between tools](https://artui.github.io/django-spec-agents/spec-tools/links/).
+
+### Changed
+
+- **The toolset merges a spec's `metadata["json_schema"]` through the kernel.** The
+  fragment reaches the tool's parameters and return schema through django-service-specs'
+  `with_schema_fragment`, and a malformed one is refused at build by its
+  `spec_schema_fragment`, in place of the toolset's own copy of both. What a tool
+  advertises is unchanged: the pinned schema dump and the fragment tests pass as they were.
+  The reserved paging arguments and the tool-name rule are the kernel's `PAGING_ARGUMENTS`
+  and `PORTABLE_NAME`. The `[specs]` extra requires django-service-specs 0.40.0.
+- **A spec whose link cannot bind is refused when the toolset is built**, naming the tool:
+  a link binding a read to a field the rows lack, to one marked `HIDDEN`, or leaving a
+  required read of its target unbound, whether or not the target is mounted. Before, the
+  toolset never read the link and served the spec; spec-mcp refuses it at every call.
+
 ## [0.31.0] — 2026-12-01
 
 ### Added
@@ -1889,7 +1918,8 @@ starts at [Moving from the old packages](https://artui.github.io/django-spec-age
   and `UrlKwarg` from `rest_framework_services`; the `spec_tools.types` modules for
   them are gone.
 
-[Unreleased]: https://github.com/Artui/django-spec-agents/compare/v0.31.0...HEAD
+[Unreleased]: https://github.com/Artui/django-spec-agents/compare/v0.32.0...HEAD
+[0.32.0]: https://github.com/Artui/django-spec-agents/compare/v0.31.0...v0.32.0
 [0.31.0]: https://github.com/Artui/django-spec-agents/compare/v0.30.0...v0.31.0
 [0.30.0]: https://github.com/Artui/django-spec-agents/compare/v0.29.0...v0.30.0
 [0.29.0]: https://github.com/Artui/django-spec-agents/compare/v0.28.0...v0.29.0
