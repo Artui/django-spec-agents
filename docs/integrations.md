@@ -266,7 +266,9 @@ reads them, where `destructiveHint` defaults to true and means something only on
 a tool that is not read-only. A tool is marked unless `readOnlyHint` is true or
 `destructiveHint` is false, so a service tool is destructive, a selector tool is
 not, and a mutation registered with `annotations={"destructiveHint": False}` is
-not either. A tool listed with no `annotations` says nothing and is not marked.
+not either. A tool listed with no `annotations` says nothing and is not marked. The
+annotations themselves also ride in `metadata["annotations"]`, where a consumer such as
+django-ag-ui's read-only filter finds `readOnlyHint`.
 
 A service's own confirmation (`AdditionalInputRequired`) is the `input_required`
 retry above, which the model can answer itself, on this route and on

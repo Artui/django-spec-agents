@@ -35,6 +35,7 @@ def _unavailable_instruction(unavailable: dict[str, Any]) -> str:
 
 _META_KEY = "meta"
 _MCP_APP_KEY = "mcp_app"
+_ANNOTATIONS_KEY = "annotations"
 
 
 def _tool_meta(tool_def: ToolDefinition) -> dict[str, Any]:
@@ -310,6 +311,8 @@ class MCPToolset(AbstractToolset[Any]):
                     continue
                 annotations = tool.get("annotations") or {}
                 metadata: dict[str, Any] = {}
+                if annotations:
+                    metadata[_ANNOTATIONS_KEY] = dict(annotations)
                 if (
                     annotations
                     and annotations.get("readOnlyHint") is not True

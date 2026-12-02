@@ -105,8 +105,10 @@ async def test_a_list_tools_schema_is_the_servers_verbatim() -> None:
 async def test_a_service_is_destructive_and_a_selector_is_not() -> None:
     # django-spec-mcp marks a selector ``readOnlyHint`` true and a service false.
     tools = await MCPToolset(lookup_server, _request()).get_tools(None)  # type: ignore[arg-type]
-    assert tools["get_row"].tool_def.metadata is None
-    assert tools["rename_row"].tool_def.metadata == {DESTRUCTIVE_METADATA_KEY: True}
+    get_row = tools["get_row"].tool_def.metadata
+    assert get_row is not None and DESTRUCTIVE_METADATA_KEY not in get_row
+    rename_row = tools["rename_row"].tool_def.metadata
+    assert rename_row is not None and rename_row[DESTRUCTIVE_METADATA_KEY] is True
 
 
 def _listed_annotations(hinted: MCPServer) -> dict[str, Any]:
@@ -132,17 +134,20 @@ def test_the_producer_publishes_the_override_under_the_keys_the_bridge_reads() -
 
 async def test_a_read_only_override_is_not_destructive() -> None:
     # ``destructiveHint`` stays true on the wire here; ``readOnlyHint`` decides.
-    assert await _hinted_metadata("read_only") is None
+    metadata = await _hinted_metadata("read_only")
+    assert metadata == {"annotations": {"readOnlyHint": True, "destructiveHint": True}}
 
 
 async def test_a_non_destructive_override_is_not_destructive() -> None:
     # A ``destructiveHint: False`` registration is exempt, as the MCP spec reads it.
-    assert await _hinted_metadata("non_destructive") is None
+    metadata = await _hinted_metadata("non_destructive")
+    assert metadata == {"annotations": {"readOnlyHint": False, "destructiveHint": False}}
 
 
 async def test_a_mutation_is_destructive_unless_it_says_otherwise() -> None:
-    assert await _hinted_metadata("plain") == {DESTRUCTIVE_METADATA_KEY: True}
-    assert await _hinted_metadata("destructive") == {DESTRUCTIVE_METADATA_KEY: True}
+    for name in ("plain", "destructive"):
+        metadata = await _hinted_metadata(name)
+        assert metadata is not None and metadata[DESTRUCTIVE_METADATA_KEY] is True
 
 
 async def test_a_tool_listed_without_annotations_is_not_marked(
@@ -173,8 +178,17 @@ async def test_a_tool_that_leaves_read_only_unsaid_is_marked(
     ]
     monkeypatch.setattr(server, "list_tools", lambda *_a, **_k: {"tools": tools})
     listed = await MCPToolset(server, _request()).get_tools(None)  # type: ignore[arg-type]
-    assert listed["titled"].tool_def.metadata == {DESTRUCTIVE_METADATA_KEY: True}
-    assert listed["unsaid_false"].tool_def.metadata is None
+    titled = listed["titled"].tool_def.metadata
+    assert titled == {"annotations": {"title": "T"}, DESTRUCTIVE_METADATA_KEY: True}
+    unsaid = listed["unsaid_false"].tool_def.metadata
+    assert unsaid == {"annotations": {"destructiveHint": False}}
+
+
+async def test_a_bridged_read_only_tool_carries_the_hint_where_django_ag_ui_reads_it() -> None:
+    tools = await MCPToolset(hinted_server, _request()).get_tools(None)  # type: ignore[arg-type]
+    metadata = tools["read_only"].tool_def.metadata or {}
+    assert metadata["annotations"]["readOnlyHint"] is True
+    assert (tools["plain"].tool_def.metadata or {})["annotations"]["readOnlyHint"] is False
 
 
 @pytest.mark.django_db

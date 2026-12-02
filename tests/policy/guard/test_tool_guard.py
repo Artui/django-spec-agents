@@ -250,7 +250,7 @@ class TestMcpAnnotationsAgreeWithTheBridge:
         )
         toolset = MCPToolset(server, request)  # type: ignore[arg-type]
         listed = await toolset.get_tools(None)  # type: ignore[arg-type]
-        marked = listed["t"].tool_def.metadata == {DESTRUCTIVE_METADATA_KEY: True}
+        marked = (listed["t"].tool_def.metadata or {}).get(DESTRUCTIVE_METADATA_KEY) is True
         assert marked is destructive
 
 

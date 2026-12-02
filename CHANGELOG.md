@@ -7,6 +7,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Fixed
+
+- **A bridged tool carries its MCP annotations in its metadata.** The `[mcp]` bridge now
+  keeps each tool's `annotations` under `metadata["annotations"]`, so a bridged tool with
+  `readOnlyHint` true reaches an answer run that keeps read-only tools without being named.
+
 ## [0.32.0] — 2026-12-01
 
 ### Added
