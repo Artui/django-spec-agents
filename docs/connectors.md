@@ -169,6 +169,15 @@ Each toolset:
 - connects through the guarded client above, one client per connector;
 - leaves the server's instructions out of the agent's.
 
+**A connector that cannot connect leaves the run, not the run with it.** When the server
+refuses the connection (it answers 401 to a user who has not signed in, or is down), or
+its address is refused at connect time, or listing its tools fails, the run goes on with
+every other toolset. The model is told that connector's approved tools exist but are
+unavailable, because its server could not be reached or the user has not signed in to
+it; nothing the server sent reaches the model. The failure is logged as a warning on
+`django_spec_agents.connectors.connector_toolset`, with the connector's id and host. A
+cancelled run stays cancelled. A connector's tools are listed once per run.
+
 pydantic-ai never closes a client it is given, so each call's clients close when they
 are garbage collected.
 

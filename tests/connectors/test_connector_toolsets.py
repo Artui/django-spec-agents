@@ -152,18 +152,23 @@ async def test_a_missing_credential_connects_with_none(
 
 
 @pytest.mark.django_db(transaction=True)
-async def test_a_name_that_rebinds_to_loopback_after_the_save_is_refused_at_connect(
-    wire: _Wire, policy: PersonalAndTeamPolicy, member: Any, dns: dict[str, list[str]]
+async def test_a_name_that_rebinds_to_loopback_after_the_save_leaves_the_run_unasked(
+    wire: _Wire,
+    policy: PersonalAndTeamPolicy,
+    member: Any,
+    dns: dict[str, list[str]],
+    caplog: pytest.LogCaptureFixture,
 ) -> None:
     await sync_to_async(_connector)()
     [toolset] = await _built(policy, member, _Store({"member": "member-token"}))()
     dns["mcp.example.com"] = ["127.0.0.1"]
 
-    with pytest.raises(BaseException) as raised:
-        await _run(toolset, member)
+    await _run(toolset, member)
 
-    assert _chain_holds(raised.value, ConnectorUrlRefusedError)
     assert wire.requests == []
+    [record] = [r for r in caplog.records if "left the run" in r.getMessage()]
+    assert record.exc_info is not None
+    assert _chain_holds(record.exc_info[1], ConnectorUrlRefusedError)
 
 
 def _chain_holds(error: BaseException, kind: type[BaseException]) -> bool:

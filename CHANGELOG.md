@@ -20,6 +20,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- **A connector whose server refuses the connection leaves the run instead of ending it.**
+  A connector the user has not signed in to (its server answers 401), one that is down,
+  one whose address is refused at connect time, or one whose tool listing fails no longer
+  ends the whole run with the MCP client's error: the run goes on with every other
+  toolset, the model is told that connector's approved tools are unavailable (not
+  reachable, or not signed in; no server detail), and the failure is logged as a warning.
+  A cancelled run stays cancelled. A connector's tools are listed once per run rather than
+  once for the tools and again for the instructions.
 - **A bridged tool carries its MCP annotations in its metadata.** The `[mcp]` bridge now
   keeps each tool's `annotations` under `metadata["annotations"]`, so a bridged tool with
   `readOnlyHint` true reaches an answer run that keeps read-only tools without being named.

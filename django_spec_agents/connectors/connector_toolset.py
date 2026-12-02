@@ -1,9 +1,10 @@
 from __future__ import annotations
 
 import asyncio
+import logging
 import re
-from dataclasses import dataclass, replace
-from typing import Any
+from dataclasses import dataclass, field, replace
+from typing import Any, Self
 
 from pydantic_ai import ApprovalRequired, RunContext, ToolFailed
 from pydantic_ai.tools import ToolDefinition
@@ -21,6 +22,10 @@ _TOOL_NAME = re.compile(r"^[a-zA-Z0-9_-]{1,64}$")
 _SEPARATOR = "__"
 _CHANGED = "it changed on its server since the user approved it; the user re-approves it"
 _GONE = "its server no longer offers it as the user approved it; the user re-approves it"
+_UNREACHABLE = (
+    "its server could not be reached, or the user has not signed in to it; the user connects it"
+)
+logger = logging.getLogger(__name__)
 
 
 @dataclass
@@ -38,6 +43,9 @@ class ConnectorToolset(WrapperToolset[Any]):
     always_allowed: frozenset[str]
     claimed: frozenset[str]
     limits: ConnectorLimits
+    _listing: dict[str, ToolsetTool[Any]] | None = field(default=None, init=False, repr=False)
+    _unreachable: bool = field(default=False, init=False, repr=False)
+    _entered: bool = field(default=False, init=False, repr=False)
 
     @property
     def id(self) -> str | None:
@@ -46,6 +54,24 @@ class ConnectorToolset(WrapperToolset[Any]):
     def tool_name(self, server_name: str) -> str:
         """The name the model is offered for the server's `server_name`."""
         return f"{self.prefix}{_SEPARATOR}{server_name}"
+
+    async def for_run(self, ctx: RunContext[Any]) -> ConnectorToolset:
+        return replace(self, wrapped=await self.wrapped.for_run(ctx))
+
+    async def __aenter__(self) -> Self:
+        try:
+            await self.wrapped.__aenter__()
+        except Exception:
+            self._left(during="connecting")
+        else:
+            self._entered = True
+        return self
+
+    async def __aexit__(self, *args: Any) -> bool | None:
+        if not self._entered:
+            return None
+        self._entered = False
+        return await self.wrapped.__aexit__(*args)
 
     async def get_tools(self, ctx: RunContext[Any]) -> dict[str, ToolsetTool[Any]]:
         tools: dict[str, ToolsetTool[Any]] = {}
@@ -63,8 +89,7 @@ class ConnectorToolset(WrapperToolset[Any]):
             return None
         lines = [UNAVAILABLE_INSTRUCTION]
         lines.extend(
-            f"  - `{self.tool_name(name)}`: {_CHANGED if name in listed else _GONE}"
-            for name in missing
+            f"  - `{self.tool_name(name)}`: {self._reason(name, listed)}" for name in missing
         )
         return "\n".join(lines)
 
@@ -97,7 +122,28 @@ class ConnectorToolset(WrapperToolset[Any]):
         return result
 
     async def _listed(self, ctx: RunContext[Any]) -> dict[str, ToolsetTool[Any]]:
-        return await self.wrapped.get_tools(ctx)
+        """The server's tools, listed once per run; a failed listing is none, and says so."""
+        if self._listing is None and not self._unreachable:
+            try:
+                self._listing = await self.wrapped.get_tools(ctx)
+            except Exception:
+                self._left(during="listing its tools")
+        return self._listing or {}
+
+    def _left(self, *, during: str) -> None:
+        self._unreachable = True
+        logger.warning(
+            "Connector %s (%s) left the run: %s failed.",
+            self.connector_id,
+            self.host,
+            during,
+            exc_info=True,
+        )
+
+    def _reason(self, name: str, listed: dict[str, ToolsetTool[Any]]) -> str:
+        if self._unreachable:
+            return _UNREACHABLE
+        return _CHANGED if name in listed else _GONE
 
     def _fits(self, server_name: str) -> bool:
         """Allowed, model-sized and unclaimed; each conjunct has its own test in this module's."""
