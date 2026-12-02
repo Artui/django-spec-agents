@@ -27,6 +27,12 @@ URL = "https://mcp.example.com/mcp/"
 toolsets_module = importlib.import_module("django_spec_agents.connectors.connector_toolsets")
 
 
+_REASON = (
+    "`remote__echo`: its server could not be reached, or it is not signed in; the user, or an "
+    "editor of a shared connector, connects it"
+)
+
+
 class _Refusing:
     def __init__(self) -> None:
         self.requests = 0
@@ -113,7 +119,7 @@ async def test_a_connector_its_server_refuses_leaves_the_run_and_is_named(
     assert result.output == "done"
     assert seen.tools == [{"_local"}, {"_local"}]
     assert UNAVAILABLE_INSTRUCTION in seen.instructions[1]
-    assert "`remote__echo`: its server could not be reached" in seen.instructions[1]
+    assert _REASON in seen.instructions[1]
     assert "upstream-detail" not in seen.instructions[1]
     assert seen.requests[0] > 0
     assert seen.requests[0] == seen.requests[1] == server.requests
@@ -135,19 +141,34 @@ async def test_a_cancelled_run_stays_cancelled(
 
 
 class _Counting(FunctionToolset[Any]):
-    def __init__(self, *, fail_on: str = "", cancel: bool = False) -> None:
+    def __init__(self, *, fail_on: str = "", cancel_on: str = "") -> None:
         super().__init__([_echo])
         self.fail_on = fail_on
-        self.cancel = cancel
+        self.cancel_on = cancel_on
         self.listings = 0
+        self.open = 0
+        self.entered = 0
+
+    async def for_run(self, ctx: Any) -> Any:
+        if self.fail_on == "resolve":
+            raise RuntimeError("refresh token revoked upstream")
+        return await super().for_run(ctx)
 
     async def __aenter__(self) -> _Counting:
-        if self.cancel:
+        if self.cancel_on == "enter":
             raise asyncio.CancelledError
+        self.open += 1
+        self.entered += 1
         return await super().__aenter__()
+
+    async def __aexit__(self, *args: Any) -> bool | None:
+        self.open -= 1
+        return await super().__aexit__(*args)
 
     async def get_tools(self, ctx: Any) -> Any:
         self.listings += 1
+        if self.cancel_on == "list":
+            await asyncio.Event().wait()
         if self.fail_on == "list":
             raise ConnectionError("refused")
         return await super().get_tools(ctx)
@@ -184,16 +205,48 @@ async def test_a_reachable_server_is_listed_once_per_run() -> None:
     assert "`remote__echo`: its server no longer offers it" in seen.instructions[0]
 
 
-async def test_a_listing_that_fails_after_connecting_leaves_the_run() -> None:
+@pytest.mark.parametrize(("fail_on", "entered"), [("list", 1), ("resolve", 0)])
+async def test_a_failure_after_the_run_starts_leaves_the_connector_out(
+    fail_on: str, entered: int
+) -> None:
+    wrapped = _Counting(fail_on=fail_on)
     seen = _Seen()
-    agent = Agent(FunctionModel(seen), toolsets=[_wrapping(_Counting(fail_on="list"))])
+    agent = Agent(FunctionModel(seen), toolsets=[_wrapping(wrapped)])
 
     assert (await agent.run("go")).output == "done"
     assert "`remote__echo`: its server could not be reached" in seen.instructions[0]
+    assert (wrapped.open, wrapped.entered) == (0, entered)
 
 
 async def test_a_cancellation_while_connecting_is_not_a_connector_failure() -> None:
-    agent = Agent(FunctionModel(_Seen()), toolsets=[_wrapping(_Counting(cancel=True))])
+    agent = Agent(FunctionModel(_Seen()), toolsets=[_wrapping(_Counting(cancel_on="enter"))])
 
     with pytest.raises(asyncio.CancelledError):
         await agent.run("go")
+
+
+async def test_a_run_cancelled_while_listing_stays_cancelled(
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    agent = Agent(FunctionModel(_Seen()), toolsets=[_wrapping(_Counting(cancel_on="list"))])
+    run = asyncio.create_task(agent.run("go"))
+    await asyncio.sleep(0.05)
+
+    run.cancel()
+
+    with pytest.raises(asyncio.CancelledError):
+        await run
+    assert [r for r in caplog.records if "left the run" in r.getMessage()] == []
+
+
+async def test_a_nested_entry_closes_the_server_once_the_last_exits() -> None:
+    wrapped = _Counting()
+    toolset = _wrapping(wrapped)
+
+    async with toolset:
+        async with toolset:
+            assert wrapped.open == 2
+        assert wrapped.open == 1
+
+    await toolset.__aexit__(None, None, None)
+    assert wrapped.open == 0

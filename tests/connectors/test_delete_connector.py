@@ -6,7 +6,12 @@ import pytest
 from asgiref.sync import sync_to_async
 from django.contrib.auth.models import AbstractBaseUser
 
-from django_spec_agents.connectors import Credential, CredentialStore, delete_connector
+from django_spec_agents.connectors import (
+    Credential,
+    CredentialStore,
+    credential_user,
+    delete_connector,
+)
 from tests.connectors.testapp.models import TenantConnector
 
 URL = "https://mcp.example.com/mcp"
@@ -17,19 +22,23 @@ class _Store:
         self.held: dict[tuple[int, str | None], Credential] = {}
 
     async def get(self, connector: Any, user: Any) -> Credential | None:
-        return self.held.get((connector.pk, user.username))
+        return self.held.get((connector.pk, _name(user)))
 
     async def save(self, connector: Any, user: Any, credential: Credential) -> None:
-        self.held[(connector.pk, user.username)] = credential
+        self.held[(connector.pk, _name(user))] = credential
 
     async def revoke(self, connector: Any, user: Any) -> None:
-        self.held.pop((connector.pk, user.username), None)
+        self.held.pop((connector.pk, _name(user)), None)
 
     async def revoke_all(self, connector: Any) -> None:
         if connector.pk is None:
             raise AssertionError("revoked after the row was deleted")
         for key in [key for key in self.held if key[0] == connector.pk]:
             del self.held[key]
+
+
+def _name(user: Any) -> str | None:
+    return None if user is None else user.username
 
 
 class _RefusingStore(_Store):
@@ -73,6 +82,22 @@ async def test_deleting_a_personal_connector_revokes_its_credential(
     await _stored(store, personal, member)
 
     await delete_connector(personal, store)
+
+    assert store.held == {}
+
+
+@pytest.mark.django_db(transaction=True)
+async def test_deleting_a_shared_credential_connector_revokes_the_shared_credential(
+    member: AbstractBaseUser,
+) -> None:
+    store = _Store()
+    shared = await sync_to_async(
+        lambda: TenantConnector.objects.create(name="team", url=URL, shared_credential=True)
+    )()
+    await store.save(shared, credential_user(shared, member), "team-key")
+    assert store.held == {(shared.pk, None): "team-key"}
+
+    await delete_connector(shared, store)
 
     assert store.held == {}
 

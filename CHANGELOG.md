@@ -14,7 +14,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   as a company-owned API key, kept by the store under `user=None`, and every member's run
   connects with it. The new `credential_user(connector, user)` holds the rule (`None` for
   a shared connector, else `user`); the resolver calls it, and a host calls it at every
-  store call. A concrete connector model needs a migration for the new field. Approval is
+  store call, so a custom `CredentialStore` must accept `user=None` once a host sets the
+  flag. A concrete connector model needs a migration for the new field. Approval is
   unchanged: every call still asks the member running it. See
   [One credential for everyone](https://artui.github.io/django-spec-agents/connectors/#one-credential-for-everyone).
 
@@ -39,7 +40,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - **A connector whose server refuses the connection leaves the run instead of ending it.**
   A connector the user has not signed in to (its server answers 401), one that is down,
-  one whose address is refused at connect time, or one whose tool listing fails no longer
+  one whose address is refused at connect time, one whose credential the store fails to
+  give, or one whose tool listing fails no longer
   ends the whole run with the MCP client's error: the run goes on with every other
   toolset, the model is told that connector's approved tools are unavailable (not
   reachable, or not signed in; no server detail), and the failure is logged as a warning.

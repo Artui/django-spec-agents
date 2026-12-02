@@ -185,11 +185,13 @@ Each toolset:
 - leaves the server's instructions out of the agent's.
 
 **A connector that cannot connect leaves the run, not the run with it.** When the server
-refuses the connection (it answers 401 to a user who has not signed in, or is down), or
-its address is refused at connect time, or listing its tools fails, the run goes on with
+refuses the connection (it answers 401 to a user who has not signed in, or is down), its
+address is refused at connect time, the store raises giving its credential, or listing
+its tools fails, the run goes on with
 every other toolset. The model is told that connector's approved tools exist but are
-unavailable, because its server could not be reached or the user has not signed in to
-it; nothing the server sent reaches the model. The failure is logged as a warning on
+unavailable, because its server could not be reached or it is not signed in, and that the
+user, or an editor of a shared connector, connects it; nothing the server sent reaches the
+model. The failure is logged as a warning on
 `django_spec_agents.connectors.connector_toolset`, with the connector's id and host. A
 cancelled run stays cancelled. A connector's tools are listed once per run.
 

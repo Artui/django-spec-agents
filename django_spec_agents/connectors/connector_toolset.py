@@ -23,7 +23,8 @@ _SEPARATOR = "__"
 _CHANGED = "it changed on its server since the user approved it; the user re-approves it"
 _GONE = "its server no longer offers it as the user approved it; the user re-approves it"
 _UNREACHABLE = (
-    "its server could not be reached, or the user has not signed in to it; the user connects it"
+    "its server could not be reached, or it is not signed in; the user, or an editor of a "
+    "shared connector, connects it"
 )
 logger = logging.getLogger(__name__)
 
@@ -45,7 +46,7 @@ class ConnectorToolset(WrapperToolset[Any]):
     limits: ConnectorLimits
     _listing: dict[str, ToolsetTool[Any]] | None = field(default=None, init=False, repr=False)
     _unreachable: bool = field(default=False, init=False, repr=False)
-    _entered: bool = field(default=False, init=False, repr=False)
+    _entries: int = field(default=0, init=False, repr=False)
 
     @property
     def id(self) -> str | None:
@@ -56,21 +57,28 @@ class ConnectorToolset(WrapperToolset[Any]):
         return f"{self.prefix}{_SEPARATOR}{server_name}"
 
     async def for_run(self, ctx: RunContext[Any]) -> ConnectorToolset:
-        return replace(self, wrapped=await self.wrapped.for_run(ctx))
+        try:
+            return replace(self, wrapped=await self.wrapped.for_run(ctx))
+        except Exception:
+            unreachable = replace(self)
+            unreachable._left(during="resolving its credential")
+            return unreachable
 
     async def __aenter__(self) -> Self:
+        if self._unreachable:
+            return self
         try:
             await self.wrapped.__aenter__()
         except Exception:
             self._left(during="connecting")
         else:
-            self._entered = True
+            self._entries += 1
         return self
 
     async def __aexit__(self, *args: Any) -> bool | None:
-        if not self._entered:
+        if not self._entries:
             return None
-        self._entered = False
+        self._entries -= 1
         return await self.wrapped.__aexit__(*args)
 
     async def get_tools(self, ctx: RunContext[Any]) -> dict[str, ToolsetTool[Any]]:
