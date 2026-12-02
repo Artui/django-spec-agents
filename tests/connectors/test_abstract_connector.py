@@ -24,6 +24,7 @@ def test_the_abstract_model_carries_no_credential() -> None:
         "name",
         "url",
         "enabled",
+        "shared_credential",
         "allowed_tools",
         "approved_tools",
         "always_allowed_tools",

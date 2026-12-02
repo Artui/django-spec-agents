@@ -63,6 +63,7 @@ class PersonalAndTeamPolicy:
 | `name` | What the user calls it, at most 100 characters |
 | `url` | The server's MCP endpoint, at most 2048 characters, checked by the URL policy |
 | `enabled` | Off means no run connects it |
+| `shared_credential` | On means one credential for everyone, kept under `user=None`; off (the default) means each member's own |
 | `allowed_tools` | The tool names a run may offer; `null` allows none, not all |
 | `approved_tools` | The snapshot the user approved: each tool's name and `tool_schema_hash` |
 | `always_allowed_tools` | The tool names the user chose to always allow, empty by default |
@@ -70,8 +71,8 @@ class PersonalAndTeamPolicy:
 
 Personal and team connectors are a policy answer, not a field: the policy above shows a
 member their own connectors and the team's, and only staff write team ones.
-`can_always_allow` answers whether a request may store "always allow" for a tool. The
-default answer to every call is to ask.
+`can_always_allow` answers whether a caller who can write the connector may store "always
+allow" for a tool and have it honoured. The default answer to every call is to ask.
 
 Add `"django_spec_agents"` to `INSTALLED_APPS` and its system check refuses an
 installed connector model whose `connector_policy()` returns `None`
@@ -126,17 +127,31 @@ class EncryptedStore:
     async def revoke_all(self, connector): ...
 ```
 
-Refreshing a token is the store's job, inside `get`. `AuthorizationFlow` is the other
+Refreshing a token is the store's job, inside `get`. `user` is `None` for a connector's
+shared credential (below). `AuthorizationFlow` is the other
 half: `begin(request, connector)` returns the URL to send the user to, or `None` when the
 credential is a form field, and `complete(request, connector)` returns the credential
 for the store to save. An OAuth flow over the MCP authorization spec (discovery, dynamic
 client registration, PKCE) is yours to build on these.
 
+### One credential for everyone
+
+By default each member connects with their own account, so a call acts as that person.
+A connector with `shared_credential` set has one credential instead, the connector's,
+such as a company-owned API key: the store keeps it under `user=None`, and every run of
+every member connects with it. `credential_user(connector, user)` is the one place that
+rule lives, returning `None` for a shared connector and `user` otherwise; the resolver
+calls it, and so should every store call a host makes (authorize, sign out, an editor's
+test). Who may set the flag is your policy's `can_write`, which sees the unsaved
+connector with the flag already set. Approval is unchanged: every call still asks the
+member running it. The field is new in 0.33.0, so a concrete model needs a migration.
+
 ## Removing a connector
 
 `delete_connector(connector, store)` is how a connector leaves: it calls
-`store.revoke_all(connector)`, which forgets every principal's credential for it, the
-caller's and every other member's of a team connector, then deletes the row. A revoke
+`store.revoke_all(connector)`, which forgets every credential for it, the caller's, every
+other member's of a team connector, and the shared one kept under `user=None`, then
+deletes the row. A revoke
 that raises leaves the row in place, so no credential outlives its connector unnoticed.
 `revoke(connector, user)` stays for one user disconnecting a connector that stays.
 
@@ -215,9 +230,11 @@ server's hints are its own claim. The toolset offers each tool as `unapproved`, 
 refuses again at call time a call that was not approved, so a capability that rewrites
 the tool's kind cannot un-gate it.
 
-**"Always allow" is the policy's to permit.** A name in `always_allowed_tools` runs
-without asking only when `policy.can_always_allow(request, connector, name)` admits it
-for the request that builds the run; the default is to ask.
+**"Always allow" is the policy's to permit, and only for writers.** A name in
+`always_allowed_tools` runs without asking only when both `policy.can_write(request,
+connector)` and `policy.can_always_allow(request, connector, name)` admit the request that
+builds the run; the default is to ask. A member who may use a team connector but not edit
+it is asked on every call, whatever an editor chose.
 
 **Who may answer.** Only a person, on the approval card (owner decision). An approval
 that carries an `answered_by` mark is refused at call time and the call fails, whoever

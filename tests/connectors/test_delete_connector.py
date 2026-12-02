@@ -14,7 +14,7 @@ URL = "https://mcp.example.com/mcp"
 
 class _Store:
     def __init__(self) -> None:
-        self.held: dict[tuple[int, str], Credential] = {}
+        self.held: dict[tuple[int, str | None], Credential] = {}
 
     async def get(self, connector: Any, user: Any) -> Credential | None:
         return self.held.get((connector.pk, user.username))
@@ -47,13 +47,14 @@ async def _stored(store: CredentialStore, connector: Any, *users: AbstractBaseUs
 
 
 @pytest.mark.django_db(transaction=True)
-async def test_deleting_a_team_connector_revokes_every_members_credential(
+async def test_deleting_a_team_connector_revokes_every_members_and_the_shared_credential(
     member: AbstractBaseUser, other: AbstractBaseUser
 ) -> None:
     store = _Store()
     team, kept = await sync_to_async(lambda: (_connector(None), _connector(None)))()
     await _stored(store, team, member, other)
     await _stored(store, kept, member, other)
+    store.held[(team.pk, None)] = "team-key"
     team_pk = team.pk
 
     await delete_connector(team, store)

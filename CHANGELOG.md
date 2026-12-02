@@ -7,8 +7,25 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- **A connector can carry one credential for everyone.** `AbstractConnector` gains
+  `shared_credential` (default off): when set, the credential is the connector's, such
+  as a company-owned API key, kept by the store under `user=None`, and every member's run
+  connects with it. The new `credential_user(connector, user)` holds the rule (`None` for
+  a shared connector, else `user`); the resolver calls it, and a host calls it at every
+  store call. A concrete connector model needs a migration for the new field. Approval is
+  unchanged: every call still asks the member running it. See
+  [One credential for everyone](https://artui.github.io/django-spec-agents/connectors/#one-credential-for-everyone).
+
 ### Changed
 
+- **"Always allow" is honoured only for a caller who can write the connector.**
+  `connector_toolsets` skips approval for a stored always-allowed tool only where both
+  `policy.can_write` and `policy.can_always_allow` admit the request; before, a policy that
+  admitted a member to always allow let an editor's answer skip approval in that member's
+  run, under the member's credential. A member who may use but not edit a team connector is
+  now asked on every call.
 - **Removing a connector revokes every member's credential for it.** The new
   `delete_connector(connector, store)` calls the store's `revoke_all(connector)`, then
   deletes the row; a revoke that raises keeps the row. Before, an editor revoked only the

@@ -28,6 +28,10 @@ imports from `django_spec_agents.connectors`.
 
 ::: django_spec_agents.connectors.connector_toolsets
 
+## `credential_user`
+
+::: django_spec_agents.connectors.credential_user
+
 ## `delete_connector`
 
 ::: django_spec_agents.connectors.delete_connector
