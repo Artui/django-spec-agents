@@ -1925,7 +1925,9 @@ reads them, where <code>destructiveHint</code> defaults to true and means someth
 a tool that is not read-only. A tool is marked unless <code>readOnlyHint</code> is true or
 <code>destructiveHint</code> is false, so a service tool is destructive, a selector tool is
 not, and a mutation registered with <code>annotations={"destructiveHint": False}</code> is
-not either. A tool listed with no <code>annotations</code> says nothing and is not marked.</p>
+not either. A tool listed with no <code>annotations</code> says nothing and is not marked. The
+annotations themselves also ride in <code>metadata["annotations"]</code>, where a consumer such as
+django-ag-ui's read-only filter finds <code>readOnlyHint</code>.</p>
 <p>A service's own confirmation (<code>AdditionalInputRequired</code>) is the <code>input_required</code>
 retry above, which the model can answer itself, on this route and on
 <code>[specs]</code> alike. A selector's request does not agree: django-spec-mcp builds no

@@ -687,6 +687,34 @@
     </span>
   </a>
   
+    <nav class="md-nav" aria-label="Credentials">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#one-credential-for-everyone" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        One credential for everyone
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#removing-a-connector" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Removing a connector
+      
+    </span>
+  </a>
+  
 </li>
       
         <li class="md-nav__item">
@@ -1473,6 +1501,34 @@
     </span>
   </a>
   
+    <nav class="md-nav" aria-label="Credentials">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#one-credential-for-everyone" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        One credential for everyone
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#removing-a-connector" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Removing a connector
+      
+    </span>
+  </a>
+  
 </li>
       
         <li class="md-nav__item">
@@ -1625,6 +1681,10 @@ tools only behind your own approval.</p>
 <td>Off means no run connects it</td>
 </tr>
 <tr>
+<td><code>shared_credential</code></td>
+<td>On means one credential for everyone, kept under <code>user=None</code>; off (the default) means each member's own</td>
+</tr>
+<tr>
 <td><code>allowed_tools</code></td>
 <td>The tool names a run may offer; <code>null</code> allows none, not all</td>
 </tr>
@@ -1644,8 +1704,8 @@ tools only behind your own approval.</p>
 </table>
 <p>Personal and team connectors are a policy answer, not a field: the policy above shows a
 member their own connectors and the team's, and only staff write team ones.
-<code>can_always_allow</code> answers whether a request may store "always allow" for a tool. The
-default answer to every call is to ask.</p>
+<code>can_always_allow</code> answers whether a caller who can write the connector may store "always
+allow" for a tool and have it honoured. The default answer to every call is to ask.</p>
 <p>Add <code>"django_spec_agents"</code> to <code>INSTALLED_APPS</code> and its system check refuses an
 installed connector model whose <code>connector_policy()</code> returns <code>None</code>
 (<code>django_spec_agents.E003</code>), as it does for skills and routines.</p>
@@ -1684,12 +1744,35 @@ or an <code>httpx2.Auth</code>. Implement <code>CredentialStore</code> to keep t
 </span><span id="__span-3-5"><a id="__codelineno-3-5" name="__codelineno-3-5" href="#__codelineno-3-5"></a>    <span class="k">async</span> <span class="k">def</span><span class="w"> </span><span class="nf">save</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">connector</span><span class="p">,</span> <span class="n">user</span><span class="p">,</span> <span class="n">credential</span><span class="p">):</span> <span class="o">...</span>
 </span><span id="__span-3-6"><a id="__codelineno-3-6" name="__codelineno-3-6" href="#__codelineno-3-6"></a>
 </span><span id="__span-3-7"><a id="__codelineno-3-7" name="__codelineno-3-7" href="#__codelineno-3-7"></a>    <span class="k">async</span> <span class="k">def</span><span class="w"> </span><span class="nf">revoke</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">connector</span><span class="p">,</span> <span class="n">user</span><span class="p">):</span> <span class="o">...</span>
+</span><span id="__span-3-8"><a id="__codelineno-3-8" name="__codelineno-3-8" href="#__codelineno-3-8"></a>
+</span><span id="__span-3-9"><a id="__codelineno-3-9" name="__codelineno-3-9" href="#__codelineno-3-9"></a>    <span class="k">async</span> <span class="k">def</span><span class="w"> </span><span class="nf">revoke_all</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">connector</span><span class="p">):</span> <span class="o">...</span>
 </span></code></pre></div>
-<p>Refreshing a token is the store's job, inside <code>get</code>. <code>AuthorizationFlow</code> is the other
+<p>Refreshing a token is the store's job, inside <code>get</code>. <code>user</code> is <code>None</code> for a connector's
+shared credential (below). <code>AuthorizationFlow</code> is the other
 half: <code>begin(request, connector)</code> returns the URL to send the user to, or <code>None</code> when the
 credential is a form field, and <code>complete(request, connector)</code> returns the credential
 for the store to save. An OAuth flow over the MCP authorization spec (discovery, dynamic
 client registration, PKCE) is yours to build on these.</p>
+<h3 id="one-credential-for-everyone">One credential for everyone<a class="headerlink" href="#one-credential-for-everyone" title="Permanent link">&para;</a></h3>
+<p>By default each member connects with their own account, so a call acts as that person.
+A connector with <code>shared_credential</code> set has one credential instead, the connector's,
+such as a company-owned API key: the store keeps it under <code>user=None</code>, and every run of
+every member connects with it. <code>credential_user(connector, user)</code> is the one place that
+rule lives, returning <code>None</code> for a shared connector and <code>user</code> otherwise; the resolver
+calls it, and so should every store call a host makes (authorize, sign out, an editor's
+test). Who may set the flag is your policy's <code>can_write</code>, which sees the unsaved
+connector with the flag already set. Approval is unchanged: every call still asks the
+member running it. The field is new in 0.33.0, so a concrete model needs a migration.</p>
+<h2 id="removing-a-connector">Removing a connector<a class="headerlink" href="#removing-a-connector" title="Permanent link">&para;</a></h2>
+<p><code>delete_connector(connector, store)</code> is how a connector leaves: it calls
+<code>store.revoke_all(connector)</code>, which forgets every credential for it, the caller's, every
+other member's of a team connector, and the shared one kept under <code>user=None</code>, then
+deletes the row. A revoke
+that raises leaves the row in place, so no credential outlives its connector unnoticed.
+<code>revoke(connector, user)</code> stays for one user disconnecting a connector that stays.</p>
+<p>A queryset delete or a cascade from the connector's tenant does not go through
+<code>delete_connector</code>, so it revokes nothing: clean up those credentials in your own
+delete path.</p>
 <h2 id="connecting-a-run">Connecting a run<a class="headerlink" href="#connecting-a-run" title="Permanent link">&para;</a></h2>
 <p><code>connector_toolsets(policy, request, store, claimed=...)</code> returns one <code>ConnectorToolset</code>
 per enabled connector the caller sees, each wrapping an <code>MCPToolset</code>. Call it per
@@ -1711,6 +1794,16 @@ run already offers (the registry, the <code>[mcp]</code> bridge, specs, attachme
 <li>connects through the guarded client above, one client per connector;</li>
 <li>leaves the server's instructions out of the agent's.</li>
 </ul>
+<p><strong>A connector that cannot connect leaves the run, not the run with it.</strong> When the server
+refuses the connection (it answers 401 to a user who has not signed in, or is down), its
+address is refused at connect time, the store raises giving its credential, or listing
+its tools fails, the run goes on with
+every other toolset. The model is told that connector's approved tools exist but are
+unavailable, because its server could not be reached or it is not signed in, and that the
+user, or an editor of a shared connector, connects it; nothing the server sent reaches the
+model. The failure is logged as a warning on
+<code>django_spec_agents.connectors.connector_toolset</code>, with the connector's id and host. A
+cancelled run stays cancelled. A connector's tools are listed once per run.</p>
 <p>pydantic-ai never closes a client it is given, so each call's clients close when they
 are garbage collected.</p>
 <h2 id="what-a-run-is-offered">What a run is offered<a class="headerlink" href="#what-a-run-is-offered" title="Permanent link">&para;</a></h2>
@@ -1742,9 +1835,11 @@ the tool guard is off by default and honours a server's <code>readOnlyHint</code
 server's hints are its own claim. The toolset offers each tool as <code>unapproved</code>, and
 refuses again at call time a call that was not approved, so a capability that rewrites
 the tool's kind cannot un-gate it.</p>
-<p><strong>"Always allow" is the policy's to permit.</strong> A name in <code>always_allowed_tools</code> runs
-without asking only when <code>policy.can_always_allow(request, connector, name)</code> admits it
-for the request that builds the run; the default is to ask.</p>
+<p><strong>"Always allow" is the policy's to permit, and only for writers.</strong> A name in
+<code>always_allowed_tools</code> runs without asking only when both <code>policy.can_write(request,
+connector)</code> and <code>policy.can_always_allow(request, connector, name)</code> admit the request that
+builds the run; the default is to ask. A member who may use a team connector but not edit
+it is asked on every call, whatever an editor chose.</p>
 <p><strong>Who may answer.</strong> Only a person, on the approval card (owner decision). An approval
 that carries an <code>answered_by</code> mark is refused at call time and the call fails, whoever
 left it: a routine's grant (<code>pin_preapproved_tools</code> also refuses a connector tool when

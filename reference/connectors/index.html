@@ -1275,6 +1275,17 @@
   
 </li>
         
+          <li class="md-nav__item">
+  <a href="#django_spec_agents.connectors.CredentialStore.revoke_all" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        revoke_all
+      
+    </span>
+  </a>
+  
+</li>
+        
       </ul>
     </nav>
   
@@ -1441,6 +1452,84 @@
     <span class="md-ellipsis">
       
         connector_toolsets
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#credential_user" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        credential_user
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#django_spec_agents.connectors.credential_user" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        credential_user
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="credential_user">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#django_spec_agents.connectors.credential_user.credential_user" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        credential_user
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#delete_connector" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        delete_connector
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#django_spec_agents.connectors.delete_connector" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        delete_connector
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="delete_connector">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#django_spec_agents.connectors.delete_connector.delete_connector" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        delete_connector
       
     </span>
   </a>
@@ -2379,6 +2468,17 @@
   
 </li>
         
+          <li class="md-nav__item">
+  <a href="#django_spec_agents.connectors.CredentialStore.revoke_all" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        revoke_all
+      
+    </span>
+  </a>
+  
+</li>
+        
       </ul>
     </nav>
   
@@ -2545,6 +2645,84 @@
     <span class="md-ellipsis">
       
         connector_toolsets
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#credential_user" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        credential_user
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#django_spec_agents.connectors.credential_user" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        credential_user
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="credential_user">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#django_spec_agents.connectors.credential_user.credential_user" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        credential_user
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#delete_connector" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        delete_connector
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#django_spec_agents.connectors.delete_connector" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        delete_connector
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="delete_connector">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#django_spec_agents.connectors.delete_connector.delete_connector" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        delete_connector
       
     </span>
   </a>
@@ -3282,7 +3460,7 @@ allows no tool, not every tool; <code>approved_tools</code> is the snapshot the 
 
     <div class="doc doc-contents ">
 
-        <p>Whether the caller may store "always allow" for <code>tool_name</code>; the default is ask.</p>
+        <p>Whether a caller <code>can_write</code> admits may store and have honoured "always allow".</p>
 
 
     </div>
@@ -3315,7 +3493,8 @@ allows no tool, not every tool; <code>approved_tools</code> is the snapshot the 
 
 
 
-        <p>Where a user's credential for a connector lives; the consumer's, never a default.</p>
+        <p>Where a credential for a connector lives; the consumer's, never a default.</p>
+<p><code>user</code> is <code>None</code> for a connector's shared credential (<code>credential_user</code> decides).</p>
 
 
 
@@ -3404,6 +3583,30 @@ allows no tool, not every tool; <code>approved_tools</code> is the snapshot the 
     <div class="doc doc-contents ">
 
         <p>Forget <code>user</code>'s credential for <code>connector</code>, revoking it upstream where that applies.</p>
+
+
+    </div>
+
+</div>
+
+<div class="doc doc-object doc-function">
+
+
+<h3 id="django_spec_agents.connectors.CredentialStore.revoke_all" class="doc doc-heading">
+            <span class="doc doc-object-name doc-function-name">revoke_all</span>
+
+
+  <span class="doc doc-labels">
+      <small class="doc doc-label doc-label-async"><code>async</code></small>
+  </span>
+
+<a href="#django_spec_agents.connectors.CredentialStore.revoke_all" class="headerlink" title="Permanent link">&para;</a></h3>
+<div class="language-python doc-signature highlight"><pre><span></span><code><span id="__span-0-1"><a id="__codelineno-0-1" name="__codelineno-0-1" href="#__codelineno-0-1"></a><span class="nf">revoke_all</span><span class="p">(</span><span class="n">connector</span><span class="p">:</span> <span class="n">Model</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="kc">None</span>
+</span></code></pre></div>
+
+    <div class="doc doc-contents ">
+
+        <p>Forget every credential for <code>connector</code>, the shared one too; <code>delete_connector</code> asks.</p>
 
 
     </div>
@@ -3728,10 +3931,10 @@ such as a trusted private one; a metadata address stays refused.</p>
   " href="#django_spec_agents.connectors.ConnectorToolset"><code>ConnectorToolset</code></a> per enabled
 connector the caller sees, each run connecting as its user.</p>
 <p>Each wraps an <code>MCPToolset</code> whose id is <code>connector-&lt;pk&gt;</code>, never derived from the URL. Its
-<code>auth</code> asks <code>store</code> for the credential of the run's <code>ctx.deps.user</code>, so every run opens its
-own session as its own user; a <code>None</code> credential connects with none. Each connector has its
-own client, whose transport refuses an address the model's <code>url_policy</code> refuses at connect
-time. Server instructions are left out.</p>
+<code>auth</code> asks <code>store</code> for the credential of the run's <code>ctx.deps.user</code>, or of <code>None</code> for a
+<code>shared_credential</code> connector, so every run opens its own session; a <code>None</code> credential
+connects with none. Each connector has its own client, whose transport refuses an address
+the model's <code>url_policy</code> refuses at connect time. Server instructions are left out.</p>
 <p>A server tool is offered as <code>&lt;prefix&gt;__&lt;name&gt;</code> only when the connector allows it, its
 name and schema hash are in the approved snapshot, the offered name fits
 <code>^[a-zA-Z0-9_-]{1,64}$</code>, and no name in <code>claimed</code> (every tool name the host already
@@ -3739,9 +3942,135 @@ offers) has it. The prefix is the connector's name, lowercased, every run of oth
 characters an underscore, at most 24 characters (<code>connector</code> when nothing is left), with
 <code>_&lt;pk&gt;</code> added while an earlier-saved connector of this call holds it, so the order
 <code>policy.visible</code> lists them in never changes a prefix. Every offered tool asks for
-approval on every call, unless its name is in the connector's always-allowed tools and
-<code>policy.can_always_allow</code> admits it for this request. Needs the <code>[connectors]</code> extra;
-call it per request.</p>
+approval on every call, unless its name is in the connector's always-allowed tools and both
+<code>policy.can_write</code> and <code>policy.can_always_allow</code> admit it for this request. Needs the
+<code>[connectors]</code> extra; call it per request.</p>
+
+
+    </div>
+
+</div>
+
+
+
+  </div>
+
+    </div>
+
+</div><h2 id="credential_user"><code>credential_user</code><a class="headerlink" href="#credential_user" title="Permanent link">&para;</a></h2>
+
+
+<div class="doc doc-object doc-module">
+
+
+
+<h2 id="django_spec_agents.connectors.credential_user" class="doc doc-heading">
+            <span class="doc doc-object-name doc-module-name">credential_user</span>
+
+
+<a href="#django_spec_agents.connectors.credential_user" class="headerlink" title="Permanent link">&para;</a></h2>
+
+    <div class="doc doc-contents first">
+
+
+
+
+
+
+
+
+
+
+<div class="doc doc-children">
+
+
+
+
+
+
+
+
+
+
+<div class="doc doc-object doc-function">
+
+
+<h3 id="django_spec_agents.connectors.credential_user.credential_user" class="doc doc-heading">
+            <span class="doc doc-object-name doc-function-name">credential_user</span>
+
+
+<a href="#django_spec_agents.connectors.credential_user.credential_user" class="headerlink" title="Permanent link">&para;</a></h3>
+<div class="language-python doc-signature highlight"><pre><span></span><code><span id="__span-0-1"><a id="__codelineno-0-1" name="__codelineno-0-1" href="#__codelineno-0-1"></a><span class="nf">credential_user</span><span class="p">(</span><span class="n">connector</span><span class="p">:</span> <span class="n">AbstractConnector</span><span class="p">,</span> <span class="n">user</span><span class="p">:</span> <span class="n">Any</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="n">Any</span>
+</span></code></pre></div>
+
+    <div class="doc doc-contents ">
+
+        <p>Whom <code>connector</code>'s credential is kept under: <code>None</code> when it is shared, else <code>user</code>.</p>
+
+
+    </div>
+
+</div>
+
+
+
+  </div>
+
+    </div>
+
+</div><h2 id="delete_connector"><code>delete_connector</code><a class="headerlink" href="#delete_connector" title="Permanent link">&para;</a></h2>
+
+
+<div class="doc doc-object doc-module">
+
+
+
+<h2 id="django_spec_agents.connectors.delete_connector" class="doc doc-heading">
+            <span class="doc doc-object-name doc-module-name">delete_connector</span>
+
+
+<a href="#django_spec_agents.connectors.delete_connector" class="headerlink" title="Permanent link">&para;</a></h2>
+
+    <div class="doc doc-contents first">
+
+
+
+
+
+
+
+
+
+
+<div class="doc doc-children">
+
+
+
+
+
+
+
+
+
+
+<div class="doc doc-object doc-function">
+
+
+<h3 id="django_spec_agents.connectors.delete_connector.delete_connector" class="doc doc-heading">
+            <span class="doc doc-object-name doc-function-name">delete_connector</span>
+
+
+  <span class="doc doc-labels">
+      <small class="doc doc-label doc-label-async"><code>async</code></small>
+  </span>
+
+<a href="#django_spec_agents.connectors.delete_connector.delete_connector" class="headerlink" title="Permanent link">&para;</a></h3>
+<div class="language-python doc-signature highlight"><pre><span></span><code><span id="__span-0-1"><a id="__codelineno-0-1" name="__codelineno-0-1" href="#__codelineno-0-1"></a><span class="nf">delete_connector</span><span class="p">(</span><span class="n">connector</span><span class="p">:</span> <span class="n">AbstractConnector</span><span class="p">,</span> <span class="n">store</span><span class="p">:</span> <span class="n">CredentialStore</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="kc">None</span>
+</span></code></pre></div>
+
+    <div class="doc doc-contents ">
+
+        <p>Revoke every principal's credential for <code>connector</code> in <code>store</code>, then delete the row.</p>
 
 
     </div>
