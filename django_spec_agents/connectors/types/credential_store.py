@@ -21,3 +21,7 @@ class CredentialStore(Protocol):
     async def revoke(self, connector: models.Model, user: Any) -> None:
         """Forget `user`'s credential for `connector`, revoking it upstream where that applies."""
         ...
+
+    async def revoke_all(self, connector: models.Model) -> None:
+        """Forget every principal's credential for `connector`, as `delete_connector` asks."""
+        ...

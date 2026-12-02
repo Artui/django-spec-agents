@@ -122,6 +122,8 @@ class EncryptedStore:
     async def save(self, connector, user, credential): ...
 
     async def revoke(self, connector, user): ...
+
+    async def revoke_all(self, connector): ...
 ```
 
 Refreshing a token is the store's job, inside `get`. `AuthorizationFlow` is the other
@@ -129,6 +131,18 @@ half: `begin(request, connector)` returns the URL to send the user to, or `None`
 credential is a form field, and `complete(request, connector)` returns the credential
 for the store to save. An OAuth flow over the MCP authorization spec (discovery, dynamic
 client registration, PKCE) is yours to build on these.
+
+## Removing a connector
+
+`delete_connector(connector, store)` is how a connector leaves: it calls
+`store.revoke_all(connector)`, which forgets every principal's credential for it, the
+caller's and every other member's of a team connector, then deletes the row. A revoke
+that raises leaves the row in place, so no credential outlives its connector unnoticed.
+`revoke(connector, user)` stays for one user disconnecting a connector that stays.
+
+A queryset delete or a cascade from the connector's tenant does not go through
+`delete_connector`, so it revokes nothing: clean up those credentials in your own
+delete path.
 
 ## Connecting a run
 

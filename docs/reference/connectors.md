@@ -28,6 +28,10 @@ imports from `django_spec_agents.connectors`.
 
 ::: django_spec_agents.connectors.connector_toolsets
 
+## `delete_connector`
+
+::: django_spec_agents.connectors.delete_connector
+
 ## `ConnectorToolset`
 
 ::: django_spec_agents.connectors.ConnectorToolset

@@ -83,6 +83,8 @@ class _Store:
 
     async def revoke(self, connector: Any, user: Any) -> None: ...
 
+    async def revoke_all(self, connector: Any) -> None: ...
+
 
 @pytest.fixture
 def wire(settings: Any, monkeypatch: pytest.MonkeyPatch) -> _Wire:

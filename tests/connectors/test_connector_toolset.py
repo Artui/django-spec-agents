@@ -95,6 +95,8 @@ class _Store:
 
     async def revoke(self, connector: Any, user: Any) -> None: ...
 
+    async def revoke_all(self, connector: Any) -> None: ...
+
 
 class _Script:
     """A model that takes one step per request and keeps what each request offered."""

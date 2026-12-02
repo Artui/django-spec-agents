@@ -3,6 +3,7 @@ from django_spec_agents.connectors.connector_http_client import connector_http_c
 from django_spec_agents.connectors.connector_toolset import ConnectorToolset
 from django_spec_agents.connectors.connector_toolsets import connector_toolsets
 from django_spec_agents.connectors.connector_url_refused_error import ConnectorUrlRefusedError
+from django_spec_agents.connectors.delete_connector import delete_connector
 from django_spec_agents.connectors.guarded_transport import GuardedTransport
 from django_spec_agents.connectors.snapshot_tool import snapshot_tool
 from django_spec_agents.connectors.tool_schema_hash import tool_schema_hash
@@ -38,6 +39,7 @@ __all__ = [
     "UrlPolicy",
     "connector_http_client",
     "connector_toolsets",
+    "delete_connector",
     "snapshot_tool",
     "tool_schema_hash",
 ]

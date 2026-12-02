@@ -7,6 +7,17 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Changed
+
+- **Removing a connector revokes every member's credential for it.** The new
+  `delete_connector(connector, store)` calls the store's `revoke_all(connector)`, then
+  deletes the row; a revoke that raises keeps the row. Before, an editor revoked only the
+  caller's credential, so the other members' stored credentials for a team connector
+  stayed. Breaking for a custom store: a `CredentialStore` must now implement
+  `async def revoke_all(self, connector) -> None`, forgetting every principal's credential
+  for that connector. A queryset delete or a tenant cascade revokes nothing. See
+  [Removing a connector](https://artui.github.io/django-spec-agents/connectors/#removing-a-connector).
+
 ## [0.32.0] — 2026-12-01
 
 ### Added
