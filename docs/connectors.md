@@ -372,10 +372,10 @@ adapter streams that record to the browser, which draws the view in a sandbox.
 `ApprovedTool.view_uri`, and `set_approved_tools` stores it. It is not part of the match:
 a tool whose view changed is still the tool the user approved. A run passes the `mcp_app`
 record only when its own `resource_uri` is the approved `view_uri`; a record that names
-no view is removed too. When the server
-repoints the view after approval, or the snapshot was stored before views (`view_uri` is
-`None`), the record is removed and the tool keeps working as a plain result. No connector
-shows a view until an editor approves its tool again.
+no view is removed too. When the server repoints the view after approval, or the snapshot
+was stored before views (`view_uri` is `None`), the record is removed and the tool keeps
+working as a plain result. No connector shows a view until an editor approves its tool
+again.
 
 **A route reads a view through `ConnectorToolset.read_view(uri)`**, never through the
 `MCPToolset` it wraps, which reads any resource it is asked for:
