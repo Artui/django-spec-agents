@@ -3,6 +3,7 @@ from __future__ import annotations
 import importlib
 import logging
 from collections.abc import Awaitable, Callable
+from datetime import UTC, datetime, timedelta
 from typing import Any
 
 import httpx2
@@ -22,7 +23,10 @@ from django_spec_agents import AgentDeps
 from django_spec_agents.connectors import (
     ConnectorToolset,
     ConnectorUrlRefusedError,
+    TokenPair,
+    connector_server_toolset,
     connector_toolsets,
+    connector_view_toolset,
 )
 from django_spec_agents.connectors.connector_http_client import connector_http_client
 from django_spec_agents.connectors.types.credential import Credential
@@ -30,7 +34,7 @@ from tests.connectors.conftest import request_as
 from tests.connectors.testapp.models import PersonalAndTeamPolicy, TenantConnector
 
 URL = "https://mcp.example.com/mcp/"
-toolsets_module = importlib.import_module("django_spec_agents.connectors.connector_toolsets")
+server_module = importlib.import_module("django_spec_agents.connectors.connector_server_toolset")
 
 
 def _echo(*, word: str) -> dict[str, Any]:
@@ -94,7 +98,7 @@ def wire(settings: Any, monkeypatch: pytest.MonkeyPatch) -> _Wire:
     wire = _Wire()
     transport = httpx2.ASGITransport(app=wire)
     monkeypatch.setattr(
-        toolsets_module,
+        server_module,
         "connector_http_client",
         lambda url_policy: connector_http_client(url_policy, lambda: transport),
     )
@@ -265,3 +269,87 @@ def test_a_policy_that_lists_the_rows_in_another_order_gives_the_same_prefixes(
         (f"connector-{second.pk}", f"remote_{second.pk}"),
         (f"connector-{first.pk}", "remote"),
     ]
+
+
+async def _list_twice(toolset: Any) -> None:
+    for _ in range(2):
+        async with toolset:
+            await toolset.list_resources()
+
+
+@pytest.mark.django_db(transaction=True)
+async def test_the_static_credential_toolset_is_guarded_and_keeps_no_cookie(
+    wire: _Wire, member: Any, dns: dict[str, list[str]]
+) -> None:
+    connector = await sync_to_async(_connector)()
+    toolset = await connector_view_toolset(connector, _Store({"member": "static"}), member)
+
+    await _list_twice(toolset.wrapped)
+
+    assert toolset.wrapped.id == f"connector-{connector.pk}"
+    assert toolset.wrapped.include_instructions is False
+    assert {r.get("authorization") for r in wire.requests} == {"Bearer static"}
+    assert len(wire.requests) >= 2
+    assert [r for r in wire.requests if "cookie" in r] == []
+    dns["mcp.example.com"] = ["127.0.0.1"]
+    with pytest.raises(BaseException) as raised:
+        await _list_twice(connector_server_toolset(connector, "static"))
+    assert _chain_holds(raised.value, ConnectorUrlRefusedError)
+
+
+def test_an_unsaved_connector_builds_a_toolset_without_a_connector_id() -> None:
+    toolset = connector_server_toolset(TenantConnector(name="remote", url=URL), "token")
+
+    assert isinstance(toolset, MCPToolset)
+    assert not (toolset.id or "").startswith("connector-")
+
+
+@pytest.mark.django_db
+def test_runs_build_their_connections_with_the_static_credential_builder(
+    policy: PersonalAndTeamPolicy, member: Any, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    built: list[tuple[Any, Any]] = []
+
+    def build(connector: Any, auth: Any) -> Any:
+        built.append((connector, auth))
+        return connector_server_toolset(connector, auth)
+
+    module = importlib.import_module("django_spec_agents.connectors.connector_toolsets")
+    monkeypatch.setattr(module, "connector_server_toolset", build)
+    connector = _connector()
+
+    [toolset] = connector_toolsets(policy, request_as(member), _Store({}), claimed=())
+
+    [(passed, auth)] = built
+    assert passed == connector
+    assert callable(auth)
+    assert toolset.wrapped.id == f"connector-{connector.pk}"
+
+
+class _Fresh(TokenPair):
+    async def refresh(self, client: httpx2.AsyncClient) -> TokenPair:
+        return TokenPair(access_token="fresh")
+
+
+class _PairStore:
+    def __init__(self) -> None:
+        self.saved: list[tuple[Any, Any]] = []
+
+    async def get(self, connector: Any, user: Any) -> Credential | None:
+        due = datetime.now(UTC) - timedelta(minutes=1)
+        return _Fresh(access_token="stale", refresh_token="r", expires_at=due)
+
+    async def save(self, connector: Any, user: Any, credential: Any) -> None:
+        self.saved.append((user, credential))
+
+
+@pytest.mark.django_db(transaction=True)
+async def test_a_view_route_refreshes_a_token_pair_as_a_run_does(wire: _Wire, member: Any) -> None:
+    connector = await sync_to_async(_connector)()
+    store = _PairStore()
+
+    toolset = await connector_view_toolset(connector, store, member)
+    await _list_twice(toolset.wrapped)
+
+    assert {r.get("authorization") for r in wire.requests} == {"Bearer fresh"}
+    assert store.saved == [(member, TokenPair(access_token="fresh"))]

@@ -38,7 +38,7 @@ from tests.policy.audit.capturing_audit_logger import CapturingAuditLogger
 
 URL = "https://mcp.example.com/mcp/"
 CALLS: list[str] = []
-toolsets_module = importlib.import_module("django_spec_agents.connectors.connector_toolsets")
+server_module = importlib.import_module("django_spec_agents.connectors.connector_server_toolset")
 urlpatterns: list[Any] = []
 
 
@@ -84,7 +84,7 @@ def wire(settings: Any, monkeypatch: pytest.MonkeyPatch) -> None:
     settings.ROOT_URLCONF = __name__
     CALLS.clear()
     _serve(*_TOOLS)
-    monkeypatch.setattr(toolsets_module, "connector_http_client", _client)
+    monkeypatch.setattr(server_module, "connector_http_client", _client)
 
 
 class _Store:

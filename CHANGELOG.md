@@ -7,6 +7,59 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.34.0] — 2026-12-03
+
+### Added
+
+- **A connector tool's MCP Apps view, approved with the tool, read through
+  `ConnectorToolset`.** `ApprovedTool` gains `view_uri`, which `snapshot_tool` records from
+  the tool's `_meta.ui.resourceUri` (or the flat `ui/resourceUri`) and
+  `AbstractConnector.set_approved_tools` stores (an entry without one is stored as before);
+  it never decides whether a tool matches its snapshot. A run passes a tool's `mcp_app`
+  record to the stream only when the record's own `resource_uri` is the approved
+  `view_uri`. When the view changed after approval, or the snapshot was stored before views
+  (`view_uri` is `None`), the record is removed and the tool keeps working as a plain
+  result, so no connector shows a view until an editor approves its tool again.
+  `ConnectorToolset.read_view(uri)` is the one way a route reads a view: only a `ui://`
+  URI equal to the `view_uri` of a tool the connector allows and the user approved, and
+  only a single `text/html;profile=mcp-app` item. HTML over the new
+  `ConnectorLimits.max_view_bytes` (1 MiB, decoded) and a server slower than the new
+  `view_timeout` (15 s) are refused with a `ConnectorViewRefusedError` that names the rule;
+  nothing is truncated. `_meta.ui` falls back to the resource's listing entry. Views are
+  read-only: no tool call reaches a connector from a view. The new
+  `connector_server_toolset(connector, auth)`, moved from django-ag-ui's
+  `connectors.utils.server_toolset`, is the connector's `MCPToolset` with the guarded
+  cookieless client and no server instructions, and `connector_toolsets` builds every
+  run's connection with it; `connector_view_toolset(connector, store, user)` wraps it with
+  the credential the store holds for `user`.
+- **A credential can be a token pair the library refreshes.** `Credential` widens to
+  `httpx2.Auth | str | TokenPair`. A `TokenPair` holds an access token, its refresh token
+  and a timezone-aware expiry; a store returns one, and a subclass implements
+  `refresh(client)` with what its grant needs. The new `connector_credential(connector,
+  store, user)` resolves what a user connects with: a pair within a minute of expiry is
+  refreshed on the connector's guarded `connector_http_client` and saved back through
+  `CredentialStore.save` under `credential_user`, and a failed refresh takes a credential
+  another run saved meanwhile. `connector_auth(connector, store)` is the same resolution
+  as an `MCPToolset` `auth` for the run's user. A store that returns a string or an
+  `httpx2.Auth` connects as before, and neither protocol gains a method.
+
+### Documentation
+
+- **An `AuthorizationFlow` makes its requests through `connector_http_client`.** The
+  Connectors page now says that discovery, client registration and the token exchange go
+  through the connector's guarded client, with its outbound bounds and SSRF guard, and its
+  example flow builds that client; a token pair's refresh runs on the same client.
+
+### Fixed
+
+- **A connector tool with an MCP App view is measured by what the model receives.** The
+  result ceiling (`ConnectorLimits.max_result_bytes`) measured the whole `ToolReturn` that
+  pydantic-ai's `MCPToolset` returns for a tool naming `_meta.ui.resourceUri`, including
+  the raw MCP App record in its metadata, which never reaches the model. A view tool whose
+  model value fit, about a third of the measured size, was refused. The check now measures
+  the `ToolReturn`'s `return_value` and `content`; the record still reaches the stream
+  unchanged, and a plain result is measured as before.
+
 ## [0.33.0] — 2026-12-02
 
 ### Added
@@ -1964,7 +2017,8 @@ starts at [Moving from the old packages](https://artui.github.io/django-spec-age
   and `UrlKwarg` from `rest_framework_services`; the `spec_tools.types` modules for
   them are gone.
 
-[Unreleased]: https://github.com/Artui/django-spec-agents/compare/v0.33.0...HEAD
+[Unreleased]: https://github.com/Artui/django-spec-agents/compare/v0.34.0...HEAD
+[0.34.0]: https://github.com/Artui/django-spec-agents/compare/v0.33.0...v0.34.0
 [0.33.0]: https://github.com/Artui/django-spec-agents/compare/v0.32.0...v0.33.0
 [0.32.0]: https://github.com/Artui/django-spec-agents/compare/v0.31.0...v0.32.0
 [0.31.0]: https://github.com/Artui/django-spec-agents/compare/v0.30.0...v0.31.0

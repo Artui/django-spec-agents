@@ -87,13 +87,21 @@ class AbstractConnector(models.Model):
     def get_approved_tools(self) -> tuple[ApprovedTool, ...]:
         """The approved snapshot, one entry per tool."""
         return tuple(
-            ApprovedTool(name=entry["name"], schema_hash=entry["schema_hash"])
+            ApprovedTool(
+                name=entry["name"],
+                schema_hash=entry["schema_hash"],
+                view_uri=entry.get("view_uri"),
+            )
             for entry in self.approved_tools
         )
 
     def set_approved_tools(self, tools: Iterable[ApprovedTool]) -> None:
         """Replace the approved snapshot; the caller saves."""
-        self.approved_tools = [{"name": t.name, "schema_hash": t.schema_hash} for t in tools]
+        self.approved_tools = [
+            {"name": t.name, "schema_hash": t.schema_hash}
+            | ({} if t.view_uri is None else {"view_uri": t.view_uri})
+            for t in tools
+        ]
 
     def get_always_allowed_tools(self) -> frozenset[str]:
         """The tool names the user chose to always allow; honoured only where the policy permits."""

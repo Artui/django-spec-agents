@@ -1,16 +1,19 @@
 from __future__ import annotations
 
 import asyncio
+import base64
+import binascii
 import logging
 import re
 from dataclasses import dataclass, field, replace
 from typing import Any, Self
 
-from pydantic_ai import ApprovalRequired, RunContext, ToolFailed
+from pydantic_ai import ApprovalRequired, RunContext, ToolFailed, ToolReturn
 from pydantic_ai.tools import ToolDefinition
 from pydantic_ai.toolsets import ToolsetTool, WrapperToolset
 from pydantic_core import to_json
 
+from django_spec_agents.connectors.connector_view_refused_error import ConnectorViewRefusedError
 from django_spec_agents.connectors.snapshot_tool import snapshot_tool
 from django_spec_agents.connectors.types.approved_tool import ApprovedTool
 from django_spec_agents.connectors.types.connector_limits import ConnectorLimits
@@ -26,6 +29,8 @@ _UNREACHABLE = (
     "its server could not be reached, or it is not signed in; the user, or an editor of a "
     "shared connector, connects it"
 )
+_MCP_APP = "mcp_app"
+_VIEW_MIME_TYPE = "text/html;profile=mcp-app"
 logger = logging.getLogger(__name__)
 
 
@@ -119,7 +124,9 @@ class ConnectorToolset(WrapperToolset[Any]):
                 "second deadline. Narrow the request and call again, or tell the user the "
                 "server is slow."
             ) from None
-        size = len(to_json(result, fallback=str, bytes_mode="base64"))
+        if isinstance(result, ToolReturn) and not self._shows_view(server_name, result.metadata):
+            result = _without_view(result)
+        size = len(to_json(_for_model(result), fallback=str, bytes_mode="base64"))
         if size > self.limits.max_result_bytes:
             raise ToolFailed(
                 f"{name} produced a {size} byte result, over this connector's "
@@ -128,6 +135,60 @@ class ConnectorToolset(WrapperToolset[Any]):
                 "result was not truncated: a partial payload would look complete."
             )
         return result
+
+    async def read_view(self, uri: str) -> dict[str, Any]:
+        """The MCP `ReadResourceResult` of an approved tool's `ui://` view, within the view bounds.
+
+        Refused with `ConnectorViewRefusedError`, never truncated: a `uri` that is not the
+        `view_uri` of a tool this connector allows and the user approved, a result that is not
+        one `text/html;profile=mcp-app` item, HTML over `max_view_bytes`, or a server slower
+        than `view_timeout`. `_meta.ui` falls back to the resource's listing entry. Reads need
+        a static credential, as `connector_view_toolset` builds.
+        """
+        if not uri.startswith("ui://"):
+            raise ConnectorViewRefusedError(f"{uri!r} is not a ui:// view.")
+        if not any(e.view_uri == uri and e.name in self.allowed for e in self.approved):
+            raise ConnectorViewRefusedError(
+                f"{uri!r} is not the view of a tool this connector allows and the user approved."
+            )
+        leaf: Any = self.wrapped
+        try:
+            async with asyncio.timeout(self.limits.view_timeout):
+                result = await leaf.read_resource_for_app(uri)
+                item = self._view_item(uri, result.get("contents") or [])
+                item = await _with_listed_ui(leaf, uri, item)
+        except TimeoutError:
+            raise ConnectorViewRefusedError(
+                f"{uri!r} did not answer within this connector's {self.limits.view_timeout:g} "
+                "second view deadline."
+            ) from None
+        return {**result, "contents": [item]}
+
+    def _view_item(self, uri: str, contents: list[dict[str, Any]]) -> dict[str, Any]:
+        if len(contents) != 1:
+            raise ConnectorViewRefusedError(
+                f"{uri!r} answered {len(contents)} content items; a view is exactly one."
+            )
+        item = contents[0]
+        if item.get("mimeType") != _VIEW_MIME_TYPE:
+            raise ConnectorViewRefusedError(
+                f"{uri!r} answered {item.get('mimeType')!r}; a view is {_VIEW_MIME_TYPE}."
+            )
+        size = len(_view_html(uri, item))
+        if size > self.limits.max_view_bytes:
+            raise ConnectorViewRefusedError(
+                f"{uri!r} is {size} bytes of HTML, over this connector's "
+                f"{self.limits.max_view_bytes} byte view ceiling. It was not truncated."
+            )
+        return item
+
+    def _shows_view(self, server_name: str, metadata: Any) -> bool:
+        """Whether the record's own view is the one approved; a record without one never shows."""
+        record = metadata.get(_MCP_APP) if isinstance(metadata, dict) else None
+        uri = record.get("resource_uri") if isinstance(record, dict) else None
+        return uri is not None and any(
+            e.name == server_name and e.view_uri == uri for e in self.approved
+        )
 
     async def _listed(self, ctx: RunContext[Any]) -> dict[str, ToolsetTool[Any]]:
         """The server's tools, listed once per run; a failed listing is none, and says so."""
@@ -177,6 +238,49 @@ class ConnectorToolset(WrapperToolset[Any]):
             kind="unapproved" if asks else tool_def.kind,
             metadata={**(tool_def.metadata or {}), CONNECTOR_METADATA_KEY: marker},
         )
+
+
+def _for_model(result: Any) -> Any:
+    """What the model is sent: a `ToolReturn`'s metadata, such as an MCP App record, is not."""
+    if isinstance(result, ToolReturn):
+        return (
+            result.return_value if result.content is None else [result.return_value, result.content]
+        )
+    return result
+
+
+def _without_view(result: ToolReturn[Any]) -> Any:
+    """The result less its MCP App record: the tool keeps working as a plain result."""
+    if not isinstance(result.metadata, dict) or _MCP_APP not in result.metadata:
+        return result
+    rest = {key: value for key, value in result.metadata.items() if key != _MCP_APP}
+    if not rest and result.content is None:
+        return result.return_value
+    return replace(result, metadata=rest or None)
+
+
+async def _with_listed_ui(leaf: Any, uri: str, item: dict[str, Any]) -> dict[str, Any]:
+    """The item, its missing `_meta.ui` taken from the resource's listing entry when it has one."""
+    meta = item.get("_meta") or {}
+    if "ui" in meta:
+        return item
+    listed = {r.uri: r.metadata or {} for r in await leaf.list_resources()}
+    if "ui" not in listed.get(uri, {}):
+        return item
+    return {**item, "_meta": {**meta, "ui": listed[uri]["ui"]}}
+
+
+def _view_html(uri: str, item: dict[str, Any]) -> bytes:
+    if "blob" in item:
+        try:
+            return base64.b64decode(item["blob"], validate=True)
+        except (binascii.Error, ValueError, TypeError):
+            raise ConnectorViewRefusedError(
+                f"{uri!r} answered a blob that is not base64."
+            ) from None
+    if not isinstance(item.get("text"), str):
+        raise ConnectorViewRefusedError(f"{uri!r} answered neither text nor a blob.")
+    return item["text"].encode()
 
 
 __all__ = ["ConnectorToolset"]

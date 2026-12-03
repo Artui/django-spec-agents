@@ -1,8 +1,13 @@
 from django_spec_agents.connectors.abstract_connector import AbstractConnector
+from django_spec_agents.connectors.connector_auth import connector_auth
+from django_spec_agents.connectors.connector_credential import connector_credential
 from django_spec_agents.connectors.connector_http_client import connector_http_client
+from django_spec_agents.connectors.connector_server_toolset import connector_server_toolset
 from django_spec_agents.connectors.connector_toolset import ConnectorToolset
 from django_spec_agents.connectors.connector_toolsets import connector_toolsets
 from django_spec_agents.connectors.connector_url_refused_error import ConnectorUrlRefusedError
+from django_spec_agents.connectors.connector_view_refused_error import ConnectorViewRefusedError
+from django_spec_agents.connectors.connector_view_toolset import connector_view_toolset
 from django_spec_agents.connectors.credential_user import credential_user
 from django_spec_agents.connectors.delete_connector import delete_connector
 from django_spec_agents.connectors.guarded_transport import GuardedTransport
@@ -21,6 +26,7 @@ from django_spec_agents.connectors.types.max_connector_url_length import (
     MAX_CONNECTOR_URL_LENGTH,
 )
 from django_spec_agents.connectors.types.metadata_addresses import METADATA_ADDRESSES
+from django_spec_agents.connectors.types.token_pair import TokenPair
 from django_spec_agents.connectors.url_policy import UrlPolicy
 
 __all__ = [
@@ -34,12 +40,18 @@ __all__ = [
     "ConnectorPolicy",
     "ConnectorToolset",
     "ConnectorUrlRefusedError",
+    "ConnectorViewRefusedError",
     "Credential",
     "CredentialStore",
     "GuardedTransport",
+    "TokenPair",
     "UrlPolicy",
+    "connector_auth",
+    "connector_credential",
     "connector_http_client",
+    "connector_server_toolset",
     "connector_toolsets",
+    "connector_view_toolset",
     "credential_user",
     "delete_connector",
     "snapshot_tool",
