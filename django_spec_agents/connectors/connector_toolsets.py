@@ -1,20 +1,18 @@
 from __future__ import annotations
 
 import re
-from collections.abc import Awaitable, Callable, Collection
+from collections.abc import Collection
 from typing import Any
 from urllib.parse import urlsplit
 
 from django.http import HttpRequest
-from pydantic_ai import RunContext
 from pydantic_ai.toolsets import AbstractToolset
 
 from django_spec_agents.connectors.abstract_connector import AbstractConnector
+from django_spec_agents.connectors.connector_auth import connector_auth
 from django_spec_agents.connectors.connector_http_client import connector_http_client
 from django_spec_agents.connectors.connector_toolset import ConnectorToolset
-from django_spec_agents.connectors.credential_user import credential_user
 from django_spec_agents.connectors.types.connector_policy import ConnectorPolicy
-from django_spec_agents.connectors.types.credential import Credential
 from django_spec_agents.connectors.types.credential_store import CredentialStore
 
 
@@ -63,7 +61,7 @@ def connector_toolsets(
         mcp = MCPToolset(
             connector.url,
             id=f"connector-{connector.pk}",
-            auth=_auth_for(connector, store),
+            auth=connector_auth(connector, store),
             http_client=connector_http_client(type(connector).url_policy()),
             include_instructions=False,
         )
@@ -90,12 +88,3 @@ def _prefix(connector: AbstractConnector, taken: set[str]) -> str:
     while prefix in taken:
         prefix = f"{prefix}_{connector.pk}"
     return prefix
-
-
-def _auth_for(
-    connector: AbstractConnector, store: CredentialStore
-) -> Callable[[RunContext[Any]], Awaitable[Credential | None]]:
-    async def auth(ctx: RunContext[Any]) -> Credential | None:
-        return await store.get(connector, credential_user(connector, ctx.deps.user))
-
-    return auth

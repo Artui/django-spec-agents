@@ -112,13 +112,13 @@ A metadata address stays refused whatever `allowed_networks` holds.
 
 ## Credentials
 
-A credential is what pydantic-ai's `MCPToolset` takes as `auth`: a bearer token string
-or an `httpx2.Auth`. Implement `CredentialStore` to keep them:
+A credential is a bearer token string, an `httpx2.Auth`, or a `TokenPair`: an access
+token with its refresh token and expiry. Implement `CredentialStore` to keep them:
 
 ```python
 class EncryptedStore:
     async def get(self, connector, user):
-        """The credential to connect as `user`, refreshed when it is near expiry."""
+        """The credential to connect as `user`, as it was saved."""
 
     async def save(self, connector, user, credential): ...
 
@@ -127,12 +127,99 @@ class EncryptedStore:
     async def revoke_all(self, connector): ...
 ```
 
-Refreshing a token is the store's job, inside `get`. `user` is `None` for a connector's
-shared credential (below). `AuthorizationFlow` is the other
-half: `begin(request, connector)` returns the URL to send the user to, or `None` when the
-credential is a form field, and `complete(request, connector)` returns the credential
-for the store to save. An OAuth flow over the MCP authorization spec (discovery, dynamic
-client registration, PKCE) is yours to build on these.
+`user` is `None` for a connector's shared credential (below). A store that returns a
+string or an `httpx2.Auth` connects with it as it is; refreshing one stays the store's
+job, inside `get`.
+
+### A token pair refreshes itself
+
+A store that holds an OAuth token pair returns a `TokenPair`, and the library refreshes
+it. Subclass it with what the refresh grant needs and implement `refresh(client)`. The
+gallery's Fernet store keeps this one:
+
+```python
+from dataclasses import dataclass
+from datetime import UTC, datetime, timedelta
+
+from django_spec_agents.connectors import TokenPair
+
+
+@dataclass(kw_only=True)
+class OAuthCredential(TokenPair):
+    token_endpoint: str
+    client_id: str
+    client_secret: str | None = None
+
+    async def refresh(self, client):
+        answer = await client.post(
+            self.token_endpoint,
+            data={
+                "grant_type": "refresh_token",
+                "refresh_token": self.refresh_token,
+                "client_id": self.client_id,
+            },
+        )
+        answer.raise_for_status()
+        body = answer.json()
+        return OAuthCredential(
+            access_token=body["access_token"],
+            refresh_token=body.get("refresh_token", self.refresh_token),
+            expires_at=datetime.now(UTC) + timedelta(seconds=body["expires_in"]),
+            token_endpoint=self.token_endpoint,
+            client_id=self.client_id,
+            client_secret=self.client_secret,
+        )
+```
+
+`TokenPair`'s fields (`access_token`, `refresh_token`, `expires_at`, a timezone-aware
+`datetime` or `None`) are keyword-only, so a subclass may add required fields. At the
+start of each run, `connector_auth(connector, store)`, the `MCPToolset`'s `auth`, asks
+the store for the run's user's credential through `connector_credential(connector,
+store, user)`, which a route with a request and no run calls itself:
+
+- a pair with no expiry or no refresh token, or more than a minute from `expires_at`,
+  connects with its `access_token`;
+- a pair within a minute of `expires_at` calls `refresh` with the connector's guarded
+  client, saves the new pair through `store.save(connector, user, new_pair)` under
+  `credential_user(connector, user)`, and connects with its access token;
+- when `refresh` raises, the store is asked once more: a credential another run saved
+  meanwhile (it rotated the refresh token first) is used, otherwise the error leaves
+  the connector out of the run, as any connector that cannot connect does.
+
+`MCPToolset` never sees the pair, only its access token. Saving is last-write-wins: a
+store that must keep exactly one winner among concurrent refreshes compares and swaps
+inside `save`. A `TokenPair` that is due and does not implement `refresh` raises
+`NotImplementedError`.
+
+### Authorizing
+
+`AuthorizationFlow` is the other half: `begin(request, connector)` returns the URL to
+send the user to, or `None` when the credential is a form field, and
+`complete(request, connector)` returns the credential for the store to save, a
+`TokenPair` for an OAuth grant. An OAuth flow over the MCP authorization spec
+(discovery, dynamic client registration, PKCE) is yours to build on these.
+
+**Every request a flow makes goes through `connector_http_client`.** Discovery, client
+registration and the token exchange reach addresses the connector's URL names, so they
+take the same outbound bounds and SSRF guard as the connector itself: build the client
+from the connector's model, and close it when the flow is done. A refresh is bounded the
+same way, since the library passes `refresh` that client.
+
+```python
+from django_spec_agents.connectors import connector_http_client
+
+
+class McpOAuthFlow:
+    async def begin(self, request, connector):
+        async with connector_http_client(type(connector).url_policy()) as client:
+            metadata = await discover(client, connector.url)
+            registration = await register(client, metadata)
+        return authorize_url(request, metadata, registration)
+
+    async def complete(self, request, connector):
+        async with connector_http_client(type(connector).url_policy()) as client:
+            return await exchange_code(client, request)
+```
 
 ### One credential for everyone
 

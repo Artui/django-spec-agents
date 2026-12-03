@@ -28,6 +28,14 @@ imports from `django_spec_agents.connectors`.
 
 ::: django_spec_agents.connectors.connector_toolsets
 
+## `connector_auth`
+
+::: django_spec_agents.connectors.connector_auth
+
+## `connector_credential`
+
+::: django_spec_agents.connectors.connector_credential
+
 ## `credential_user`
 
 ::: django_spec_agents.connectors.credential_user
@@ -71,6 +79,10 @@ imports from `django_spec_agents.connectors`.
 ## `Credential`
 
 ::: django_spec_agents.connectors.Credential
+
+## `TokenPair`
+
+::: django_spec_agents.connectors.TokenPair
 
 ## Constants
 

@@ -14,7 +14,7 @@ class CredentialStore(Protocol):
     """
 
     async def get(self, connector: models.Model, user: Any) -> Credential | None:
-        """The credential to connect as `user`, refreshed if it needs to be; `None` sends none."""
+        """The credential to connect as `user`; `None` sends none, a `TokenPair` is refreshed."""
         ...
 
     async def save(self, connector: models.Model, user: Any, credential: Credential) -> None:

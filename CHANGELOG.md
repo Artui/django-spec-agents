@@ -7,6 +7,26 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- **A credential can be a token pair the library refreshes.** `Credential` widens to
+  `httpx2.Auth | str | TokenPair`. A `TokenPair` holds an access token, its refresh token
+  and a timezone-aware expiry; a store returns one, and a subclass implements
+  `refresh(client)` with what its grant needs. The new `connector_credential(connector,
+  store, user)` resolves what a user connects with: a pair within a minute of expiry is
+  refreshed on the connector's guarded `connector_http_client` and saved back through
+  `CredentialStore.save` under `credential_user`, and a failed refresh takes a credential
+  another run saved meanwhile. `connector_auth(connector, store)` is the same resolution
+  as an `MCPToolset` `auth` for the run's user. A store that returns a string or an
+  `httpx2.Auth` connects as before, and neither protocol gains a method.
+
+### Documentation
+
+- **An `AuthorizationFlow` makes its requests through `connector_http_client`.** The
+  Connectors page now says that discovery, client registration and the token exchange go
+  through the connector's guarded client, with its outbound bounds and SSRF guard, and its
+  example flow builds that client; a token pair's refresh runs on the same client.
+
 ### Fixed
 
 - **A connector tool with an MCP App view is measured by what the model receives.** The
