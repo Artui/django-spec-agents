@@ -156,11 +156,7 @@ class ConnectorToolset(WrapperToolset[Any]):
             async with asyncio.timeout(self.limits.view_timeout):
                 result = await leaf.read_resource_for_app(uri)
                 item = self._view_item(uri, result.get("contents") or [])
-                meta = item.get("_meta") or {}
-                if "ui" not in meta:
-                    listed = {r.uri: r.metadata or {} for r in await leaf.list_resources()}
-                    if "ui" in listed.get(uri, {}):
-                        item = {**item, "_meta": {**meta, "ui": listed[uri]["ui"]}}
+                item = await _with_listed_ui(leaf, uri, item)
         except TimeoutError:
             raise ConnectorViewRefusedError(
                 f"{uri!r} did not answer within this connector's {self.limits.view_timeout:g} "
@@ -261,6 +257,17 @@ def _without_view(result: ToolReturn[Any]) -> Any:
     if not rest and result.content is None:
         return result.return_value
     return replace(result, metadata=rest or None)
+
+
+async def _with_listed_ui(leaf: Any, uri: str, item: dict[str, Any]) -> dict[str, Any]:
+    """The item, its missing `_meta.ui` taken from the resource's listing entry when it has one."""
+    meta = item.get("_meta") or {}
+    if "ui" in meta:
+        return item
+    listed = {r.uri: r.metadata or {} for r in await leaf.list_resources()}
+    if "ui" not in listed.get(uri, {}):
+        return item
+    return {**item, "_meta": {**meta, "ui": listed[uri]["ui"]}}
 
 
 def _view_html(uri: str, item: dict[str, Any]) -> bytes:
