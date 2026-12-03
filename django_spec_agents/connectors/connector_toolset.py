@@ -15,7 +15,6 @@ from pydantic_core import to_json
 
 from django_spec_agents.connectors.connector_view_refused_error import ConnectorViewRefusedError
 from django_spec_agents.connectors.snapshot_tool import snapshot_tool
-from django_spec_agents.connectors.tool_view_uri import tool_view_uri
 from django_spec_agents.connectors.types.approved_tool import ApprovedTool
 from django_spec_agents.connectors.types.connector_limits import ConnectorLimits
 from django_spec_agents.policy.approvals.utils import answered_by_mark
@@ -125,7 +124,7 @@ class ConnectorToolset(WrapperToolset[Any]):
                 "second deadline. Narrow the request and call again, or tell the user the "
                 "server is slow."
             ) from None
-        if isinstance(result, ToolReturn) and not self._shows_view(server_name, tool):
+        if isinstance(result, ToolReturn) and not self._shows_view(server_name, result.metadata):
             result = _without_view(result)
         size = len(to_json(_for_model(result), fallback=str, bytes_mode="base64"))
         if size > self.limits.max_result_bytes:
@@ -187,10 +186,13 @@ class ConnectorToolset(WrapperToolset[Any]):
             )
         return item
 
-    def _shows_view(self, server_name: str, tool: ToolsetTool[Any]) -> bool:
-        """Whether the live view is the one approved; `None` approved means before views."""
-        live = tool_view_uri(tool.tool_def)
-        return any(e.name == server_name and e.view_uri == live for e in self.approved)
+    def _shows_view(self, server_name: str, metadata: Any) -> bool:
+        """Whether the record's own view is the one approved; a record without one never shows."""
+        record = metadata.get(_MCP_APP) if isinstance(metadata, dict) else None
+        uri = record.get("resource_uri") if isinstance(record, dict) else None
+        return uri is not None and any(
+            e.name == server_name and e.view_uri == uri for e in self.approved
+        )
 
     async def _listed(self, ctx: RunContext[Any]) -> dict[str, ToolsetTool[Any]]:
         """The server's tools, listed once per run; a failed listing is none, and says so."""

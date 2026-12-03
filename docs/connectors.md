@@ -134,8 +134,8 @@ job, inside `get`.
 ### A token pair refreshes itself
 
 A store that holds an OAuth token pair returns a `TokenPair`, and the library refreshes
-it. Subclass it with what the refresh grant needs and implement `refresh(client)`. The
-gallery's Fernet store keeps this one:
+it. Subclass it with what the refresh grant needs and implement `refresh(client)`. A
+store like the gallery's, which adopts this shape next, keeps one such as:
 
 ```python
 from dataclasses import dataclass
@@ -148,28 +148,37 @@ from django_spec_agents.connectors import TokenPair
 class OAuthCredential(TokenPair):
     token_endpoint: str
     client_id: str
+    resource: str
     client_secret: str | None = None
 
     async def refresh(self, client):
-        answer = await client.post(
-            self.token_endpoint,
-            data={
-                "grant_type": "refresh_token",
-                "refresh_token": self.refresh_token,
-                "client_id": self.client_id,
-            },
-        )
+        data = {
+            "grant_type": "refresh_token",
+            "refresh_token": self.refresh_token,
+            "client_id": self.client_id,
+            "resource": self.resource,
+        }
+        if self.client_secret is not None:
+            data["client_secret"] = self.client_secret
+        answer = await client.post(self.token_endpoint, data=data)
         answer.raise_for_status()
         body = answer.json()
+        lifetime = body.get("expires_in")
+        expires_at = None if lifetime is None else datetime.now(UTC) + timedelta(seconds=lifetime)
         return OAuthCredential(
             access_token=body["access_token"],
             refresh_token=body.get("refresh_token", self.refresh_token),
-            expires_at=datetime.now(UTC) + timedelta(seconds=body["expires_in"]),
+            expires_at=expires_at,
             token_endpoint=self.token_endpoint,
             client_id=self.client_id,
+            resource=self.resource,
             client_secret=self.client_secret,
         )
 ```
+
+`resource` is the MCP server's URL, which the MCP authorization spec asks every token
+request to name (RFC 8707). A confidential client sends its secret in the body here;
+one registered for `client_secret_basic` sends it as HTTP basic auth instead.
 
 `TokenPair`'s fields (`access_token`, `refresh_token`, `expires_at`, a timezone-aware
 `datetime` or `None`) are keyword-only, so a subclass may add required fields. At the
@@ -362,7 +371,8 @@ adapter streams that record to the browser, which draws the view in a sandbox.
 **A view is approved with its tool.** `snapshot_tool` records the tool's `resourceUri` as
 `ApprovedTool.view_uri`, and `set_approved_tools` stores it. It is not part of the match:
 a tool whose view changed is still the tool the user approved. A run passes the `mcp_app`
-record only when the live `resourceUri` is the approved `view_uri`. When the server
+record only when its own `resource_uri` is the approved `view_uri`; a record that names
+no view is removed too. When the server
 repoints the view after approval, or the snapshot was stored before views (`view_uri` is
 `None`), the record is removed and the tool keeps working as a plain result. No connector
 shows a view until an editor approves its tool again.

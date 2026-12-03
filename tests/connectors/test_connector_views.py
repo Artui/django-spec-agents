@@ -3,6 +3,7 @@ from __future__ import annotations
 import asyncio
 import base64
 import importlib
+from types import SimpleNamespace
 from typing import Any
 
 import pytest
@@ -16,6 +17,7 @@ from django_spec_mcp.registry.types.ui_tool_meta import UIToolMeta
 from pydantic_ai import ToolReturn
 from pydantic_ai.mcp import MCPToolset
 from pydantic_ai.messages import ToolReturnPart
+from pydantic_ai.tools import ToolDefinition
 
 from django_spec_agents.connectors import (
     ConnectorLimits,
@@ -38,7 +40,7 @@ def _board(*, word: str) -> dict[str, Any]:
     return {"word": word}
 
 
-def _serve(view: str = VIEW, *, html: str = HTML, listed_ui: bool = True) -> None:
+def _serve(view: str | None = VIEW, *, html: str = HTML, listed_ui: bool = True) -> None:
     server = MCPServer(name="remote", auth_backend=AllowAnyBackend())
     ui = UIResourceMeta(prefers_border=True) if listed_ui else None
     server.register_ui_resource(name="board", uri=VIEW, html=html, ui=ui)
@@ -55,7 +57,7 @@ def _serve(view: str = VIEW, *, html: str = HTML, listed_ui: bool = True) -> Non
             name=name,
             description=f"{name}.",
             annotations={"readOnlyHint": True},
-            ui=UIToolMeta(resource_uri=view),
+            ui=None if view is None else UIToolMeta(resource_uri=view),
         )
     urlpatterns[:] = [path("mcp/", server.async_urls)]
     clear_url_caches()
@@ -106,6 +108,53 @@ def test_the_snapshot_records_the_view_and_never_matches_on_it() -> None:
 
     assert entry.view_uri == VIEW
     assert entry == type(entry)(entry.name, entry.schema_hash, view_uri=MOVED)
+
+
+def test_the_snapshot_reads_the_flat_view_key() -> None:
+    tool_def = ToolDefinition(name="t", metadata={"meta": {"ui/resourceUri": VIEW}})
+
+    assert snapshot_tool(tool_def).view_uri == VIEW
+
+
+@pytest.mark.django_db(transaction=True)
+async def test_a_view_record_the_approval_does_not_name_is_withheld(
+    member: Any, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    async def view(self: Any, name: str, args: Any, ctx: Any, tool: Any) -> Any:
+        return ToolReturn(return_value="v", metadata={"mcp_app": {"resource_uri": VIEW}})
+
+    _serve(None)
+    monkeypatch.setattr(MCPToolset, "call_tool", view)
+    await _connector(view=False)
+
+    [part] = await _call(member)
+
+    assert part.metadata is None
+
+
+@pytest.mark.django_db(transaction=True)
+async def test_a_view_record_that_is_not_a_mapping_is_withheld(
+    member: Any, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    async def view(self: Any, name: str, args: Any, ctx: Any, tool: Any) -> Any:
+        return ToolReturn(return_value="v", metadata={"mcp_app": VIEW, "kept": 1})
+
+    monkeypatch.setattr(MCPToolset, "call_tool", view)
+    await _connector()
+
+    [part] = await _call(member)
+
+    assert part.metadata == {"kept": 1}
+
+
+@pytest.mark.django_db(transaction=True)
+async def test_a_view_removed_after_approval_leaves_a_plain_result(member: Any) -> None:
+    await _connector()
+    _serve(None)
+
+    [part] = await _call(member)
+
+    assert (part.content, part.metadata) == ({"word": "hi"}, None)
 
 
 @pytest.mark.django_db(transaction=True)
@@ -302,6 +351,55 @@ async def test_read_view_takes_ui_meta_from_the_listing_when_the_item_has_none(
     [item] = (await toolset.read_view(VIEW))["contents"]
 
     assert item["_meta"] == {"other": 1, "ui": {"prefersBorder": True}}
+
+
+@pytest.mark.django_db(transaction=True)
+async def test_read_view_keeps_the_items_own_ui_meta_over_the_listing(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    own = {"ui": {"prefersBorder": False}}
+    monkeypatch.setattr(
+        MCPToolset,
+        "read_resource_for_app",
+        _answering(mimeType="text/html;profile=mcp-app", text=HTML, _meta=own),
+    )
+    toolset = await _view_toolset(await _connector())
+
+    [item] = (await toolset.read_view(VIEW))["contents"]
+
+    assert item["_meta"] == own
+
+
+@pytest.mark.django_db(transaction=True)
+async def test_read_view_ignores_a_listing_entry_without_ui_meta(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    async def listing(self: Any) -> list[Any]:
+        return [SimpleNamespace(uri=VIEW, metadata={"other": 1})]
+
+    monkeypatch.setattr(MCPToolset, "list_resources", listing)
+    monkeypatch.setattr(
+        MCPToolset,
+        "read_resource_for_app",
+        _answering(mimeType="text/html;profile=mcp-app", text=HTML),
+    )
+    toolset = await _view_toolset(await _connector())
+
+    [item] = (await toolset.read_view(VIEW))["contents"]
+
+    assert "ui" not in (item.get("_meta") or {})
+
+
+@pytest.mark.django_db(transaction=True)
+async def test_read_view_refuses_no_content_items(monkeypatch: pytest.MonkeyPatch) -> None:
+    async def empty(self: Any, uri: str) -> dict[str, Any]:
+        return {"contents": []}
+
+    monkeypatch.setattr(MCPToolset, "read_resource_for_app", empty)
+    toolset = await _view_toolset(await _connector())
+
+    with pytest.raises(ConnectorViewRefusedError, match="0 content items"):
+        await toolset.read_view(VIEW)
 
 
 @pytest.mark.django_db(transaction=True)
