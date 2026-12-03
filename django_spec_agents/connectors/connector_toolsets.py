@@ -1,20 +1,17 @@
 from __future__ import annotations
 
-from collections.abc import Awaitable, Callable, Collection
+from collections.abc import Collection
 from typing import Any
 from urllib.parse import urlsplit
 
 from django.http import HttpRequest
-from pydantic_ai import RunContext
 from pydantic_ai.toolsets import AbstractToolset
 
-from django_spec_agents.connectors.abstract_connector import AbstractConnector
+from django_spec_agents.connectors.connector_auth import connector_auth
 from django_spec_agents.connectors.connector_prefix import connector_prefix
 from django_spec_agents.connectors.connector_server_toolset import connector_server_toolset
 from django_spec_agents.connectors.connector_toolset import ConnectorToolset
-from django_spec_agents.connectors.credential_user import credential_user
 from django_spec_agents.connectors.types.connector_policy import ConnectorPolicy
-from django_spec_agents.connectors.types.credential import Credential
 from django_spec_agents.connectors.types.credential_store import CredentialStore
 
 
@@ -28,12 +25,13 @@ def connector_toolsets(
     """One [`ConnectorToolset`][django_spec_agents.connectors.ConnectorToolset] per enabled
     connector the caller sees, each run connecting as its user.
 
-    Each wraps the `MCPToolset` that `connector_server_toolset` builds, as the view route's does,
-    whose id is `connector-<pk>`, never derived from the URL. Its
-    `auth` asks `store` for the credential of the run's `ctx.deps.user`, or of `None` for a
-    `shared_credential` connector, so every run opens its own session; a `None` credential
-    connects with none. Each connector has its own client, whose transport refuses an address
-    the model's `url_policy` refuses at connect time. Server instructions are left out.
+    Each wraps the `MCPToolset` that `connector_server_toolset` builds, as a view route's
+    does, whose id is `connector-<pk>`, never derived from the URL. Its `auth` is
+    `connector_auth`: the credential `store` holds for the run's `ctx.deps.user`, or for
+    `None` on a `shared_credential` connector, a token pair refreshed and saved back first,
+    so every run opens its own session; a `None` credential connects with none. Each
+    connector has its own client, whose transport refuses an address the model's
+    `url_policy` refuses at connect time. Server instructions are left out.
 
     A server tool is offered as `<prefix>__<name>` only when the connector allows it, its
     name and schema hash are in the approved snapshot, the offered name fits
@@ -60,7 +58,7 @@ def connector_toolsets(
         )
         toolsets.append(
             ConnectorToolset(
-                connector_server_toolset(connector, _auth_for(connector, store)),
+                connector_server_toolset(connector, connector_auth(connector, store)),
                 connector_id=str(connector.pk),
                 prefix=prefix,
                 host=urlsplit(connector.url).hostname or "",
@@ -74,12 +72,3 @@ def connector_toolsets(
             )
         )
     return toolsets
-
-
-def _auth_for(
-    connector: AbstractConnector, store: CredentialStore
-) -> Callable[[RunContext[Any]], Awaitable[Credential | None]]:
-    async def auth(ctx: RunContext[Any]) -> Credential | None:
-        return await store.get(connector, credential_user(connector, ctx.deps.user))
-
-    return auth

@@ -9,7 +9,11 @@ from django_spec_agents.connectors.types.credential import Credential
 
 
 class AuthorizationFlow(Protocol):
-    """How a user authorizes a connector (OAuth, a pasted token); never a shipped default."""
+    """How a user authorizes a connector (OAuth, a pasted token); never a shipped default.
+
+    Every request it makes (discovery, registration, the token) goes through
+    `connector_http_client(type(connector).url_policy())`, so the connector's guard bounds it.
+    """
 
     async def begin(self, request: HttpRequest, connector: models.Model) -> str | None:
         """The URL to redirect the user to, or `None` when the credential is a form field."""

@@ -112,13 +112,13 @@ A metadata address stays refused whatever `allowed_networks` holds.
 
 ## Credentials
 
-A credential is what pydantic-ai's `MCPToolset` takes as `auth`: a bearer token string
-or an `httpx2.Auth`. Implement `CredentialStore` to keep them:
+A credential is a bearer token string, an `httpx2.Auth`, or a `TokenPair`: an access
+token with its refresh token and expiry. Implement `CredentialStore` to keep them:
 
 ```python
 class EncryptedStore:
     async def get(self, connector, user):
-        """The credential to connect as `user`, refreshed when it is near expiry."""
+        """The credential to connect as `user`, as it was saved."""
 
     async def save(self, connector, user, credential): ...
 
@@ -127,12 +127,99 @@ class EncryptedStore:
     async def revoke_all(self, connector): ...
 ```
 
-Refreshing a token is the store's job, inside `get`. `user` is `None` for a connector's
-shared credential (below). `AuthorizationFlow` is the other
-half: `begin(request, connector)` returns the URL to send the user to, or `None` when the
-credential is a form field, and `complete(request, connector)` returns the credential
-for the store to save. An OAuth flow over the MCP authorization spec (discovery, dynamic
-client registration, PKCE) is yours to build on these.
+`user` is `None` for a connector's shared credential (below). A store that returns a
+string or an `httpx2.Auth` connects with it as it is; refreshing one stays the store's
+job, inside `get`.
+
+### A token pair refreshes itself
+
+A store that holds an OAuth token pair returns a `TokenPair`, and the library refreshes
+it. Subclass it with what the refresh grant needs and implement `refresh(client)`. The
+gallery's Fernet store keeps this one:
+
+```python
+from dataclasses import dataclass
+from datetime import UTC, datetime, timedelta
+
+from django_spec_agents.connectors import TokenPair
+
+
+@dataclass(kw_only=True)
+class OAuthCredential(TokenPair):
+    token_endpoint: str
+    client_id: str
+    client_secret: str | None = None
+
+    async def refresh(self, client):
+        answer = await client.post(
+            self.token_endpoint,
+            data={
+                "grant_type": "refresh_token",
+                "refresh_token": self.refresh_token,
+                "client_id": self.client_id,
+            },
+        )
+        answer.raise_for_status()
+        body = answer.json()
+        return OAuthCredential(
+            access_token=body["access_token"],
+            refresh_token=body.get("refresh_token", self.refresh_token),
+            expires_at=datetime.now(UTC) + timedelta(seconds=body["expires_in"]),
+            token_endpoint=self.token_endpoint,
+            client_id=self.client_id,
+            client_secret=self.client_secret,
+        )
+```
+
+`TokenPair`'s fields (`access_token`, `refresh_token`, `expires_at`, a timezone-aware
+`datetime` or `None`) are keyword-only, so a subclass may add required fields. At the
+start of each run, `connector_auth(connector, store)`, the `MCPToolset`'s `auth`, asks
+the store for the run's user's credential through `connector_credential(connector,
+store, user)`, which a route with a request and no run calls itself:
+
+- a pair with no expiry or no refresh token, or more than a minute from `expires_at`,
+  connects with its `access_token`;
+- a pair within a minute of `expires_at` calls `refresh` with the connector's guarded
+  client, saves the new pair through `store.save(connector, user, new_pair)` under
+  `credential_user(connector, user)`, and connects with its access token;
+- when `refresh` raises, the store is asked once more: a credential another run saved
+  meanwhile (it rotated the refresh token first) is used, otherwise the error leaves
+  the connector out of the run, as any connector that cannot connect does.
+
+`MCPToolset` never sees the pair, only its access token. Saving is last-write-wins: a
+store that must keep exactly one winner among concurrent refreshes compares and swaps
+inside `save`. A `TokenPair` that is due and does not implement `refresh` raises
+`NotImplementedError`.
+
+### Authorizing
+
+`AuthorizationFlow` is the other half: `begin(request, connector)` returns the URL to
+send the user to, or `None` when the credential is a form field, and
+`complete(request, connector)` returns the credential for the store to save, a
+`TokenPair` for an OAuth grant. An OAuth flow over the MCP authorization spec
+(discovery, dynamic client registration, PKCE) is yours to build on these.
+
+**Every request a flow makes goes through `connector_http_client`.** Discovery, client
+registration and the token exchange reach addresses the connector's URL names, so they
+take the same outbound bounds and SSRF guard as the connector itself: build the client
+from the connector's model, and close it when the flow is done. A refresh is bounded the
+same way, since the library passes `refresh` that client.
+
+```python
+from django_spec_agents.connectors import connector_http_client
+
+
+class McpOAuthFlow:
+    async def begin(self, request, connector):
+        async with connector_http_client(type(connector).url_policy()) as client:
+            metadata = await discover(client, connector.url)
+            registration = await register(client, metadata)
+        return authorize_url(request, metadata, registration)
+
+    async def complete(self, request, connector):
+        async with connector_http_client(type(connector).url_policy()) as client:
+            return await exchange_code(client, request)
+```
 
 ### One credential for everyone
 
@@ -178,9 +265,13 @@ Each toolset:
 
 - has the id `connector-<pk>`, never one derived from the URL, so renaming a host does
   not change it and two connectors on one host do not collide;
-- asks `store.get(connector, ctx.deps.user)` at the start of each run, so every run
-  opens its own MCP session with its own user's credential; a `None` credential
-  connects with none, which is what a public server needs;
+- resolves its credential with `connector_auth(connector, store)` at the start of each
+  run, which asks `store.get` under `credential_user(connector, ctx.deps.user)` and
+  refreshes a token pair first, so every run opens its own MCP session with its own
+  user's credential; a `None` credential connects with none, which is what a public
+  server needs;
+- is built by `connector_server_toolset(connector, auth)`, the same builder a view route
+  uses;
 - connects through the guarded client above, one client per connector;
 - leaves the server's instructions out of the agent's.
 
@@ -257,7 +348,53 @@ connectors, `max_result_bytes=262_144` and `call_timeout=60.0` seconds by defaul
 override it to change them. A result over the ceiling, measured as JSON with binary
 content in base64, and a call past the deadline fail with a message that tells the model
 to narrow the request. The result is never truncated: a partial payload would look
-complete.
+complete. The ceiling measures what the model receives: for a tool with a view, the
+`ToolReturn`'s value and content, never the MCP App record beside them.
+`max_view_bytes=1_048_576` and `view_timeout=15.0` bound a view read, below.
+
+## Views
+
+A server tool whose `_meta.ui.resourceUri` names a `ui://` resource has an
+[MCP Apps](https://modelcontextprotocol.io/extensions/apps/overview) view: pydantic-ai
+returns its result as a `ToolReturn` whose metadata carries an `mcp_app` record, and a UI
+adapter streams that record to the browser, which draws the view in a sandbox.
+
+**A view is approved with its tool.** `snapshot_tool` records the tool's `resourceUri` as
+`ApprovedTool.view_uri`, and `set_approved_tools` stores it. It is not part of the match:
+a tool whose view changed is still the tool the user approved. A run passes the `mcp_app`
+record only when the live `resourceUri` is the approved `view_uri`. When the server
+repoints the view after approval, or the snapshot was stored before views (`view_uri` is
+`None`), the record is removed and the tool keeps working as a plain result. No connector
+shows a view until an editor approves its tool again.
+
+**A route reads a view through `ConnectorToolset.read_view(uri)`**, never through the
+`MCPToolset` it wraps, which reads any resource it is asked for:
+
+```python
+from django_spec_agents.connectors import ConnectorViewRefusedError, connector_view_toolset
+
+connector = ...  # one `policy.visible(request)` lists and is enabled, checked per request
+toolset = await connector_view_toolset(connector, store, request.user)
+try:
+    result = await toolset.read_view(uri)  # an MCP ReadResourceResult, camelCase keys
+except ConnectorViewRefusedError as refused:
+    ...  # the message names the rule or the limit
+```
+
+`connector_view_toolset` connects with what `connector_credential` resolves for the user,
+as a run does, through the same guarded, cookieless `connector_server_toolset`.
+`read_view` refuses, with a `ConnectorViewRefusedError` and never by truncating:
+
+- a URI that is not `ui://`;
+- a URI that is not the `view_uri` of a tool the connector allows and the user approved;
+- a result that is not exactly one content item of type `text/html;profile=mcp-app`
+  with `text` or a base64 `blob`;
+- HTML over `max_view_bytes`, measured decoded;
+- a server that has not answered within `view_timeout`.
+
+The item's `_meta.ui` (its CSP, permissions and border preference) falls back to the
+resource's entry in the server's listing. A view is read-only: no tool call reaches a
+connector from its view.
 
 ## Audit
 

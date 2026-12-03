@@ -4,4 +4,6 @@ from typing import TypeAlias
 
 import httpx2
 
-Credential: TypeAlias = httpx2.Auth | str
+from django_spec_agents.connectors.types.token_pair import TokenPair
+
+Credential: TypeAlias = httpx2.Auth | str | TokenPair

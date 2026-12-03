@@ -3,6 +3,7 @@ from __future__ import annotations
 import importlib
 import logging
 from collections.abc import Awaitable, Callable
+from datetime import UTC, datetime, timedelta
 from typing import Any
 
 import httpx2
@@ -22,6 +23,7 @@ from django_spec_agents import AgentDeps
 from django_spec_agents.connectors import (
     ConnectorToolset,
     ConnectorUrlRefusedError,
+    TokenPair,
     connector_server_toolset,
     connector_toolsets,
     connector_view_toolset,
@@ -322,3 +324,32 @@ def test_runs_build_their_connections_with_the_static_credential_builder(
     assert passed == connector
     assert callable(auth)
     assert toolset.wrapped.id == f"connector-{connector.pk}"
+
+
+class _Fresh(TokenPair):
+    async def refresh(self, client: httpx2.AsyncClient) -> TokenPair:
+        return TokenPair(access_token="fresh")
+
+
+class _PairStore:
+    def __init__(self) -> None:
+        self.saved: list[tuple[Any, Any]] = []
+
+    async def get(self, connector: Any, user: Any) -> Credential | None:
+        due = datetime.now(UTC) - timedelta(minutes=1)
+        return _Fresh(access_token="stale", refresh_token="r", expires_at=due)
+
+    async def save(self, connector: Any, user: Any, credential: Any) -> None:
+        self.saved.append((user, credential))
+
+
+@pytest.mark.django_db(transaction=True)
+async def test_a_view_route_refreshes_a_token_pair_as_a_run_does(wire: _Wire, member: Any) -> None:
+    connector = await sync_to_async(_connector)()
+    store = _PairStore()
+
+    toolset = await connector_view_toolset(connector, store, member)
+    await _list_twice(toolset.wrapped)
+
+    assert {r.get("authorization") for r in wire.requests} == {"Bearer fresh"}
+    assert store.saved == [(member, TokenPair(access_token="fresh"))]
