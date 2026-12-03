@@ -7,6 +7,30 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- **A connector tool's MCP Apps view, approved with the tool.** `ApprovedTool` gains
+  `view_uri`, which `snapshot_tool` records from the tool's `_meta.ui.resourceUri` and
+  `AbstractConnector.set_approved_tools` stores (an entry without one is stored as
+  before). It never decides whether a tool matches its snapshot. A run passes a tool's
+  `mcp_app` record to the stream only when the live `resourceUri` is the approved
+  `view_uri`. When the view changed after approval, or the snapshot was stored before
+  views (`view_uri` is `None`), the record is removed and the tool keeps working as a plain
+  result. No connector shows a view until an editor approves its tool again.
+- **`ConnectorToolset.read_view(uri)`**, the one way a route reads a connector's view. It
+  reads only a `ui://` URI equal to the `view_uri` of a tool the connector allows and the
+  user approved, and only a single `text/html;profile=mcp-app` item. It refuses HTML over
+  the new `ConnectorLimits.max_view_bytes` (1 MiB, decoded) and a server slower than the
+  new `view_timeout` (15 s), each with a `ConnectorViewRefusedError` that names the rule;
+  nothing is truncated. `_meta.ui` falls back to the resource's listing entry. Views are
+  read-only: no tool call reaches a connector from a view.
+- **`connector_server_toolset(connector, auth)`**, the connector's `MCPToolset` with the
+  guarded cookieless client and no server instructions. It moved from django-ag-ui's
+  `connectors.utils.server_toolset`, and `connector_toolsets` builds every run's
+  connection with it. **`connector_view_toolset(connector, store, user)`** wraps it with
+  the credential the store holds for `user`, so a view route reads through
+  `ConnectorToolset` and never through the `MCPToolset` it wraps.
+
 ### Fixed
 
 - **A connector tool with an MCP App view is measured by what the model receives.** The

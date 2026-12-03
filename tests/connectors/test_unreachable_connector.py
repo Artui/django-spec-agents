@@ -24,7 +24,7 @@ from tests.connectors.conftest import request_as
 from tests.connectors.testapp.models import PersonalAndTeamPolicy, TenantConnector
 
 URL = "https://mcp.example.com/mcp/"
-toolsets_module = importlib.import_module("django_spec_agents.connectors.connector_toolsets")
+server_module = importlib.import_module("django_spec_agents.connectors.connector_server_toolset")
 
 
 _REASON = (
@@ -83,7 +83,7 @@ def _local() -> str:
 def _serve(monkeypatch: pytest.MonkeyPatch, app: Any) -> None:
     transport = httpx2.ASGITransport(app=app)
     monkeypatch.setattr(
-        toolsets_module,
+        server_module,
         "connector_http_client",
         lambda url_policy: connector_http_client(url_policy, lambda: transport),
     )

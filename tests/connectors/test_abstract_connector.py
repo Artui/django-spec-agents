@@ -116,6 +116,24 @@ def test_the_approved_snapshot_round_trips_through_the_row() -> None:
     assert connector.get_approved_tools() == tools
 
 
+@pytest.mark.django_db
+def test_a_view_round_trips_and_a_snapshot_stored_before_views_loads_without_one() -> None:
+    connector = TenantConnector(name="remote", url=URL)
+    connector.approved_tools = [{"name": "search", "schema_hash": "a" * 64}]
+    connector.save()
+    connector.refresh_from_db()
+    assert [tool.view_uri for tool in connector.get_approved_tools()] == [None]
+
+    connector.set_approved_tools([ApprovedTool("search", "a" * 64, view_uri="ui://r/v")])
+    connector.save()
+    connector.refresh_from_db()
+
+    assert connector.approved_tools == [
+        {"name": "search", "schema_hash": "a" * 64, "view_uri": "ui://r/v"}
+    ]
+    assert [tool.view_uri for tool in connector.get_approved_tools()] == ["ui://r/v"]
+
+
 def test_the_schema_hash_ignores_key_order_and_sees_the_description() -> None:
     schema: dict[str, Any] = {"type": "object", "properties": {"q": {"type": "string"}}}
     reordered = {"properties": {"q": {"type": "string"}}, "type": "object"}
