@@ -14,7 +14,13 @@ from django.urls import clear_url_caches, path
 from django_service_specs import Parameter, Parameters, ServiceSpec, Unrestricted
 from django_spec_mcp import MCPServer
 from django_spec_mcp.auth.backends.allow_any_backend import AllowAnyBackend
-from pydantic_ai import Agent, BinaryContent, DeferredToolRequests, DeferredToolResults
+from pydantic_ai import (
+    Agent,
+    BinaryContent,
+    DeferredToolRequests,
+    DeferredToolResults,
+    ToolReturn,
+)
 from pydantic_ai.capabilities import AbstractCapability
 from pydantic_ai.mcp import MCPToolset
 from pydantic_ai.messages import ModelResponse, TextPart, ToolCallPart, ToolReturnPart
@@ -366,6 +372,41 @@ async def test_a_result_over_the_ceiling_is_refused_not_truncated(
     assert "over this connector's 1000 byte ceiling" in _texts(result)
     assert "xxxx" not in _texts(result)
     assert CALLS == ["big"]
+
+
+@pytest.mark.parametrize(
+    ("value", "content", "refused"),
+    [("v" * 500, None, False), ("v" * 1500, None, True), ("v" * 500, "c" * 1000, True)],
+    ids=["fits", "over", "content_over"],
+)
+@pytest.mark.django_db(transaction=True)
+async def test_a_view_tool_is_measured_by_the_value_the_model_receives(
+    member: Any,
+    monkeypatch: pytest.MonkeyPatch,
+    value: str,
+    content: str | None,
+    refused: bool,
+) -> None:
+    record = {"resource_uri": "ui://remote/view", "result": {"content": "r" * 5000}}
+
+    async def view(self: Any, name: str, args: Any, ctx: Any, tool: Any) -> Any:
+        return ToolReturn(return_value=value, content=content, metadata={"mcp_app": record})
+
+    monkeypatch.setattr(MCPToolset, "call_tool", view)
+    monkeypatch.setattr(TenantConnector, "connector_limits", _limited(max_result_bytes=1000))
+    member.is_staff = True
+    await _approved(["big"], always_allowed_tools=["big"])
+
+    result = await _run(_Script([("remote__big", {})]), member)
+
+    assert ("over this connector's 1000 byte ceiling" in _texts(result)) == refused
+    returned = [
+        part
+        for message in result.all_messages()
+        for part in message.parts
+        if isinstance(part, ToolReturnPart) and part.tool_name == "remote__big"
+    ]
+    assert [part.metadata for part in returned] == [None if refused else {"mcp_app": record}]
 
 
 def _raw(size: int) -> bytes:

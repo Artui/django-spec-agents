@@ -6,7 +6,7 @@ import re
 from dataclasses import dataclass, field, replace
 from typing import Any, Self
 
-from pydantic_ai import ApprovalRequired, RunContext, ToolFailed
+from pydantic_ai import ApprovalRequired, RunContext, ToolFailed, ToolReturn
 from pydantic_ai.tools import ToolDefinition
 from pydantic_ai.toolsets import ToolsetTool, WrapperToolset
 from pydantic_core import to_json
@@ -119,7 +119,7 @@ class ConnectorToolset(WrapperToolset[Any]):
                 "second deadline. Narrow the request and call again, or tell the user the "
                 "server is slow."
             ) from None
-        size = len(to_json(result, fallback=str, bytes_mode="base64"))
+        size = len(to_json(_for_model(result), fallback=str, bytes_mode="base64"))
         if size > self.limits.max_result_bytes:
             raise ToolFailed(
                 f"{name} produced a {size} byte result, over this connector's "
@@ -177,6 +177,15 @@ class ConnectorToolset(WrapperToolset[Any]):
             kind="unapproved" if asks else tool_def.kind,
             metadata={**(tool_def.metadata or {}), CONNECTOR_METADATA_KEY: marker},
         )
+
+
+def _for_model(result: Any) -> Any:
+    """What the model is sent: a `ToolReturn`'s metadata, such as an MCP App record, is not."""
+    if isinstance(result, ToolReturn):
+        return (
+            result.return_value if result.content is None else [result.return_value, result.content]
+        )
+    return result
 
 
 __all__ = ["ConnectorToolset"]

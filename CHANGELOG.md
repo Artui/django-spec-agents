@@ -7,6 +7,16 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Fixed
+
+- **A connector tool with an MCP App view is measured by what the model receives.** The
+  result ceiling (`ConnectorLimits.max_result_bytes`) measured the whole `ToolReturn` that
+  pydantic-ai's `MCPToolset` returns for a tool naming `_meta.ui.resourceUri`, including
+  the raw MCP App record in its metadata, which never reaches the model. A view tool whose
+  model value fit, about a third of the measured size, was refused. The check now measures
+  the `ToolReturn`'s `return_value` and `content`; the record still reaches the stream
+  unchanged, and a plain result is measured as before.
+
 ## [0.33.0] — 2026-12-02
 
 ### Added
