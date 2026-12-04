@@ -8,7 +8,7 @@ from pydantic_ai import RunContext
 from pydantic_ai.toolsets import AbstractToolset
 
 from django_spec_agents.connectors.abstract_connector import AbstractConnector
-from django_spec_agents.connectors.connector_http_client import connector_http_client
+from django_spec_agents.connectors.utils import server_toolset_and_client
 
 
 def connector_server_toolset(
@@ -24,13 +24,4 @@ def connector_server_toolset(
     run; a token pair goes through `connector_credential` first. A saved connector's id is
     `connector-<pk>`. Runs and the routes build every connection here.
     """
-    # Optional dependency: `pydantic_ai.mcp` needs fastmcp, which only the extra installs.
-    from pydantic_ai.mcp import MCPToolset
-
-    return MCPToolset(
-        connector.url,
-        id=None if connector.pk is None else f"connector-{connector.pk}",
-        auth=auth,
-        http_client=connector_http_client(type(connector).url_policy()),
-        include_instructions=False,
-    )
+    return server_toolset_and_client(connector, auth)[0]
