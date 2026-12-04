@@ -395,7 +395,8 @@ except ConnectorViewRefusedError as refused:
 `connector_view_toolset` connects with what `connector_credential` resolves for the user,
 as a run does, through the same guarded, cookieless `connector_server_toolset`. The toolset
 owns the client of that connection and closes it when its outermost `async with` exits,
-even when connecting failed, so it serves one view load: build a new one per request. Read
+even when connecting failed, so it serves one view load: build a new one per request
+(entering it again raises `ConnectorViewRefusedError`). Read
 inside the `async with`: a toolset read without entering it works, but nothing closes its
 client.
 `read_view` refuses, with a `ConnectorViewRefusedError` and never by truncating:

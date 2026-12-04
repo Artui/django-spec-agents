@@ -32,7 +32,7 @@ URL = "https://mcp.example.com/mcp/"
 VIEW = "ui://remote/board"
 MOVED = "ui://remote/moved"
 HTML = "<!doctype html><title>board</title>"
-server_module = importlib.import_module("django_spec_agents.connectors.connector_server_toolset")
+server_module = importlib.import_module("django_spec_agents.connectors.utils")
 urlpatterns: list[Any] = []
 
 
@@ -566,3 +566,33 @@ async def test_a_view_toolset_that_failed_to_connect_still_closes_its_client(
         pass
 
     assert [client.is_closed for client in built] == [True]
+
+
+@pytest.mark.django_db(transaction=True)
+async def test_a_view_toolset_closes_its_client_after_a_session_exit_that_raises(
+    built: list[Any], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    seen: list[bool] = []
+    toolset = await _view_toolset(await _connector())
+
+    async def raising(self: Any, *args: Any) -> Any:
+        seen.append(built[0].is_closed)
+        raise RuntimeError("teardown")
+
+    with pytest.raises(RuntimeError, match="teardown"):
+        async with toolset:
+            monkeypatch.setattr(MCPToolset, "__aexit__", raising)
+
+    assert seen == [False]
+    assert [client.is_closed for client in built] == [True]
+
+
+@pytest.mark.django_db(transaction=True)
+async def test_a_view_toolset_refuses_a_second_load(built: list[Any]) -> None:
+    toolset = await _view_toolset(await _connector())
+    async with toolset:
+        await toolset.read_view(VIEW)
+
+    with pytest.raises(ConnectorViewRefusedError, match="served its load"):
+        async with toolset:
+            ...

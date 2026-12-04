@@ -34,7 +34,7 @@ from tests.connectors.conftest import request_as
 from tests.connectors.testapp.models import PersonalAndTeamPolicy, TenantConnector
 
 URL = "https://mcp.example.com/mcp/"
-server_module = importlib.import_module("django_spec_agents.connectors.connector_server_toolset")
+server_module = importlib.import_module("django_spec_agents.connectors.utils")
 
 
 def _echo(*, word: str) -> dict[str, Any]:

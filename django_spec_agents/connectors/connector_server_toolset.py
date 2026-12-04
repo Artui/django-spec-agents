@@ -8,7 +8,7 @@ from pydantic_ai import RunContext
 from pydantic_ai.toolsets import AbstractToolset
 
 from django_spec_agents.connectors.abstract_connector import AbstractConnector
-from django_spec_agents.connectors.connector_http_client import connector_http_client
+from django_spec_agents.connectors.utils import server_toolset_and_client
 
 
 def connector_server_toolset(
@@ -25,20 +25,3 @@ def connector_server_toolset(
     `connector-<pk>`. Runs and the routes build every connection here.
     """
     return server_toolset_and_client(connector, auth)[0]
-
-
-def server_toolset_and_client(
-    connector: AbstractConnector, auth: Any
-) -> tuple[AbstractToolset[Any], httpx2.AsyncClient]:
-    """The toolset and the client it borrows and never closes; late import: fastmcp's extra."""
-    from pydantic_ai.mcp import MCPToolset
-
-    client = connector_http_client(type(connector).url_policy())
-    toolset = MCPToolset(
-        connector.url,
-        id=None if connector.pk is None else f"connector-{connector.pk}",
-        auth=auth,
-        http_client=client,
-        include_instructions=False,
-    )
-    return toolset, client
