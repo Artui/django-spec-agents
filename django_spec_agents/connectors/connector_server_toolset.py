@@ -24,13 +24,21 @@ def connector_server_toolset(
     run; a token pair goes through `connector_credential` first. A saved connector's id is
     `connector-<pk>`. Runs and the routes build every connection here.
     """
-    # Optional dependency: `pydantic_ai.mcp` needs fastmcp, which only the extra installs.
+    return server_toolset_and_client(connector, auth)[0]
+
+
+def server_toolset_and_client(
+    connector: AbstractConnector, auth: Any
+) -> tuple[AbstractToolset[Any], httpx2.AsyncClient]:
+    """The toolset and the client it borrows and never closes; late import: fastmcp's extra."""
     from pydantic_ai.mcp import MCPToolset
 
-    return MCPToolset(
+    client = connector_http_client(type(connector).url_policy())
+    toolset = MCPToolset(
         connector.url,
         id=None if connector.pk is None else f"connector-{connector.pk}",
         auth=auth,
-        http_client=connector_http_client(type(connector).url_policy()),
+        http_client=client,
         include_instructions=False,
     )
+    return toolset, client

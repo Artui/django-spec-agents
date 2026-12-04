@@ -509,3 +509,60 @@ async def test_read_view_past_the_deadline_is_refused(monkeypatch: pytest.Monkey
 
     with pytest.raises(ConnectorViewRefusedError, match="0.05 second view deadline"):
         await toolset.read_view(VIEW)
+
+
+@pytest.fixture
+def built(monkeypatch: pytest.MonkeyPatch) -> list[Any]:
+    clients: list[Any] = []
+
+    def record(url_policy: Any) -> Any:
+        clients.append(_client(url_policy))
+        return clients[-1]
+
+    monkeypatch.setattr(server_module, "connector_http_client", record)
+    return clients
+
+
+@pytest.mark.django_db(transaction=True)
+async def test_a_view_load_closes_the_client_it_built_when_the_toolset_exits(
+    built: list[Any],
+) -> None:
+    toolset = await _view_toolset(await _connector())
+
+    async with toolset:
+        [item] = (await toolset.read_view(VIEW))["contents"]
+        assert [client.is_closed for client in built] == [False]
+
+    assert HTML in item["text"]
+    assert [client.is_closed for client in built] == [True]
+
+
+@pytest.mark.django_db(transaction=True)
+async def test_a_view_toolset_keeps_its_client_open_until_its_outermost_exit(
+    built: list[Any],
+) -> None:
+    toolset = await _view_toolset(await _connector())
+
+    async with toolset:
+        async with toolset:
+            await toolset.read_view(VIEW)
+        assert [client.is_closed for client in built] == [False]
+        await toolset.read_view(VIEW)
+
+    assert [client.is_closed for client in built] == [True]
+
+
+@pytest.mark.django_db(transaction=True)
+async def test_a_view_toolset_that_failed_to_connect_still_closes_its_client(
+    built: list[Any], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    async def refused(self: Any) -> Any:
+        raise ConnectionError("refused")
+
+    toolset = await _view_toolset(await _connector())
+    monkeypatch.setattr(MCPToolset, "__aenter__", refused)
+
+    async with toolset:
+        pass
+
+    assert [client.is_closed for client in built] == [True]

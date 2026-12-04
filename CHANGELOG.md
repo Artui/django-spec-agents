@@ -7,6 +7,16 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Fixed
+
+- **`connector_view_toolset` closes the HTTP client it builds.** The connector's
+  `MCPToolset` borrows its guarded client and never closes it, so every view load left one
+  client open. The returned toolset now owns that client and closes it when its outermost
+  `async with` exits, including when connecting failed. A view toolset therefore serves one
+  load: enter it, read, and build a new one for the next load. A caller that reads without
+  entering the toolset keeps working and keeps the old leak; enter it to have the client
+  closed. The three arguments and the return type are unchanged.
+
 ## [0.34.0] — 2026-12-03
 
 ### Added
