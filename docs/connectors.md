@@ -396,9 +396,8 @@ except ConnectorViewRefusedError as refused:
 as a run does, through the same guarded, cookieless `connector_server_toolset`. The toolset
 owns the client of that connection and closes it when its outermost `async with` exits,
 even when connecting failed, so it serves one view load: build a new one per request
-(entering it again raises `ConnectorViewRefusedError`). Read
-inside the `async with`: a toolset read without entering it works, but nothing closes its
-client.
+(entering it again raises `ConnectorViewRefusedError`). Read inside the `async with`: a
+toolset read without entering it works, but nothing closes its client.
 `read_view` refuses, with a `ConnectorViewRefusedError` and never by truncating:
 
 - a URI that is not `ui://`;
