@@ -281,7 +281,9 @@ Each toolset:
   server needs;
 - is built by `connector_server_toolset(connector, auth)`, the same builder a view route
   uses;
-- connects through the guarded client above, one client per connector;
+- connects each run through a guarded client of that run's own, which the run's toolset
+  closes when the run exits it, after a failed connect or a cancelled run too (the toolset
+  `connector_toolsets` returns is a template that never connects);
 - leaves the server's instructions out of the agent's.
 
 **A connector that cannot connect leaves the run, not the run with it.** When the server
@@ -295,8 +297,11 @@ model. The failure is logged as a warning on
 `django_spec_agents.connectors.connector_toolset`, with the connector's id and host. A
 cancelled run stays cancelled. A connector's tools are listed once per run.
 
-pydantic-ai never closes a client it is given, so each call's clients close when they
-are garbage collected.
+pydantic-ai's `MCPToolset` never closes a client it is given, so the library closes each
+one it builds: a run's when the run's toolset exits, a view load's when its toolset exits.
+A toolset you build yourself with `connector_server_toolset` takes `http_client=`: pass
+one from `connector_http_client(type(connector).url_policy())` and close it when you are
+done, as `async with` does. Without one it gets a client that nothing closes.
 
 ## What a run is offered
 

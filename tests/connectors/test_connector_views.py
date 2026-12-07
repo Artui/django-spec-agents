@@ -593,6 +593,6 @@ async def test_a_view_toolset_refuses_a_second_load(built: list[Any]) -> None:
     async with toolset:
         await toolset.read_view(VIEW)
 
-    with pytest.raises(ConnectorViewRefusedError, match="served its load"):
+    with pytest.raises(ConnectorViewRefusedError, match="closed its client when it exited"):
         async with toolset:
             ...

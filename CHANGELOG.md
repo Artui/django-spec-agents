@@ -9,6 +9,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [0.35.0] — 2026-12-04
 
+### Added
+
+- **`connector_server_toolset(connector, auth, http_client=...)`.** The connection borrows
+  the client the caller passes, built with `connector_http_client` and the connector's
+  `url_policy()`, and the caller closes it. Without one the toolset gets a new client as
+  before, which nothing closes.
+
 ### Fixed
 
 - **`connector_view_toolset` closes the HTTP client it builds.** The connector's
@@ -19,6 +26,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   `ConnectorViewRefusedError`. A caller that reads without entering the toolset keeps
   working and keeps the old leak; enter it to have the client closed. The three arguments
   and the return type are unchanged.
+- **A run closes the HTTP client each connector connected with.** `connector_toolsets`
+  handed each connector's `MCPToolset` one client per call, borrowed by every run's copy
+  and never closed, so every run left one client open per enabled connector. Each run now
+  connects on a client of its own, which the run's toolset closes when the run exits it,
+  also after a failed connect, a credential that could not be resolved, or a cancelled
+  run; a cancellation still propagates. The toolsets `connector_toolsets` returns are
+  templates that never connect, and one template list still serves several runs. What a
+  caller passes and gets is unchanged.
 
 ## [0.34.0] — 2026-12-03
 

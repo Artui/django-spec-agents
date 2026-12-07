@@ -173,7 +173,7 @@ async def test_a_name_that_rebinds_to_loopback_after_the_save_leaves_the_run_una
 
     assert wire.requests == []
     [record] = [r for r in caplog.records if "left the run" in r.getMessage()]
-    assert (record.name, record.levelno) == (toolset.__module__, logging.WARNING)
+    assert (record.name, record.levelno) == (ConnectorToolset.__module__, logging.WARNING)
     assert "(mcp.example.com)" in record.getMessage()
     assert record.exc_info is not None
     assert _chain_holds(record.exc_info[1], ConnectorUrlRefusedError)
@@ -297,6 +297,20 @@ async def test_the_static_credential_toolset_is_guarded_and_keeps_no_cookie(
     assert _chain_holds(raised.value, ConnectorUrlRefusedError)
 
 
+@pytest.mark.django_db(transaction=True)
+async def test_a_client_the_caller_passes_carries_the_connection_and_stays_open(
+    wire: _Wire,
+) -> None:
+    connector = await sync_to_async(_connector)()
+    client = server_module.connector_http_client(type(connector).url_policy())
+
+    await _list_twice(connector_server_toolset(connector, "static", http_client=client))
+
+    assert {r.get("authorization") for r in wire.requests} == {"Bearer static"}
+    assert not client.is_closed
+    await client.aclose()
+
+
 def test_an_unsaved_connector_builds_a_toolset_without_a_connector_id() -> None:
     toolset = connector_server_toolset(TenantConnector(name="remote", url=URL), "token")
 
@@ -305,7 +319,7 @@ def test_an_unsaved_connector_builds_a_toolset_without_a_connector_id() -> None:
 
 
 @pytest.mark.django_db
-def test_runs_build_their_connections_with_the_static_credential_builder(
+def test_a_run_template_is_built_with_the_static_credential_builder(
     policy: PersonalAndTeamPolicy, member: Any, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     built: list[tuple[Any, Any]] = []
