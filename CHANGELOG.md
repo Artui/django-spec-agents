@@ -7,6 +7,32 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.36.0] — 2026-12-07
+
+### Added
+
+- **A connector's view calls its own connector's tools, app-only ones included.**
+  `ConnectorToolset.call_tool_for_view(name, arguments, audit_logger=..., answered_by=None,
+  organization_id=None, ip_address=None)`
+  refuses, with `ConnectorViewRefusedError`, a tool the connector does not allow, one not
+  in the approved snapshot or changed since, one not visible to apps, an `answered_by`
+  mark, a call past `call_timeout` and a result over `max_result_bytes`. Otherwise it
+  delegates to `MCPToolset.call_tool_for_app`. A stored always-allow never applies. Each
+  call is audited with `AuditEvent.started_by="view"`, as a failure when the result's
+  `isError` is set; a logger that raises is logged and its event dropped. The new `list_connector_tools`
+  returns a server's model tools and its app-only tools (`_meta.ui.visibility` is
+  `["app"]`) apart. `ApprovedTool.app_only` marks an app-only entry and is part of the
+  match. An app-only tool is never offered to a model run, nor named to it as
+  unavailable. A 0.35.0 snapshot loads and saves unchanged.
+
+### Fixed
+
+- **`connector_view_toolset` raises `ConnectorNotConnectedError` when the member has not
+  connected.** A connector without `shared_credential` whose store holds nothing for the
+  user connected unauthenticated; it now raises the new exported error before building a
+  client, so a route reads the store once and answers "Connect" from the error. A shared
+  connector still connects with `None`.
+
 ## [0.35.0] — 2026-12-04
 
 ### Added
@@ -2045,7 +2071,8 @@ starts at [Moving from the old packages](https://artui.github.io/django-spec-age
   and `UrlKwarg` from `rest_framework_services`; the `spec_tools.types` modules for
   them are gone.
 
-[Unreleased]: https://github.com/Artui/django-spec-agents/compare/v0.35.0...HEAD
+[Unreleased]: https://github.com/Artui/django-spec-agents/compare/v0.36.0...HEAD
+[0.36.0]: https://github.com/Artui/django-spec-agents/compare/v0.35.0...v0.36.0
 [0.35.0]: https://github.com/Artui/django-spec-agents/compare/v0.34.0...v0.35.0
 [0.34.0]: https://github.com/Artui/django-spec-agents/compare/v0.33.0...v0.34.0
 [0.33.0]: https://github.com/Artui/django-spec-agents/compare/v0.32.0...v0.33.0

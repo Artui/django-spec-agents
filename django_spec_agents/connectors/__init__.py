@@ -2,6 +2,7 @@ from django_spec_agents.connectors.abstract_connector import AbstractConnector
 from django_spec_agents.connectors.connector_auth import connector_auth
 from django_spec_agents.connectors.connector_credential import connector_credential
 from django_spec_agents.connectors.connector_http_client import connector_http_client
+from django_spec_agents.connectors.connector_not_connected_error import ConnectorNotConnectedError
 from django_spec_agents.connectors.connector_server_toolset import connector_server_toolset
 from django_spec_agents.connectors.connector_toolset import ConnectorToolset
 from django_spec_agents.connectors.connector_toolsets import connector_toolsets
@@ -11,6 +12,7 @@ from django_spec_agents.connectors.connector_view_toolset import connector_view_
 from django_spec_agents.connectors.credential_user import credential_user
 from django_spec_agents.connectors.delete_connector import delete_connector
 from django_spec_agents.connectors.guarded_transport import GuardedTransport
+from django_spec_agents.connectors.list_connector_tools import list_connector_tools
 from django_spec_agents.connectors.snapshot_tool import snapshot_tool
 from django_spec_agents.connectors.tool_schema_hash import tool_schema_hash
 from django_spec_agents.connectors.types.approved_tool import ApprovedTool
@@ -37,6 +39,7 @@ __all__ = [
     "ApprovedTool",
     "AuthorizationFlow",
     "ConnectorLimits",
+    "ConnectorNotConnectedError",
     "ConnectorPolicy",
     "ConnectorToolset",
     "ConnectorUrlRefusedError",
@@ -54,6 +57,7 @@ __all__ = [
     "connector_view_toolset",
     "credential_user",
     "delete_connector",
+    "list_connector_tools",
     "snapshot_tool",
     "tool_schema_hash",
 ]

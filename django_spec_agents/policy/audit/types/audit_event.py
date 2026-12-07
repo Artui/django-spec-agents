@@ -50,5 +50,9 @@ class AuditEvent:
     connector_host: str | None = None
     """The host of that connector's URL when the run was built, ``None`` for any other tool."""
 
+    started_by: str | None = None
+    """``"view"`` for a call a connector's MCP Apps view started through
+    ``call_tool_for_view``, ``None`` for a model's call."""
+
 
 __all__ = ["AuditEvent"]

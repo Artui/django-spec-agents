@@ -3,8 +3,10 @@ from __future__ import annotations
 import asyncio
 import base64
 import binascii
+import json
 import logging
 import re
+import time
 from dataclasses import dataclass, field, replace
 from typing import Any, Self
 
@@ -14,10 +16,14 @@ from pydantic_ai.toolsets import ToolsetTool, WrapperToolset
 from pydantic_core import to_json
 
 from django_spec_agents.connectors.connector_view_refused_error import ConnectorViewRefusedError
+from django_spec_agents.connectors.list_connector_tools import list_connector_tools
 from django_spec_agents.connectors.snapshot_tool import snapshot_tool
+from django_spec_agents.connectors.tool_visible_to import tool_visible_to
 from django_spec_agents.connectors.types.approved_tool import ApprovedTool
 from django_spec_agents.connectors.types.connector_limits import ConnectorLimits
 from django_spec_agents.policy.approvals.utils import answered_by_mark
+from django_spec_agents.policy.audit.types.audit_event import AuditEvent
+from django_spec_agents.policy.audit.types.audit_logger import AuditLogger
 from django_spec_agents.types.connector_metadata_key import CONNECTOR_METADATA_KEY
 from django_spec_agents.types.unavailable_instruction import UNAVAILABLE_INSTRUCTION
 
@@ -164,6 +170,105 @@ class ConnectorToolset(WrapperToolset[Any]):
             ) from None
         return {**result, "contents": [item]}
 
+    async def call_tool_for_view(
+        self,
+        name: str,
+        arguments: Any,
+        *,
+        audit_logger: AuditLogger,
+        answered_by: str | None = None,
+        organization_id: str | None = None,
+        ip_address: str | None = None,
+    ) -> dict[str, Any]:
+        """Call the server's tool `name` for this connector's view: the MCP `CallToolResult`.
+
+        Refused with `ConnectorViewRefusedError`, in order: a tool this connector does not
+        allow, one the user has not approved or that changed since, one not visible to apps,
+        an `answered_by` mark (a person answers a view's consent card), then a server slower
+        than `call_timeout` or a result over `max_result_bytes`, never truncated. An
+        always-allow never applies: the person's consent card is the approval. Each call,
+        refused or not, is audited as `started_by="view"` with `organization_id`, `ip_address`
+        and `answered_by`; a result whose `isError` is set is audited as a failure. A logger
+        that raises is logged and its event dropped, as on a run.
+        """
+        audit = _ViewAudit(audit_logger, answered_by, organization_id, ip_address)
+        started = time.perf_counter()
+        try:
+            result = await self._call_for_view(name, arguments, answered_by)
+        except Exception as error:
+            self._audit_view_call(audit, name, arguments, started, error=error)
+            raise
+        self._audit_view_call(audit, name, arguments, started, result=result)
+        return result
+
+    async def _call_for_view(
+        self, name: str, arguments: Any, answered_by: str | None
+    ) -> dict[str, Any]:
+        if name not in self.allowed:
+            raise ConnectorViewRefusedError(f"{name!r} is not one this connector allows.")
+        entry = next((e for e in self.approved if e.name == name), None)
+        if entry is None:
+            raise ConnectorViewRefusedError(f"{name!r} is a tool the user has not approved.")
+        leaf: Any = self.wrapped
+        try:
+            async with asyncio.timeout(self.limits.call_timeout):
+                model, app_only = await list_connector_tools(leaf)
+                live = next((t for t in (*model, *app_only) if t.name == name), None)
+                if live is None or snapshot_tool(live) != entry:
+                    raise ConnectorViewRefusedError(f"{name!r}: {_CHANGED}.")
+                if not tool_visible_to(live, "app"):
+                    raise ConnectorViewRefusedError(f"{name!r} is not visible to apps.")
+                if answered_by is not None:
+                    raise ConnectorViewRefusedError(
+                        f"Only the user can approve {name}, not {answered_by}."
+                    )
+                result = await leaf.call_tool_for_app(name, arguments)
+        except TimeoutError:
+            raise ConnectorViewRefusedError(
+                f"{name!r} did not answer within this connector's {self.limits.call_timeout:g} "
+                "second deadline."
+            ) from None
+        size = len(to_json(result))
+        if size > self.limits.max_result_bytes:
+            raise ConnectorViewRefusedError(
+                f"{name!r} produced a {size} byte result, over this connector's "
+                f"{self.limits.max_result_bytes} byte ceiling. It was not truncated."
+            )
+        return result
+
+    def _audit_view_call(
+        self,
+        audit: _ViewAudit,
+        name: str,
+        arguments: Any,
+        started: float,
+        *,
+        result: dict[str, Any] | None = None,
+        error: Exception | None = None,
+    ) -> None:
+        event = AuditEvent(
+            tool_name=self.tool_name(name),
+            arguments_repr=json.dumps(arguments, default=str, sort_keys=True),
+            duration_ms=(time.perf_counter() - started) * 1000,
+            success=error is None and not (result or {}).get("isError"),
+            error=None if error is None else f"{type(error).__name__}: {error}",
+            result_size=None if result is None else len(str(result)),
+            organization_id=audit.organization_id,
+            ip_address=audit.ip_address,
+            answered_by=audit.answered_by,
+            connector_id=self.connector_id,
+            connector_host=self.host,
+            started_by="view",
+        )
+        try:
+            audit.logger.record(event)
+        except Exception:
+            logger.exception(
+                "audit logger %r raised while recording %r; event dropped",
+                type(audit.logger).__name__,
+                event.tool_name,
+            )
+
     def _view_item(self, uri: str, contents: list[dict[str, Any]]) -> dict[str, Any]:
         if len(contents) != 1:
             raise ConnectorViewRefusedError(
@@ -224,10 +329,13 @@ class ConnectorToolset(WrapperToolset[Any]):
         )
 
     def _offers(self, tool_def: ToolDefinition) -> bool:
-        return self._fits(tool_def.name) and snapshot_tool(tool_def) in self.approved
+        """Fits, not app-only and approved; `test_connector_view_calls` tests the app-only one."""
+        snapshot = snapshot_tool(tool_def)
+        return self._fits(tool_def.name) and not snapshot.app_only and snapshot in self.approved
 
     def _lists(self, entry: ApprovedTool, current: set[ApprovedTool]) -> bool:
-        return self._fits(entry.name) and entry not in current
+        """An approved model tool the run lacks; `test_connector_view_calls` tests app-only."""
+        return self._fits(entry.name) and not entry.app_only and entry not in current
 
     def _offered(self, tool_def: ToolDefinition) -> ToolDefinition:
         asks = tool_def.kind == "function" and tool_def.name not in self.always_allowed
@@ -281,6 +389,14 @@ def _view_html(uri: str, item: dict[str, Any]) -> bytes:
     if not isinstance(item.get("text"), str):
         raise ConnectorViewRefusedError(f"{uri!r} answered neither text nor a blob.")
     return item["text"].encode()
+
+
+@dataclass(frozen=True)
+class _ViewAudit:
+    logger: AuditLogger
+    answered_by: str | None
+    organization_id: str | None
+    ip_address: str | None
 
 
 __all__ = ["ConnectorToolset"]

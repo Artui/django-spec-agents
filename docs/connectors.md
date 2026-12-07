@@ -278,7 +278,8 @@ Each toolset:
   run, which asks `store.get` under `credential_user(connector, ctx.deps.user)` and
   refreshes a token pair first, so every run opens its own MCP session with its own
   user's credential; a `None` credential connects with none, which is what a public
-  server needs;
+  server needs (a view load differs: only a `shared_credential` connector loads a view
+  with none, see [Views](#views));
 - is a template built by `connector_server_toolset(connector, auth)` that never connects;
 - connects each run through a copy on a guarded client of that run's own, which the run's
   toolset closes when the run exits it, after a failed connect or a cancelled run too;
@@ -384,10 +385,17 @@ again.
 `MCPToolset` it wraps, which reads any resource it is asked for:
 
 ```python
-from django_spec_agents.connectors import ConnectorViewRefusedError, connector_view_toolset
+from django_spec_agents.connectors import (
+    ConnectorNotConnectedError,
+    ConnectorViewRefusedError,
+    connector_view_toolset,
+)
 
 connector = ...  # one `policy.visible(request)` lists and is enabled, checked per request
-toolset = await connector_view_toolset(connector, store, request.user)
+try:
+    toolset = await connector_view_toolset(connector, store, request.user)
+except ConnectorNotConnectedError:
+    ...  # ask the member to connect; nothing was connected
 try:
     async with toolset:  # one MCP session; its client is closed on the way out
         result = await toolset.read_view(uri)  # an MCP ReadResourceResult, camelCase keys
@@ -396,7 +404,10 @@ except ConnectorViewRefusedError as refused:
 ```
 
 `connector_view_toolset` connects with what `connector_credential` resolves for the user,
-as a run does, through the same guarded, cookieless `connector_server_toolset`. The toolset
+as a run does, through the same guarded, cookieless `connector_server_toolset`. When the
+connector does not share a credential and the store holds none for the user, it raises
+`ConnectorNotConnectedError` (its `connector` attribute names it) before connecting, so
+the route needs no store read of its own; a shared connector connects with `None`. The toolset
 owns the client of that connection and closes it when its outermost `async with` exits,
 even when connecting failed, so it serves one view load: build a new one per request
 (entering it again raises `ConnectorViewRefusedError`). Read inside the `async with`: a
@@ -411,13 +422,70 @@ toolset read without entering it works, but nothing closes its client.
 - a server that has not answered within `view_timeout`.
 
 The item's `_meta.ui` (its CSP, permissions and border preference) falls back to the
-resource's entry in the server's listing. A view is read-only: no tool call reaches a
-connector from its view.
+resource's entry in the server's listing.
+
+### A view calls its own connector's tools
+
+A view may call back the tools of the connector that drew it, each one listed, toggled
+and approved like any other, and each call asked of the person in the view's consent card.
+That includes **app-only tools**, whose `_meta.ui.visibility` is `["app"]`: a server
+offers them to its view and never to the model.
+
+**Listing.** `list_connector_tools(toolset)` returns the server's model tools and its
+app-only tools apart, as `ToolDefinition`s read from the `MCPToolset`'s raw listing, so
+an editor's Test can show the app-only ones in a section of their own. `MCPToolset.get_tools`
+lists only the tools a model may see, so it never shows them. `snapshot_tool` marks an
+app-only tool's entry with `ApprovedTool.app_only`, which is part of the match: a tool that
+moves between the model and its view reads as changed. `set_approved_tools` stores
+`app_only` only when it is true, so a snapshot stored by 0.35.0 loads and saves unchanged.
+
+**An app-only tool never reaches a model run**, even approved: the run neither offers it
+nor names it among the approved tools it is missing.
+
+**A route calls through `ConnectorToolset.call_tool_for_view(name, arguments,
+audit_logger=...)`**, never through the `MCPToolset` it wraps, on the toolset
+`connector_view_toolset` builds for the request:
+
+```python
+try:
+    async with toolset:
+        result = await toolset.call_tool_for_view(
+            name,
+            arguments,
+            audit_logger=audit_logger,
+            answered_by=answered_by,
+            organization_id=organization_id,  # what the run's audit carries, if any
+            ip_address=ip_address,
+        )  # an MCP CallToolResult, camelCase keys, for the view as it is
+except ConnectorViewRefusedError as refused:
+    ...  # the message names the rule or the limit
+```
+
+It refuses with a `ConnectorViewRefusedError`, checked in this order:
+
+- a tool the connector does not allow;
+- a tool the user has not approved, or one whose live listing no longer matches its
+  approved entry (its description, input schema or audience changed, or it is gone);
+- a tool not visible to apps (`_meta.ui.visibility` without `"app"`);
+- an `answered_by` mark: only the person approves a call a view started;
+- a server that has not answered within `call_timeout`;
+- a result over `max_result_bytes`, measured as the JSON the view receives, never
+  truncated.
+
+A stored always-allow never applies: the consent card is the approval, every time. The
+call goes to pydantic-ai's `MCPToolset.call_tool_for_app`, so a server's `isError` result
+comes back as a result (audited as a failure), and arguments that are not an object raise
+its `MCPError`.
 
 ## Audit
 
 Every connector call reaches the `AuditLogger` as any tool's does, with
 `AuditEvent.connector_id` (the connector's primary key) and `connector_host` (the host
 of its URL when the run was built); `LoggingAuditLogger` writes them as `connector=`
-and `connector_host=`. With no audit logger, or the `NullAuditLogger`, nothing is
-recorded, as for every other tool.
+and `connector_host=`. A call a view started through `call_tool_for_view` is recorded
+on the `audit_logger` it is passed, refused or not, with the same two fields and
+`AuditEvent.started_by="view"`; a model's call leaves it `None`. Such an event also carries
+the `organization_id`, `ip_address` and `answered_by` the route passed, and its arguments
+and result size are measured as a run's are. A logger that raises is logged and its event
+dropped, as on a run, so the call's result or refusal still reaches the route. With no
+audit logger, or the `NullAuditLogger`, nothing is recorded, as for every other tool.
