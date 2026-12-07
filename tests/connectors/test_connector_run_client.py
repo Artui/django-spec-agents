@@ -6,6 +6,7 @@ import time
 from dataclasses import replace
 from typing import Any
 
+import anyio
 import httpx2
 import pytest
 from asgiref.sync import sync_to_async
@@ -52,6 +53,34 @@ class _Hanging(httpx2.AsyncBaseTransport):
 class _CancelledOnEntry(FunctionToolset[Any]):
     async def __aenter__(self) -> Any:
         raise asyncio.CancelledError
+
+
+class _SlowClose(httpx2.AsyncBaseTransport):
+    def __init__(self) -> None:
+        self.closed = False
+
+    async def handle_async_request(self, request: httpx2.Request) -> httpx2.Response:
+        raise AssertionError
+
+    async def aclose(self) -> None:
+        await anyio.lowlevel.checkpoint()
+        self.closed = True
+
+
+class _CancelsOnEntry(FunctionToolset[Any]):
+    def __init__(self, scope: anyio.CancelScope) -> None:
+        super().__init__()
+        self.scope = scope
+
+    async def __aenter__(self) -> Any:
+        self.scope.cancel()
+        await anyio.lowlevel.checkpoint()
+        raise AssertionError
+
+
+class _GroupOnEntry(FunctionToolset[Any]):
+    async def __aenter__(self) -> Any:
+        raise BaseExceptionGroup("connect", [asyncio.CancelledError()])
 
 
 class _Recorded:
@@ -260,3 +289,63 @@ async def test_a_template_cancelled_on_entry_stays_cancelled_with_no_client_to_c
         await cancelled.__aenter__()
 
     assert cancelled.client is None
+
+
+@pytest.mark.django_db(transaction=True)
+async def test_a_scope_cancelled_while_connecting_lets_the_transport_finish_closing(
+    member: Any, recorded: _Recorded
+) -> None:
+    await _connector()
+    [template] = await _templates(member)
+    transport = _SlowClose()
+    reached = False
+
+    with anyio.CancelScope() as scope:
+        toolset = replace(
+            template, wrapped=_CancelsOnEntry(scope), client=httpx2.AsyncClient(transport=transport)
+        )
+        await toolset.__aenter__()
+        reached = True
+
+    assert scope.cancelled_caught
+    assert not reached
+    assert transport.closed
+
+
+@pytest.mark.django_db(transaction=True)
+async def test_a_scope_cancelled_before_exit_lets_the_transport_finish_closing(
+    member: Any, recorded: _Recorded
+) -> None:
+    await _connector()
+    [template] = await _templates(member)
+    transport = _SlowClose()
+    toolset = replace(
+        template, wrapped=FunctionToolset(), client=httpx2.AsyncClient(transport=transport)
+    )
+    reached = False
+
+    with anyio.CancelScope() as scope:
+        await toolset.__aenter__()
+        scope.cancel()
+        await toolset.__aexit__(None, None, None)
+        await anyio.lowlevel.checkpoint()
+        reached = True
+
+    assert scope.cancelled_caught
+    assert not reached
+    assert transport.closed
+
+
+@pytest.mark.django_db(transaction=True)
+async def test_a_cancellation_group_raised_while_connecting_propagates_and_closes_the_client(
+    member: Any, recorded: _Recorded
+) -> None:
+    await _connector()
+    [template] = await _templates(member)
+    client = httpx2.AsyncClient(transport=_SlowClose())
+    toolset = replace(template, wrapped=_GroupOnEntry(), client=client)
+
+    with pytest.raises(BaseExceptionGroup):
+        await toolset.__aenter__()
+
+    assert client.is_closed

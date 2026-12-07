@@ -31,9 +31,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   and never closed, so each call left one client open per enabled connector. Each run now
   connects on a client of its own, which the run's toolset closes when the run exits it,
   also after a failed connect, a credential that could not be resolved, or a cancelled
-  run; a cancellation still propagates. The toolsets `connector_toolsets` returns are
-  templates that never connect, and one template list still serves several runs. What a
-  caller passes and gets is unchanged.
+  run; a cancellation still propagates and cannot cut the close short. The toolsets
+  `connector_toolsets` returns are templates that never connect, and one template list
+  still serves several runs. What a caller passes and gets is unchanged.
 
 ## [0.34.0] — 2026-12-03
 

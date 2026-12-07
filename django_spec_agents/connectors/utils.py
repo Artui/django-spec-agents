@@ -4,6 +4,7 @@ from collections.abc import Awaitable, Callable
 from dataclasses import dataclass
 from typing import Any, Self, TypeAlias
 
+import anyio
 import httpx2
 from pydantic_ai import RunContext
 from pydantic_ai.toolsets import AbstractToolset
@@ -56,7 +57,8 @@ class ClientOwningToolset(ConnectorToolset):
             return await super().__aenter__()
         except BaseException:
             if self.client is not None:
-                await self.client.aclose()
+                with anyio.CancelScope(shield=True):
+                    await self.client.aclose()
             raise
 
     async def __aexit__(self, *args: Any) -> bool | None:
@@ -65,4 +67,5 @@ class ClientOwningToolset(ConnectorToolset):
             return await super().__aexit__(*args)
         finally:
             if not self._entries and self.client is not None:
-                await self.client.aclose()
+                with anyio.CancelScope(shield=True):
+                    await self.client.aclose()

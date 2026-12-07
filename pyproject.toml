@@ -44,6 +44,9 @@ dependencies = [
     # and ``DeferredToolResults.answered_by``; 2.69 is the one the [harness] extra's
     # floor pins, and it moves with that floor.
     "pydantic-ai-slim>=2.69,<3",
+    # A connector toolset shields its client's close from a cancellation with an anyio
+    # scope; the floor is the one pydantic-ai-slim 2.69 requires.
+    "anyio>=4.7",
     # The schema derivation imports pydantic and pydantic_core itself, so it is
     # declared rather than left to arrive through pydantic-ai-slim. The floor is
     # the one pydantic-ai-slim 2.69 requires; nothing here needs a newer one.
