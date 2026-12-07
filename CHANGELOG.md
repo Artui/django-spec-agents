@@ -10,12 +10,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Added
 
 - **A connector's view calls its own connector's tools, app-only ones included.**
-  `ConnectorToolset.call_tool_for_view(name, arguments, audit_logger=..., answered_by=None)`
+  `ConnectorToolset.call_tool_for_view(name, arguments, audit_logger=..., answered_by=None,
+  organization_id=None, ip_address=None)`
   refuses, with `ConnectorViewRefusedError`, a tool the connector does not allow, one not
   in the approved snapshot or changed since, one not visible to apps, an `answered_by`
   mark, a call past `call_timeout` and a result over `max_result_bytes`. Otherwise it
   delegates to `MCPToolset.call_tool_for_app`. A stored always-allow never applies. Each
-  call is audited with `AuditEvent.started_by="view"`. The new `list_connector_tools`
+  call is audited with `AuditEvent.started_by="view"`, as a failure when the result's
+  `isError` is set; a logger that raises is logged and its event dropped. The new `list_connector_tools`
   returns a server's model tools and its app-only tools (`_meta.ui.visibility` is
   `["app"]`) apart. `ApprovedTool.app_only` marks an app-only entry and is part of the
   match. An app-only tool is never offered to a model run, nor named to it as

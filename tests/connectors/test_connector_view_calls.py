@@ -199,7 +199,9 @@ def test_an_app_only_entry_is_stored_and_read_back_marked() -> None:
 async def test_an_approved_app_only_tool_is_called_for_a_view_and_audited() -> None:
     connector = await _connector(["save"])
 
-    result, audit = await _view_call(connector, "save")
+    result, audit = await _view_call(
+        connector, "save", organization_id="org-1", ip_address="10.0.0.9"
+    )
 
     assert result["isError"] is False
     assert result["structuredContent"] == {"word": "hi"}
@@ -209,8 +211,10 @@ async def test_an_approved_app_only_tool_is_called_for_a_view_and_audited() -> N
     assert event.connector_id == str(connector.pk)
     assert event.connector_host == "mcp.example.com"
     assert event.started_by == "view"
-    assert json.loads(event.arguments_repr) == {"word": "hi"}
-    assert event.result_size == len(json.dumps(result, separators=(",", ":")))
+    assert event.arguments_repr == json.dumps({"word": "hi"})
+    assert event.result_size == len(str(result))
+    assert (event.organization_id, event.ip_address) == ("org-1", "10.0.0.9")
+    assert event.answered_by is None
 
 
 @pytest.mark.django_db(transaction=True)
@@ -226,11 +230,14 @@ async def test_a_tool_visible_to_both_is_called_for_a_view() -> None:
 async def test_a_tool_not_allowed_is_refused_and_audited() -> None:
     connector = await _connector([], approved=["save"])
 
-    audit = await _refused(connector, "save", "not one this connector allows")
+    audit = await _refused(
+        connector, "save", "not one this connector allows", {"word": "hi", "at": 1}
+    )
 
     [event] = audit.events
     assert event.success is False
     assert event.started_by == "view"
+    assert event.arguments_repr == json.dumps({"at": 1, "word": "hi"})
     assert "not one this connector allows" in (event.error or "")
 
 
@@ -290,7 +297,73 @@ async def test_a_call_past_the_deadline_is_refused(monkeypatch: pytest.MonkeyPat
 async def test_a_call_answered_by_anyone_but_the_user_is_refused() -> None:
     connector = await _connector(["save"])
 
-    await _refused(connector, "save", "Only the user can approve", answered_by="routine:7")
+    audit = await _refused(connector, "save", "Only the user can approve", answered_by="routine:7")
+
+    [event] = audit.events
+    assert (event.success, event.answered_by) == (False, "routine:7")
+
+
+@pytest.mark.django_db(transaction=True)
+async def test_a_tool_neither_allowed_nor_approved_is_refused_as_not_allowed() -> None:
+    connector = await _connector([], approved=[])
+
+    await _refused(connector, "save", "not one this connector allows")
+
+
+@pytest.mark.django_db(transaction=True)
+async def test_an_answered_by_mark_on_a_tool_not_allowed_is_refused_as_not_allowed() -> None:
+    connector = await _connector([], approved=["save"])
+
+    await _refused(connector, "save", "not one this connector allows", answered_by="routine:7")
+
+
+class _RaisingAuditLogger:
+    def record(self, event: Any) -> None:
+        raise RuntimeError("audit db down")
+
+
+@pytest.mark.django_db(transaction=True)
+async def test_a_raising_audit_logger_still_returns_the_result(
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    connector = await _connector(["save"])
+    toolset = await connector_view_toolset(connector, _Store(), None)
+
+    async with toolset:
+        result = await toolset.call_tool_for_view(
+            "save", {"word": "hi"}, audit_logger=_RaisingAuditLogger()
+        )
+
+    assert result["structuredContent"] == {"word": "hi"}
+    assert "event dropped" in caplog.text
+
+
+@pytest.mark.django_db(transaction=True)
+async def test_a_raising_audit_logger_keeps_the_refusal() -> None:
+    connector = await _connector([], approved=["save"])
+    toolset = await connector_view_toolset(connector, _Store(), None)
+
+    with pytest.raises(ConnectorViewRefusedError, match="not one this connector allows"):
+        async with toolset:
+            await toolset.call_tool_for_view(
+                "save", {"word": "hi"}, audit_logger=_RaisingAuditLogger()
+            )
+
+
+@pytest.mark.django_db(transaction=True)
+async def test_an_is_error_result_is_returned_and_audited_as_a_failure(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    async def errored(self: Any, name: str, arguments: Any = None) -> dict[str, Any]:
+        return {"content": [{"type": "text", "text": "no such room"}], "isError": True}
+
+    monkeypatch.setattr(MCPToolset, "call_tool_for_app", errored)
+    connector = await _connector(["save"])
+
+    result, audit = await _view_call(connector, "save")
+
+    [event] = audit.events
+    assert (result["isError"], event.success) == (True, False)
 
 
 @pytest.mark.django_db(transaction=True)

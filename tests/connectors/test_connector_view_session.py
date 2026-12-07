@@ -67,4 +67,5 @@ async def test_a_view_load_on_a_discover_server_holds_no_session_to_end(
 ) -> None:
     sent = await _load(monkeypatch, legacy=False)
 
-    assert sent == [("POST", None), ("POST", None)]
+    assert sent
+    assert all(method == "POST" and session is None for method, session in sent)

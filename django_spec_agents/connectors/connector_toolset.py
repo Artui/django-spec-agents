@@ -3,6 +3,7 @@ from __future__ import annotations
 import asyncio
 import base64
 import binascii
+import json
 import logging
 import re
 import time
@@ -176,6 +177,8 @@ class ConnectorToolset(WrapperToolset[Any]):
         *,
         audit_logger: AuditLogger,
         answered_by: str | None = None,
+        organization_id: str | None = None,
+        ip_address: str | None = None,
     ) -> dict[str, Any]:
         """Call the server's tool `name` for this connector's view: the MCP `CallToolResult`.
 
@@ -184,16 +187,18 @@ class ConnectorToolset(WrapperToolset[Any]):
         an `answered_by` mark (a person answers a view's consent card), then a server slower
         than `call_timeout` or a result over `max_result_bytes`, never truncated. An
         always-allow never applies: the person's consent card is the approval. Each call,
-        refused or not, is audited as `started_by="view"`.
+        refused or not, is audited as `started_by="view"` with `organization_id`, `ip_address`
+        and `answered_by`; a result whose `isError` is set is audited as a failure. A logger
+        that raises is logged and its event dropped, as on a run.
         """
+        audit = _ViewAudit(audit_logger, answered_by, organization_id, ip_address)
         started = time.perf_counter()
-        result: dict[str, Any] | None = None
         try:
             result = await self._call_for_view(name, arguments, answered_by)
         except Exception as error:
-            self._audit_view_call(audit_logger, name, arguments, started, error=error)
+            self._audit_view_call(audit, name, arguments, started, error=error)
             raise
-        self._audit_view_call(audit_logger, name, arguments, started, result=result)
+        self._audit_view_call(audit, name, arguments, started, result=result)
         return result
 
     async def _call_for_view(
@@ -233,7 +238,7 @@ class ConnectorToolset(WrapperToolset[Any]):
 
     def _audit_view_call(
         self,
-        logger: AuditLogger,
+        audit: _ViewAudit,
         name: str,
         arguments: Any,
         started: float,
@@ -241,19 +246,28 @@ class ConnectorToolset(WrapperToolset[Any]):
         result: dict[str, Any] | None = None,
         error: Exception | None = None,
     ) -> None:
-        logger.record(
-            AuditEvent(
-                tool_name=self.tool_name(name),
-                arguments_repr=to_json(arguments, fallback=str).decode(),
-                duration_ms=(time.perf_counter() - started) * 1000,
-                success=error is None,
-                error=None if error is None else f"{type(error).__name__}: {error}",
-                result_size=None if result is None else len(to_json(result)),
-                connector_id=self.connector_id,
-                connector_host=self.host,
-                started_by="view",
-            )
+        event = AuditEvent(
+            tool_name=self.tool_name(name),
+            arguments_repr=json.dumps(arguments, default=str, sort_keys=True),
+            duration_ms=(time.perf_counter() - started) * 1000,
+            success=error is None and not (result or {}).get("isError"),
+            error=None if error is None else f"{type(error).__name__}: {error}",
+            result_size=None if result is None else len(str(result)),
+            organization_id=audit.organization_id,
+            ip_address=audit.ip_address,
+            answered_by=audit.answered_by,
+            connector_id=self.connector_id,
+            connector_host=self.host,
+            started_by="view",
         )
+        try:
+            audit.logger.record(event)
+        except Exception:
+            logger.exception(
+                "audit logger %r raised while recording %r; event dropped",
+                type(audit.logger).__name__,
+                event.tool_name,
+            )
 
     def _view_item(self, uri: str, contents: list[dict[str, Any]]) -> dict[str, Any]:
         if len(contents) != 1:
@@ -375,6 +389,14 @@ def _view_html(uri: str, item: dict[str, Any]) -> bytes:
     if not isinstance(item.get("text"), str):
         raise ConnectorViewRefusedError(f"{uri!r} answered neither text nor a blob.")
     return item["text"].encode()
+
+
+@dataclass(frozen=True)
+class _ViewAudit:
+    logger: AuditLogger
+    answered_by: str | None
+    organization_id: str | None
+    ip_address: str | None
 
 
 __all__ = ["ConnectorToolset"]

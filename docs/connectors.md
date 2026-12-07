@@ -278,7 +278,8 @@ Each toolset:
   run, which asks `store.get` under `credential_user(connector, ctx.deps.user)` and
   refreshes a token pair first, so every run opens its own MCP session with its own
   user's credential; a `None` credential connects with none, which is what a public
-  server needs;
+  server needs (a view load differs: only a `shared_credential` connector loads a view
+  with none, see [Views](#views));
 - is a template built by `connector_server_toolset(connector, auth)` that never connects;
 - connects each run through a copy on a guarded client of that run's own, which the run's
   toolset closes when the run exits it, after a failed connect or a cancelled run too;
@@ -449,7 +450,12 @@ audit_logger=...)`**, never through the `MCPToolset` it wraps, on the toolset
 try:
     async with toolset:
         result = await toolset.call_tool_for_view(
-            name, arguments, audit_logger=audit_logger, answered_by=answered_by
+            name,
+            arguments,
+            audit_logger=audit_logger,
+            answered_by=answered_by,
+            organization_id=organization_id,  # what the run's audit carries, if any
+            ip_address=ip_address,
         )  # an MCP CallToolResult, camelCase keys, for the view as it is
 except ConnectorViewRefusedError as refused:
     ...  # the message names the rule or the limit
@@ -468,7 +474,8 @@ It refuses with a `ConnectorViewRefusedError`, checked in this order:
 
 A stored always-allow never applies: the consent card is the approval, every time. The
 call goes to pydantic-ai's `MCPToolset.call_tool_for_app`, so a server's `isError` result
-comes back as a result, and arguments that are not an object raise its `MCPError`.
+comes back as a result (audited as a failure), and arguments that are not an object raise
+its `MCPError`.
 
 ## Audit
 
@@ -477,5 +484,8 @@ Every connector call reaches the `AuditLogger` as any tool's does, with
 of its URL when the run was built); `LoggingAuditLogger` writes them as `connector=`
 and `connector_host=`. A call a view started through `call_tool_for_view` is recorded
 on the `audit_logger` it is passed, refused or not, with the same two fields and
-`AuditEvent.started_by="view"`; a model's call leaves it `None`. With no audit logger, or the `NullAuditLogger`, nothing is
-recorded, as for every other tool.
+`AuditEvent.started_by="view"`; a model's call leaves it `None`. Such an event also carries
+the `organization_id`, `ip_address` and `answered_by` the route passed, and its arguments
+and result size are measured as a run's are. A logger that raises is logged and its event
+dropped, as on a run, so the call's result or refusal still reaches the route. With no
+audit logger, or the `NullAuditLogger`, nothing is recorded, as for every other tool.
