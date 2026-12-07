@@ -384,10 +384,17 @@ again.
 `MCPToolset` it wraps, which reads any resource it is asked for:
 
 ```python
-from django_spec_agents.connectors import ConnectorViewRefusedError, connector_view_toolset
+from django_spec_agents.connectors import (
+    ConnectorNotConnectedError,
+    ConnectorViewRefusedError,
+    connector_view_toolset,
+)
 
 connector = ...  # one `policy.visible(request)` lists and is enabled, checked per request
-toolset = await connector_view_toolset(connector, store, request.user)
+try:
+    toolset = await connector_view_toolset(connector, store, request.user)
+except ConnectorNotConnectedError:
+    ...  # ask the member to connect; nothing was connected
 try:
     async with toolset:  # one MCP session; its client is closed on the way out
         result = await toolset.read_view(uri)  # an MCP ReadResourceResult, camelCase keys
@@ -396,7 +403,10 @@ except ConnectorViewRefusedError as refused:
 ```
 
 `connector_view_toolset` connects with what `connector_credential` resolves for the user,
-as a run does, through the same guarded, cookieless `connector_server_toolset`. The toolset
+as a run does, through the same guarded, cookieless `connector_server_toolset`. When the
+connector does not share a credential and the store holds none for the user, it raises
+`ConnectorNotConnectedError` (its `connector` attribute names it) before connecting, so
+the route needs no store read of its own; a shared connector connects with `None`. The toolset
 owns the client of that connection and closes it when its outermost `async with` exits,
 even when connecting failed, so it serves one view load: build a new one per request
 (entering it again raises `ConnectorViewRefusedError`). Read inside the `async with`: a

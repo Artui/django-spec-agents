@@ -21,6 +21,7 @@ from pydantic_ai.tools import ToolDefinition
 
 from django_spec_agents.connectors import (
     ConnectorLimits,
+    ConnectorNotConnectedError,
     ConnectorViewRefusedError,
     connector_view_toolset,
     snapshot_tool,
@@ -596,3 +597,33 @@ async def test_a_view_toolset_refuses_a_second_load(built: list[Any]) -> None:
     with pytest.raises(ConnectorViewRefusedError, match="closed its client when it exited"):
         async with toolset:
             ...
+
+
+class _EmptyStore(_Store):
+    async def get(self, connector: Any, user: Any) -> None:
+        return None
+
+
+@pytest.mark.django_db(transaction=True)
+async def test_a_per_member_view_with_no_stored_credential_raises_instead_of_connecting(
+    built: list[Any],
+) -> None:
+    connector = await _connector()
+
+    with pytest.raises(ConnectorNotConnectedError, match="remote") as raised:
+        await connector_view_toolset(connector, _EmptyStore(), None)
+
+    assert raised.value.connector is connector
+    assert built == []
+
+
+@pytest.mark.django_db(transaction=True)
+async def test_a_shared_view_with_no_stored_credential_still_loads(built: list[Any]) -> None:
+    connector = await _connector()
+    connector.shared_credential = True
+
+    toolset = await connector_view_toolset(connector, _EmptyStore(), None)
+    async with toolset:
+        [item] = (await toolset.read_view(VIEW))["contents"]
+
+    assert HTML in item["text"]

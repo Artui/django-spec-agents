@@ -7,6 +7,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Fixed
+
+- **`connector_view_toolset` raises `ConnectorNotConnectedError` when the member has not
+  connected.** A connector without `shared_credential` whose store holds nothing for the
+  user connected unauthenticated; it now raises the new exported error before building a
+  client, so a route reads the store once and answers "Connect" from the error. A shared
+  connector still connects with `None`.
+
 ## [0.35.0] — 2026-12-04
 
 ### Added

@@ -80,6 +80,10 @@ imports from `django_spec_agents.connectors`.
 
 ::: django_spec_agents.connectors.tool_schema_hash
 
+## `ConnectorNotConnectedError`
+
+::: django_spec_agents.connectors.ConnectorNotConnectedError
+
 ## `ConnectorUrlRefusedError`
 
 ::: django_spec_agents.connectors.ConnectorUrlRefusedError
