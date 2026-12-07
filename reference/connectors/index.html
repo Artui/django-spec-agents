@@ -1664,6 +1664,17 @@
   
 </li>
         
+          <li class="md-nav__item">
+  <a href="#django_spec_agents.connectors.ConnectorToolset.call_tool_for_view" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        call_tool_for_view
+      
+    </span>
+  </a>
+  
+</li>
+        
       </ul>
     </nav>
   
@@ -1898,6 +1909,45 @@
 </li>
       
         <li class="md-nav__item">
+  <a href="#list_connector_tools" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        list_connector_tools
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#django_spec_agents.connectors.list_connector_tools" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        list_connector_tools
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="list_connector_tools">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#django_spec_agents.connectors.list_connector_tools.list_connector_tools" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        list_connector_tools
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+      
+        <li class="md-nav__item">
   <a href="#approvedtool" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -1955,6 +2005,28 @@
         
       </ul>
     </nav>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#connectornotconnectederror" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        ConnectorNotConnectedError
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#django_spec_agents.connectors.ConnectorNotConnectedError" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        ConnectorNotConnectedError
+      
+    </span>
+  </a>
   
 </li>
       
@@ -3085,6 +3157,17 @@
   
 </li>
         
+          <li class="md-nav__item">
+  <a href="#django_spec_agents.connectors.ConnectorToolset.call_tool_for_view" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        call_tool_for_view
+      
+    </span>
+  </a>
+  
+</li>
+        
       </ul>
     </nav>
   
@@ -3319,6 +3402,45 @@
 </li>
       
         <li class="md-nav__item">
+  <a href="#list_connector_tools" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        list_connector_tools
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#django_spec_agents.connectors.list_connector_tools" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        list_connector_tools
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="list_connector_tools">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#django_spec_agents.connectors.list_connector_tools.list_connector_tools" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        list_connector_tools
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+      
+        <li class="md-nav__item">
   <a href="#approvedtool" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -3376,6 +3498,28 @@
         
       </ul>
     </nav>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#connectornotconnectederror" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        ConnectorNotConnectedError
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#django_spec_agents.connectors.ConnectorNotConnectedError" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        ConnectorNotConnectedError
+      
+    </span>
+  </a>
   
 </li>
       
@@ -3767,7 +3911,7 @@ allows no tool, not every tool; <code>approved_tools</code> is the snapshot the 
 
     <div class="doc doc-contents ">
 
-        <p>Replace the approved snapshot; the caller saves.</p>
+        <p>Replace the approved snapshot, writing unset <code>view_uri</code>/<code>app_only</code> as 0.35.0 did.</p>
 
 
     </div>
@@ -4790,6 +4934,46 @@ a static credential, as <code>connector_view_toolset</code> builds.</p>
 
 </div>
 
+<div class="doc doc-object doc-function">
+
+
+<h3 id="django_spec_agents.connectors.ConnectorToolset.call_tool_for_view" class="doc doc-heading">
+            <span class="doc doc-object-name doc-function-name">call_tool_for_view</span>
+
+
+  <span class="doc doc-labels">
+      <small class="doc doc-label doc-label-async"><code>async</code></small>
+  </span>
+
+<a href="#django_spec_agents.connectors.ConnectorToolset.call_tool_for_view" class="headerlink" title="Permanent link">&para;</a></h3>
+<div class="language-python doc-signature highlight"><pre><span></span><code><span id="__span-0-1"><a id="__codelineno-0-1" name="__codelineno-0-1" href="#__codelineno-0-1"></a><span class="nf">call_tool_for_view</span><span class="p">(</span>
+</span><span id="__span-0-2"><a id="__codelineno-0-2" name="__codelineno-0-2" href="#__codelineno-0-2"></a>    <span class="n">name</span><span class="p">:</span> <span class="nb">str</span><span class="p">,</span>
+</span><span id="__span-0-3"><a id="__codelineno-0-3" name="__codelineno-0-3" href="#__codelineno-0-3"></a>    <span class="n">arguments</span><span class="p">:</span> <span class="n">Any</span><span class="p">,</span>
+</span><span id="__span-0-4"><a id="__codelineno-0-4" name="__codelineno-0-4" href="#__codelineno-0-4"></a>    <span class="o">*</span><span class="p">,</span>
+</span><span id="__span-0-5"><a id="__codelineno-0-5" name="__codelineno-0-5" href="#__codelineno-0-5"></a>    <span class="n">audit_logger</span><span class="p">:</span> <span class="n">AuditLogger</span><span class="p">,</span>
+</span><span id="__span-0-6"><a id="__codelineno-0-6" name="__codelineno-0-6" href="#__codelineno-0-6"></a>    <span class="n">answered_by</span><span class="p">:</span> <span class="nb">str</span> <span class="o">|</span> <span class="kc">None</span> <span class="o">=</span> <span class="kc">None</span><span class="p">,</span>
+</span><span id="__span-0-7"><a id="__codelineno-0-7" name="__codelineno-0-7" href="#__codelineno-0-7"></a>    <span class="n">organization_id</span><span class="p">:</span> <span class="nb">str</span> <span class="o">|</span> <span class="kc">None</span> <span class="o">=</span> <span class="kc">None</span><span class="p">,</span>
+</span><span id="__span-0-8"><a id="__codelineno-0-8" name="__codelineno-0-8" href="#__codelineno-0-8"></a>    <span class="n">ip_address</span><span class="p">:</span> <span class="nb">str</span> <span class="o">|</span> <span class="kc">None</span> <span class="o">=</span> <span class="kc">None</span><span class="p">,</span>
+</span><span id="__span-0-9"><a id="__codelineno-0-9" name="__codelineno-0-9" href="#__codelineno-0-9"></a><span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">dict</span><span class="p">[</span><span class="nb">str</span><span class="p">,</span> <span class="n">Any</span><span class="p">]</span>
+</span></code></pre></div>
+
+    <div class="doc doc-contents ">
+
+        <p>Call the server's tool <code>name</code> for this connector's view: the MCP <code>CallToolResult</code>.</p>
+<p>Refused with <code>ConnectorViewRefusedError</code>, in order: a tool this connector does not
+allow, one the user has not approved or that changed since, one not visible to apps,
+an <code>answered_by</code> mark (a person answers a view's consent card), then a server slower
+than <code>call_timeout</code> or a result over <code>max_result_bytes</code>, never truncated. An
+always-allow never applies: the person's consent card is the approval. Each call,
+refused or not, is audited as <code>started_by="view"</code> with <code>organization_id</code>, <code>ip_address</code>
+and <code>answered_by</code>; a result whose <code>isError</code> is set is audited as a failure. A logger
+that raises is logged and its event dropped, as on a run.</p>
+
+
+    </div>
+
+</div>
+
 
 
   </div>
@@ -4929,7 +5113,9 @@ pair is refreshed and saved back first. The caller checks, on every request,
 that the connector is one <code>policy.visible</code> lists and is enabled. The toolset owns its
 connection's client and closes it when its outermost <code>async with</code> exits, so it serves
 one view load: enter it, read, and build a new one for the next load; entering it again
-raises <code>ConnectorViewRefusedError</code>.</p>
+raises <code>ConnectorViewRefusedError</code>. A connector without <code>shared_credential</code> whose store
+holds nothing for <code>user</code> raises <code>ConnectorNotConnectedError</code> before connecting; a shared
+one connects with <code>None</code>, as a public server needs no credential.</p>
 
 
     </div>
@@ -5043,6 +5229,7 @@ raises <code>ConnectorViewRefusedError</code>.</p>
     <div class="doc doc-contents ">
 
         <p>A server tool, as an <code>MCPToolset</code> lists it, as the snapshot entry a run compares against.</p>
+<p><code>app_only</code> marks a tool visible to apps and not the model; one visible to no one is not.</p>
 
 
     </div>
@@ -5218,6 +5405,73 @@ transport of that name's own, so a name that rebinds after the check cannot move
 
     </div>
 
+</div><h2 id="list_connector_tools"><code>list_connector_tools</code><a class="headerlink" href="#list_connector_tools" title="Permanent link">&para;</a></h2>
+
+
+<div class="doc doc-object doc-module">
+
+
+
+<h2 id="django_spec_agents.connectors.list_connector_tools" class="doc doc-heading">
+            <span class="doc doc-object-name doc-module-name">list_connector_tools</span>
+
+
+<a href="#django_spec_agents.connectors.list_connector_tools" class="headerlink" title="Permanent link">&para;</a></h2>
+
+    <div class="doc doc-contents first">
+
+
+
+
+
+
+
+
+
+
+<div class="doc doc-children">
+
+
+
+
+
+
+
+
+
+
+<div class="doc doc-object doc-function">
+
+
+<h3 id="django_spec_agents.connectors.list_connector_tools.list_connector_tools" class="doc doc-heading">
+            <span class="doc doc-object-name doc-function-name">list_connector_tools</span>
+
+
+  <span class="doc doc-labels">
+      <small class="doc doc-label doc-label-async"><code>async</code></small>
+  </span>
+
+<a href="#django_spec_agents.connectors.list_connector_tools.list_connector_tools" class="headerlink" title="Permanent link">&para;</a></h3>
+<div class="language-python doc-signature highlight"><pre><span></span><code><span id="__span-0-1"><a id="__codelineno-0-1" name="__codelineno-0-1" href="#__codelineno-0-1"></a><span class="nf">list_connector_tools</span><span class="p">(</span>
+</span><span id="__span-0-2"><a id="__codelineno-0-2" name="__codelineno-0-2" href="#__codelineno-0-2"></a>    <span class="n">toolset</span><span class="p">:</span> <span class="n">Any</span><span class="p">,</span>
+</span><span id="__span-0-3"><a id="__codelineno-0-3" name="__codelineno-0-3" href="#__codelineno-0-3"></a><span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">tuple</span><span class="p">[</span><span class="nb">tuple</span><span class="p">[</span><span class="n">ToolDefinition</span><span class="p">,</span> <span class="o">...</span><span class="p">],</span> <span class="nb">tuple</span><span class="p">[</span><span class="n">ToolDefinition</span><span class="p">,</span> <span class="o">...</span><span class="p">]]</span>
+</span></code></pre></div>
+
+    <div class="doc doc-contents ">
+
+        <p>An <code>MCPToolset</code>'s model tools and app-only tools, apart, each as <code>snapshot_tool</code> reads it.</p>
+
+
+    </div>
+
+</div>
+
+
+
+  </div>
+
+    </div>
+
 </div><h2 id="approvedtool"><code>ApprovedTool</code><a class="headerlink" href="#approvedtool" title="Permanent link">&para;</a></h2>
 
 
@@ -5240,8 +5494,8 @@ transport of that name's own, so a name that rebinds after the check cannot move
 
 
 
-        <p>A server tool as the user approved it: its name, <code>tool_schema_hash</code> and view.</p>
-<p><code>view_uri</code> is the <code>ui://</code> view approved with it, <code>None</code> before views; it never decides a match.</p>
+        <p>A server tool as the user approved it: its name, <code>tool_schema_hash</code>, view and audience.</p>
+<p><code>view_uri</code> is its <code>ui://</code> view (<code>None</code> before views, never matched); <code>app_only</code>, a view's tool.</p>
 
 
 
@@ -5331,6 +5585,55 @@ transport of that name's own, so a name that rebinds after the check cannot move
 
     </div>
 
+</div><h2 id="connectornotconnectederror"><code>ConnectorNotConnectedError</code><a class="headerlink" href="#connectornotconnectederror" title="Permanent link">&para;</a></h2>
+
+
+<div class="doc doc-object doc-class">
+
+
+
+<h2 id="django_spec_agents.connectors.ConnectorNotConnectedError" class="doc doc-heading">
+            <span class="doc doc-object-name doc-class-name">ConnectorNotConnectedError</span>
+
+
+<a href="#django_spec_agents.connectors.ConnectorNotConnectedError" class="headerlink" title="Permanent link">&para;</a></h2>
+
+
+    <div class="doc doc-contents first">
+            <p class="doc doc-class-bases">
+              Bases: <code><span title="Exception">Exception</span></code></p>
+
+
+
+        <p>The member has not connected a connector that needs their own credential.</p>
+
+
+
+
+
+
+
+
+
+
+
+<div class="doc doc-children">
+
+
+
+
+
+
+
+
+
+
+
+
+  </div>
+
+    </div>
+
 </div><h2 id="connectorurlrefusederror"><code>ConnectorUrlRefusedError</code><a class="headerlink" href="#connectorurlrefusederror" title="Permanent link">&para;</a></h2>
 
 
@@ -5383,7 +5686,7 @@ transport of that name's own, so a name that rebinds after the check cannot move
 
 
 
-        <p><code>ConnectorToolset.read_view</code> refused a view; the message names the rule or limit it broke.</p>
+        <p><code>read_view</code> or <code>call_tool_for_view</code> refused a view's request; the message names the rule.</p>
 
 
 

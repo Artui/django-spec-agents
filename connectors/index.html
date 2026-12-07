@@ -792,6 +792,23 @@
     </span>
   </a>
   
+    <nav class="md-nav" aria-label="Views">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#a-view-calls-its-own-connectors-tools" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        A view calls its own connector's tools
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
 </li>
       
         <li class="md-nav__item">
@@ -1639,6 +1656,23 @@
     </span>
   </a>
   
+    <nav class="md-nav" aria-label="Views">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#a-view-calls-its-own-connectors-tools" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        A view calls its own connector's tools
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
 </li>
       
         <li class="md-nav__item">
@@ -1943,7 +1977,8 @@ run already offers (the registry, the <code>[mcp]</code> bridge, specs, attachme
   run, which asks <code>store.get</code> under <code>credential_user(connector, ctx.deps.user)</code> and
   refreshes a token pair first, so every run opens its own MCP session with its own
   user's credential; a <code>None</code> credential connects with none, which is what a public
-  server needs;</li>
+  server needs (a view load differs: only a <code>shared_credential</code> connector loads a view
+  with none, see <a href="#views">Views</a>);</li>
 <li>is a template built by <code>connector_server_toolset(connector, auth)</code> that never connects;</li>
 <li>connects each run through a copy on a guarded client of that run's own, which the run's
   toolset closes when the run exits it, after a failed connect or a cancelled run too;</li>
@@ -2032,18 +2067,28 @@ working as a plain result. No connector shows a view until an editor approves it
 again.</p>
 <p><strong>A route reads a view through <code>ConnectorToolset.read_view(uri)</code></strong>, never through the
 <code>MCPToolset</code> it wraps, which reads any resource it is asked for:</p>
-<div class="language-python highlight"><pre><span></span><code><span id="__span-7-1"><a id="__codelineno-7-1" name="__codelineno-7-1" href="#__codelineno-7-1"></a><span class="kn">from</span><span class="w"> </span><span class="nn">django_spec_agents.connectors</span><span class="w"> </span><span class="kn">import</span> <span class="n">ConnectorViewRefusedError</span><span class="p">,</span> <span class="n">connector_view_toolset</span>
-</span><span id="__span-7-2"><a id="__codelineno-7-2" name="__codelineno-7-2" href="#__codelineno-7-2"></a>
-</span><span id="__span-7-3"><a id="__codelineno-7-3" name="__codelineno-7-3" href="#__codelineno-7-3"></a><span class="n">connector</span> <span class="o">=</span> <span class="o">...</span>  <span class="c1"># one `policy.visible(request)` lists and is enabled, checked per request</span>
-</span><span id="__span-7-4"><a id="__codelineno-7-4" name="__codelineno-7-4" href="#__codelineno-7-4"></a><span class="n">toolset</span> <span class="o">=</span> <span class="k">await</span> <span class="n">connector_view_toolset</span><span class="p">(</span><span class="n">connector</span><span class="p">,</span> <span class="n">store</span><span class="p">,</span> <span class="n">request</span><span class="o">.</span><span class="n">user</span><span class="p">)</span>
-</span><span id="__span-7-5"><a id="__codelineno-7-5" name="__codelineno-7-5" href="#__codelineno-7-5"></a><span class="k">try</span><span class="p">:</span>
-</span><span id="__span-7-6"><a id="__codelineno-7-6" name="__codelineno-7-6" href="#__codelineno-7-6"></a>    <span class="k">async</span> <span class="k">with</span> <span class="n">toolset</span><span class="p">:</span>  <span class="c1"># one MCP session; its client is closed on the way out</span>
-</span><span id="__span-7-7"><a id="__codelineno-7-7" name="__codelineno-7-7" href="#__codelineno-7-7"></a>        <span class="n">result</span> <span class="o">=</span> <span class="k">await</span> <span class="n">toolset</span><span class="o">.</span><span class="n">read_view</span><span class="p">(</span><span class="n">uri</span><span class="p">)</span>  <span class="c1"># an MCP ReadResourceResult, camelCase keys</span>
-</span><span id="__span-7-8"><a id="__codelineno-7-8" name="__codelineno-7-8" href="#__codelineno-7-8"></a><span class="k">except</span> <span class="n">ConnectorViewRefusedError</span> <span class="k">as</span> <span class="n">refused</span><span class="p">:</span>
-</span><span id="__span-7-9"><a id="__codelineno-7-9" name="__codelineno-7-9" href="#__codelineno-7-9"></a>    <span class="o">...</span>  <span class="c1"># the message names the rule or the limit</span>
+<div class="language-python highlight"><pre><span></span><code><span id="__span-7-1"><a id="__codelineno-7-1" name="__codelineno-7-1" href="#__codelineno-7-1"></a><span class="kn">from</span><span class="w"> </span><span class="nn">django_spec_agents.connectors</span><span class="w"> </span><span class="kn">import</span> <span class="p">(</span>
+</span><span id="__span-7-2"><a id="__codelineno-7-2" name="__codelineno-7-2" href="#__codelineno-7-2"></a>    <span class="n">ConnectorNotConnectedError</span><span class="p">,</span>
+</span><span id="__span-7-3"><a id="__codelineno-7-3" name="__codelineno-7-3" href="#__codelineno-7-3"></a>    <span class="n">ConnectorViewRefusedError</span><span class="p">,</span>
+</span><span id="__span-7-4"><a id="__codelineno-7-4" name="__codelineno-7-4" href="#__codelineno-7-4"></a>    <span class="n">connector_view_toolset</span><span class="p">,</span>
+</span><span id="__span-7-5"><a id="__codelineno-7-5" name="__codelineno-7-5" href="#__codelineno-7-5"></a><span class="p">)</span>
+</span><span id="__span-7-6"><a id="__codelineno-7-6" name="__codelineno-7-6" href="#__codelineno-7-6"></a>
+</span><span id="__span-7-7"><a id="__codelineno-7-7" name="__codelineno-7-7" href="#__codelineno-7-7"></a><span class="n">connector</span> <span class="o">=</span> <span class="o">...</span>  <span class="c1"># one `policy.visible(request)` lists and is enabled, checked per request</span>
+</span><span id="__span-7-8"><a id="__codelineno-7-8" name="__codelineno-7-8" href="#__codelineno-7-8"></a><span class="k">try</span><span class="p">:</span>
+</span><span id="__span-7-9"><a id="__codelineno-7-9" name="__codelineno-7-9" href="#__codelineno-7-9"></a>    <span class="n">toolset</span> <span class="o">=</span> <span class="k">await</span> <span class="n">connector_view_toolset</span><span class="p">(</span><span class="n">connector</span><span class="p">,</span> <span class="n">store</span><span class="p">,</span> <span class="n">request</span><span class="o">.</span><span class="n">user</span><span class="p">)</span>
+</span><span id="__span-7-10"><a id="__codelineno-7-10" name="__codelineno-7-10" href="#__codelineno-7-10"></a><span class="k">except</span> <span class="n">ConnectorNotConnectedError</span><span class="p">:</span>
+</span><span id="__span-7-11"><a id="__codelineno-7-11" name="__codelineno-7-11" href="#__codelineno-7-11"></a>    <span class="o">...</span>  <span class="c1"># ask the member to connect; nothing was connected</span>
+</span><span id="__span-7-12"><a id="__codelineno-7-12" name="__codelineno-7-12" href="#__codelineno-7-12"></a><span class="k">try</span><span class="p">:</span>
+</span><span id="__span-7-13"><a id="__codelineno-7-13" name="__codelineno-7-13" href="#__codelineno-7-13"></a>    <span class="k">async</span> <span class="k">with</span> <span class="n">toolset</span><span class="p">:</span>  <span class="c1"># one MCP session; its client is closed on the way out</span>
+</span><span id="__span-7-14"><a id="__codelineno-7-14" name="__codelineno-7-14" href="#__codelineno-7-14"></a>        <span class="n">result</span> <span class="o">=</span> <span class="k">await</span> <span class="n">toolset</span><span class="o">.</span><span class="n">read_view</span><span class="p">(</span><span class="n">uri</span><span class="p">)</span>  <span class="c1"># an MCP ReadResourceResult, camelCase keys</span>
+</span><span id="__span-7-15"><a id="__codelineno-7-15" name="__codelineno-7-15" href="#__codelineno-7-15"></a><span class="k">except</span> <span class="n">ConnectorViewRefusedError</span> <span class="k">as</span> <span class="n">refused</span><span class="p">:</span>
+</span><span id="__span-7-16"><a id="__codelineno-7-16" name="__codelineno-7-16" href="#__codelineno-7-16"></a>    <span class="o">...</span>  <span class="c1"># the message names the rule or the limit</span>
 </span></code></pre></div>
 <p><code>connector_view_toolset</code> connects with what <code>connector_credential</code> resolves for the user,
-as a run does, through the same guarded, cookieless <code>connector_server_toolset</code>. The toolset
+as a run does, through the same guarded, cookieless <code>connector_server_toolset</code>. When the
+connector does not share a credential and the store holds none for the user, it raises
+<code>ConnectorNotConnectedError</code> (its <code>connector</code> attribute names it) before connecting, so
+the route needs no store read of its own; a shared connector connects with <code>None</code>. The toolset
 owns the client of that connection and closes it when its outermost <code>async with</code> exits,
 even when connecting failed, so it serves one view load: build a new one per request
 (entering it again raises <code>ConnectorViewRefusedError</code>). Read inside the <code>async with</code>: a
@@ -2058,14 +2103,63 @@ toolset read without entering it works, but nothing closes its client.
 <li>a server that has not answered within <code>view_timeout</code>.</li>
 </ul>
 <p>The item's <code>_meta.ui</code> (its CSP, permissions and border preference) falls back to the
-resource's entry in the server's listing. A view is read-only: no tool call reaches a
-connector from its view.</p>
+resource's entry in the server's listing.</p>
+<h3 id="a-view-calls-its-own-connectors-tools">A view calls its own connector's tools<a class="headerlink" href="#a-view-calls-its-own-connectors-tools" title="Permanent link">&para;</a></h3>
+<p>A view may call back the tools of the connector that drew it, each one listed, toggled
+and approved like any other, and each call asked of the person in the view's consent card.
+That includes <strong>app-only tools</strong>, whose <code>_meta.ui.visibility</code> is <code>["app"]</code>: a server
+offers them to its view and never to the model.</p>
+<p><strong>Listing.</strong> <code>list_connector_tools(toolset)</code> returns the server's model tools and its
+app-only tools apart, as <code>ToolDefinition</code>s read from the <code>MCPToolset</code>'s raw listing, so
+an editor's Test can show the app-only ones in a section of their own. <code>MCPToolset.get_tools</code>
+lists only the tools a model may see, so it never shows them. <code>snapshot_tool</code> marks an
+app-only tool's entry with <code>ApprovedTool.app_only</code>, which is part of the match: a tool that
+moves between the model and its view reads as changed. <code>set_approved_tools</code> stores
+<code>app_only</code> only when it is true, so a snapshot stored by 0.35.0 loads and saves unchanged.</p>
+<p><strong>An app-only tool never reaches a model run</strong>, even approved: the run neither offers it
+nor names it among the approved tools it is missing.</p>
+<p><strong>A route calls through <code>ConnectorToolset.call_tool_for_view(name, arguments,
+audit_logger=...)</code></strong>, never through the <code>MCPToolset</code> it wraps, on the toolset
+<code>connector_view_toolset</code> builds for the request:</p>
+<div class="language-python highlight"><pre><span></span><code><span id="__span-8-1"><a id="__codelineno-8-1" name="__codelineno-8-1" href="#__codelineno-8-1"></a><span class="k">try</span><span class="p">:</span>
+</span><span id="__span-8-2"><a id="__codelineno-8-2" name="__codelineno-8-2" href="#__codelineno-8-2"></a>    <span class="k">async</span> <span class="k">with</span> <span class="n">toolset</span><span class="p">:</span>
+</span><span id="__span-8-3"><a id="__codelineno-8-3" name="__codelineno-8-3" href="#__codelineno-8-3"></a>        <span class="n">result</span> <span class="o">=</span> <span class="k">await</span> <span class="n">toolset</span><span class="o">.</span><span class="n">call_tool_for_view</span><span class="p">(</span>
+</span><span id="__span-8-4"><a id="__codelineno-8-4" name="__codelineno-8-4" href="#__codelineno-8-4"></a>            <span class="n">name</span><span class="p">,</span>
+</span><span id="__span-8-5"><a id="__codelineno-8-5" name="__codelineno-8-5" href="#__codelineno-8-5"></a>            <span class="n">arguments</span><span class="p">,</span>
+</span><span id="__span-8-6"><a id="__codelineno-8-6" name="__codelineno-8-6" href="#__codelineno-8-6"></a>            <span class="n">audit_logger</span><span class="o">=</span><span class="n">audit_logger</span><span class="p">,</span>
+</span><span id="__span-8-7"><a id="__codelineno-8-7" name="__codelineno-8-7" href="#__codelineno-8-7"></a>            <span class="n">answered_by</span><span class="o">=</span><span class="n">answered_by</span><span class="p">,</span>
+</span><span id="__span-8-8"><a id="__codelineno-8-8" name="__codelineno-8-8" href="#__codelineno-8-8"></a>            <span class="n">organization_id</span><span class="o">=</span><span class="n">organization_id</span><span class="p">,</span>  <span class="c1"># what the run's audit carries, if any</span>
+</span><span id="__span-8-9"><a id="__codelineno-8-9" name="__codelineno-8-9" href="#__codelineno-8-9"></a>            <span class="n">ip_address</span><span class="o">=</span><span class="n">ip_address</span><span class="p">,</span>
+</span><span id="__span-8-10"><a id="__codelineno-8-10" name="__codelineno-8-10" href="#__codelineno-8-10"></a>        <span class="p">)</span>  <span class="c1"># an MCP CallToolResult, camelCase keys, for the view as it is</span>
+</span><span id="__span-8-11"><a id="__codelineno-8-11" name="__codelineno-8-11" href="#__codelineno-8-11"></a><span class="k">except</span> <span class="n">ConnectorViewRefusedError</span> <span class="k">as</span> <span class="n">refused</span><span class="p">:</span>
+</span><span id="__span-8-12"><a id="__codelineno-8-12" name="__codelineno-8-12" href="#__codelineno-8-12"></a>    <span class="o">...</span>  <span class="c1"># the message names the rule or the limit</span>
+</span></code></pre></div>
+<p>It refuses with a <code>ConnectorViewRefusedError</code>, checked in this order:</p>
+<ul>
+<li>a tool the connector does not allow;</li>
+<li>a tool the user has not approved, or one whose live listing no longer matches its
+  approved entry (its description, input schema or audience changed, or it is gone);</li>
+<li>a tool not visible to apps (<code>_meta.ui.visibility</code> without <code>"app"</code>);</li>
+<li>an <code>answered_by</code> mark: only the person approves a call a view started;</li>
+<li>a server that has not answered within <code>call_timeout</code>;</li>
+<li>a result over <code>max_result_bytes</code>, measured as the JSON the view receives, never
+  truncated.</li>
+</ul>
+<p>A stored always-allow never applies: the consent card is the approval, every time. The
+call goes to pydantic-ai's <code>MCPToolset.call_tool_for_app</code>, so a server's <code>isError</code> result
+comes back as a result (audited as a failure), and arguments that are not an object raise
+its <code>MCPError</code>.</p>
 <h2 id="audit">Audit<a class="headerlink" href="#audit" title="Permanent link">&para;</a></h2>
 <p>Every connector call reaches the <code>AuditLogger</code> as any tool's does, with
 <code>AuditEvent.connector_id</code> (the connector's primary key) and <code>connector_host</code> (the host
 of its URL when the run was built); <code>LoggingAuditLogger</code> writes them as <code>connector=</code>
-and <code>connector_host=</code>. With no audit logger, or the <code>NullAuditLogger</code>, nothing is
-recorded, as for every other tool.</p>
+and <code>connector_host=</code>. A call a view started through <code>call_tool_for_view</code> is recorded
+on the <code>audit_logger</code> it is passed, refused or not, with the same two fields and
+<code>AuditEvent.started_by="view"</code>; a model's call leaves it <code>None</code>. Such an event also carries
+the <code>organization_id</code>, <code>ip_address</code> and <code>answered_by</code> the route passed, and its arguments
+and result size are measured as a run's are. A logger that raises is logged and its event
+dropped, as on a run, so the call's result or refusal still reaches the route. With no
+audit logger, or the <code>NullAuditLogger</code>, nothing is recorded, as for every other tool.</p>
 
 
 
