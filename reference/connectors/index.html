@@ -23,7 +23,7 @@
       
       
       <link rel="icon" href="../../assets/images/favicon.png">
-      <meta name="generator" content="mkdocs-1.6.1, mkdocs-material-9.8.1">
+      <meta name="generator" content="mkdocs-1.6.1, mkdocs-material-9.8.2">
     
     
       
@@ -4392,9 +4392,10 @@ connector the caller sees, each run connecting as its user.</p>
 does, whose id is <code>connector-&lt;pk&gt;</code>, never derived from the URL. Its <code>auth</code> is
 <code>connector_auth</code>: the credential <code>store</code> holds for the run's <code>ctx.deps.user</code>, or for
 <code>None</code> on a <code>shared_credential</code> connector, a token pair refreshed and saved back first,
-so every run opens its own session; a <code>None</code> credential connects with none. Each
-connector has its own client, whose transport refuses an address the model's
-<code>url_policy</code> refuses at connect time. Server instructions are left out.</p>
+so every run opens its own session; a <code>None</code> credential connects with none. Each run
+connects on a client of its own, whose transport refuses an address the model's
+<code>url_policy</code> refuses at connect time, closed when the run's toolset exits, a failed
+connect or a cancelled run included. Server instructions are left out.</p>
 <p>A server tool is offered as <code>&lt;prefix&gt;__&lt;name&gt;</code> only when the connector allows it, its
 name and schema hash are in the approved snapshot, the offered name fits
 <code>^[a-zA-Z0-9_-]{1,64}$</code>, and no name in <code>claimed</code> (every tool name the host already
@@ -4841,7 +4842,9 @@ a static credential, as <code>connector_view_toolset</code> builds.</p>
 <div class="language-python doc-signature highlight"><pre><span></span><code><span id="__span-0-1"><a id="__codelineno-0-1" name="__codelineno-0-1" href="#__codelineno-0-1"></a><span class="nf">connector_server_toolset</span><span class="p">(</span>
 </span><span id="__span-0-2"><a id="__codelineno-0-2" name="__codelineno-0-2" href="#__codelineno-0-2"></a>    <span class="n">connector</span><span class="p">:</span> <span class="n">AbstractConnector</span><span class="p">,</span>
 </span><span id="__span-0-3"><a id="__codelineno-0-3" name="__codelineno-0-3" href="#__codelineno-0-3"></a>    <span class="n">auth</span><span class="p">:</span> <span class="n">Auth</span> <span class="o">|</span> <span class="nb">str</span> <span class="o">|</span> <span class="n">Callable</span><span class="p">[[</span><span class="n">RunContext</span><span class="p">[</span><span class="n">Any</span><span class="p">]],</span> <span class="n">Awaitable</span><span class="p">[</span><span class="n">Auth</span> <span class="o">|</span> <span class="nb">str</span> <span class="o">|</span> <span class="kc">None</span><span class="p">]]</span> <span class="o">|</span> <span class="kc">None</span><span class="p">,</span>
-</span><span id="__span-0-4"><a id="__codelineno-0-4" name="__codelineno-0-4" href="#__codelineno-0-4"></a><span class="p">)</span> <span class="o">-&gt;</span> <span class="n">AbstractToolset</span><span class="p">[</span><span class="n">Any</span><span class="p">]</span>
+</span><span id="__span-0-4"><a id="__codelineno-0-4" name="__codelineno-0-4" href="#__codelineno-0-4"></a>    <span class="o">*</span><span class="p">,</span>
+</span><span id="__span-0-5"><a id="__codelineno-0-5" name="__codelineno-0-5" href="#__codelineno-0-5"></a>    <span class="n">http_client</span><span class="p">:</span> <span class="n">AsyncClient</span> <span class="o">|</span> <span class="kc">None</span> <span class="o">=</span> <span class="kc">None</span><span class="p">,</span>
+</span><span id="__span-0-6"><a id="__codelineno-0-6" name="__codelineno-0-6" href="#__codelineno-0-6"></a><span class="p">)</span> <span class="o">-&gt;</span> <span class="n">AbstractToolset</span><span class="p">[</span><span class="n">Any</span><span class="p">]</span>
 </span></code></pre></div>
 
     <div class="doc doc-contents ">
@@ -4849,7 +4852,11 @@ a static credential, as <code>connector_view_toolset</code> builds.</p>
         <p>The connector's <code>MCPToolset</code>: its guarded cookieless client, no server instructions.</p>
 <p><code>auth</code> is a bearer string, an <code>httpx2.Auth</code>, <code>None</code>, or <code>connector_auth</code>'s function of the
 run; a token pair goes through <code>connector_credential</code> first. A saved connector's id is
-<code>connector-&lt;pk&gt;</code>. Runs and the routes build every connection here.</p>
+<code>connector-&lt;pk&gt;</code>. <code>MCPToolset</code> borrows its client and never closes it: pass
+<code>http_client</code>, built by <code>connector_http_client</code> with the connector's <code>url_policy()</code>, and
+close it when you are done (<code>async with connector_http_client(...) as client</code>). Without
+one the toolset gets a new client that nothing closes. The toolsets of
+<code>connector_toolsets</code> and <code>connector_view_toolset</code> close the clients they build.</p>
 
 
     </div>
@@ -4919,7 +4926,10 @@ run; a token pair goes through <code>connector_credential</code> first. A saved 
         <p>The connector as <code>user</code> reads its views: <code>read_view</code> on it, never on the toolset it wraps.</p>
 <p>It connects with what <code>connector_credential</code> resolves for <code>user</code>, as a run does: a token
 pair is refreshed and saved back first. The caller checks, on every request,
-that the connector is one <code>policy.visible</code> lists and is enabled.</p>
+that the connector is one <code>policy.visible</code> lists and is enabled. The toolset owns its
+connection's client and closes it when its outermost <code>async with</code> exits, so it serves
+one view load: enter it, read, and build a new one for the next load; entering it again
+raises <code>ConnectorViewRefusedError</code>.</p>
 
 
     </div>
