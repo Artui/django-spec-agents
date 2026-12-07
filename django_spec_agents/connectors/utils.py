@@ -52,7 +52,12 @@ class ClientOwningToolset(ConnectorToolset):
             raise ConnectorViewRefusedError(
                 "This connector toolset closed its client when it exited; build a new one."
             )
-        return await super().__aenter__()
+        try:
+            return await super().__aenter__()
+        except BaseException:
+            if self.client is not None:
+                await self.client.aclose()
+            raise
 
     async def __aexit__(self, *args: Any) -> bool | None:
         """Closes the client after the session exits, even when that exit raises."""

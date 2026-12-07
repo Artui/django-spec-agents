@@ -3,6 +3,7 @@ from __future__ import annotations
 import asyncio
 import threading
 import time
+from dataclasses import replace
 from typing import Any
 
 import httpx2
@@ -11,6 +12,7 @@ from asgiref.sync import sync_to_async
 from django.core.handlers.asgi import ASGIHandler
 from django_service_specs import Parameters
 from pydantic_ai.models.function import FunctionModel
+from pydantic_ai.toolsets import FunctionToolset
 
 from django_spec_agents import AgentConfig, AgentDeps, build_agent
 from django_spec_agents.connectors import connector_toolsets
@@ -37,16 +39,34 @@ def _hold() -> dict[str, Any]:
     return {}
 
 
+class _Hanging(httpx2.AsyncBaseTransport):
+    def __init__(self, reached: asyncio.Event) -> None:
+        self.reached = reached
+
+    async def handle_async_request(self, request: httpx2.Request) -> httpx2.Response:
+        self.reached.set()
+        await asyncio.Event().wait()
+        raise AssertionError
+
+
+class _CancelledOnEntry(FunctionToolset[Any]):
+    async def __aenter__(self) -> Any:
+        raise asyncio.CancelledError
+
+
 class _Recorded:
     def __init__(self) -> None:
         self.clients: list[httpx2.AsyncClient] = []
         self.used: set[int] = set()
+        self.hang: asyncio.Event | None = None
 
     def client(self, url_policy: Any) -> httpx2.AsyncClient:
         index = len(self.clients)
 
         def factory() -> httpx2.AsyncBaseTransport:
             self.used.add(index)
+            if self.hang is not None:
+                return _Hanging(self.hang)
             return httpx2.ASGITransport(app=ASGIHandler())
 
         self.clients.append(connector_http_client(url_policy, factory))
@@ -208,3 +228,35 @@ async def test_entering_a_template_that_has_not_connected_holds_and_closes_nothi
 
     assert template.client is None
     assert recorded.used == set()
+
+
+@pytest.mark.django_db(transaction=True)
+async def test_a_run_cancelled_while_connecting_closes_its_client_and_stays_cancelled(
+    member: Any, recorded: _Recorded
+) -> None:
+    await _connector()
+    templates = await _templates(member)
+    built = len(recorded.clients)
+    recorded.hang = asyncio.Event()
+    run = asyncio.ensure_future(_run(_Script("done"), member, templates))
+    await asyncio.wait_for(recorded.hang.wait(), 5)
+
+    run.cancel()
+    with pytest.raises(asyncio.CancelledError):
+        await run
+
+    assert recorded.open_after(built) == [False]
+
+
+@pytest.mark.django_db(transaction=True)
+async def test_a_template_cancelled_on_entry_stays_cancelled_with_no_client_to_close(
+    member: Any, recorded: _Recorded
+) -> None:
+    await _connector()
+    [template] = await _templates(member)
+    cancelled = replace(template, wrapped=_CancelledOnEntry())
+
+    with pytest.raises(asyncio.CancelledError):
+        await cancelled.__aenter__()
+
+    assert cancelled.client is None

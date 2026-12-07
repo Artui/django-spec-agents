@@ -279,11 +279,9 @@ Each toolset:
   refreshes a token pair first, so every run opens its own MCP session with its own
   user's credential; a `None` credential connects with none, which is what a public
   server needs;
-- is built by `connector_server_toolset(connector, auth)`, the same builder a view route
-  uses;
-- connects each run through a guarded client of that run's own, which the run's toolset
-  closes when the run exits it, after a failed connect or a cancelled run too (the toolset
-  `connector_toolsets` returns is a template that never connects);
+- is a template built by `connector_server_toolset(connector, auth)` that never connects;
+- connects each run through a copy on a guarded client of that run's own, which the run's
+  toolset closes when the run exits it, after a failed connect or a cancelled run too;
 - leaves the server's instructions out of the agent's.
 
 **A connector that cannot connect leaves the run, not the run with it.** When the server

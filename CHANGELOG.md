@@ -28,7 +28,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   and the return type are unchanged.
 - **A run closes the HTTP client each connector connected with.** `connector_toolsets`
   handed each connector's `MCPToolset` one client per call, borrowed by every run's copy
-  and never closed, so every run left one client open per enabled connector. Each run now
+  and never closed, so each call left one client open per enabled connector. Each run now
   connects on a client of its own, which the run's toolset closes when the run exits it,
   also after a failed connect, a credential that could not be resolved, or a cancelled
   run; a cancellation still propagates. The toolsets `connector_toolsets` returns are

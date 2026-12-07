@@ -27,8 +27,8 @@ def connector_server_toolset(
     `connector-<pk>`. `MCPToolset` borrows its client and never closes it: pass
     `http_client`, built by `connector_http_client` with the connector's `url_policy()`, and
     close it when you are done (`async with connector_http_client(...) as client`). Without
-    one the toolset gets a new client that nothing closes. Runs, view loads and the routes
-    build every connection this way.
+    one the toolset gets a new client that nothing closes. The toolsets of
+    `connector_toolsets` and `connector_view_toolset` close the clients they build.
     """
     if http_client is None:
         return server_toolset_and_client(connector, auth)[0]
