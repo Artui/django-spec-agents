@@ -12,6 +12,7 @@ from django_spec_agents.connectors.connector_view_toolset import connector_view_
 from django_spec_agents.connectors.credential_user import credential_user
 from django_spec_agents.connectors.delete_connector import delete_connector
 from django_spec_agents.connectors.guarded_transport import GuardedTransport
+from django_spec_agents.connectors.list_connector_tools import list_connector_tools
 from django_spec_agents.connectors.snapshot_tool import snapshot_tool
 from django_spec_agents.connectors.tool_schema_hash import tool_schema_hash
 from django_spec_agents.connectors.types.approved_tool import ApprovedTool
@@ -56,6 +57,7 @@ __all__ = [
     "connector_view_toolset",
     "credential_user",
     "delete_connector",
+    "list_connector_tools",
     "snapshot_tool",
     "tool_schema_hash",
 ]

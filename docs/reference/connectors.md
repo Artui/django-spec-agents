@@ -72,6 +72,10 @@ imports from `django_spec_agents.connectors`.
 
 ::: django_spec_agents.connectors.GuardedTransport
 
+## `list_connector_tools`
+
+::: django_spec_agents.connectors.list_connector_tools
+
 ## `ApprovedTool`
 
 ::: django_spec_agents.connectors.ApprovedTool

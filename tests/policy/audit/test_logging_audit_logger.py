@@ -61,3 +61,13 @@ def test_partial_target_renders_with_placeholder(caplog) -> None:  # noqa: ANN00
     caplog.set_level(logging.INFO, logger="test_logger.partial")
     logger.record(_event(target_id="42"))
     assert "target=?:42" in caplog.records[0].message
+
+
+def test_a_call_a_view_started_says_so_on_the_log_line(caplog) -> None:  # noqa: ANN001
+    logger = LoggingAuditLogger("test_logger.view")
+    caplog.set_level(logging.INFO, logger="test_logger.view")
+    logger.record(_event(connector_id="3", started_by="view"))
+    logger.record(_event(connector_id="3"))
+    first, second = (record.message for record in caplog.records)
+    assert first.endswith("connector=3 started_by=view")
+    assert "started_by" not in second

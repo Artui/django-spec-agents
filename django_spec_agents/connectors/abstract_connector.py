@@ -91,15 +91,17 @@ class AbstractConnector(models.Model):
                 name=entry["name"],
                 schema_hash=entry["schema_hash"],
                 view_uri=entry.get("view_uri"),
+                app_only=entry.get("app_only", False),
             )
             for entry in self.approved_tools
         )
 
     def set_approved_tools(self, tools: Iterable[ApprovedTool]) -> None:
-        """Replace the approved snapshot; the caller saves."""
+        """Replace the approved snapshot, writing unset `view_uri`/`app_only` as 0.35.0 did."""
         self.approved_tools = [
             {"name": t.name, "schema_hash": t.schema_hash}
             | ({} if t.view_uri is None else {"view_uri": t.view_uri})
+            | ({"app_only": True} if t.app_only else {})
             for t in tools
         ]
 
