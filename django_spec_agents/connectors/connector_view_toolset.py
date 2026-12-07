@@ -6,9 +6,9 @@ from urllib.parse import urlsplit
 from django_spec_agents.connectors.abstract_connector import AbstractConnector
 from django_spec_agents.connectors.connector_credential import connector_credential
 from django_spec_agents.connectors.connector_prefix import connector_prefix
-from django_spec_agents.connectors.connector_server_toolset import connector_server_toolset
 from django_spec_agents.connectors.connector_toolset import ConnectorToolset
 from django_spec_agents.connectors.types.credential_store import CredentialStore
+from django_spec_agents.connectors.utils import ClientOwningToolset, server_toolset_and_client
 
 
 async def connector_view_toolset(
@@ -18,11 +18,15 @@ async def connector_view_toolset(
 
     It connects with what `connector_credential` resolves for `user`, as a run does: a token
     pair is refreshed and saved back first. The caller checks, on every request,
-    that the connector is one `policy.visible` lists and is enabled.
+    that the connector is one `policy.visible` lists and is enabled. The toolset owns its
+    connection's client and closes it when its outermost `async with` exits, so it serves
+    one view load: enter it, read, and build a new one for the next load; entering it again
+    raises `ConnectorViewRefusedError`.
     """
     credential = await connector_credential(connector, store, user)
-    return ConnectorToolset(
-        connector_server_toolset(connector, credential),
+    server, client = server_toolset_and_client(connector, credential)
+    return ClientOwningToolset(
+        server,
         connector_id=str(connector.pk),
         prefix=connector_prefix(connector, set()),
         host=urlsplit(connector.url).hostname or "",
@@ -31,4 +35,5 @@ async def connector_view_toolset(
         always_allowed=frozenset(),
         claimed=frozenset(),
         limits=type(connector).connector_limits(),
+        client=client,
     )

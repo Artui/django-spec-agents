@@ -38,7 +38,7 @@ from tests.policy.audit.capturing_audit_logger import CapturingAuditLogger
 
 URL = "https://mcp.example.com/mcp/"
 CALLS: list[str] = []
-server_module = importlib.import_module("django_spec_agents.connectors.connector_server_toolset")
+server_module = importlib.import_module("django_spec_agents.connectors.utils")
 urlpatterns: list[Any] = []
 
 

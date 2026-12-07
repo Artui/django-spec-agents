@@ -8,7 +8,7 @@ from pydantic_ai import RunContext
 from pydantic_ai.toolsets import AbstractToolset
 
 from django_spec_agents.connectors.abstract_connector import AbstractConnector
-from django_spec_agents.connectors.connector_http_client import connector_http_client
+from django_spec_agents.connectors.utils import mcp_server_toolset, server_toolset_and_client
 
 
 def connector_server_toolset(
@@ -17,20 +17,19 @@ def connector_server_toolset(
     | str
     | Callable[[RunContext[Any]], Awaitable[httpx2.Auth | str | None]]
     | None,
+    *,
+    http_client: httpx2.AsyncClient | None = None,
 ) -> AbstractToolset[Any]:
     """The connector's `MCPToolset`: its guarded cookieless client, no server instructions.
 
     `auth` is a bearer string, an `httpx2.Auth`, `None`, or `connector_auth`'s function of the
     run; a token pair goes through `connector_credential` first. A saved connector's id is
-    `connector-<pk>`. Runs and the routes build every connection here.
+    `connector-<pk>`. `MCPToolset` borrows its client and never closes it: pass
+    `http_client`, built by `connector_http_client` with the connector's `url_policy()`, and
+    close it when you are done (`async with connector_http_client(...) as client`). Without
+    one the toolset gets a new client that nothing closes. The toolsets of
+    `connector_toolsets` and `connector_view_toolset` close the clients they build.
     """
-    # Optional dependency: `pydantic_ai.mcp` needs fastmcp, which only the extra installs.
-    from pydantic_ai.mcp import MCPToolset
-
-    return MCPToolset(
-        connector.url,
-        id=None if connector.pk is None else f"connector-{connector.pk}",
-        auth=auth,
-        http_client=connector_http_client(type(connector).url_policy()),
-        include_instructions=False,
-    )
+    if http_client is None:
+        return server_toolset_and_client(connector, auth)[0]
+    return mcp_server_toolset(connector, auth, http_client)

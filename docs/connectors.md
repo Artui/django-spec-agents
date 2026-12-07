@@ -279,9 +279,9 @@ Each toolset:
   refreshes a token pair first, so every run opens its own MCP session with its own
   user's credential; a `None` credential connects with none, which is what a public
   server needs;
-- is built by `connector_server_toolset(connector, auth)`, the same builder a view route
-  uses;
-- connects through the guarded client above, one client per connector;
+- is a template built by `connector_server_toolset(connector, auth)` that never connects;
+- connects each run through a copy on a guarded client of that run's own, which the run's
+  toolset closes when the run exits it, after a failed connect or a cancelled run too;
 - leaves the server's instructions out of the agent's.
 
 **A connector that cannot connect leaves the run, not the run with it.** When the server
@@ -295,8 +295,11 @@ model. The failure is logged as a warning on
 `django_spec_agents.connectors.connector_toolset`, with the connector's id and host. A
 cancelled run stays cancelled. A connector's tools are listed once per run.
 
-pydantic-ai never closes a client it is given, so each call's clients close when they
-are garbage collected.
+pydantic-ai's `MCPToolset` never closes a client it is given, so the library closes each
+one it builds: a run's when the run's toolset exits, a view load's when its toolset exits.
+A toolset you build yourself with `connector_server_toolset` takes `http_client=`: pass
+one from `connector_http_client(type(connector).url_policy())` and close it when you are
+done, as `async with` does. Without one it gets a client that nothing closes.
 
 ## What a run is offered
 
@@ -386,13 +389,18 @@ from django_spec_agents.connectors import ConnectorViewRefusedError, connector_v
 connector = ...  # one `policy.visible(request)` lists and is enabled, checked per request
 toolset = await connector_view_toolset(connector, store, request.user)
 try:
-    result = await toolset.read_view(uri)  # an MCP ReadResourceResult, camelCase keys
+    async with toolset:  # one MCP session; its client is closed on the way out
+        result = await toolset.read_view(uri)  # an MCP ReadResourceResult, camelCase keys
 except ConnectorViewRefusedError as refused:
     ...  # the message names the rule or the limit
 ```
 
 `connector_view_toolset` connects with what `connector_credential` resolves for the user,
-as a run does, through the same guarded, cookieless `connector_server_toolset`.
+as a run does, through the same guarded, cookieless `connector_server_toolset`. The toolset
+owns the client of that connection and closes it when its outermost `async with` exits,
+even when connecting failed, so it serves one view load: build a new one per request
+(entering it again raises `ConnectorViewRefusedError`). Read inside the `async with`: a
+toolset read without entering it works, but nothing closes its client.
 `read_view` refuses, with a `ConnectorViewRefusedError` and never by truncating:
 
 - a URI that is not `ui://`;
