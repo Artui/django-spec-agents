@@ -13,6 +13,10 @@ _ROUTES = f"{_PREFIX}routes"
 _TOOLS = f"{_PREFIX}tools"
 _AUTO_LOAD = f"{_PREFIX}auto-load"
 _KEYS = frozenset({_ROUTES, _TOOLS, _AUTO_LOAD})
+_ONE_LINE = (
+    "Guide metadata {!r} is not read: lists and nested maps are not read, and a value is one "
+    "line, space-separated where it is a list."
+)
 
 
 def _entries(lines: list[str]) -> tuple[dict[str, str], dict[str, str]]:
@@ -20,6 +24,7 @@ def _entries(lines: list[str]) -> tuple[dict[str, str], dict[str, str]]:
     fields: dict[str, str] = {}
     metadata: dict[str, str] = {}
     in_metadata = False
+    depth: int | None = None
     for line in lines:
         if not line.strip() or line.lstrip().startswith("#"):
             continue
@@ -30,6 +35,13 @@ def _entries(lines: list[str]) -> tuple[dict[str, str], dict[str, str]]:
                 "A guide's frontmatter reads one-line `key: value` entries, nested under "
                 "`metadata` only."
             )
+        if nested:
+            indent = len(line) - len(line.lstrip())
+            depth = indent if depth is None else depth
+            if indent > depth or key.startswith("-") or not raw.strip():
+                raise InvalidGuideError(_ONE_LINE.format(line.strip()))
+            if indent < depth:
+                raise InvalidGuideError("Guide metadata entries share one indentation.")
         if nested and key.startswith(_PREFIX) and key not in _KEYS:
             raise InvalidGuideError(f"Guide metadata key {key!r} is not supported.")
         if not nested and key in _REFUSED:
@@ -41,6 +53,7 @@ def _entries(lines: list[str]) -> tuple[dict[str, str], dict[str, str]]:
             raise InvalidGuideError(f"Guide frontmatter field {key!r} is not supported.")
         if not nested:
             in_metadata = key == "metadata"
+            depth = None
         target = metadata if nested else fields
         if key in target:
             raise InvalidGuideError(f"The guide's frontmatter repeats {key!r}.")
@@ -53,8 +66,9 @@ def parse_guide_md(text: str) -> Guide:
 
     It reads `name`, `description`, `license`, `compatibility` and, under `metadata`, the
     space-separated `django-spec-agents.routes` and `django-spec-agents.tools` and the
-    `django-spec-agents.auto-load` flag. Other metadata keys are ignored, unless they start
-    with `django-spec-agents.`. A `SKILL.md` with no such metadata reads as a guide offered
+    `django-spec-agents.auto-load` flag. Every other metadata key is the host's, kept in
+    `Guide.metadata`, unless it starts with `django-spec-agents.`. A metadata value is one line:
+    lists and nested maps are refused. A `SKILL.md` with no such metadata reads as a guide offered
     everywhere. `parse_skill_md` stays strict and refuses `metadata`.
 
     Raises:
@@ -83,4 +97,5 @@ def parse_guide_md(text: str) -> Guide:
         routes=tuple(meta.get(_ROUTES, "").split()),
         tools=tuple(meta.get(_TOOLS, "").split()),
         auto_load=auto_load,
+        metadata=tuple((key, value) for key, value in meta.items() if not key.startswith(_PREFIX)),
     )

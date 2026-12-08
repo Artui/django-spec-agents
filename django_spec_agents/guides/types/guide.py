@@ -12,7 +12,9 @@ class Guide:
     `routes` are route ids, where `*` stands for one whole dot-segment: a guide with none is
     offered on every route and never auto-loads. `tools` are exact tool names, all of which the
     run must have for the guide to be offered. `auto_load` puts a guide whose route matches
-    into the run's instructions, within the budget. A body is an instruction, never a grant.
+    into the run's instructions, within the budget. `metadata` holds a `SKILL.md`'s host keys,
+    those outside `django-spec-agents.*`, as `(key, value)` pairs in file order, for a host's
+    `visible` to read: `dict(guide.metadata)`. A body is an instruction, never a grant.
 
     Raises:
         InvalidGuideError: `auto_load` without `routes`, or a `*` that is not a whole segment.
@@ -24,6 +26,7 @@ class Guide:
     routes: tuple[str, ...] = ()
     tools: tuple[str, ...] = ()
     auto_load: bool = False
+    metadata: tuple[tuple[str, str], ...] = ()
 
     def __post_init__(self) -> None:
         if self.auto_load and not self.routes:
