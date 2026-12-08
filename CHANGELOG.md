@@ -7,6 +7,24 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- **`ConnectorToolset.left` says why a run's connector left the run.** It is
+  `"not_connected"`, `"unreachable"` or `None`, read-only and final once the run's
+  `get_tools` has returned. It is classed from the credential the run resolved, never a
+  second store read. The model is told the matching reason: "the user has not connected
+  it; they connect it with Connect" for a per-member connector, "no one has connected this
+  shared connector; an editor connects it" for a shared one with no key, and the unchanged
+  unreachable wording for every other failure, a token refresh that raised included.
+
+### Changed
+
+- **A per-member connector the member has not connected sends its server nothing.** Each
+  run resolves the connector's credential once, before it builds a client; with none, a
+  connector without `shared_credential` makes no connection and leaves the run as
+  `"not_connected"`. A public server reached through a per-member connector now needs
+  `shared_credential`: a shared connector with no key still connects with none.
+
 ## [0.36.0] — 2026-12-07
 
 ### Added

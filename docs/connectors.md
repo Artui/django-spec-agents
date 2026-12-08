@@ -274,12 +274,14 @@ Each toolset:
 
 - has the id `connector-<pk>`, never one derived from the URL, so renaming a host does
   not change it and two connectors on one host do not collide;
-- resolves its credential with `connector_auth(connector, store)` at the start of each
-  run, which asks `store.get` under `credential_user(connector, ctx.deps.user)` and
-  refreshes a token pair first, so every run opens its own MCP session with its own
-  user's credential; a `None` credential connects with none, which is what a public
-  server needs (a view load differs: only a `shared_credential` connector loads a view
-  with none, see [Views](#views));
+- resolves its credential once at the start of each run with `connector_credential`,
+  which asks `store.get` under `credential_user(connector, ctx.deps.user)` and refreshes
+  a token pair first, so every run opens its own MCP session with its own user's
+  credential;
+- with no credential, connects only when it is `shared_credential`, with none, which is
+  what a public server needs: a per-member connector the member has not connected sends
+  the server nothing and leaves the run, as a view load does (see [Views](#views)). A
+  public server reached through a per-member connector needs `shared_credential` set;
 - is a template built by `connector_server_toolset(connector, auth)` that never connects;
 - connects each run through a copy on a guarded client of that run's own, which the run's
   toolset closes when the run exits it, after a failed connect or a cancelled run too;
@@ -290,11 +292,20 @@ refuses the connection (it answers 401 to a user who has not signed in, or is do
 address is refused at connect time, the store raises giving its credential, or listing
 its tools fails, the run goes on with
 every other toolset. The model is told that connector's approved tools exist but are
-unavailable, because its server could not be reached or it is not signed in, and that the
-user, or an editor of a shared connector, connects it; nothing the server sent reaches the
-model. The failure is logged as a warning on
-`django_spec_agents.connectors.connector_toolset`, with the connector's id and host. A
-cancelled run stays cancelled. A connector's tools are listed once per run.
+unavailable, and why; nothing the server sent reaches the model. The run's copy of the
+toolset says which in `left`, final once its tools are listed:
+
+| `left` | When | The model is told |
+| --- | --- | --- |
+| `"not_connected"` | a per-member connector whose member holds no credential (no request is sent) | the user has not connected it; they connect it with Connect |
+| `"not_connected"` | a `shared_credential` connector with no key whose connect or listing fails | no one has connected this shared connector; an editor connects it |
+| `"unreachable"` | any other failure, a token refresh that raised included | its server could not be reached, or it is not signed in; the user, or an editor of a shared connector, connects it |
+| `None` | it connected and listed its tools | |
+
+The class comes from the credential resolved once for the run, never a second store read.
+A failure is logged as a warning on `django_spec_agents.connectors.connector_toolset`,
+with the connector's id and host; a member who has not connected, at info. A cancelled
+run stays cancelled. A connector's tools are listed once per run.
 
 pydantic-ai's `MCPToolset` never closes a client it is given, so the library closes each
 one it builds: a run's when the run's toolset exits, a view load's when its toolset exits.

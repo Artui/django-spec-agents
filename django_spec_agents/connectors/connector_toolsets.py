@@ -1,23 +1,26 @@
 from __future__ import annotations
 
-from collections.abc import Awaitable, Callable, Collection
+from collections.abc import Collection
 from dataclasses import dataclass, replace
 from typing import Any
 from urllib.parse import urlsplit
 
-import httpx2
 from django.http import HttpRequest
 from pydantic_ai import RunContext
 from pydantic_ai.toolsets import AbstractToolset
 
 from django_spec_agents.connectors.abstract_connector import AbstractConnector
 from django_spec_agents.connectors.connector_auth import connector_auth
+from django_spec_agents.connectors.connector_credential import connector_credential
 from django_spec_agents.connectors.connector_prefix import connector_prefix
 from django_spec_agents.connectors.connector_server_toolset import connector_server_toolset
 from django_spec_agents.connectors.connector_toolset import ConnectorToolset
 from django_spec_agents.connectors.types.connector_policy import ConnectorPolicy
 from django_spec_agents.connectors.types.credential_store import CredentialStore
 from django_spec_agents.connectors.utils import ClientOwningToolset, server_toolset_and_client
+
+_NOT_CONNECTED = "the user has not connected it; they connect it with Connect"
+_NOT_CONNECTED_SHARED = "no one has connected this shared connector; an editor connects it"
 
 
 def connector_toolsets(
@@ -31,13 +34,15 @@ def connector_toolsets(
     connector the caller sees, each run connecting as its user.
 
     Each wraps the `MCPToolset` that `connector_server_toolset` builds, as a view route's
-    does, whose id is `connector-<pk>`, never derived from the URL. Its `auth` is
-    `connector_auth`: the credential `store` holds for the run's `ctx.deps.user`, or for
-    `None` on a `shared_credential` connector, a token pair refreshed and saved back first,
-    so every run opens its own session; a `None` credential connects with none. Each run
-    connects on a client of its own, whose transport refuses an address the model's
-    `url_policy` refuses at connect time, closed when the run's toolset exits, a failed
-    connect or a cancelled run included. Server instructions are left out.
+    does, whose id is `connector-<pk>`, never derived from the URL. Each run resolves its
+    credential once with `connector_credential`: what `store` holds for the run's
+    `ctx.deps.user`, or for `None` on a `shared_credential` connector, a token pair refreshed
+    and saved back first, so every run opens its own session. With none, a per-member
+    connector makes no connection and leaves the run as `"not_connected"`; a shared one
+    connects with none, as a public server needs. Each run connects on a client of its own,
+    whose transport refuses an address the model's `url_policy` refuses at connect time,
+    closed when the run's toolset exits, a failed connect or a cancelled run included.
+    Server instructions are left out.
 
     A server tool is offered as `<prefix>__<name>` only when the connector allows it, its
     name and schema hash are in the approved snapshot, the offered name fits
@@ -62,10 +67,9 @@ def connector_toolsets(
         always = (
             connector.get_always_allowed_tools() if policy.can_write(request, connector) else ()
         )
-        auth = connector_auth(connector, store)
         toolsets.append(
             _RunToolset(
-                connector_server_toolset(connector, auth),
+                connector_server_toolset(connector, connector_auth(connector, store)),
                 connector_id=str(connector.pk),
                 prefix=prefix,
                 host=urlsplit(connector.url).hostname or "",
@@ -77,7 +81,7 @@ def connector_toolsets(
                 claimed=frozenset(claimed),
                 limits=type(connector).connector_limits(),
                 connector=connector,
-                auth=auth,
+                store=store,
             )
         )
     return toolsets
@@ -86,18 +90,23 @@ def connector_toolsets(
 @dataclass(kw_only=True)
 class _RunToolset(ClientOwningToolset):
     connector: AbstractConnector
-    auth: Callable[[RunContext[Any]], Awaitable[httpx2.Auth | str | None]]
+    store: CredentialStore
 
     async def for_run(self, ctx: RunContext[Any]) -> ConnectorToolset:
-        """The run's copy, on a client of its own that it closes; a cancelled resolve closes it."""
-        server, client = server_toolset_and_client(self.connector, self.auth)
+        """The run's copy: its credential resolved once, then a client of its own that it closes."""
         try:
-            wrapped = await server.for_run(ctx)
-        except BaseException as exc:
-            await client.aclose()
-            if not isinstance(exc, Exception):
-                raise
+            credential = await connector_credential(self.connector, self.store, ctx.deps.user)
+        except Exception:
             unreachable = replace(self)
             unreachable._left(during="resolving its credential")
             return unreachable
-        return replace(self, wrapped=wrapped, client=client)
+        shared = self.connector.shared_credential
+        if credential is None and not shared:
+            unconnected = replace(self)
+            unconnected._unconnected(_NOT_CONNECTED)
+            return unconnected
+        server, client = server_toolset_and_client(self.connector, credential)
+        run = replace(self, wrapped=server, client=client)
+        if credential is None:
+            run._keyless = _NOT_CONNECTED_SHARED
+        return run

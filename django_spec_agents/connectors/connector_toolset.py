@@ -8,7 +8,7 @@ import logging
 import re
 import time
 from dataclasses import dataclass, field, replace
-from typing import Any, Self
+from typing import Any, Literal, Self
 
 from pydantic_ai import ApprovalRequired, RunContext, ToolFailed, ToolReturn
 from pydantic_ai.tools import ToolDefinition
@@ -56,12 +56,20 @@ class ConnectorToolset(WrapperToolset[Any]):
     claimed: frozenset[str]
     limits: ConnectorLimits
     _listing: dict[str, ToolsetTool[Any]] | None = field(default=None, init=False, repr=False)
-    _unreachable: bool = field(default=False, init=False, repr=False)
+    _left_as: Literal["not_connected", "unreachable"] | None = field(
+        default=None, init=False, repr=False
+    )
+    _keyless: str = field(default="", init=False, repr=False)
     _entries: int = field(default=0, init=False, repr=False)
 
     @property
     def id(self) -> str | None:
         return self.wrapped.id
+
+    @property
+    def left(self) -> Literal["not_connected", "unreachable"] | None:
+        """Why this run's copy left the run, or `None`; final once `get_tools` has returned."""
+        return self._left_as
 
     def tool_name(self, server_name: str) -> str:
         """The name the model is offered for the server's `server_name`."""
@@ -76,7 +84,7 @@ class ConnectorToolset(WrapperToolset[Any]):
             return unreachable
 
     async def __aenter__(self) -> Self:
-        if self._unreachable:
+        if self._left_as is not None:
             return self
         try:
             await self.wrapped.__aenter__()
@@ -297,7 +305,7 @@ class ConnectorToolset(WrapperToolset[Any]):
 
     async def _listed(self, ctx: RunContext[Any]) -> dict[str, ToolsetTool[Any]]:
         """The server's tools, listed once per run; a failed listing is none, and says so."""
-        if self._listing is None and not self._unreachable:
+        if self._listing is None and self._left_as is None:
             try:
                 self._listing = await self.wrapped.get_tools(ctx)
             except Exception:
@@ -305,7 +313,7 @@ class ConnectorToolset(WrapperToolset[Any]):
         return self._listing or {}
 
     def _left(self, *, during: str) -> None:
-        self._unreachable = True
+        self._left_as = "not_connected" if self._keyless else "unreachable"
         logger.warning(
             "Connector %s (%s) left the run: %s failed.",
             self.connector_id,
@@ -314,8 +322,15 @@ class ConnectorToolset(WrapperToolset[Any]):
             exc_info=True,
         )
 
+    def _unconnected(self, reason: str) -> None:
+        """Leaves the run before connecting: this run resolved no credential, so none is sent."""
+        self._keyless, self._left_as = reason, "not_connected"
+        logger.info("Connector %s (%s) left the run: not connected.", self.connector_id, self.host)
+
     def _reason(self, name: str, listed: dict[str, ToolsetTool[Any]]) -> str:
-        if self._unreachable:
+        if self._left_as == "not_connected":
+            return self._keyless
+        if self._left_as == "unreachable":
             return _UNREACHABLE
         return _CHANGED if name in listed else _GONE
 
