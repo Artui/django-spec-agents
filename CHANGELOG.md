@@ -7,6 +7,45 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.38.0] — 2026-12-08
+
+### Added
+
+- **`Guide.metadata` holds a guide's host metadata.** `parse_guide_md` keeps every
+  `metadata` key outside `django-spec-agents.*` as `(key, value)` pairs in file order, so a
+  host's `visible(request, guide)` can gate on a key such as `requires-permissions` without
+  parsing the `SKILL.md` again. `hash(guide)` still works.
+- **`GuideSelection.withheld` names each guide a run does not offer, and why.** Each is a
+  `WithheldGuide` with a `WithheldReason`: `NOT_VISIBLE` (recorded by `Guides`),
+  `MISSING_TOOLS` with the missing names, or `ROUTE`. A guide over the budget is still
+  offered in the catalog.
+- **`load_app_guides(apps=...)` reads only the app labels it is given**, in
+  `INSTALLED_APPS` order, so a third-party app shipping a `SKILL.md` that is not a guide no
+  longer fails startup. An unknown label raises `LookupError`. `apps=None` keeps reading
+  every installed app; the docs recommend passing labels.
+- **`kept=` keeps a loaded guide offered across a route change.** `Guides` and
+  `select_guides` take the names of the guides a thread already loaded through
+  `load_capability`. A kept guide skips the route check only, goes to the catalog, never to
+  `loaded`, and pydantic-ai keeps its loaded text in effect with no new load. Auto-loaded
+  guides still drop on a route change. A single string passed as `kept` raises `TypeError`
+  rather than matching guide names by substring.
+
+### Fixed
+
+- **A guide's `metadata` line indented deeper than the first entry is refused.** It was
+  read as a flat key, so a nested `django-spec-agents.tools` could pass as a real one.
+- **A YAML list under `metadata` gets an error naming lists and nested maps**, and that a
+  list is written as one space-separated line, instead of asking for quotes or a generic
+  error. That covers a block list (`- item` lines), a flow list (`[a, b]`), a flow map
+  (`{a: b}`) and an empty value.
+
+### Documentation
+
+- The guides page says that every catalog entry's description rides every run (keep them
+  short at 30 or more guides; the budget covers auto-loaded bodies only), that reference
+  content belongs behind a tool rather than in a guide, how `apps=` avoids a third-party
+  `guides/` folder, and how `kept=` carries a loaded guide across a route change.
+
 ## [0.37.0] — 2026-12-08
 
 ### Added
@@ -2110,7 +2149,8 @@ starts at [Moving from the old packages](https://artui.github.io/django-spec-age
   and `UrlKwarg` from `rest_framework_services`; the `spec_tools.types` modules for
   them are gone.
 
-[Unreleased]: https://github.com/Artui/django-spec-agents/compare/v0.37.0...HEAD
+[Unreleased]: https://github.com/Artui/django-spec-agents/compare/v0.38.0...HEAD
+[0.38.0]: https://github.com/Artui/django-spec-agents/compare/v0.37.0...v0.38.0
 [0.37.0]: https://github.com/Artui/django-spec-agents/compare/v0.36.0...v0.37.0
 [0.36.0]: https://github.com/Artui/django-spec-agents/compare/v0.35.0...v0.36.0
 [0.35.0]: https://github.com/Artui/django-spec-agents/compare/v0.34.0...v0.35.0

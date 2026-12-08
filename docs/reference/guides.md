@@ -33,6 +33,14 @@ app registry is ready (from `AppConfig.ready()` or later).
 
 ::: django_spec_agents.guides.GuideSelection
 
+## `WithheldGuide`
+
+::: django_spec_agents.guides.WithheldGuide
+
+## `WithheldReason`
+
+::: django_spec_agents.guides.WithheldReason
+
 ## `GuideCapability`
 
 ::: django_spec_agents.guides.GuideCapability

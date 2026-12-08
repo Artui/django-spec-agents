@@ -31,6 +31,7 @@ def test_parse_reads_the_guide_metadata() -> None:
         routes=("agenda", "*.week"),
         tools=("navigate_to_route", "move_slot"),
         auto_load=True,
+        metadata=(("author", "ops"),),
     )
 
 
@@ -95,7 +96,9 @@ def test_parse_skill_md_still_refuses_a_guides_metadata() -> None:
         ),
         ("---\nname: x\ndescription d\n---\nb\n", "one-line"),
         ("---\nname: x\nmetadata:\n  a\n---\nb\n", "one-line"),
-        ("---\nname: x\nmetadata:\n  a:\n    b: c\n---\nb\n", "needs quotes"),
+        ("---\nname: x\nmetadata:\n  a:\n    b: c\n---\nb\n", "nested maps are not read"),
+        ("---\nname: x\nmetadata:\n  a: b\n c: d\n---\nb\n", "one indentation"),
+        ("---\nmetadata:\n  a: b\nname: [x]\n---\nb\n", "'name' value needs quotes"),
         ("---\nname: x\nname: y\n---\nb\n", "repeats 'name'"),
         ("---\nname: x\nmetadata:\n  a: b\n  a: c\n---\nb\n", "repeats 'a'"),
         ("---\nname: x\n---\nb\n", "no 'description'"),
@@ -122,7 +125,53 @@ def test_a_guide_declared_in_code_must_route_to_auto_load() -> None:
         Guide(name="x", description="d", body="b", auto_load=True)
 
 
-def test_a_refused_field_name_nested_under_metadata_is_ignored() -> None:
+def test_a_refused_field_name_nested_under_metadata_is_host_metadata() -> None:
     guide = parse_guide_md("---\nname: x\ndescription: d\nmetadata:\n  when_to_use: y\n---\nb\n")
 
     assert (guide.name, guide.routes, guide.auto_load) == ("x", (), False)
+    assert guide.metadata == (("when_to_use", "y"),)
+
+
+def test_the_host_metadata_keys_are_kept_in_order_and_the_guide_still_hashes() -> None:
+    guide = parse_guide_md(
+        '---\nname: x\ndescription: d\nmetadata:\n  requires-permissions: "a.view b.change"\n'
+        "  django-spec-agents.routes: agenda\n  owner: ops\n---\nb\n"
+    )
+
+    assert guide.metadata == (("requires-permissions", "a.view b.change"), ("owner", "ops"))
+    assert dict(guide.metadata)["requires-permissions"].split() == ["a.view", "b.change"]
+    assert {guide: 1}[guide] == 1
+
+
+@pytest.mark.parametrize(
+    "metadata",
+    [
+        "  outer: 1\n    inner: x\n",
+        "  outer: 1\n    - url: https://x\n",
+        "  outer: 1\n    django-spec-agents.tools: x\n",
+    ],
+)
+def test_a_metadata_line_indented_deeper_than_the_first_entry_is_refused(metadata: str) -> None:
+    with pytest.raises(InvalidGuideError, match="nested maps are not read"):
+        parse_guide_md(f"---\nname: x\ndescription: d\nmetadata:\n{metadata}---\nb\n")
+
+
+@pytest.mark.parametrize(
+    "metadata",
+    [
+        "  keywords:\n    - one\n    - two\n",
+        "  keywords:\n  - one\n",
+        "  keywords:\n",
+        "  owner: ops\n  - url: https://x\n",
+        "  keywords: [a, b]\n",
+        "  keywords: {a: b}\n",
+        "  owner: ops\n  - one\n",
+        "  - a\n",
+    ],
+)
+def test_a_list_under_metadata_names_lists_not_quotes(metadata: str) -> None:
+    with pytest.raises(InvalidGuideError, match="lists and nested maps are not read") as error:
+        parse_guide_md(f"---\nname: x\ndescription: d\nmetadata:\n{metadata}---\nb\n")
+
+    assert "quotes" not in str(error.value)
+    assert "space-separated" in str(error.value)

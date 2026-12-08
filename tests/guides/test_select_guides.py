@@ -2,7 +2,9 @@ from __future__ import annotations
 
 from typing import Any
 
-from django_spec_agents.guides import Guide, select_guides
+import pytest
+
+from django_spec_agents.guides import Guide, WithheldGuide, WithheldReason, select_guides
 from django_spec_agents.guides.utils import render_guide
 
 
@@ -93,4 +95,70 @@ def test_a_route_that_extends_a_pattern_does_not_match_it() -> None:
 
     selection = select_guides(guides, tool_names=(), route="agenda.week")
 
-    assert selection == select_guides([], tool_names=())
+    assert (selection.loaded, selection.catalog) == ((), ())
+    assert [w.reason for w in selection.withheld] == [WithheldReason.ROUTE]
+
+
+def test_each_withheld_guide_is_named_with_its_reason_in_declared_order() -> None:
+    guides = [
+        _guide("off-route", routes=("day",)),
+        _guide("lacks", tools=("a", "b", "c")),
+        _guide("both", tools=("b",), routes=("day",)),
+        _guide("offered"),
+    ]
+
+    selection = select_guides(guides, tool_names={"a"}, route="week")
+
+    assert selection.withheld == (
+        WithheldGuide(guides[0], WithheldReason.ROUTE),
+        WithheldGuide(guides[1], WithheldReason.MISSING_TOOLS, missing_tools=("b", "c")),
+        WithheldGuide(guides[2], WithheldReason.MISSING_TOOLS, missing_tools=("b",)),
+    )
+    assert _names(selection.catalog) == ["offered"]
+
+
+def test_with_no_tool_names_a_withheld_guide_misses_every_tool_it_names() -> None:
+    selection = select_guides([_guide("tooled", tools=("a", "b"))], tool_names=None)
+
+    assert [(w.reason, w.missing_tools) for w in selection.withheld] == [
+        (WithheldReason.MISSING_TOOLS, ("a", "b"))
+    ]
+
+
+def test_a_guide_over_budget_goes_to_the_catalog_and_is_not_withheld() -> None:
+    big = _guide("big", routes=("week",), auto_load=True)
+
+    selection = select_guides([big], tool_names=(), route="week", budget=1)
+
+    assert (_names(selection.catalog), selection.withheld) == (["big"], ())
+
+
+def test_a_kept_guide_is_offered_on_a_route_it_does_not_match_and_never_loads() -> None:
+    guides = [
+        _guide("kept", routes=("day",), auto_load=True),
+        _guide("kept-here", routes=("week",), auto_load=True),
+        _guide("dropped", routes=("day",)),
+    ]
+
+    selection = select_guides(guides, tool_names=(), route="week", kept=["kept", "kept-here"])
+
+    assert _names(selection.catalog) == ["kept", "kept-here"]
+    assert selection.loaded == ()
+    assert [(w.guide.name, w.reason) for w in selection.withheld] == [
+        ("dropped", WithheldReason.ROUTE)
+    ]
+
+
+def test_a_kept_guide_missing_a_tool_is_still_withheld() -> None:
+    guide = _guide("kept", routes=("day",), tools=("move_slot",))
+
+    selection = select_guides([guide], tool_names=(), route="week", kept=["kept"])
+
+    assert selection.withheld == (
+        WithheldGuide(guide, WithheldReason.MISSING_TOOLS, missing_tools=("move_slot",)),
+    )
+
+
+def test_kept_as_one_string_is_refused_rather_than_matched_by_substring() -> None:
+    with pytest.raises(TypeError, match="collection of guide names"):
+        select_guides([_guide("wee", routes=("day",))], tool_names=(), route="week", kept="weekly")

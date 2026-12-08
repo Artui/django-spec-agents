@@ -7,13 +7,27 @@ from django.conf import settings
 from django.http import HttpRequest
 from django.test import RequestFactory, override_settings
 from pydantic_ai import DeferredToolRequests
-from pydantic_ai.messages import ModelMessage, ModelResponse, TextPart, ToolCallPart
+from pydantic_ai.messages import (
+    ModelMessage,
+    ModelRequest,
+    ModelResponse,
+    TextPart,
+    ToolCallPart,
+    UserPromptPart,
+)
 from pydantic_ai.models.function import AgentInfo, FunctionModel
 
 from django_spec_agents.agent.agent_factory import build_agent
 from django_spec_agents.agent.types.agent_config import AgentConfig
 from django_spec_agents.agent.types.agent_deps import AgentDeps
-from django_spec_agents.guides import Guide, Guides, InvalidGuideError, load_app_guides
+from django_spec_agents.guides import (
+    Guide,
+    Guides,
+    InvalidGuideError,
+    WithheldGuide,
+    WithheldReason,
+    load_app_guides,
+)
 from django_spec_agents.policy.guard.types.tool_guard_config import ToolGuardConfig
 from django_spec_agents.registry.decorator import tool
 from django_spec_agents.registry.tool_registry import ToolRegistry
@@ -37,6 +51,20 @@ class Recorder:
 
 def _load(name: str) -> ModelResponse:
     return ModelResponse(parts=[ToolCallPart("load_capability", {"id": name})])
+
+
+def _in_effect(messages: list[ModelMessage], capability_id: str) -> str:
+    """The last `pyai:context` text pydantic-ai sent for a capability: a later one replaces it."""
+    marker = f'<pyai:context id="capability:{capability_id}">'
+    texts = [
+        part.content
+        for message in messages
+        if isinstance(message, ModelRequest)
+        for part in message.parts
+        if isinstance(part, UserPromptPart) and isinstance(part.content, str)
+        if marker in part.content
+    ]
+    return texts[-1] if texts else ""
 
 
 def _request() -> HttpRequest:
@@ -141,3 +169,77 @@ async def test_a_loaded_guide_grants_no_tool_and_lifts_no_approval() -> None:
     assert isinstance(output, DeferredToolRequests)
     assert [call.tool_name for call in output.approvals] == ["purge_everything"]
     assert ran == []
+
+
+def test_guides_records_a_hidden_guide_as_withheld_in_declared_order() -> None:
+    hidden = Guide("staff-only", "For staff.", "b")
+    off_route = Guide("day", "Day.", "b", routes=("day",))
+    guides = Guides(
+        [off_route, hidden, CODE_GUIDE],
+        _request(),
+        tool_names=(),
+        route="week",
+        visible=lambda request, guide: guide is not hidden,
+    )
+
+    assert guides.selection.withheld == (
+        WithheldGuide(off_route, WithheldReason.ROUTE),
+        WithheldGuide(hidden, WithheldReason.NOT_VISIBLE),
+    )
+    assert [guide.name for guide in guides.selection.catalog] == ["code-guide"]
+
+
+def test_a_kept_guide_is_withheld_when_visible_refuses_it() -> None:
+    hidden = Guide("staff-only", "For staff.", "b", routes=("day",))
+
+    guides = Guides(
+        [hidden],
+        _request(),
+        tool_names=(),
+        route="week",
+        kept=["staff-only"],
+        visible=lambda r, g: False,
+    )
+
+    assert guides.selection.withheld == (WithheldGuide(hidden, WithheldReason.NOT_VISIBLE),)
+    assert guides.selection.catalog == ()
+
+
+WEEK = Guide("week", "Use on the agenda.", "Open the week view first.", routes=("agenda",))
+
+
+async def _two_runs(kept: list[str]) -> tuple[list[ModelMessage], Any]:
+    seen: list[list[ModelMessage]] = []
+    steps = [_load("week")]
+
+    def model(messages: list[ModelMessage], info: AgentInfo) -> ModelResponse:
+        seen.append(messages)
+        return steps.pop(0) if steps else ModelResponse(parts=[TextPart("done")])
+
+    agent = build_agent(ToolRegistry(), AgentConfig(model=FunctionModel(model)))
+    deps = AgentDeps(user=None)
+    first = Guides([WEEK], _request(), tool_names=(), route="agenda")
+    run = await agent.run("go", deps=deps, capabilities=[first])
+    second = Guides([WEEK], _request(), tool_names=(), route="settings", kept=kept)
+    again = await agent.run(
+        "again", deps=deps, message_history=run.all_messages(), capabilities=[second]
+    )
+    return seen[-1], again
+
+
+async def test_a_kept_guide_stays_in_effect_on_the_next_run_with_no_new_load() -> None:
+    last_request, again = await _two_runs(kept=["week"])
+
+    assert "Open the week view first." in _in_effect(last_request, "week")
+    assert not any(
+        isinstance(part, ToolCallPart) and part.tool_name == "load_capability"
+        for message in again.new_messages()
+        for part in message.parts
+    )
+
+
+async def test_a_guide_not_kept_is_withdrawn_on_a_route_it_does_not_match() -> None:
+    last_request, _ = await _two_runs(kept=[])
+
+    assert "withdrawn" in _in_effect(last_request, "week")
+    assert "Open the week view first." not in _in_effect(last_request, "week")

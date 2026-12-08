@@ -63,3 +63,18 @@ def test_two_apps_shipping_one_guide_name_is_a_load_error() -> None:
         pytest.raises(InvalidGuideError, match="Two guides are named 'week-first'"),
     ):
         load_app_guides()
+
+
+def test_apps_reads_only_the_named_apps_and_skips_a_broken_one() -> None:
+    extra = ["tests.guides.brokenapp", "tests.guides.orderapp", "tests.guides.guidesapp"]
+    with override_settings(INSTALLED_APPS=[*settings.INSTALLED_APPS, *extra]):
+        with pytest.raises(InvalidGuideError, match="refuses 'allowed-tools'"):
+            load_app_guides()
+        guides = load_app_guides(apps=["guidesapp", "orderapp"])
+
+    assert [guide.name for guide in guides] == ["agenda-first", "week-first"]
+
+
+def test_an_unknown_app_label_raises() -> None:
+    with pytest.raises(LookupError, match="nosuchapp"):
+        load_app_guides(apps=["nosuchapp"])
