@@ -2,6 +2,8 @@ from __future__ import annotations
 
 from typing import Any
 
+import pytest
+
 from django_spec_agents.guides import Guide, WithheldGuide, WithheldReason, select_guides
 from django_spec_agents.guides.utils import render_guide
 
@@ -155,3 +157,8 @@ def test_a_kept_guide_missing_a_tool_is_still_withheld() -> None:
     assert selection.withheld == (
         WithheldGuide(guide, WithheldReason.MISSING_TOOLS, missing_tools=("move_slot",)),
     )
+
+
+def test_kept_as_one_string_is_refused_rather_than_matched_by_substring() -> None:
+    with pytest.raises(TypeError, match="collection of guide names"):
+        select_guides([_guide("wee", routes=("day",))], tool_names=(), route="week", kept="weekly")

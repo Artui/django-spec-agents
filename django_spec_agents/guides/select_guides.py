@@ -31,7 +31,12 @@ def select_guides(
     skips the route check only, and goes to the catalog, never to `loaded`, so pydantic-ai keeps
     its loaded text in effect. Each withheld guide is in `withheld` with its reason, a missing
     tool before a route miss.
+
+    Raises:
+        TypeError: `kept` is one string, whose `in` would match a guide name by substring.
     """
+    if isinstance(kept, str):
+        raise TypeError("`kept` is a collection of guide names, not one string.")
     available = None if tool_names is None else set(tool_names)
     loaded: list[Guide] = []
     catalog: list[Guide] = []

@@ -25,14 +25,17 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   `select_guides` take the names of the guides a thread already loaded through
   `load_capability`. A kept guide skips the route check only, goes to the catalog, never to
   `loaded`, and pydantic-ai keeps its loaded text in effect with no new load. Auto-loaded
-  guides still drop on a route change.
+  guides still drop on a route change. A single string passed as `kept` raises `TypeError`
+  rather than matching guide names by substring.
 
 ### Fixed
 
 - **A guide's `metadata` line indented deeper than the first entry is refused.** It was
   read as a flat key, so a nested `django-spec-agents.tools` could pass as a real one.
 - **A YAML list under `metadata` gets an error naming lists and nested maps**, and that a
-  list is written as one space-separated line, instead of asking for quotes.
+  list is written as one space-separated line, instead of asking for quotes or a generic
+  error. That covers a block list (`- item` lines), a flow list (`[a, b]`), a flow map
+  (`{a: b}`) and an empty value.
 
 ### Documentation
 

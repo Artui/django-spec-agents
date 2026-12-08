@@ -162,6 +162,10 @@ def test_a_metadata_line_indented_deeper_than_the_first_entry_is_refused(metadat
         "  keywords:\n  - one\n",
         "  keywords:\n",
         "  owner: ops\n  - url: https://x\n",
+        "  keywords: [a, b]\n",
+        "  keywords: {a: b}\n",
+        "  owner: ops\n  - one\n",
+        "  - a\n",
     ],
 )
 def test_a_list_under_metadata_names_lists_not_quotes(metadata: str) -> None:

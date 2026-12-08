@@ -30,6 +30,8 @@ def _entries(lines: list[str]) -> tuple[dict[str, str], dict[str, str]]:
             continue
         key, separator, raw = line.strip().partition(":")
         nested = line[0].isspace()
+        if nested and in_metadata and (key.startswith("-") or raw.strip()[:1] in ("[", "{")):
+            raise InvalidGuideError(_ONE_LINE.format(line.strip()))
         if not separator or (nested and not in_metadata):
             raise InvalidGuideError(
                 "A guide's frontmatter reads one-line `key: value` entries, nested under "
@@ -38,7 +40,7 @@ def _entries(lines: list[str]) -> tuple[dict[str, str], dict[str, str]]:
         if nested:
             indent = len(line) - len(line.lstrip())
             depth = indent if depth is None else depth
-            if indent > depth or key.startswith("-") or not raw.strip():
+            if indent > depth or not raw.strip():
                 raise InvalidGuideError(_ONE_LINE.format(line.strip()))
             if indent < depth:
                 raise InvalidGuideError("Guide metadata entries share one indentation.")
@@ -53,7 +55,6 @@ def _entries(lines: list[str]) -> tuple[dict[str, str], dict[str, str]]:
             raise InvalidGuideError(f"Guide frontmatter field {key!r} is not supported.")
         if not nested:
             in_metadata = key == "metadata"
-            depth = None
         target = metadata if nested else fields
         if key in target:
             raise InvalidGuideError(f"The guide's frontmatter repeats {key!r}.")
