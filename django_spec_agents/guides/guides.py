@@ -25,7 +25,9 @@ class Guides(AbstractCapability[Any]):
     `tool_names` is every tool name the run has, which a capability cannot read for itself;
     `None` withholds every guide naming a tool. `route` is the route id the caller is on, or
     `None` when no route is claimed. `visible(request, guide)` returning false withholds a
-    guide from the caller. The selection is made once, here, by `select_guides`, and
+    guide from the caller, kept or not. `kept` names the guides this thread already loaded
+    through `load_capability`; read from history by the caller, they stay offered across a
+    route change (see `select_guides`). The selection is made once, here, by `select_guides`, and
     `selection.withheld` names every guide the run does not offer with its reason, `NOT_VISIBLE`
     included, in declared order.
 
@@ -42,12 +44,15 @@ class Guides(AbstractCapability[Any]):
         route: str | None = None,
         visible: Callable[[HttpRequest, Guide], bool] | None = None,
         budget: int = DEFAULT_GUIDE_BUDGET,
+        kept: Collection[str] = (),
     ) -> None:
         self.request = request
         declared = require_unique_names(guides)
         hidden = {g.name for g in declared if visible is not None and not visible(request, g)}
         shown = [guide for guide in declared if guide.name not in hidden]
-        selection = select_guides(shown, tool_names=tool_names, route=route, budget=budget)
+        selection = select_guides(
+            shown, tool_names=tool_names, route=route, budget=budget, kept=kept
+        )
         reasons = {withheld.guide.name: withheld for withheld in selection.withheld}
         withheld = tuple(
             reasons.get(guide.name) or WithheldGuide(guide, WithheldReason.NOT_VISIBLE)
