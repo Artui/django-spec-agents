@@ -196,7 +196,7 @@ async def test_a_run_whose_connect_is_refused_still_closes_its_client(
 
 
 @pytest.mark.django_db(transaction=True)
-async def test_a_run_whose_credential_fails_leaves_the_connector_out_and_closes_its_client(
+async def test_a_run_whose_credential_fails_leaves_the_connector_out_and_builds_no_client(
     member: Any, recorded: _Recorded, caplog: pytest.LogCaptureFixture
 ) -> None:
     await _connector()
@@ -206,11 +206,11 @@ async def test_a_run_whose_credential_fails_leaves_the_connector_out_and_closes_
     await _run(_Script("done"), member, templates)
 
     assert "resolving its credential failed" in caplog.text
-    assert recorded.open_after(built) == [False]
+    assert recorded.open_after(built) == []
 
 
 @pytest.mark.django_db(transaction=True)
-async def test_a_run_cancelled_while_resolving_its_credential_closes_its_client(
+async def test_a_run_cancelled_while_resolving_its_credential_builds_no_client(
     member: Any, recorded: _Recorded, caplog: pytest.LogCaptureFixture
 ) -> None:
     await _connector()
@@ -224,7 +224,7 @@ async def test_a_run_cancelled_while_resolving_its_credential_closes_its_client(
     with pytest.raises(asyncio.CancelledError):
         await run
 
-    assert recorded.open_after(built) == [False]
+    assert recorded.open_after(built) == []
     assert "left the run" not in caplog.text
 
 

@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import asyncio
 import importlib
+import logging
 from typing import Any
 
 import httpx2
@@ -10,6 +11,9 @@ from asgiref.sync import sync_to_async
 from pydantic_ai import Agent, FunctionToolset
 from pydantic_ai.messages import ModelResponse, TextPart, ToolCallPart
 from pydantic_ai.models.function import AgentInfo, FunctionModel
+from pydantic_ai.models.test import TestModel
+from pydantic_ai.tools import RunContext
+from pydantic_ai.usage import RunUsage
 
 from django_spec_agents import AgentDeps
 from django_spec_agents.connectors import (
@@ -31,6 +35,8 @@ _REASON = (
     "`remote__echo`: its server could not be reached, or it is not signed in; the user, or an "
     "editor of a shared connector, connects it"
 )
+_NOT_CONNECTED = "`remote__echo`: the user has not connected it; they connect it with Connect"
+_NO_ONE = "`remote__echo`: no one has connected this shared connector; an editor connects it"
 
 
 class _Refusing:
@@ -49,8 +55,13 @@ class _Hanging:
 
 
 class _Store:
-    async def get(self, connector: Any, user: Any) -> None:
-        return None
+    def __init__(self, credential: str | None = "token") -> None:
+        self.credential = credential
+        self.gets = 0
+
+    async def get(self, connector: Any, user: Any) -> str | None:
+        self.gets += 1
+        return self.credential
 
     async def save(self, connector: Any, user: Any, credential: Any) -> None: ...
 
@@ -89,14 +100,26 @@ def _serve(monkeypatch: pytest.MonkeyPatch, app: Any) -> None:
     )
 
 
-async def _connector_toolsets(member: Any) -> list[Any]:
-    connector = TenantConnector(name="remote", url=URL, allowed_tools=["echo"], owner=member)
+async def _connector_toolsets(
+    member: Any, store: _Store | None = None, *, shared: bool = False
+) -> list[Any]:
+    connector = TenantConnector(
+        name="remote", url=URL, allowed_tools=["echo"], owner=member, shared_credential=shared
+    )
     connector.set_approved_tools([ApprovedTool(name="echo", schema_hash="approved")])
     await sync_to_async(connector.save)()
     build = lambda: connector_toolsets(  # noqa: E731
-        PersonalAndTeamPolicy(), request_as(member), _Store(), claimed=()
+        PersonalAndTeamPolicy(), request_as(member), store or _Store(), claimed=()
     )
     return await sync_to_async(build)()
+
+
+async def _run_copy(template: Any, user: Any) -> ConnectorToolset:
+    ctx = RunContext(deps=AgentDeps(user=user), model=TestModel(), usage=RunUsage())
+    run = await template.for_run(ctx)
+    async with run:
+        await run.get_tools(ctx)
+    return run
 
 
 def _agent(seen: _Seen, toolsets: list[Any]) -> Agent[AgentDeps, str]:
@@ -123,6 +146,105 @@ async def test_a_connector_its_server_refuses_leaves_the_run_and_is_named(
     assert "upstream-detail" not in seen.instructions[1]
     assert seen.requests[0] > 0
     assert seen.requests[0] == seen.requests[1] == server.requests
+
+
+@pytest.mark.django_db(transaction=True)
+async def test_a_server_that_refuses_a_held_credential_leaves_the_run_unreachable(
+    monkeypatch: pytest.MonkeyPatch, member: Any
+) -> None:
+    _serve(monkeypatch, _Refusing())
+    [template] = await _connector_toolsets(member)
+
+    assert (await _run_copy(template, member)).left == "unreachable"
+
+
+@pytest.mark.django_db(transaction=True)
+async def test_a_member_who_has_not_connected_sends_the_server_nothing_and_is_told_so(
+    monkeypatch: pytest.MonkeyPatch, member: Any
+) -> None:
+    server = _Refusing()
+    _serve(monkeypatch, server)
+    toolsets = await _connector_toolsets(member, _Store(None))
+    seen = _Seen(server)
+
+    result = await _agent(seen, toolsets).run("go", deps=AgentDeps(user=member))
+
+    assert server.requests == 0
+    assert result.output == "done"
+    assert seen.tools == [{"_local"}, {"_local"}]
+    assert UNAVAILABLE_INSTRUCTION in seen.instructions[1]
+    assert _NOT_CONNECTED in seen.instructions[1]
+    assert "could not be reached" not in seen.instructions[1]
+    assert (await _run_copy(toolsets[0], member)).left == "not_connected"
+    assert server.requests == 0
+
+
+@pytest.mark.django_db(transaction=True)
+async def test_a_shared_connector_with_no_key_that_its_server_refuses_is_not_connected(
+    monkeypatch: pytest.MonkeyPatch, member: Any
+) -> None:
+    server = _Refusing()
+    _serve(monkeypatch, server)
+    toolsets = await _connector_toolsets(member, _Store(None), shared=True)
+    seen = _Seen(server)
+
+    await _agent(seen, toolsets).run("go", deps=AgentDeps(user=member))
+
+    assert server.requests > 0
+    assert _NO_ONE in seen.instructions[1]
+    assert "could not be reached" not in seen.instructions[1]
+    assert (await _run_copy(toolsets[0], member)).left == "not_connected"
+
+
+class _Raising(_Store):
+    async def get(self, connector: Any, user: Any) -> str | None:
+        raise RuntimeError("refresh token revoked upstream")
+
+
+@pytest.mark.parametrize("shared", [False, True], ids=["per-member", "shared"])
+@pytest.mark.django_db(transaction=True)
+async def test_a_credential_that_fails_to_resolve_leaves_the_run_unreachable(
+    monkeypatch: pytest.MonkeyPatch, member: Any, shared: bool
+) -> None:
+    server = _Refusing()
+    _serve(monkeypatch, server)
+    toolsets = await _connector_toolsets(member, _Raising(), shared=shared)
+    seen = _Seen(server)
+
+    await _agent(seen, toolsets).run("go", deps=AgentDeps(user=member))
+
+    assert server.requests == 0
+    assert _REASON in seen.instructions[1]
+    assert (await _run_copy(toolsets[0], member)).left == "unreachable"
+
+
+@pytest.mark.django_db(transaction=True)
+async def test_a_member_who_has_not_connected_is_logged_at_info(
+    monkeypatch: pytest.MonkeyPatch, member: Any, caplog: pytest.LogCaptureFixture
+) -> None:
+    _serve(monkeypatch, _Refusing())
+    [template] = await _connector_toolsets(member, _Store(None))
+    caplog.set_level(logging.INFO)
+
+    await _run_copy(template, member)
+
+    [record] = [r for r in caplog.records if "left the run" in r.getMessage()]
+    assert (record.levelno, record.exc_info) == (logging.INFO, None)
+
+
+@pytest.mark.parametrize("credential", [None, "token"], ids=["not-connected", "connected"])
+@pytest.mark.django_db(transaction=True)
+async def test_a_run_reads_the_store_once_per_connector(
+    monkeypatch: pytest.MonkeyPatch, member: Any, credential: str | None
+) -> None:
+    _serve(monkeypatch, _Refusing())
+    store = _Store(credential)
+    agent = _agent(_Seen(), await _connector_toolsets(member, store))
+
+    await agent.run("go", deps=AgentDeps(user=member))
+    assert store.gets == 1
+    await agent.run("again", deps=AgentDeps(user=member))
+    assert store.gets == 2
 
 
 @pytest.mark.django_db(transaction=True)
@@ -216,6 +338,16 @@ async def test_a_failure_after_the_run_starts_leaves_the_connector_out(
     assert (await agent.run("go")).output == "done"
     assert "`remote__echo`: its server could not be reached" in seen.instructions[0]
     assert (wrapped.open, wrapped.entered) == (0, entered)
+
+
+@pytest.mark.parametrize("fail_on", ["list", "resolve", ""])
+async def test_left_names_why_a_wrapped_toolset_left_the_run(fail_on: str) -> None:
+    ctx = RunContext(deps=None, model=TestModel(), usage=RunUsage())
+    run = await _wrapping(_Counting(fail_on=fail_on)).for_run(ctx)
+    async with run:
+        await run.get_tools(ctx)
+
+    assert run.left == ("unreachable" if fail_on else None)
 
 
 async def test_a_cancellation_while_connecting_is_not_a_connector_failure() -> None:

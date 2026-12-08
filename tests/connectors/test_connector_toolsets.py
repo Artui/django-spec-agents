@@ -145,11 +145,11 @@ async def test_each_run_connects_with_its_own_users_credential_and_no_cookie(
 
 
 @pytest.mark.django_db(transaction=True)
-async def test_a_missing_credential_connects_with_none(
+async def test_a_shared_connector_with_no_key_connects_with_none(
     wire: _Wire, policy: PersonalAndTeamPolicy, member: Any
 ) -> None:
-    await sync_to_async(_connector)()
-    [toolset] = await _built(policy, member, _Store({"member": None}))()
+    await sync_to_async(_connector)(shared_credential=True)
+    [toolset] = await _built(policy, member, _Store({None: None}))()
 
     await _run(toolset, member)
 

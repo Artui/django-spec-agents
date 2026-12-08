@@ -1,0 +1,43 @@
+from __future__ import annotations
+
+from collections.abc import Collection, Iterable
+
+from django_spec_agents.guides.types.default_guide_budget import DEFAULT_GUIDE_BUDGET
+from django_spec_agents.guides.types.guide import Guide
+from django_spec_agents.guides.types.guide_selection import GuideSelection
+from django_spec_agents.guides.utils import render_guide, route_matches
+
+
+def select_guides(
+    guides: Iterable[Guide],
+    *,
+    tool_names: Collection[str] | None,
+    route: str | None = None,
+    budget: int = DEFAULT_GUIDE_BUDGET,
+) -> GuideSelection:
+    """Which guides a run offers, and which of them it loads.
+
+    A guide naming a tool missing from `tool_names` is withheld, and with `tool_names=None`
+    every guide naming a tool is. With a `route`, a routed guide none of whose routes match is
+    withheld. With no `route`, routed guides go to the catalog and none loads. The route-matched
+    auto-load guides are walked in order: each whose rendered text fits what is left of
+    `budget` (characters) loads, and each that does not goes to the catalog. A loaded guide is
+    not in the catalog.
+    """
+    available = None if tool_names is None else set(tool_names)
+    loaded: list[Guide] = []
+    catalog: list[Guide] = []
+    left = budget
+    for guide in guides:
+        if guide.tools and (available is None or not available.issuperset(guide.tools)):
+            continue
+        matched = route is not None and any(route_matches(p, route) for p in guide.routes)
+        if guide.routes and route is not None and not matched:
+            continue
+        size = len(render_guide(guide))
+        if guide.auto_load and matched and size <= left:
+            loaded.append(guide)
+            left -= size
+        else:
+            catalog.append(guide)
+    return GuideSelection(loaded=tuple(loaded), catalog=tuple(catalog))
