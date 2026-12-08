@@ -98,6 +98,7 @@ def test_parse_skill_md_still_refuses_a_guides_metadata() -> None:
         ("---\nname: x\nmetadata:\n  a\n---\nb\n", "one-line"),
         ("---\nname: x\nmetadata:\n  a:\n    b: c\n---\nb\n", "nested maps are not read"),
         ("---\nname: x\nmetadata:\n  a: b\n c: d\n---\nb\n", "one indentation"),
+        ("---\nmetadata:\n  a: b\nname: [x]\n---\nb\n", "'name' value needs quotes"),
         ("---\nname: x\nname: y\n---\nb\n", "repeats 'name'"),
         ("---\nname: x\nmetadata:\n  a: b\n  a: c\n---\nb\n", "repeats 'a'"),
         ("---\nname: x\n---\nb\n", "no 'description'"),
