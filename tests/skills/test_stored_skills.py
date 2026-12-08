@@ -6,12 +6,14 @@ import pytest
 from asgiref.sync import sync_to_async
 from django.contrib.auth.models import AbstractBaseUser
 from pydantic_ai import DeferredToolRequests
+from pydantic_ai.exceptions import UserError
 from pydantic_ai.messages import ModelMessage, ModelResponse, TextPart, ToolCallPart
 from pydantic_ai.models.function import AgentInfo, FunctionModel
 
 from django_spec_agents.agent.agent_factory import build_agent
 from django_spec_agents.agent.types.agent_config import AgentConfig
 from django_spec_agents.agent.types.agent_deps import AgentDeps
+from django_spec_agents.guides import Guide, Guides
 from django_spec_agents.policy.guard.types.tool_guard_config import ToolGuardConfig
 from django_spec_agents.registry.decorator import tool
 from django_spec_agents.registry.tool_registry import ToolRegistry
@@ -223,3 +225,49 @@ async def test_with_no_tool_guard_a_create_runs_without_approval(member: Abstrac
 
     assert output == "done"
     assert await sync_to_async(TenantSkill.objects.filter(name="triage").exists)()
+
+
+async def test_a_stored_skill_sharing_a_guides_name_is_left_out_with_a_warning(
+    member: AbstractBaseUser, caplog: pytest.LogCaptureFixture
+) -> None:
+    await _skill(member, "week-first", description="My stored one.")
+    await _skill(member, "kept")
+    guides = Guides(
+        [Guide("week-first", "The guide.", "Week first.")], request_as(member), tool_names=()
+    )
+    skills = StoredSkills(PersonalFirstPolicy(), request_as(member), exclude={"week-first"})
+    config = AgentConfig(model=FunctionModel(recorder := Recorder()))
+    agent = build_agent(ToolRegistry(), config)
+
+    await agent.run("go", deps=AgentDeps(user=None), capabilities=[guides, skills])
+
+    assert "- week-first: The guide." in recorder.requests[0]
+    assert "My stored one." not in recorder.requests[0]
+    assert "- kept" in recorder.requests[0]
+    assert "['week-first'] are left out" in caplog.text
+
+
+async def test_without_exclude_a_stored_skill_and_a_guide_of_one_name_clash(
+    member: AbstractBaseUser,
+) -> None:
+    await _skill(member, "week-first")
+    guides = Guides(
+        [Guide("week-first", "The guide.", "Week first.")], request_as(member), tool_names=()
+    )
+    skills = StoredSkills(PersonalFirstPolicy(), request_as(member))
+    agent = build_agent(ToolRegistry(), AgentConfig(model=FunctionModel(Recorder())))
+
+    with pytest.raises(UserError, match="Capability id 'week-first' is used by capabilities"):
+        await agent.run("go", deps=AgentDeps(user=None), capabilities=[guides, skills])
+
+
+async def test_excluding_create_skill_drops_the_bundled_one_too(member: AbstractBaseUser) -> None:
+    recorder = Recorder()
+    skills = StoredSkills(
+        PersonalFirstPolicy(), request_as(member), authoring=True, exclude={"create-skill"}
+    )
+
+    await _run(recorder, skills)
+
+    assert "- create-skill" not in recorder.requests[0]
+    assert "create_skill" in recorder.tools[0]

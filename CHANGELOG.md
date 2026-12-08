@@ -7,6 +7,22 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- **Guides: operator instructions shipped with the code, offered per route and per tool.**
+  The new `django_spec_agents.guides` package reads a guide from a `SKILL.md` with
+  `parse_guide_md` (its `metadata` names `django-spec-agents.routes`,
+  `django-spec-agents.tools` and `django-spec-agents.auto-load`; it refuses `when_to_use`,
+  `allowed-tools`, `user-invocable` and `disable-model-invocation`), from every installed
+  app's `guides/` directory with `load_app_guides()`, or from a `Guide` declared in code.
+  `Guides(guides, request, *, tool_names, route=None, visible=None, budget=...)` offers each
+  guide as a deferred capability, withholds one naming a tool the run lacks, one whose
+  routes miss the caller's route and one `visible` refuses, and `loaded_instructions()`
+  returns the route-matched auto-load guides that fit the character budget (8,000 by
+  default), whole and in declared order. `select_guides` is the same rule as a pure
+  function. `StoredSkills(exclude=)` leaves out a stored skill sharing a guide's name, with a
+  logged warning. `parse_skill_md` is unchanged and still refuses `metadata`.
+
 ## [0.36.0] — 2026-12-07
 
 ### Added
