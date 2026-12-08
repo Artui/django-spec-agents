@@ -13,7 +13,14 @@ from pydantic_ai.models.function import AgentInfo, FunctionModel
 from django_spec_agents.agent.agent_factory import build_agent
 from django_spec_agents.agent.types.agent_config import AgentConfig
 from django_spec_agents.agent.types.agent_deps import AgentDeps
-from django_spec_agents.guides import Guide, Guides, InvalidGuideError, load_app_guides
+from django_spec_agents.guides import (
+    Guide,
+    Guides,
+    InvalidGuideError,
+    WithheldGuide,
+    WithheldReason,
+    load_app_guides,
+)
 from django_spec_agents.policy.guard.types.tool_guard_config import ToolGuardConfig
 from django_spec_agents.registry.decorator import tool
 from django_spec_agents.registry.tool_registry import ToolRegistry
@@ -141,3 +148,21 @@ async def test_a_loaded_guide_grants_no_tool_and_lifts_no_approval() -> None:
     assert isinstance(output, DeferredToolRequests)
     assert [call.tool_name for call in output.approvals] == ["purge_everything"]
     assert ran == []
+
+
+def test_guides_records_a_hidden_guide_as_withheld_in_declared_order() -> None:
+    hidden = Guide("staff-only", "For staff.", "b")
+    off_route = Guide("day", "Day.", "b", routes=("day",))
+    guides = Guides(
+        [off_route, hidden, CODE_GUIDE],
+        _request(),
+        tool_names=(),
+        route="week",
+        visible=lambda request, guide: guide is not hidden,
+    )
+
+    assert guides.selection.withheld == (
+        WithheldGuide(off_route, WithheldReason.ROUTE),
+        WithheldGuide(hidden, WithheldReason.NOT_VISIBLE),
+    )
+    assert [guide.name for guide in guides.selection.catalog] == ["code-guide"]

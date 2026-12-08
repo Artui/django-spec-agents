@@ -5,6 +5,8 @@ from collections.abc import Collection, Iterable
 from django_spec_agents.guides.types.default_guide_budget import DEFAULT_GUIDE_BUDGET
 from django_spec_agents.guides.types.guide import Guide
 from django_spec_agents.guides.types.guide_selection import GuideSelection
+from django_spec_agents.guides.types.withheld_guide import WithheldGuide
+from django_spec_agents.guides.types.withheld_reason import WithheldReason
 from django_spec_agents.guides.utils import render_guide, route_matches
 
 
@@ -22,17 +24,22 @@ def select_guides(
     withheld. With no `route`, routed guides go to the catalog and none loads. The route-matched
     auto-load guides are walked in order: each whose rendered text fits what is left of
     `budget` (characters) loads, and each that does not goes to the catalog. A loaded guide is
-    not in the catalog.
+    not in the catalog. Each withheld guide is in `withheld` with its reason, a missing tool
+    before a route miss.
     """
     available = None if tool_names is None else set(tool_names)
     loaded: list[Guide] = []
     catalog: list[Guide] = []
+    withheld: list[WithheldGuide] = []
     left = budget
     for guide in guides:
-        if guide.tools and (available is None or not available.issuperset(guide.tools)):
+        missing = tuple(n for n in guide.tools if available is None or n not in available)
+        if missing:
+            withheld.append(WithheldGuide(guide, WithheldReason.MISSING_TOOLS, missing))
             continue
         matched = route is not None and any(route_matches(p, route) for p in guide.routes)
         if guide.routes and route is not None and not matched:
+            withheld.append(WithheldGuide(guide, WithheldReason.ROUTE))
             continue
         size = len(render_guide(guide))
         if guide.auto_load and matched and size <= left:
@@ -40,4 +47,4 @@ def select_guides(
             left -= size
         else:
             catalog.append(guide)
-    return GuideSelection(loaded=tuple(loaded), catalog=tuple(catalog))
+    return GuideSelection(loaded=tuple(loaded), catalog=tuple(catalog), withheld=tuple(withheld))

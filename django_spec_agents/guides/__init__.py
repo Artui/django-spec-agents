@@ -9,6 +9,8 @@ from django_spec_agents.guides.select_guides import select_guides
 from django_spec_agents.guides.types.default_guide_budget import DEFAULT_GUIDE_BUDGET
 from django_spec_agents.guides.types.guide import Guide
 from django_spec_agents.guides.types.guide_selection import GuideSelection
+from django_spec_agents.guides.types.withheld_guide import WithheldGuide
+from django_spec_agents.guides.types.withheld_reason import WithheldReason
 
 __all__ = [
     "DEFAULT_GUIDE_BUDGET",
@@ -17,6 +19,8 @@ __all__ = [
     "GuideSelection",
     "Guides",
     "InvalidGuideError",
+    "WithheldGuide",
+    "WithheldReason",
     "check_guides",
     "load_app_guides",
     "load_guides",
