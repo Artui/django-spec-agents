@@ -22,6 +22,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   default), whole and in declared order. `select_guides` is the same rule as a pure
   function. `StoredSkills(exclude=)` leaves out a stored skill sharing a guide's name, with a
   logged warning. `parse_skill_md` is unchanged and still refuses `metadata`.
+- **`check_guides` turns a broken guide into a startup error.**
+  `check_guides(guides, *, tool_names, reserved_names=(), budget=...)` returns Django
+  `Error`s, and the host registers it: `django_spec_agents.E004` for a guide naming a tool
+  missing from `tool_names`, `django_spec_agents.E005` for a guide named as a reserved or
+  code-registered skill or the bundled `create-skill`, and `django_spec_agents.E006` for an
+  auto-load guide over the budget, which can never auto-load.
 
 ## [0.36.0] — 2026-12-07
 

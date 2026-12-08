@@ -125,6 +125,30 @@ from django_spec_agents.skills import StoredSkills
 skills = StoredSkills(policy, request, exclude=[guide.name for guide in GUIDES])
 ```
 
+## Checking guides at startup
+
+`check_guides(guides, *, tool_names, reserved_names=(), budget=...)` returns Django check
+`Error`s. It is not registered for you, since only the host knows its tools: register it
+with the names every registry, spec and declared client tool provides, and the names of
+its code-registered skills.
+
+```python
+from django.core import checks
+
+from django_spec_agents.guides import check_guides
+
+
+@checks.register
+def guides_check(app_configs, **kwargs):
+    return check_guides(GUIDES, tool_names=tool_names, reserved_names=skill_names)
+```
+
+| Id | Means |
+| --- | --- |
+| `django_spec_agents.E004` | a guide names a tool missing from `tool_names` |
+| `django_spec_agents.E005` | a guide's name is in `reserved_names` or is the bundled `create-skill` |
+| `django_spec_agents.E006` | an auto-load guide's text is over `budget`, so it never auto-loads |
+
 ## Reference
 
 ### `Guide`
@@ -162,6 +186,10 @@ skills = StoredSkills(policy, request, exclude=[guide.name for guide in GUIDES])
 ### `DEFAULT_GUIDE_BUDGET`
 
 ::: django_spec_agents.guides.DEFAULT_GUIDE_BUDGET
+
+### `check_guides`
+
+::: django_spec_agents.guides.check_guides
 
 ### `InvalidGuideError`
 

@@ -1,3 +1,4 @@
+from django_spec_agents.guides.check_guides import check_guides
 from django_spec_agents.guides.guide_capability import GuideCapability
 from django_spec_agents.guides.guides import Guides
 from django_spec_agents.guides.invalid_guide_error import InvalidGuideError
@@ -16,6 +17,7 @@ __all__ = [
     "GuideSelection",
     "Guides",
     "InvalidGuideError",
+    "check_guides",
     "load_app_guides",
     "load_guides",
     "parse_guide_md",
