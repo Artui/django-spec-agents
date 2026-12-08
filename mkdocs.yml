@@ -89,6 +89,7 @@ nav:
       - Policy: policy.md
       - Timeouts and caching: runs.md
       - User skills: skills.md
+      - Guides: guides.md
       - Routines: routines.md
       - Connectors: connectors.md
       - Child sessions: child-sessions.md

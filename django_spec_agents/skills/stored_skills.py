@@ -1,5 +1,7 @@
 from __future__ import annotations
 
+import logging
+from collections.abc import Collection
 from functools import cache
 from importlib.resources import files
 from typing import Any
@@ -18,24 +20,41 @@ from django_spec_agents.skills.types.skill_draft import SkillDraft
 from django_spec_agents.skills.types.skill_policy import SkillPolicy
 from django_spec_agents.skills.utils import scan_skill
 
+logger = logging.getLogger(__name__)
+
 
 class StoredSkills(AbstractCapability[Any]):
     """The caller's stored skills, one deferred capability each, read per run: pass it in a
     run's `capabilities=`. With `authoring=True` the run also gets `build_skill_tools` and the
-    bundled `create-skill` skill, which a visible stored skill of that name shadows."""
+    bundled `create-skill` skill, which a visible stored skill of that name shadows.
+
+    `exclude` names capabilities the run already has, such as guides: a stored skill of one of
+    those names is left out with a logged warning, and so is the bundled skill."""
 
     def __init__(
-        self, policy: SkillPolicy[Any], request: HttpRequest, *, authoring: bool = False
+        self,
+        policy: SkillPolicy[Any],
+        request: HttpRequest,
+        *,
+        authoring: bool = False,
+        exclude: Collection[str] = (),
     ) -> None:
         self.policy = policy
         self.request = request
         self.authoring = authoring
+        self.exclude = frozenset(exclude)
 
     async def for_run(self, ctx: RunContext[Any]) -> AbstractCapability[Any]:
         """One deferred capability per enabled, model-invocable, unflagged skill, plus authoring."""
         skills = await sync_to_async(list_visible_skills, thread_sensitive=True)(
             self.policy, self.request
         )
+        left_out = sorted(skill.name for skill in skills if skill.name in self.exclude)
+        if left_out:
+            logger.warning(
+                "Stored skills %s are left out: the run has capabilities so named.", left_out
+            )
+        skills = [skill for skill in skills if skill.name not in self.exclude]
         offered: list[AbstractCapability[Any]] = [
             SkillCapability(skill.name, skill.description, skill.body)
             for skill in skills
@@ -43,7 +62,8 @@ class StoredSkills(AbstractCapability[Any]):
             and scan_skill(self.policy, skill.name, skill.description, skill.body) is None
         ]
         if self.authoring:
-            if all(skill.name != CREATE_SKILL_NAME for skill in skills):
+            taken = CREATE_SKILL_NAME in self.exclude
+            if not taken and all(skill.name != CREATE_SKILL_NAME for skill in skills):
                 draft = _bundled_create_skill()
                 offered.append(SkillCapability(draft.name, draft.description, draft.body))
             offered.append(Capability(toolsets=[build_skill_tools(self.policy, self.request)]))

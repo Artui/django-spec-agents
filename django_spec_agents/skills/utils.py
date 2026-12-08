@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import json
 import re
 from dataclasses import replace
 
@@ -23,6 +24,7 @@ from django_spec_agents.skills.types.skill_scanning import SkillScanning
 from django_spec_agents.skills.types.skill_t import SkillT
 
 _KEBAB_CASE = re.compile(r"[a-z0-9]+(?:-[a-z0-9]+)*")
+_PLAIN_INDICATORS = tuple("|>[]{}&*!%@`'\"#,?:-")
 
 
 def strip_blank_edges(text: str) -> str:
@@ -33,6 +35,50 @@ def strip_blank_edges(text: str) -> str:
     while lines and not lines[-1].strip():
         lines.pop()
     return "\n".join(lines)
+
+
+def split_frontmatter(text: str) -> tuple[list[str], str]:
+    """A `SKILL.md`'s frontmatter lines and its body; raises `InvalidSkillError` without them."""
+    lines = text.splitlines()
+    if not lines or lines[0] != "---":
+        raise InvalidSkillError("A SKILL.md starts with a `---` frontmatter line.")
+    closing = next((index for index, line in enumerate(lines[1:], start=1) if line == "---"), None)
+    if closing is None:
+        raise InvalidSkillError("The SKILL.md frontmatter has no closing `---` line.")
+    return lines[1:closing], strip_blank_edges("\n".join(lines[closing + 1 :]))
+
+
+def read_scalar(key: str, raw: str, *, field: str | None = None) -> str:
+    """One frontmatter value: a JSON-style double-quoted, a single-quoted or a plain scalar."""
+    if raw.startswith('"'):
+        try:
+            value = json.loads(raw)
+        except ValueError as error:
+            raise InvalidSkillError(
+                f"The {key!r} value is not a closed quoted string.", field=field
+            ) from error
+        return value
+    if raw.startswith("'") and raw.endswith("'") and len(raw) > 1:
+        inner = raw[1:-1]
+        if "'" in inner.replace("''", ""):
+            raise InvalidSkillError(
+                f"The {key!r} value has an unescaped single quote.", field=field
+            )
+        return inner.replace("''", "'")
+    if not raw or raw.startswith(_PLAIN_INDICATORS) or ": " in raw or " #" in raw:
+        raise InvalidSkillError(
+            f"The {key!r} value needs quotes: SKILL.md import reads one-line scalars only.",
+            field=field,
+        )
+    return raw
+
+
+def read_flag(key: str, raw: str, *, field: str | None = None) -> bool:
+    """A YAML 1.2 boolean, the only spellings the harness accepts for a flag."""
+    value = read_scalar(key, raw, field=field).lower()
+    if value not in ("true", "false"):
+        raise InvalidSkillError(f"The {key!r} value must be true or false.", field=field)
+    return value == "true"
 
 
 def clean_draft(draft: SkillDraft) -> SkillDraft:
