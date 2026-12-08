@@ -349,6 +349,8 @@
       
         
       
+        
+      
     
     
     
@@ -569,6 +571,34 @@
   
   
     <li class="md-nav__item">
+      <a href="../../guides/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Guides
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
       <a href="../../routines/" class="md-nav__link">
         
   
@@ -707,6 +737,8 @@
       
         
       
+        
+      
     
     
     
@@ -717,7 +749,7 @@
       
         
         
-        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_3_11" checked>
+        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_3_12" checked>
         
           
           <div class="md-nav__link md-nav__container">
@@ -739,14 +771,14 @@
             </a>
             
               
-              <label class="md-nav__link " for="__nav_3_11" id="__nav_3_11_label" tabindex="0">
+              <label class="md-nav__link " for="__nav_3_12" id="__nav_3_12_label" tabindex="0">
                 <span class="md-nav__icon md-icon"></span>
               </label>
             
           </div>
         
-        <nav class="md-nav" data-md-level="2" aria-labelledby="__nav_3_11_label" aria-expanded="true">
-          <label class="md-nav__title" for="__nav_3_11">
+        <nav class="md-nav" data-md-level="2" aria-labelledby="__nav_3_12_label" aria-expanded="true">
+          <label class="md-nav__title" for="__nav_3_12">
             <span class="md-nav__icon md-icon"></span>
             
   
@@ -913,6 +945,34 @@
     
   
     Skills
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../guides/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Guides
   
 
     
@@ -1641,6 +1701,17 @@
   
     <nav class="md-nav" aria-label="ConnectorToolset">
       <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#django_spec_agents.connectors.ConnectorToolset.left" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        left
+      
+    </span>
+  </a>
+  
+</li>
         
           <li class="md-nav__item">
   <a href="#django_spec_agents.connectors.ConnectorToolset.tool_name" class="md-nav__link">
@@ -3136,6 +3207,17 @@
       <ul class="md-nav__list">
         
           <li class="md-nav__item">
+  <a href="#django_spec_agents.connectors.ConnectorToolset.left" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        left
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
   <a href="#django_spec_agents.connectors.ConnectorToolset.tool_name" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -4533,13 +4615,15 @@ such as a trusted private one; a metadata address stays refused.</p>
   " href="#django_spec_agents.connectors.ConnectorToolset"><code>ConnectorToolset</code></a> per enabled
 connector the caller sees, each run connecting as its user.</p>
 <p>Each wraps the <code>MCPToolset</code> that <code>connector_server_toolset</code> builds, as a view route's
-does, whose id is <code>connector-&lt;pk&gt;</code>, never derived from the URL. Its <code>auth</code> is
-<code>connector_auth</code>: the credential <code>store</code> holds for the run's <code>ctx.deps.user</code>, or for
-<code>None</code> on a <code>shared_credential</code> connector, a token pair refreshed and saved back first,
-so every run opens its own session; a <code>None</code> credential connects with none. Each run
-connects on a client of its own, whose transport refuses an address the model's
-<code>url_policy</code> refuses at connect time, closed when the run's toolset exits, a failed
-connect or a cancelled run included. Server instructions are left out.</p>
+does, whose id is <code>connector-&lt;pk&gt;</code>, never derived from the URL. Each run resolves its
+credential once with <code>connector_credential</code>: what <code>store</code> holds for the run's
+<code>ctx.deps.user</code>, or for <code>None</code> on a <code>shared_credential</code> connector, a token pair refreshed
+and saved back first, so every run opens its own session. With none, a per-member
+connector makes no connection and leaves the run as <code>"not_connected"</code>; a shared one
+connects with none, as a public server needs. Each run connects on a client of its own,
+whose transport refuses an address the model's <code>url_policy</code> refuses at connect time,
+closed when the run's toolset exits, a failed connect or a cancelled run included.
+Server instructions are left out.</p>
 <p>A server tool is offered as <code>&lt;prefix&gt;__&lt;name&gt;</code> only when the connector allows it, its
 name and schema hash are in the approved snapshot, the offered name fits
 <code>^[a-zA-Z0-9_-]{1,64}$</code>, and no name in <code>claimed</code> (every tool name the host already
@@ -4881,6 +4965,30 @@ request and no run calls this with its user.</p>
 
 
 
+
+<div class="doc doc-object doc-attribute">
+
+
+
+<h3 id="django_spec_agents.connectors.ConnectorToolset.left" class="doc doc-heading">
+            <span class="doc doc-object-name doc-attribute-name">left</span>
+
+
+  <span class="doc doc-labels">
+      <small class="doc doc-label doc-label-property"><code>property</code></small>
+  </span>
+
+<a href="#django_spec_agents.connectors.ConnectorToolset.left" class="headerlink" title="Permanent link">&para;</a></h3>
+<div class="language-python doc-signature highlight"><pre><span></span><code><span id="__span-0-1"><a id="__codelineno-0-1" name="__codelineno-0-1" href="#__codelineno-0-1"></a><span class="n">left</span><span class="p">:</span> <span class="n">Literal</span><span class="p">[</span><span class="s1">'not_connected'</span><span class="p">,</span> <span class="s1">'unreachable'</span><span class="p">]</span> <span class="o">|</span> <span class="kc">None</span>
+</span></code></pre></div>
+
+    <div class="doc doc-contents ">
+
+        <p>Why this run's copy left the run, or <code>None</code>; final once <code>get_tools</code> has returned.</p>
+
+    </div>
+
+</div>
 
 
 
