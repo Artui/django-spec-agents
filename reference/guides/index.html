@@ -1275,6 +1275,50 @@
 </li>
       
         <li class="md-nav__item">
+  <a href="#withheldguide" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        WithheldGuide
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#django_spec_agents.guides.WithheldGuide" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        WithheldGuide
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#withheldreason" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        WithheldReason
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#django_spec_agents.guides.WithheldReason" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        WithheldReason
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
   <a href="#guidecapability" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -2020,6 +2064,50 @@
 </li>
       
         <li class="md-nav__item">
+  <a href="#withheldguide" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        WithheldGuide
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#django_spec_agents.guides.WithheldGuide" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        WithheldGuide
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#withheldreason" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        WithheldReason
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#django_spec_agents.guides.WithheldReason" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        WithheldReason
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
   <a href="#guidecapability" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -2180,7 +2268,9 @@ app registry is ready (from <code>AppConfig.ready()</code> or later).</p>
 <p><code>routes</code> are route ids, where <code>*</code> stands for one whole dot-segment: a guide with none is
 offered on every route and never auto-loads. <code>tools</code> are exact tool names, all of which the
 run must have for the guide to be offered. <code>auto_load</code> puts a guide whose route matches
-into the run's instructions, within the budget. A body is an instruction, never a grant.</p>
+into the run's instructions, within the budget. <code>metadata</code> holds a <code>SKILL.md</code>'s host keys,
+those outside <code>django-spec-agents.*</code>, as <code>(key, value)</code> pairs in file order, for a host's
+<code>visible</code> to read: <code>dict(guide.metadata)</code>. A body is an instruction, never a grant.</p>
 
 
 <p><span class="doc-section-title">Raises:</span></p>
@@ -2283,8 +2373,9 @@ into the run's instructions, within the budget. A body is an instruction, never 
         <p>Read a guide's <code>SKILL.md</code> into a <code>Guide</code>.</p>
 <p>It reads <code>name</code>, <code>description</code>, <code>license</code>, <code>compatibility</code> and, under <code>metadata</code>, the
 space-separated <code>django-spec-agents.routes</code> and <code>django-spec-agents.tools</code> and the
-<code>django-spec-agents.auto-load</code> flag. Other metadata keys are ignored, unless they start
-with <code>django-spec-agents.</code>. A <code>SKILL.md</code> with no such metadata reads as a guide offered
+<code>django-spec-agents.auto-load</code> flag. Every other metadata key is the host's, kept in
+<code>Guide.metadata</code>, unless it starts with <code>django-spec-agents.</code>. A metadata value is one line:
+lists and nested maps are refused. A <code>SKILL.md</code> with no such metadata reads as a guide offered
 everywhere. <code>parse_skill_md</code> stays strict and refuses <code>metadata</code>.</p>
 
 
@@ -2452,12 +2543,15 @@ whose <code>name</code> is not its directory's.</p>
 
 
 <a href="#django_spec_agents.guides.load_app_guides.load_app_guides" class="headerlink" title="Permanent link">&para;</a></h3>
-<div class="language-python doc-signature highlight"><pre><span></span><code><span id="__span-0-1"><a id="__codelineno-0-1" name="__codelineno-0-1" href="#__codelineno-0-1"></a><span class="nf">load_app_guides</span><span class="p">()</span> <span class="o">-&gt;</span> <span class="nb">tuple</span><span class="p">[</span><span class="n">Guide</span><span class="p">,</span> <span class="o">...</span><span class="p">]</span>
+<div class="language-python doc-signature highlight"><pre><span></span><code><span id="__span-0-1"><a id="__codelineno-0-1" name="__codelineno-0-1" href="#__codelineno-0-1"></a><span class="nf">load_app_guides</span><span class="p">(</span><span class="n">apps</span><span class="p">:</span> <span class="n">Collection</span><span class="p">[</span><span class="nb">str</span><span class="p">]</span> <span class="o">|</span> <span class="kc">None</span> <span class="o">=</span> <span class="kc">None</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">tuple</span><span class="p">[</span><span class="n">Guide</span><span class="p">,</span> <span class="o">...</span><span class="p">]</span>
 </span></code></pre></div>
 
     <div class="doc doc-contents ">
 
-        <p>Every installed app's <code>guides/</code> directory through <code>load_guides</code>, in <code>INSTALLED_APPS</code> order.</p>
+        <p>Installed apps' <code>guides/</code> directories through <code>load_guides</code>, in <code>INSTALLED_APPS</code> order.</p>
+<p><code>apps</code> is the app labels to read, the recommended form: a third-party app that ships a
+<code>guides/*/SKILL.md</code> that is not a guide would otherwise fail at startup. <code>None</code> reads every
+installed app.</p>
 
 
 <p><span class="doc-section-title">Raises:</span></p>
@@ -2469,6 +2563,16 @@ whose <code>name</code> is not its directory's.</p>
         </tr>
       </thead>
       <tbody>
+          <tr class="doc-section-item">
+            <td>
+                  <code><span title="LookupError">LookupError</span></code>
+            </td>
+            <td>
+              <div class="doc-md-description">
+                <p>an app label in <code>apps</code> that is not installed, as <code>get_app_config</code> raises.</p>
+              </div>
+            </td>
+          </tr>
           <tr class="doc-section-item">
             <td>
                   <code><a class="autorefs autorefs-internal" title="InvalidGuideError (django_spec_agents.guides.invalid_guide_error.InvalidGuideError)" href="#django_spec_agents.guides.InvalidGuideError">InvalidGuideError</a></code>
@@ -2518,7 +2622,11 @@ whose <code>name</code> is not its directory's.</p>
 <p><code>tool_names</code> is every tool name the run has, which a capability cannot read for itself;
 <code>None</code> withholds every guide naming a tool. <code>route</code> is the route id the caller is on, or
 <code>None</code> when no route is claimed. <code>visible(request, guide)</code> returning false withholds a
-guide from the caller. The selection is made once, here, by <code>select_guides</code>.</p>
+guide from the caller, kept or not. <code>kept</code> names the guides this thread already loaded
+through <code>load_capability</code>; read from history by the caller, they stay offered across a
+route change (see <code>select_guides</code>). The selection is made once, here, by <code>select_guides</code>, and
+<code>selection.withheld</code> names every guide the run does not offer with its reason, <code>NOT_VISIBLE</code>
+included, in declared order.</p>
 
 
 <p><span class="doc-section-title">Raises:</span></p>
@@ -2663,7 +2771,8 @@ guide from the caller. The selection is made once, here, by <code>select_guides<
 </span><span id="__span-0-4"><a id="__codelineno-0-4" name="__codelineno-0-4" href="#__codelineno-0-4"></a>    <span class="n">tool_names</span><span class="p">:</span> <span class="n">Collection</span><span class="p">[</span><span class="nb">str</span><span class="p">]</span> <span class="o">|</span> <span class="kc">None</span><span class="p">,</span>
 </span><span id="__span-0-5"><a id="__codelineno-0-5" name="__codelineno-0-5" href="#__codelineno-0-5"></a>    <span class="n">route</span><span class="p">:</span> <span class="nb">str</span> <span class="o">|</span> <span class="kc">None</span> <span class="o">=</span> <span class="kc">None</span><span class="p">,</span>
 </span><span id="__span-0-6"><a id="__codelineno-0-6" name="__codelineno-0-6" href="#__codelineno-0-6"></a>    <span class="n">budget</span><span class="p">:</span> <span class="nb">int</span> <span class="o">=</span> <span class="n">DEFAULT_GUIDE_BUDGET</span><span class="p">,</span>
-</span><span id="__span-0-7"><a id="__codelineno-0-7" name="__codelineno-0-7" href="#__codelineno-0-7"></a><span class="p">)</span> <span class="o">-&gt;</span> <span class="n">GuideSelection</span>
+</span><span id="__span-0-7"><a id="__codelineno-0-7" name="__codelineno-0-7" href="#__codelineno-0-7"></a>    <span class="n">kept</span><span class="p">:</span> <span class="n">Collection</span><span class="p">[</span><span class="nb">str</span><span class="p">]</span> <span class="o">=</span> <span class="p">(),</span>
+</span><span id="__span-0-8"><a id="__codelineno-0-8" name="__codelineno-0-8" href="#__codelineno-0-8"></a><span class="p">)</span> <span class="o">-&gt;</span> <span class="n">GuideSelection</span>
 </span></code></pre></div>
 
     <div class="doc doc-contents ">
@@ -2671,10 +2780,37 @@ guide from the caller. The selection is made once, here, by <code>select_guides<
         <p>Which guides a run offers, and which of them it loads.</p>
 <p>A guide naming a tool missing from <code>tool_names</code> is withheld, and with <code>tool_names=None</code>
 every guide naming a tool is. With a <code>route</code>, a routed guide none of whose routes match is
-withheld. With no <code>route</code>, routed guides go to the catalog and none loads. The route-matched
-auto-load guides are walked in order: each whose rendered text fits what is left of
-<code>budget</code> (characters) loads, and each that does not goes to the catalog. A loaded guide is
-not in the catalog.</p>
+withheld, unless <code>kept</code> names it. With no <code>route</code>, routed guides go to the catalog and none
+loads. The route-matched auto-load guides are walked in order: each whose rendered text fits
+what is left of <code>budget</code> (characters) loads, and each that does not goes to the catalog. A
+loaded guide is not in the catalog.</p>
+<p><code>kept</code> names the guides the thread already loaded through <code>load_capability</code>. A kept guide
+skips the route check only, and goes to the catalog, never to <code>loaded</code>, so pydantic-ai keeps
+its loaded text in effect. Each withheld guide is in <code>withheld</code> with its reason, a missing
+tool before a route miss.</p>
+
+
+<p><span class="doc-section-title">Raises:</span></p>
+    <table>
+      <thead>
+        <tr>
+          <th>Type</th>
+          <th>Description</th>
+        </tr>
+      </thead>
+      <tbody>
+          <tr class="doc-section-item">
+            <td>
+                  <code><span title="TypeError">TypeError</span></code>
+            </td>
+            <td>
+              <div class="doc-md-description">
+                <p><code>kept</code> is one string, whose <code>in</code> would match a guide name by substring.</p>
+              </div>
+            </td>
+          </tr>
+      </tbody>
+    </table>
 
 
     </div>
@@ -2709,7 +2845,110 @@ not in the catalog.</p>
 
 
 
-        <p>What <code>select_guides</code> offers: guides loaded into the instructions and the deferred rest.</p>
+        <p>What a run offers: guides loaded into the instructions, the deferred rest, and each guide
+it withholds with the reason, all in declared order.</p>
+
+
+
+
+
+
+
+
+
+
+
+<div class="doc doc-children">
+
+
+
+
+
+
+
+
+
+
+
+
+  </div>
+
+    </div>
+
+</div><h2 id="withheldguide"><code>WithheldGuide</code><a class="headerlink" href="#withheldguide" title="Permanent link">&para;</a></h2>
+
+
+<div class="doc doc-object doc-class">
+
+
+
+<h2 id="django_spec_agents.guides.WithheldGuide" class="doc doc-heading">
+            <span class="doc doc-object-name doc-class-name">WithheldGuide</span>
+
+
+  <span class="doc doc-labels">
+      <small class="doc doc-label doc-label-dataclass"><code>dataclass</code></small>
+  </span>
+
+<a href="#django_spec_agents.guides.WithheldGuide" class="headerlink" title="Permanent link">&para;</a></h2>
+
+
+    <div class="doc doc-contents first">
+
+
+
+        <p>A guide a run does not offer, and why; <code>missing_tools</code> names the tools it lacks, in the
+guide's order, when the reason is <code>MISSING_TOOLS</code>.</p>
+
+
+
+
+
+
+
+
+
+
+
+<div class="doc doc-children">
+
+
+
+
+
+
+
+
+
+
+
+
+  </div>
+
+    </div>
+
+</div><h2 id="withheldreason"><code>WithheldReason</code><a class="headerlink" href="#withheldreason" title="Permanent link">&para;</a></h2>
+
+
+<div class="doc doc-object doc-class">
+
+
+
+<h2 id="django_spec_agents.guides.WithheldReason" class="doc doc-heading">
+            <span class="doc doc-object-name doc-class-name">WithheldReason</span>
+
+
+<a href="#django_spec_agents.guides.WithheldReason" class="headerlink" title="Permanent link">&para;</a></h2>
+
+
+    <div class="doc doc-contents first">
+            <p class="doc doc-class-bases">
+              Bases: <code><span title="enum.StrEnum">StrEnum</span></code></p>
+
+
+
+        <p>Why a run does not offer a guide: the caller may not see it, a tool is missing, or the
+route does not match. A guide over the budget is offered in the catalog, so is not withheld.</p>
 
 
 

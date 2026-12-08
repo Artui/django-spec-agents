@@ -664,6 +664,17 @@
 </li>
       
         <li class="md-nav__item">
+  <a href="#a-loaded-guide-across-a-route-change" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        A loaded guide across a route change
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
   <a href="#a-stored-skill-of-a-guides-name" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -1503,6 +1514,17 @@
 </li>
       
         <li class="md-nav__item">
+  <a href="#a-loaded-guide-across-a-route-change" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        A loaded guide across a route change
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
   <a href="#a-stored-skill-of-a-guides-name" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -1558,6 +1580,9 @@ the run loads it up front on the routes it names. A guide is an instruction, nev
 grant: it has no tools and cannot lift an approval.</p>
 <p>Guides are not <a href="../skills/">user skills</a>. A user skill is written by a person and stored
 in the database; a guide is written by the operator and deployed with the code.</p>
+<p>A guide is operator instruction: how to do a task in your project. Reference content, such
+as help-centre articles or a product manual, belongs behind a tool the model calls when it
+needs a passage, not in a guide, whose name and description ride every run.</p>
 <h2 id="writing-a-guide">Writing a guide<a class="headerlink" href="#writing-a-guide" title="Permanent link">&para;</a></h2>
 <p>A guide is a directory named after it, holding a <code>SKILL.md</code>:</p>
 <div class="language-text highlight"><pre><span></span><code><span id="__span-0-1"><a id="__codelineno-0-1" name="__codelineno-0-1" href="#__codelineno-0-1"></a>myapp/guides/move-slot/SKILL.md
@@ -1597,10 +1622,15 @@ in the database; a guide is written by the operator and deployed with the code.<
 </tr>
 </tbody>
 </table>
-<p>Other <code>metadata</code> keys are ignored, except ones starting with <code>django-spec-agents.</code>, which
-are refused so a typo cannot pass unnoticed. The trigger goes in <code>description</code>: the parser
-refuses <code>when_to_use</code>, <code>allowed-tools</code> (which reads as a grant), <code>user-invocable</code> and
-<code>disable-model-invocation</code>. Values are one-line scalars, as <code>parse_skill_md</code> reads them.
+<p>Every other <code>metadata</code> key is the host's, kept on <code>Guide.metadata</code> as <code>(key, value)</code>
+pairs in file order, so a host's <code>visible</code> can read it without parsing the file again (see
+<a href="#offering-guides-to-a-run">Offering guides to a run</a>). A key starting with
+<code>django-spec-agents.</code> that is not one of the three is refused, so a typo cannot pass
+unnoticed. The trigger goes in <code>description</code>: the parser refuses <code>when_to_use</code>,
+<code>allowed-tools</code> (which reads as a grant), <code>user-invocable</code> and
+<code>disable-model-invocation</code>. Values are one-line scalars, as <code>parse_skill_md</code> reads them:
+lists and nested maps are refused, so write a list as one space-separated line, and every
+metadata entry sits at the first entry's indentation.
 A plain <code>SKILL.md</code> with no guide metadata reads as a guide offered everywhere.
 <code>parse_skill_md</code> itself still refuses <code>metadata</code>.</p>
 <p>A guide in Python is a <code>Guide</code>:</p>
@@ -1618,15 +1648,19 @@ A plain <code>SKILL.md</code> with no guide metadata reads as a guide offered ev
 <p>A <code>Guide</code> built in Python is checked for its routes and <code>auto_load</code> only: the kebab-case
 name and the length limits a parsed <code>SKILL.md</code> meets are not applied to it.</p>
 <h2 id="loading-guides">Loading guides<a class="headerlink" href="#loading-guides" title="Permanent link">&para;</a></h2>
-<p><code>load_app_guides()</code> reads every installed app's <code>guides/</code> directory, in <code>INSTALLED_APPS</code>
-order and by name within an app. <code>load_guides(directory)</code> reads one directory. A
+<p><code>load_app_guides(apps=None)</code> reads installed apps' <code>guides/</code> directories, in
+<code>INSTALLED_APPS</code> order and by name within an app. Pass the labels of the apps that ship
+your guides: with <code>apps=None</code> it reads every installed app, third-party ones included, and
+a package that ships an unrelated <code>guides/*/SKILL.md</code> (an agent skill with
+<code>allowed-tools</code>, say) then fails your startup. An app label that is not installed raises
+<code>LookupError</code>. <code>load_guides(directory)</code> reads one directory. A
 <code>SKILL.md</code> that does not parse, a guide whose name is not its directory's, and two guides
 of one name all raise <code>InvalidGuideError</code>. Importing <code>django_spec_agents.guides</code> needs a
 ready app registry, as <code>django_spec_agents.skills</code> does, so load once, from
 <code>AppConfig.ready()</code> or later, and combine with the guides you declare in code:</p>
 <div class="language-python highlight"><pre><span></span><code><span id="__span-3-1"><a id="__codelineno-3-1" name="__codelineno-3-1" href="#__codelineno-3-1"></a><span class="kn">from</span><span class="w"> </span><span class="nn">django_spec_agents.guides</span><span class="w"> </span><span class="kn">import</span> <span class="n">load_app_guides</span>
 </span><span id="__span-3-2"><a id="__codelineno-3-2" name="__codelineno-3-2" href="#__codelineno-3-2"></a>
-</span><span id="__span-3-3"><a id="__codelineno-3-3" name="__codelineno-3-3" href="#__codelineno-3-3"></a><span class="n">GUIDES</span> <span class="o">=</span> <span class="p">(</span><span class="o">*</span><span class="n">load_app_guides</span><span class="p">(),</span> <span class="n">MOVE_SLOT</span><span class="p">)</span>
+</span><span id="__span-3-3"><a id="__codelineno-3-3" name="__codelineno-3-3" href="#__codelineno-3-3"></a><span class="n">GUIDES</span> <span class="o">=</span> <span class="p">(</span><span class="o">*</span><span class="n">load_app_guides</span><span class="p">(</span><span class="n">apps</span><span class="o">=</span><span class="p">[</span><span class="s2">"agenda"</span><span class="p">,</span> <span class="s2">"billing"</span><span class="p">]),</span> <span class="n">MOVE_SLOT</span><span class="p">)</span>
 </span></code></pre></div>
 <h2 id="offering-guides-to-a-run">Offering guides to a run<a class="headerlink" href="#offering-guides-to-a-run" title="Permanent link">&para;</a></h2>
 <p>Build <code>Guides</code> per request and pass it in the run's <code>capabilities=</code>. Put
@@ -1638,14 +1672,17 @@ ready app registry, as <code>django_spec_agents.skills</code> does, so load once
 </span><span id="__span-4-5"><a id="__codelineno-4-5" name="__codelineno-4-5" href="#__codelineno-4-5"></a>    <span class="n">request</span><span class="p">,</span>
 </span><span id="__span-4-6"><a id="__codelineno-4-6" name="__codelineno-4-6" href="#__codelineno-4-6"></a>    <span class="n">tool_names</span><span class="o">=</span><span class="n">tool_names</span><span class="p">,</span>
 </span><span id="__span-4-7"><a id="__codelineno-4-7" name="__codelineno-4-7" href="#__codelineno-4-7"></a>    <span class="n">route</span><span class="o">=</span><span class="n">route_id</span><span class="p">,</span>
-</span><span id="__span-4-8"><a id="__codelineno-4-8" name="__codelineno-4-8" href="#__codelineno-4-8"></a>    <span class="n">visible</span><span class="o">=</span><span class="k">lambda</span> <span class="n">request</span><span class="p">,</span> <span class="n">guide</span><span class="p">:</span> <span class="n">request</span><span class="o">.</span><span class="n">user</span><span class="o">.</span><span class="n">is_staff</span> <span class="ow">or</span> <span class="n">guide</span><span class="o">.</span><span class="n">name</span> <span class="o">!=</span> <span class="s2">"staff-only"</span><span class="p">,</span>
-</span><span id="__span-4-9"><a id="__codelineno-4-9" name="__codelineno-4-9" href="#__codelineno-4-9"></a><span class="p">)</span>
-</span><span id="__span-4-10"><a id="__codelineno-4-10" name="__codelineno-4-10" href="#__codelineno-4-10"></a><span class="n">capabilities</span> <span class="o">=</span> <span class="p">[</span><span class="n">guides</span><span class="p">]</span>
-</span><span id="__span-4-11"><a id="__codelineno-4-11" name="__codelineno-4-11" href="#__codelineno-4-11"></a><span class="n">instructions</span> <span class="o">=</span> <span class="n">guides</span><span class="o">.</span><span class="n">loaded_instructions</span><span class="p">()</span>
+</span><span id="__span-4-8"><a id="__codelineno-4-8" name="__codelineno-4-8" href="#__codelineno-4-8"></a>    <span class="n">visible</span><span class="o">=</span><span class="k">lambda</span> <span class="n">request</span><span class="p">,</span> <span class="n">guide</span><span class="p">:</span> <span class="n">request</span><span class="o">.</span><span class="n">user</span><span class="o">.</span><span class="n">has_perms</span><span class="p">(</span>
+</span><span id="__span-4-9"><a id="__codelineno-4-9" name="__codelineno-4-9" href="#__codelineno-4-9"></a>        <span class="nb">dict</span><span class="p">(</span><span class="n">guide</span><span class="o">.</span><span class="n">metadata</span><span class="p">)</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s2">"requires-permissions"</span><span class="p">,</span> <span class="s2">""</span><span class="p">)</span><span class="o">.</span><span class="n">split</span><span class="p">()</span>
+</span><span id="__span-4-10"><a id="__codelineno-4-10" name="__codelineno-4-10" href="#__codelineno-4-10"></a>    <span class="p">),</span>
+</span><span id="__span-4-11"><a id="__codelineno-4-11" name="__codelineno-4-11" href="#__codelineno-4-11"></a><span class="p">)</span>
+</span><span id="__span-4-12"><a id="__codelineno-4-12" name="__codelineno-4-12" href="#__codelineno-4-12"></a><span class="n">capabilities</span> <span class="o">=</span> <span class="p">[</span><span class="n">guides</span><span class="p">]</span>
+</span><span id="__span-4-13"><a id="__codelineno-4-13" name="__codelineno-4-13" href="#__codelineno-4-13"></a><span class="n">instructions</span> <span class="o">=</span> <span class="n">guides</span><span class="o">.</span><span class="n">loaded_instructions</span><span class="p">()</span>
 </span></code></pre></div>
 <p><code>tool_names</code> is required: it is every tool name the run has (registry, spec, connector and
 client tools), which a capability cannot read for itself. <code>None</code> withholds every guide
-that names a tool. <code>visible</code> refusing the caller withholds a guide. It is called
+that names a tool. <code>visible</code> refusing the caller withholds a guide; here it reads a
+host metadata key, <code>requires-permissions: "agenda.change_slot"</code>. It is called
 synchronously, once per guide, when <code>Guides</code> is built: in an async view, build <code>Guides</code>
 through <code>sync_to_async</code> or resolve <code>request.user</code> first. Then <code>select_guides</code>
 decides:</p>
@@ -1658,29 +1695,49 @@ decides:</p>
   <code>DEFAULT_GUIDE_BUDGET</code>, 8,000) is loaded. A guide that does not fit goes to the catalog
   whole, and the walk goes on. A loaded guide is not in the catalog.</li>
 </ul>
+<p>The budget covers the auto-loaded bodies only. Every catalog entry's name and description
+rides every run, so keep descriptions short once a project has 30 guides or more. There is
+no catalog budget, since one would drop guides silently.</p>
+<p><code>guides.selection</code> holds the outcome: <code>loaded</code>, <code>catalog</code>, and <code>withheld</code>, a
+<code>WithheldGuide</code> per guide the run does not offer, in declared order, with its <code>reason</code>:
+<code>WithheldReason.NOT_VISIBLE</code>, <code>MISSING_TOOLS</code> (with <code>missing_tools</code>, the names the run
+lacks) or <code>ROUTE</code>. A missing tool is reported before a route miss. A guide over the budget
+is in the catalog, so it is not withheld.</p>
 <p>Each guide in the catalog is a deferred capability whose id is its name: the model sees
 the name and description, and the body after it calls <code>load_capability</code>.</p>
+<h2 id="a-loaded-guide-across-a-route-change">A loaded guide across a route change<a class="headerlink" href="#a-loaded-guide-across-a-route-change" title="Permanent link">&para;</a></h2>
+<p>A guide the model loaded stays loaded on the thread's later runs when you name it in
+<code>kept=</code>, the names of the guides this thread already loaded through <code>load_capability</code>:</p>
+<div class="language-python highlight"><pre><span></span><code><span id="__span-5-1"><a id="__codelineno-5-1" name="__codelineno-5-1" href="#__codelineno-5-1"></a><span class="n">guides</span> <span class="o">=</span> <span class="n">Guides</span><span class="p">(</span><span class="n">GUIDES</span><span class="p">,</span> <span class="n">request</span><span class="p">,</span> <span class="n">tool_names</span><span class="o">=</span><span class="n">tool_names</span><span class="p">,</span> <span class="n">route</span><span class="o">=</span><span class="n">route_id</span><span class="p">,</span> <span class="n">kept</span><span class="o">=</span><span class="n">kept</span><span class="p">)</span>
+</span></code></pre></div>
+<p>A kept guide skips the route check only: a missing tool still withholds it, and <code>visible</code>
+still applies, since it runs first, so a hidden guide is never kept. A kept guide goes to
+the catalog, never to <code>loaded</code>, and never auto-loads on a route it does not match. Being
+registered, pydantic-ai keeps the text it loaded in effect, with no new <code>load_capability</code>
+call; a loaded guide that is not kept is withdrawn on a route it does not match. Auto-loaded
+guides travel in the run's instructions, so they drop on a route change. Reading <code>kept</code>
+from the thread's history is the transport's job; this package takes the names.</p>
 <h2 id="a-stored-skill-of-a-guides-name">A stored skill of a guide's name<a class="headerlink" href="#a-stored-skill-of-a-guides-name" title="Permanent link">&para;</a></h2>
 <p>Two capabilities of one id make a run raise <code>UserError</code>. Pass the guide names to
 <code>StoredSkills(exclude=)</code> so a stored skill of one of those names is left out of the run,
 with a logged warning:</p>
-<div class="language-python highlight"><pre><span></span><code><span id="__span-5-1"><a id="__codelineno-5-1" name="__codelineno-5-1" href="#__codelineno-5-1"></a><span class="kn">from</span><span class="w"> </span><span class="nn">django_spec_agents.skills</span><span class="w"> </span><span class="kn">import</span> <span class="n">StoredSkills</span>
-</span><span id="__span-5-2"><a id="__codelineno-5-2" name="__codelineno-5-2" href="#__codelineno-5-2"></a>
-</span><span id="__span-5-3"><a id="__codelineno-5-3" name="__codelineno-5-3" href="#__codelineno-5-3"></a><span class="n">skills</span> <span class="o">=</span> <span class="n">StoredSkills</span><span class="p">(</span><span class="n">policy</span><span class="p">,</span> <span class="n">request</span><span class="p">,</span> <span class="n">exclude</span><span class="o">=</span><span class="p">[</span><span class="n">guide</span><span class="o">.</span><span class="n">name</span> <span class="k">for</span> <span class="n">guide</span> <span class="ow">in</span> <span class="n">GUIDES</span><span class="p">])</span>
+<div class="language-python highlight"><pre><span></span><code><span id="__span-6-1"><a id="__codelineno-6-1" name="__codelineno-6-1" href="#__codelineno-6-1"></a><span class="kn">from</span><span class="w"> </span><span class="nn">django_spec_agents.skills</span><span class="w"> </span><span class="kn">import</span> <span class="n">StoredSkills</span>
+</span><span id="__span-6-2"><a id="__codelineno-6-2" name="__codelineno-6-2" href="#__codelineno-6-2"></a>
+</span><span id="__span-6-3"><a id="__codelineno-6-3" name="__codelineno-6-3" href="#__codelineno-6-3"></a><span class="n">skills</span> <span class="o">=</span> <span class="n">StoredSkills</span><span class="p">(</span><span class="n">policy</span><span class="p">,</span> <span class="n">request</span><span class="p">,</span> <span class="n">exclude</span><span class="o">=</span><span class="p">[</span><span class="n">guide</span><span class="o">.</span><span class="n">name</span> <span class="k">for</span> <span class="n">guide</span> <span class="ow">in</span> <span class="n">GUIDES</span><span class="p">])</span>
 </span></code></pre></div>
 <h2 id="checking-guides-at-startup">Checking guides at startup<a class="headerlink" href="#checking-guides-at-startup" title="Permanent link">&para;</a></h2>
 <p><code>check_guides(guides, *, tool_names, reserved_names=(), budget=...)</code> returns Django check
 <code>Error</code>s. It is not registered for you, since only the host knows its tools: register it
 with the names every registry, spec and declared client tool provides, and the names of
 its code-registered skills.</p>
-<div class="language-python highlight"><pre><span></span><code><span id="__span-6-1"><a id="__codelineno-6-1" name="__codelineno-6-1" href="#__codelineno-6-1"></a><span class="kn">from</span><span class="w"> </span><span class="nn">django.core</span><span class="w"> </span><span class="kn">import</span> <span class="n">checks</span>
-</span><span id="__span-6-2"><a id="__codelineno-6-2" name="__codelineno-6-2" href="#__codelineno-6-2"></a>
-</span><span id="__span-6-3"><a id="__codelineno-6-3" name="__codelineno-6-3" href="#__codelineno-6-3"></a><span class="kn">from</span><span class="w"> </span><span class="nn">django_spec_agents.guides</span><span class="w"> </span><span class="kn">import</span> <span class="n">check_guides</span>
-</span><span id="__span-6-4"><a id="__codelineno-6-4" name="__codelineno-6-4" href="#__codelineno-6-4"></a>
-</span><span id="__span-6-5"><a id="__codelineno-6-5" name="__codelineno-6-5" href="#__codelineno-6-5"></a>
-</span><span id="__span-6-6"><a id="__codelineno-6-6" name="__codelineno-6-6" href="#__codelineno-6-6"></a><span class="nd">@checks</span><span class="o">.</span><span class="n">register</span>
-</span><span id="__span-6-7"><a id="__codelineno-6-7" name="__codelineno-6-7" href="#__codelineno-6-7"></a><span class="k">def</span><span class="w"> </span><span class="nf">guides_check</span><span class="p">(</span><span class="n">app_configs</span><span class="p">,</span> <span class="o">**</span><span class="n">kwargs</span><span class="p">):</span>
-</span><span id="__span-6-8"><a id="__codelineno-6-8" name="__codelineno-6-8" href="#__codelineno-6-8"></a>    <span class="k">return</span> <span class="n">check_guides</span><span class="p">(</span><span class="n">GUIDES</span><span class="p">,</span> <span class="n">tool_names</span><span class="o">=</span><span class="n">tool_names</span><span class="p">,</span> <span class="n">reserved_names</span><span class="o">=</span><span class="n">skill_names</span><span class="p">)</span>
+<div class="language-python highlight"><pre><span></span><code><span id="__span-7-1"><a id="__codelineno-7-1" name="__codelineno-7-1" href="#__codelineno-7-1"></a><span class="kn">from</span><span class="w"> </span><span class="nn">django.core</span><span class="w"> </span><span class="kn">import</span> <span class="n">checks</span>
+</span><span id="__span-7-2"><a id="__codelineno-7-2" name="__codelineno-7-2" href="#__codelineno-7-2"></a>
+</span><span id="__span-7-3"><a id="__codelineno-7-3" name="__codelineno-7-3" href="#__codelineno-7-3"></a><span class="kn">from</span><span class="w"> </span><span class="nn">django_spec_agents.guides</span><span class="w"> </span><span class="kn">import</span> <span class="n">check_guides</span>
+</span><span id="__span-7-4"><a id="__codelineno-7-4" name="__codelineno-7-4" href="#__codelineno-7-4"></a>
+</span><span id="__span-7-5"><a id="__codelineno-7-5" name="__codelineno-7-5" href="#__codelineno-7-5"></a>
+</span><span id="__span-7-6"><a id="__codelineno-7-6" name="__codelineno-7-6" href="#__codelineno-7-6"></a><span class="nd">@checks</span><span class="o">.</span><span class="n">register</span>
+</span><span id="__span-7-7"><a id="__codelineno-7-7" name="__codelineno-7-7" href="#__codelineno-7-7"></a><span class="k">def</span><span class="w"> </span><span class="nf">guides_check</span><span class="p">(</span><span class="n">app_configs</span><span class="p">,</span> <span class="o">**</span><span class="n">kwargs</span><span class="p">):</span>
+</span><span id="__span-7-8"><a id="__codelineno-7-8" name="__codelineno-7-8" href="#__codelineno-7-8"></a>    <span class="k">return</span> <span class="n">check_guides</span><span class="p">(</span><span class="n">GUIDES</span><span class="p">,</span> <span class="n">tool_names</span><span class="o">=</span><span class="n">tool_names</span><span class="p">,</span> <span class="n">reserved_names</span><span class="o">=</span><span class="n">skill_names</span><span class="p">)</span>
 </span></code></pre></div>
 <table>
 <thead>
