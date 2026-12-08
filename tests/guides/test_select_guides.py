@@ -76,3 +76,21 @@ def test_over_budget_sends_whole_guides_to_the_catalog_in_declared_order() -> No
 
     assert _names(selection.loaded) == ["first", "small"]
     assert _names(selection.catalog) == ["big"]
+
+
+def test_the_budget_is_spent_across_the_guides_it_loads() -> None:
+    guides = [_guide(name, routes=("agenda",), auto_load=True) for name in ("g1", "g2", "g3")]
+    budget = 2 * len(render_guide(guides[0]))
+
+    selection = select_guides(guides, tool_names=(), route="agenda", budget=budget)
+
+    assert _names(selection.loaded) == ["g1", "g2"]
+    assert _names(selection.catalog) == ["g3"]
+
+
+def test_a_route_that_extends_a_pattern_does_not_match_it() -> None:
+    guides = [_guide("g", routes=("agenda",), auto_load=True)]
+
+    selection = select_guides(guides, tool_names=(), route="agenda.week")
+
+    assert selection == select_guides([], tool_names=())

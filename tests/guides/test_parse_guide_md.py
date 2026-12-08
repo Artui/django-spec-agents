@@ -85,6 +85,14 @@ def test_parse_skill_md_still_refuses_a_guides_metadata() -> None:
         ),
         ("---\nname: x\ndescription: d\nmetadata: a\n---\nb\n", "block of indented entries"),
         ("---\nname: x\ndescription:\n  - a\n---\nb\n", "nested under `metadata` only"),
+        (
+            "---\nname: x\nlicense: MIT\n  django-spec-agents.routes: a\ndescription: d\n---\nb\n",
+            "nested under `metadata` only",
+        ),
+        (
+            "---\nname: x\ndescription: d\ndjango-spec-agents.routes: a\n---\nb\n",
+            "field 'django-spec-agents.routes' is not supported",
+        ),
         ("---\nname: x\ndescription d\n---\nb\n", "one-line"),
         ("---\nname: x\nmetadata:\n  a\n---\nb\n", "one-line"),
         ("---\nname: x\nmetadata:\n  a:\n    b: c\n---\nb\n", "needs quotes"),
@@ -112,3 +120,9 @@ def test_parse_refuses_what_a_guide_may_not_say(text: str, message: str) -> None
 def test_a_guide_declared_in_code_must_route_to_auto_load() -> None:
     with pytest.raises(InvalidGuideError, match="auto-loads but names no route"):
         Guide(name="x", description="d", body="b", auto_load=True)
+
+
+def test_a_refused_field_name_nested_under_metadata_is_ignored() -> None:
+    guide = parse_guide_md("---\nname: x\ndescription: d\nmetadata:\n  when_to_use: y\n---\nb\n")
+
+    assert (guide.name, guide.routes, guide.auto_load) == ("x", (), False)

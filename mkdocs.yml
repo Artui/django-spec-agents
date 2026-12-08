@@ -102,6 +102,7 @@ nav:
           - Policy: reference/policy.md
           - Integrations: reference/integrations.md
           - Skills: reference/skills.md
+          - Guides: reference/guides.md
           - Routines: reference/routines.md
           - Connectors: reference/connectors.md
           - Child sessions: reference/child-sessions.md

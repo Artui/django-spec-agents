@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import asyncio
 import importlib
+import logging
 from typing import Any
 
 import httpx2
@@ -193,6 +194,42 @@ async def test_a_shared_connector_with_no_key_that_its_server_refuses_is_not_con
     assert _NO_ONE in seen.instructions[1]
     assert "could not be reached" not in seen.instructions[1]
     assert (await _run_copy(toolsets[0], member)).left == "not_connected"
+
+
+class _Raising(_Store):
+    async def get(self, connector: Any, user: Any) -> str | None:
+        raise RuntimeError("refresh token revoked upstream")
+
+
+@pytest.mark.parametrize("shared", [False, True], ids=["per-member", "shared"])
+@pytest.mark.django_db(transaction=True)
+async def test_a_credential_that_fails_to_resolve_leaves_the_run_unreachable(
+    monkeypatch: pytest.MonkeyPatch, member: Any, shared: bool
+) -> None:
+    server = _Refusing()
+    _serve(monkeypatch, server)
+    toolsets = await _connector_toolsets(member, _Raising(), shared=shared)
+    seen = _Seen(server)
+
+    await _agent(seen, toolsets).run("go", deps=AgentDeps(user=member))
+
+    assert server.requests == 0
+    assert _REASON in seen.instructions[1]
+    assert (await _run_copy(toolsets[0], member)).left == "unreachable"
+
+
+@pytest.mark.django_db(transaction=True)
+async def test_a_member_who_has_not_connected_is_logged_at_info(
+    monkeypatch: pytest.MonkeyPatch, member: Any, caplog: pytest.LogCaptureFixture
+) -> None:
+    _serve(monkeypatch, _Refusing())
+    [template] = await _connector_toolsets(member, _Store(None))
+    caplog.set_level(logging.INFO)
+
+    await _run_copy(template, member)
+
+    [record] = [r for r in caplog.records if "left the run" in r.getMessage()]
+    assert (record.levelno, record.exc_info) == (logging.INFO, None)
 
 
 @pytest.mark.parametrize("credential", [None, "token"], ids=["not-connected", "connected"])

@@ -62,13 +62,17 @@ MOVE_SLOT = Guide(
 )
 ```
 
+A `Guide` built in Python is checked for its routes and `auto_load` only: the kebab-case
+name and the length limits a parsed `SKILL.md` meets are not applied to it.
+
 ## Loading guides
 
 `load_app_guides()` reads every installed app's `guides/` directory, in `INSTALLED_APPS`
 order and by name within an app. `load_guides(directory)` reads one directory. A
 `SKILL.md` that does not parse, a guide whose name is not its directory's, and two guides
-of one name all raise `InvalidGuideError`. Load once, at startup, and combine with the
-guides you declare in code:
+of one name all raise `InvalidGuideError`. Importing `django_spec_agents.guides` needs a
+ready app registry, as `django_spec_agents.skills` does, so load once, from
+`AppConfig.ready()` or later, and combine with the guides you declare in code:
 
 ```python
 from django_spec_agents.guides import load_app_guides
@@ -149,48 +153,4 @@ def guides_check(app_configs, **kwargs):
 | `django_spec_agents.E005` | a guide's name is in `reserved_names` or is the bundled `create-skill` |
 | `django_spec_agents.E006` | an auto-load guide's text is over `budget`, so it never auto-loads |
 
-## Reference
-
-### `Guide`
-
-::: django_spec_agents.guides.Guide
-
-### `parse_guide_md`
-
-::: django_spec_agents.guides.parse_guide_md
-
-### `load_guides`
-
-::: django_spec_agents.guides.load_guides
-
-### `load_app_guides`
-
-::: django_spec_agents.guides.load_app_guides
-
-### `Guides`
-
-::: django_spec_agents.guides.Guides
-
-### `select_guides`
-
-::: django_spec_agents.guides.select_guides
-
-### `GuideSelection`
-
-::: django_spec_agents.guides.GuideSelection
-
-### `GuideCapability`
-
-::: django_spec_agents.guides.GuideCapability
-
-### `DEFAULT_GUIDE_BUDGET`
-
-::: django_spec_agents.guides.DEFAULT_GUIDE_BUDGET
-
-### `check_guides`
-
-::: django_spec_agents.guides.check_guides
-
-### `InvalidGuideError`
-
-::: django_spec_agents.guides.InvalidGuideError
+The API is in the [reference](reference/guides.md).
