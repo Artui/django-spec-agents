@@ -8376,7 +8376,17 @@ that don't opt in get no migration.</p>
 <code>migrate</code>, and pass an instance to your transport's
 <code>conversation_store=</code>. For a bespoke schema, subclass
 <a class="autorefs autorefs-internal" title="ModelConversationStore" href="#django_spec_agents.ModelConversationStore"><code>ModelConversationStore</code></a> instead.</p>
-<p>Every query filters by the <code>owner_id</code> the base resolves. A title is derived
+<p>Every query filters by the <code>owner_id</code> the base resolves, and by <code>scope</code>. Two
+mounts over one table each pass their own, the mount's agent id, so each lists,
+opens, renames and deletes only its own threads, and a child thread's
+<a class="autorefs autorefs-internal" title="ThreadRef
+
+
+  
+      dataclass
+  " href="#django_spec_agents.persistence.types.thread_ref.ThreadRef"><code>ThreadRef</code></a> carries it. <code>None</code>, the default, is
+the unscoped partition every thread saved before <code>scope</code> existed belongs to, so
+giving an existing mount a scope hides its earlier threads from it. A title is derived
 from the first user message at first save and then left alone except by a
 rename; the preview re-derives on every save.</p>
 <p>Saving also reconciles which attachments the thread refers to, and deleting
@@ -8924,7 +8934,7 @@ exists for tests.</p>
 
 
         <p>The owner's child sessions from the parent columns and a run store.</p>
-<p>A scoped store's <code>scope:thread_id</code> is un-keyed at its first <code>:</code>.</p>
+<p>A row's <code>scope</code> column names its scope; without one, a <code>scope:thread_id</code> is un-keyed.</p>
 
 
 

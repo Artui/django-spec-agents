@@ -1867,7 +1867,8 @@ child's conversation stores and the run status kept beside it. A child must be l
 does <code>cancel_task</code>, which walks the tree from the child down.</p>
 <p><code>DefaultChildSessionIndex(run_store)</code>, in the store app, is the one to use with
 <code>DefaultConversationStore</code>. It lists a parent's children, oldest first and in any scope,
-reading a scoped store's <code>scope:thread_id</code> column back into a <code>ThreadRef</code>, and takes each
+reading a row's <code>scope</code> column, which <code>DefaultConversationStore(scope=...)</code> writes, or else
+a <code>ScopedConversationStore</code>'s <code>scope:thread_id</code> key, back into a <code>ThreadRef</code>, and takes each
 child's status from the <code>RunStore</code>, idle where it holds none. The run store is keyed by
 the client's thread id, not its scope, so two children with one thread id in two scopes
 share one status, and <code>wake_thread</code>, which reads that status, waits on either's run. An
