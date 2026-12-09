@@ -18,7 +18,7 @@ help:
 	@echo "  release-publish  prepare → uv publish → finalize (workstation release)"
 	@echo "  release-publish-prepare   Run by release.yml on push to main (no-op unless bumped)"
 	@echo "  release-publish-finalize  Tag vX.Y.Z + create GitHub Release after PyPI publish"
-	@echo "  release-check-branch      Check a release PR's bump. Usage: RELEASE_BRANCH=release/X.Y.Z make release-check-branch"
+	@echo "  release-check-branch      Check a release PR's bump. Usage: RELEASE_BRANCH=release/X.Y.Z[-suffix] make release-check-branch"
 
 init:
 	uv sync --all-groups

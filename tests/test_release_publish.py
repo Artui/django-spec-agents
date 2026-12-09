@@ -11,7 +11,7 @@ SCRIPT = Path(__file__).resolve().parent.parent / "scripts" / "release-publish.s
 VERSION_MISMATCH = "version files report 1.0.0, expected 1.1.0"
 NO_SECTION = "CHANGELOG.md has no [1.1.0] section"
 TAG_EXISTS = "tag v1.1.0 already exists"
-NOT_RELEASE = "is not release/X.Y.Z"
+NOT_RELEASE = "is not release/X.Y.Z[-suffix]"
 ALL_MESSAGES = (VERSION_MISMATCH, NO_SECTION, TAG_EXISTS, NOT_RELEASE)
 
 CHANGELOG = """# Changelog
@@ -130,9 +130,30 @@ def test_every_failing_condition_is_reported(repo: Path) -> None:
     _assert_fails_with(_check(repo, "release/1.1.0"), VERSION_MISMATCH, NO_SECTION, TAG_EXISTS)
 
 
+@pytest.mark.parametrize("branch", ["release/1.1.0-version", "release/1.1.0-rc1"])
+def test_a_suffixed_release_branch_passes(repo: Path, branch: str) -> None:
+    result = _check(repo, branch)
+    assert result.returncode == 0, result.stdout + result.stderr
+    assert f"{branch} is ready to release 1.1.0" in result.stdout
+
+
 @pytest.mark.parametrize(
     "branch",
-    ["feature/1.1.0", "release/1.1", "release/1x1x0", "release/v1.1.0", "release/1.1.0-rc1", ""],
+    [
+        "feature/1.1.0",
+        "x/release/1.1.0",
+        "release/1.1",
+        "release/1x1x0",
+        "release/v1.1.0",
+        "release/1.1.0x",
+        "release/1.1.0.1",
+        "",
+    ],
 )
 def test_a_branch_that_is_not_a_release_fails(repo: Path, branch: str) -> None:
     _assert_fails_with(_check(repo, branch), NOT_RELEASE)
+
+
+def test_a_suffixed_branch_still_checks_the_tree(repo: Path) -> None:
+    (repo / "pkg" / "version.py").write_text('__version__ = "1.0.0"\n')
+    _assert_fails_with(_check(repo, "release/1.1.0-version"), VERSION_MISMATCH)

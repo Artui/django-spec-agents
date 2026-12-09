@@ -15,7 +15,8 @@
 #   all       prepare → uv publish → finalize. Used for manual workstation
 #             releases (the CI workflow does PyPI publish via the dedicated
 #             OIDC action between prepare and finalize).
-#   check-branch  Run on a release PR: fail unless the version files report the
+#   check-branch  Run on a release PR from `release/X.Y.Z` (a `-suffix` after the
+#             version is allowed): fail unless the version files report the
 #             branch's X.Y.Z, CHANGELOG.md has a non-empty [X.Y.Z] section, and
 #             tag vX.Y.Z does not exist. Otherwise `prepare` on the merge finds
 #             an existing tag and ships nothing, green. Reports every failure.
@@ -40,15 +41,14 @@
 #   DRY_RUN=1       Skip side-effecting steps (uv publish, git push, gh release).
 #                   Used for local rehearsal.
 #   GH_TOKEN        Required for `finalize` outside DRY_RUN (gh CLI auth).
-#   RELEASE_BRANCH  The head branch, `release/X.Y.Z`, for `check-branch` (or
-#                   its second argument). Read from env so no caller splices it
-#                   into a shell line.
+#   RELEASE_BRANCH  The head branch, `release/X.Y.Z[-suffix]`, for `check-branch`.
+#                   Read from env so no caller splices it into a shell line.
 
 set -euo pipefail
 
 phase="${1:-}"
 if [[ -z "$phase" ]]; then
-    echo "usage: $0 <prepare|finalize|all|check-branch> [release/X.Y.Z]" >&2
+    echo "usage: $0 <prepare|finalize|all|check-branch>" >&2
     exit 2
 fi
 
@@ -224,9 +224,9 @@ do_finalize() {
 }
 
 do_check_branch() {
-    local branch="${2:-${RELEASE_BRANCH:-}}" pattern='^release/([0-9]+\.[0-9]+\.[0-9]+)$'
+    local branch="${RELEASE_BRANCH:-}" pattern='^release/([0-9]+\.[0-9]+\.[0-9]+)(-.*)?$'
     if [[ ! "$branch" =~ $pattern ]]; then
-        echo "branch '$branch' is not release/X.Y.Z" >&2
+        echo "branch '$branch' is not release/X.Y.Z[-suffix]" >&2
         exit 1
     fi
     local expected="${BASH_REMATCH[1]}" failures=0 version notes
