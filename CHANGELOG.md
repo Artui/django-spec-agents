@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.39.0] — 2026-12-09
+
 ### Fixed
 
 - **`build_tool_catalog` lists a spec's arguments under the stamp its route lists the
@@ -2173,7 +2175,8 @@ starts at [Moving from the old packages](https://artui.github.io/django-spec-age
   and `UrlKwarg` from `rest_framework_services`; the `spec_tools.types` modules for
   them are gone.
 
-[Unreleased]: https://github.com/Artui/django-spec-agents/compare/v0.38.0...HEAD
+[Unreleased]: https://github.com/Artui/django-spec-agents/compare/v0.39.0...HEAD
+[0.39.0]: https://github.com/Artui/django-spec-agents/compare/v0.38.0...v0.39.0
 [0.38.0]: https://github.com/Artui/django-spec-agents/compare/v0.37.0...v0.38.0
 [0.37.0]: https://github.com/Artui/django-spec-agents/compare/v0.36.0...v0.37.0
 [0.36.0]: https://github.com/Artui/django-spec-agents/compare/v0.35.0...v0.36.0
