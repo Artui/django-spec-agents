@@ -640,10 +640,12 @@ presenter of one call read the same value.
 
 **What a tool's schema reads.** The schema is built once, when the toolset is
 constructed, with no run in hand. A Validator declaring
-`parameters(self, *, call_context=None)` is asked there with what
-`build_call_context(AGENT_TRANSPORT)` returns: `transport` is `"agent"`, and
-`request`, `view`, `format` and `action` are `None`. It says "a call through this
-transport", never "this caller". So:
+`parameters(self, *, call_context=None)` (or a FilterSet declaring
+`filters_for_call`) is asked there with what
+`build_call_context(AGENT_TRANSPORT, action=<tool name>)` returns: `transport` is
+`"agent"`, `action` is the tool's name, as on each of its calls, and `request`, `view`
+and `format` are `None`. It says "a call to this tool through this transport", never
+"this caller". So:
 
 - A field declared to the `"agent"` transport is offered, and required if it says
   so, and a call sending it is served. One declared only to another transport is

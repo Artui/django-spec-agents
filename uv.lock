@@ -1,5 +1,5 @@
 version = 1
-revision = 5
+revision = 3
 requires-python = ">=3.11"
 resolution-markers = [
     "python_full_version >= '3.15'",
@@ -694,9 +694,9 @@ resolution-markers = [
     "python_full_version < '3.12'",
 ]
 dependencies = [
-    { name = "asgiref" },
-    { name = "sqlparse" },
-    { name = "tzdata", marker = "sys_platform == 'win32'" },
+    { name = "asgiref", marker = "python_full_version < '3.12'" },
+    { name = "sqlparse", marker = "python_full_version < '3.12'" },
+    { name = "tzdata", marker = "python_full_version < '3.12' and sys_platform == 'win32'" },
 ]
 sdist = { url = "https://files.pythonhosted.org/packages/02/29/a487a108caa76430c8b616aa90a6d09cf431306112c14093e6f0a7454e17/django-5.2.19.tar.gz", hash = "sha256:ad03d8abc51dbff95ebf34b27123cf0c26a3b62db7ba0cd520783686362533d1", size = 10969285, upload-time = "2026-11-03T15:22:09.468Z" }
 wheels = [
@@ -713,9 +713,9 @@ resolution-markers = [
     "python_full_version >= '3.12' and python_full_version < '3.14'",
 ]
 dependencies = [
-    { name = "asgiref" },
-    { name = "sqlparse" },
-    { name = "tzdata", marker = "sys_platform == 'win32'" },
+    { name = "asgiref", marker = "python_full_version >= '3.12'" },
+    { name = "sqlparse", marker = "python_full_version >= '3.12'" },
+    { name = "tzdata", marker = "python_full_version >= '3.12' and sys_platform == 'win32'" },
 ]
 sdist = { url = "https://files.pythonhosted.org/packages/55/79/49a609ea76ec51404b482932e33f1e6858946b920232c11b11a25bea3032/django-6.1.3.tar.gz", hash = "sha256:b5d2d9e35295065d13b1927b3f19a59bd119f737aa6299def14ccca1ae3c8c0d", size = 11306257, upload-time = "2026-11-03T15:21:26.142Z" }
 wheels = [
@@ -737,7 +737,7 @@ wheels = [
 
 [[package]]
 name = "django-service-specs"
-version = "0.40.0"
+version = "0.41.0"
 source = { registry = "https://pypi.org/simple" }
 dependencies = [
     { name = "annotated-types" },
@@ -745,9 +745,9 @@ dependencies = [
     { name = "django", version = "6.1.3", source = { registry = "https://pypi.org/simple" }, marker = "python_full_version >= '3.12'" },
     { name = "typing-extensions" },
 ]
-sdist = { url = "https://files.pythonhosted.org/packages/d4/6c/a7a7c48db4b9c11824f124d22b49b7732a33b25c45c542c9dd473a2024d8/django_service_specs-0.40.0.tar.gz", hash = "sha256:db6e6296b183206ee055be4781bb1d634feb8aff20323e8a82a8ae7b7606bd58", size = 1128074, upload-time = "2026-12-01T21:17:04.546Z" }
+sdist = { url = "https://files.pythonhosted.org/packages/01/a4/541e64b94d77c81bde98d3a05e6560a99982a319129ba83ff2cfad959006/django_service_specs-0.41.0.tar.gz", hash = "sha256:e1025ac302fa94991957db61c851c4bb2995697ac533b6343a56868e8799fabf", size = 1148489, upload-time = "2026-12-09T16:38:58.95Z" }
 wheels = [
-    { url = "https://files.pythonhosted.org/packages/d2/ef/96d8353c73f6d86583b29ee70d2e3a67637b5ac1ed59c965fd7de79baf71/django_service_specs-0.40.0-py3-none-any.whl", hash = "sha256:628f3a682c438e7fc2b7fd0bf5a27048da6d3dd9d1fcc9e471cb1f157709ca56", size = 444919, upload-time = "2026-12-01T21:17:02.603Z" },
+    { url = "https://files.pythonhosted.org/packages/fa/b2/58573be92969d9ff0ea32e4c01db90bfaadd101bd0af17179f1e1bd0d026/django_service_specs-0.41.0-py3-none-any.whl", hash = "sha256:1ee21a3624d22b7663472fef22f1cb640d112724526bfa480f3146a0a9cf03c4", size = 451147, upload-time = "2026-12-09T16:38:57.247Z" },
 ]
 
 [[package]]
@@ -814,7 +814,7 @@ docs = [
 requires-dist = [
     { name = "anyio", specifier = ">=4.7" },
     { name = "django", specifier = ">=4.2" },
-    { name = "django-service-specs", marker = "extra == 'specs'", specifier = ">=0.40.0" },
+    { name = "django-service-specs", marker = "extra == 'specs'", specifier = ">=0.41.0" },
     { name = "django-spec-mcp", marker = "extra == 'mcp'", specifier = ">=0.18.0" },
     { name = "fastmcp-slim", extras = ["client"], marker = "extra == 'connectors'", specifier = ">=4.0.0,<5" },
     { name = "pydantic", specifier = ">=2.12" },
@@ -831,7 +831,7 @@ provides-extras = ["anthropic", "connectors", "google", "harness", "mcp", "opena
 [package.metadata.requires-dev]
 dev = [
     { name = "django-filter", specifier = ">=23" },
-    { name = "django-service-specs", specifier = ">=0.40.0" },
+    { name = "django-service-specs", specifier = ">=0.41.0" },
     { name = "django-spec-mcp", specifier = ">=0.18.0" },
     { name = "django-stubs", specifier = ">=5.0" },
     { name = "flake8-tidy-imports", specifier = ">=4.12.0" },
@@ -854,16 +854,16 @@ docs = [
 
 [[package]]
 name = "django-spec-mcp"
-version = "0.18.0"
+version = "0.19.0"
 source = { registry = "https://pypi.org/simple" }
 dependencies = [
     { name = "django", version = "5.2.19", source = { registry = "https://pypi.org/simple" }, marker = "python_full_version < '3.12'" },
     { name = "django", version = "6.1.3", source = { registry = "https://pypi.org/simple" }, marker = "python_full_version >= '3.12'" },
     { name = "django-service-specs" },
 ]
-sdist = { url = "https://files.pythonhosted.org/packages/3f/46/963fdbed2097fda9a918c07d10f3f190fe70478b6bf4af2de79ee1412d54/django_spec_mcp-0.18.0.tar.gz", hash = "sha256:0fc4b48ca1133349decc04efcaea911e3bc7c7fd2815fdeb00f5d435d82fb6e0", size = 855095, upload-time = "2026-12-01T10:22:39.459Z" }
+sdist = { url = "https://files.pythonhosted.org/packages/23/93/7d1f41886e66e406105408a96ee2f142996360cf0d4d295ef5d3aaafdb07/django_spec_mcp-0.19.0.tar.gz", hash = "sha256:1b559336364a6a18ad4b238765407e6bcf8ab8bcf1aa330cd3884061b8c5b7e8", size = 856794, upload-time = "2026-12-02T05:41:39.839Z" }
 wheels = [
-    { url = "https://files.pythonhosted.org/packages/87/82/b2743287dde6baf1a01a1103eecee47e482641cd8c30b1c1cc82ee95df04/django_spec_mcp-0.18.0-py3-none-any.whl", hash = "sha256:44aeb7fb768b64901d6280458cec9c5512e7bf1d2cb9577a419e301aaa2568c9", size = 314904, upload-time = "2026-12-01T10:22:38.124Z" },
+    { url = "https://files.pythonhosted.org/packages/d4/d2/b43d06701fc2bd04ac2415d02e956fd691ef1cba33773450fa2ae9735f6e/django_spec_mcp-0.19.0-py3-none-any.whl", hash = "sha256:7c3f6b475819e0aaf6233e716b091ad87eb3d37df14988e54310802b291b484b", size = 314638, upload-time = "2026-12-02T05:41:38.323Z" },
 ]
 
 [[package]]

@@ -7,6 +7,32 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.39.0] — 2026-12-09
+
+### Fixed
+
+- **`build_tool_catalog` lists a spec's arguments under the stamp its route lists the
+  tool with.** An MCP server's tool is described under
+  `build_call_context("mcp", action=<tool name>)`, as django-spec-mcp's `tools/list`
+  describes it, and a service spec under `build_call_context(AGENT_TRANSPORT,
+  action=<tool name>)`, as `SpecToolset` offers it. A filter a FilterSet's
+  `filters_for_call` drops for that route is no longer listed in the catalog, where a call
+  under the same stamp refused it as unknown.
+- **`SpecToolset` offers a tool under the tool's name as `action`**, as each of its calls
+  is stamped. A FilterSet whose `filters_for_call` keeps a filter for one tool by
+  `call_context["action"]` was refused nothing at call time but had the filter left out of
+  the tool's schema.
+
+### Changed
+
+- **The kernel floor is `django-service-specs>=0.41.0`**, the release that asks a
+  FilterSet's `filters_for_call` per call.
+- **`AGENT_TRANSPORT` is defined in `django_spec_agents.types.agent_transport`**, so the
+  host's tool catalog reads it without importing `spec_tools`.
+  `django_spec_agents.spec_tools` and `django_spec_agents.spec_tools.types` still export
+  the same string; the leaf module `django_spec_agents.spec_tools.types.agent_transport`
+  is gone.
+
 ## [0.38.0] — 2026-12-08
 
 ### Added
@@ -2149,7 +2175,8 @@ starts at [Moving from the old packages](https://artui.github.io/django-spec-age
   and `UrlKwarg` from `rest_framework_services`; the `spec_tools.types` modules for
   them are gone.
 
-[Unreleased]: https://github.com/Artui/django-spec-agents/compare/v0.38.0...HEAD
+[Unreleased]: https://github.com/Artui/django-spec-agents/compare/v0.39.0...HEAD
+[0.39.0]: https://github.com/Artui/django-spec-agents/compare/v0.38.0...v0.39.0
 [0.38.0]: https://github.com/Artui/django-spec-agents/compare/v0.37.0...v0.38.0
 [0.37.0]: https://github.com/Artui/django-spec-agents/compare/v0.36.0...v0.37.0
 [0.36.0]: https://github.com/Artui/django-spec-agents/compare/v0.35.0...v0.36.0
