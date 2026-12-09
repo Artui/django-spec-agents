@@ -105,7 +105,7 @@ read no further than `max_bytes + 1` bytes. The read runs thread-sensitive, on t
 thread the rest of the request's synchronous work uses, and a cancelled call still
 finishes it and closes the handle.
 
-## Threads key by `(owner_id, thread_id)`
+## Threads key by `(owner_id, scope, thread_id)`
 
 Which has a consequence worth knowing before you mount two endpoints: **two
 transports sharing one store share one user's thread list.** A conversation
@@ -116,7 +116,9 @@ On the reference models, give each mount's `DefaultConversationStore` its own
 `scope`, the mount's agent id:
 
 ```python
-from django_spec_agents.contrib.store import DefaultConversationStore
+from django_spec_agents.contrib.store.default_conversation_store import (
+    DefaultConversationStore,
+)
 
 internal = DefaultConversationStore(scope="internal")
 public = DefaultConversationStore(scope="public")
@@ -135,7 +137,14 @@ column is refused at construction with `IdentifierTooLongError`.
 column existed (migration `0011_conversation_scope` leaves those rows NULL) and
 every thread a store without a scope saves. **Giving an existing mount a scope hides
 its earlier threads from it**, so set one on a mount that already has history only
-with a data migration that writes the scope onto its rows.
+with a data migration that writes the scope onto its rows. Unapplying `0011` drops
+the column and fails with an `IntegrityError` once one owner holds the same
+`thread_id` in two scopes, since the old key cannot tell them apart.
+
+The key is two conditional unique constraints, one where `scope` is set and one
+where it is NULL, as `StoredInboxClaim`'s is. Django creates a conditional
+constraint only on a database with partial indexes, PostgreSQL and SQLite among
+them; on MySQL neither exists, so nothing there refuses a duplicate thread row.
 
 Over any other store, `ScopedConversationStore` partitions them without a migration:
 
@@ -204,7 +213,7 @@ package being importable at all.
 ### How long an id may be
 
 Each id the stores key on is a `CharField(max_length=255)`: `owner_id`, `thread_id`,
-`conversation_id`, `run_id`, `parent_run_id`, `tool_call_id` and `operation_id`,
+`scope`, `conversation_id`, `run_id`, `parent_run_id`, `tool_call_id` and `operation_id`,
 on every model that holds them. They sit in unique constraints and indexes, so they
 stay bounded. The default stores check each one against its column before they
 write, and raise `IdentifierTooLongError`, a `ValueError` exported from

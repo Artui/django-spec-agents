@@ -528,3 +528,12 @@ def test_a_scoped_store_still_offers_unlink_and_keeps_allow_anonymous() -> None:
 
     assert callable(store.unlink_parent)
     assert store._allow_anonymous
+
+
+def test_a_lists_limit_counts_only_its_own_scopes_threads() -> None:
+    alpha, beta = DefaultConversationStore(scope="alpha"), DefaultConversationStore(scope="beta")
+    alpha._store(_conv("a1"), "7")
+    alpha._store(_conv("a2"), "7")
+    beta._store(_conv("b1"), "7")
+
+    assert [m.thread_id for m in alpha._list("7", 1)] == ["a2"]
