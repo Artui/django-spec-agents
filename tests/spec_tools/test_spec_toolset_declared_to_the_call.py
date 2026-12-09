@@ -254,8 +254,8 @@ class _Recording(Validator):
         return dict(arguments)
 
 
-def test_the_schema_s_asks_are_handed_the_stamp_alone():
-    """No run is in hand, so the stamp names the transport and every other entry is ``None``."""
+def test_the_schema_s_asks_are_handed_the_stamp_and_the_tool_s_name():
+    """No run is in hand: the stamp names the transport and the tool, every other entry ``None``."""
     validator = _Recording("one")
 
     SpecToolset({"record": _service(validator)})
@@ -264,7 +264,7 @@ def test_the_schema_s_asks_are_handed_the_stamp_alone():
         "request": None,
         "view": None,
         "format": None,
-        "action": None,
+        "action": "record",
         "transport": AGENT_TRANSPORT,
     }
 

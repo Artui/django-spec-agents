@@ -6,8 +6,9 @@ import json
 from typing import Annotated, Any, Literal
 
 import django_filters
+import pytest
 from django import forms
-from django.contrib.auth.models import AnonymousUser
+from django.contrib.auth.models import AnonymousUser, User
 from django.db import models
 from django.utils.functional import lazy
 from django_service_specs import (
@@ -28,6 +29,7 @@ from pydantic import Field
 from django_spec_agents import SchemaStrategy, ToolRegistry, tool
 from django_spec_agents.agent.build_tool_catalog import build_tool_catalog
 from django_spec_agents.spec_tools import SpecToolset
+from tests.spec_tools.test_spec_toolset import ctx_for
 from tests.spec_tools.testapp.models import Widget
 
 _WORDING = ["Open"]
@@ -275,10 +277,14 @@ class _PerCallFilterSet(django_filters.FilterSet):
         return ("agent_only",) if call_transport(call_context) == "agent" else ("mcp_only",)
 
 
+def _widgets() -> Any:
+    return Widget.objects.all()
+
+
 def _per_call_spec() -> SelectorSpec:
     return SelectorSpec(
         kind=SelectorKind.LIST,
-        selector=_list_open,
+        selector=_widgets,
         filter_set=_PerCallFilterSet,
         permissions=[Unrestricted()],
     )
@@ -304,3 +310,51 @@ def test_an_mcp_tool_lists_the_filters_the_mcp_stamp_keeps() -> None:
 
     assert _arguments(catalog, "widgets") == {"mcp_only": _LABELLED}
     assert set(listed[0]["inputSchema"]["properties"]) & {"agent_only", "mcp_only"} == {"mcp_only"}
+
+
+class _ByActionFilterSet(django_filters.FilterSet):
+    named = django_filters.ChoiceFilter(field_name="name", choices=_STATES)
+
+    class Meta:
+        model = Widget
+        fields: list[str] = []
+
+    @classmethod
+    def filters_for_call(cls, *, call_context: dict[str, Any]) -> tuple[str, ...]:
+        return ("named",) if call_context.get("action") == "widgets" else ()
+
+
+def _by_action_spec() -> SelectorSpec:
+    return SelectorSpec(
+        kind=SelectorKind.LIST,
+        selector=_widgets,
+        filter_set=_ByActionFilterSet,
+        permissions=[Unrestricted()],
+    )
+
+
+@pytest.mark.django_db
+def test_a_service_spec_lists_offers_and_accepts_a_filter_kept_for_its_action() -> None:
+    spec = _by_action_spec()
+    toolset = SpecToolset({"widgets": spec}, descriptions={"widgets": "Widgets."})
+    catalog = build_tool_catalog(ToolRegistry(), service_specs={"widgets": spec})
+    user = User.objects.create(username="catalog-action")
+    Widget.objects.create(name="open", price=1, owner=user)
+    Widget.objects.create(name="done", price=2, owner=user)
+
+    result = toolset._call_spec(spec, user, {"named": "open"}, ctx=ctx_for(user), label="widgets")
+
+    assert _arguments(catalog, "widgets") == {"named": _LABELLED}
+    assert "named" in toolset._tool_defs["widgets"].parameters_json_schema["properties"]
+    assert len(result["items"]) == 1
+
+
+def test_an_mcp_tool_lists_a_filter_kept_for_its_action() -> None:
+    server = MCPServer(name="catalog-action")
+    server.register_tool(_by_action_spec(), name="widgets", description="Widgets.", paginate=True)
+
+    catalog = build_tool_catalog(ToolRegistry(), mcp_server=server)
+    listed = server.list_tools(user=AnonymousUser())["tools"][0]["inputSchema"]["properties"]
+
+    assert _arguments(catalog, "widgets") == {"named": _LABELLED}
+    assert "named" in listed

@@ -82,7 +82,7 @@ async def test_every_context_is_built_through_the_kernels_builder_with_the_run_a
     await toolset.call_tool("do_it", {}, ctx, tools["do_it"])
 
     assert [(transport, base, action) for transport, base, action in built] == [
-        ("agent", None, None),
+        ("agent", None, "do_it"),
         ("agent", run, "do_it"),
         ("agent", run, "do_it"),
     ]

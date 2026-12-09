@@ -83,9 +83,11 @@ from `django_spec_agents.spec_tools`, and `AgentDeps` from the root.
   `integrations/mcp.py`. The package root, `headless/__init__.py` and
   `routines/__init__.py` never import them; `headless/types/` and `routines/types/` are
   host-safe.
-- **`spec_tools` imports nothing from the host but `AgentDeps` and the file
-  rendering it shares with `read_attachment`** (`AttachmentInlineConfig` and
-  `agent/utils.py`, which import pydantic-ai alone), **and never `contrib.store`.**
+- **`spec_tools` imports nothing from the host but what `SPEC_TOOLS_MAY_IMPORT` in
+  `tests/test_boundary.py` lists**: `AgentDeps`, the file rendering it shares with
+  `read_attachment` (`AttachmentInlineConfig` and `agent/utils.py`, which import
+  pydantic-ai alone), the failure policy's vouch and `AGENT_TRANSPORT` from `types/`,
+  **and never `contrib.store`.**
   It reads the acting user structurally, as `ctx.deps.user`, so a project's own
   deps type works as long as it has a `user`.
 - **`spec_tools` imports nothing from Django REST Framework or drf-services**,

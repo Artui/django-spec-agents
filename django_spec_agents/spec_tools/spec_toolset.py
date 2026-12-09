@@ -88,7 +88,7 @@ from django_spec_agents.agent.utils import (
 )
 from django_spec_agents.policy.failure.utils import vouch_for_the_caller
 from django_spec_agents.spec_tools.types.agent_conventions import AgentConventions
-from django_spec_agents.spec_tools.types.agent_transport import AGENT_TRANSPORT
+from django_spec_agents.types.agent_transport import AGENT_TRANSPORT
 
 # A spec of the kernel's, or a declaration that compiles to one, read through
 # ``kernel_spec`` wherever the toolset asks it anything.
@@ -685,7 +685,7 @@ class SpecToolset(AbstractToolset[Any]):
         for name, spec in self._specs.items():
             with _refusals_name_the_tool(name):
                 try:
-                    stamp = build_call_context(AGENT_TRANSPORT)
+                    stamp = build_call_context(AGENT_TRANSPORT, action=name)
                     self._tool_defs[name] = _build_tool_def(
                         name,
                         spec,

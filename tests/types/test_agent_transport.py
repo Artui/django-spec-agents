@@ -4,7 +4,7 @@ import django_service_specs
 
 import django_spec_agents.spec_tools as spec_tools
 from django_spec_agents.spec_tools import types as spec_tools_types
-from django_spec_agents.spec_tools.types import agent_transport
+from django_spec_agents.types import agent_transport
 
 
 def test_the_value_is_the_plain_string_agent():

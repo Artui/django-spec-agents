@@ -135,6 +135,8 @@ specs = [
     # 0.40.0: ``with_schema_fragment``, ``spec_schema_fragment``, ``PAGING_ARGUMENTS``
     # and ``PORTABLE_NAME``, which spec_toolset imports at module level; below it the
     # [specs] extra does not import.
+    # 0.41.0: ``spec_caller_input_schema`` and ``parameters`` ask a FilterSet's
+    # ``filters_for_call`` under ``call_context=``, which the toolset and catalog pass.
     "django-service-specs>=0.41.0",
 ]
 # pydantic-ai-harness capabilities (lazy-imported; the core install stays slim):

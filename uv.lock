@@ -854,16 +854,16 @@ docs = [
 
 [[package]]
 name = "django-spec-mcp"
-version = "0.18.0"
+version = "0.19.0"
 source = { registry = "https://pypi.org/simple" }
 dependencies = [
     { name = "django", version = "5.2.19", source = { registry = "https://pypi.org/simple" }, marker = "python_full_version < '3.12'" },
     { name = "django", version = "6.1.3", source = { registry = "https://pypi.org/simple" }, marker = "python_full_version >= '3.12'" },
     { name = "django-service-specs" },
 ]
-sdist = { url = "https://files.pythonhosted.org/packages/3f/46/963fdbed2097fda9a918c07d10f3f190fe70478b6bf4af2de79ee1412d54/django_spec_mcp-0.18.0.tar.gz", hash = "sha256:0fc4b48ca1133349decc04efcaea911e3bc7c7fd2815fdeb00f5d435d82fb6e0", size = 855095, upload-time = "2026-12-01T10:22:39.459Z" }
+sdist = { url = "https://files.pythonhosted.org/packages/23/93/7d1f41886e66e406105408a96ee2f142996360cf0d4d295ef5d3aaafdb07/django_spec_mcp-0.19.0.tar.gz", hash = "sha256:1b559336364a6a18ad4b238765407e6bcf8ab8bcf1aa330cd3884061b8c5b7e8", size = 856794, upload-time = "2026-12-02T05:41:39.839Z" }
 wheels = [
-    { url = "https://files.pythonhosted.org/packages/87/82/b2743287dde6baf1a01a1103eecee47e482641cd8c30b1c1cc82ee95df04/django_spec_mcp-0.18.0-py3-none-any.whl", hash = "sha256:44aeb7fb768b64901d6280458cec9c5512e7bf1d2cb9577a419e301aaa2568c9", size = 314904, upload-time = "2026-12-01T10:22:38.124Z" },
+    { url = "https://files.pythonhosted.org/packages/d4/d2/b43d06701fc2bd04ac2415d02e956fd691ef1cba33773450fa2ae9735f6e/django_spec_mcp-0.19.0-py3-none-any.whl", hash = "sha256:7c3f6b475819e0aaf6233e716b091ad87eb3d37df14988e54310802b291b484b", size = 314638, upload-time = "2026-12-02T05:41:38.323Z" },
 ]
 
 [[package]]

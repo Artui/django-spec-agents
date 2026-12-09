@@ -35,8 +35,8 @@ def build_tool_catalog(
     registry binding's ``input_schema``, or the kernel's
     ``spec_caller_input_schema`` for an MCP server's tool (under the server's
     ``pool_seeds`` and the binding's ``server_arguments``) and for a service
-    spec, each under the stamp its route lists and dispatches with, so a
-    FilterSet's ``filters_for_call`` keeps here what that route's call keeps.
+    spec, each under the stamp its route lists the tool with, so a FilterSet's
+    ``filters_for_call`` keeps here what that route's listing keeps.
     A ``$ref`` and a nullable union are read through. A title that only
     prettifies the key, as pydantic's are, is left out, and so are choices
     whose titles only repeat their values. Lazy strings are rendered in the
@@ -96,10 +96,10 @@ def build_tool_catalog(
 
         from django_spec_agents.types.agent_transport import AGENT_TRANSPORT
 
-        stamp = build_call_context(AGENT_TRANSPORT)
         for name, spec in service_specs.items():
             if name in seen:
                 continue
+            stamp = build_call_context(AGENT_TRANSPORT, action=name)
             schema = spec_caller_input_schema(spec, call_context=stamp)
             catalog.append(_with_arguments(_entry(name, None, spec_description(spec)), schema))
             seen.add(name)
