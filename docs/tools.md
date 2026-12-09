@@ -134,7 +134,9 @@ values. A kernel parameter has no title of its own and no hidden flag, so a spec
 arguments carry neither. An MCP tool's argument the server fills, from a pool seed or
 `server_arguments`, is never listed. A service spec's arguments are read as declared,
 under the default pool seeds: a transport's own seeds or server arguments do not
-narrow them.
+narrow them. Each is asked under the stamp its route lists and calls with, an MCP
+server's tool under `"mcp"` and a service spec under `"agent"` (`AGENT_TRANSPORT`), so
+a filter a FilterSet's `filters_for_call` drops for that route is not listed.
 
 ### What the catalog does not cover
 

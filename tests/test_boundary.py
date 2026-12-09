@@ -34,7 +34,7 @@ NOT_FROM_THE_ROOT = (
     "django_spec_mcp",
 )
 
-# What ``spec_tools`` may import of the host: ``AgentDeps``, file reading, the policy's vouch.
+# What ``spec_tools`` may import of the host: ``AgentDeps``, file reading, the vouch, its stamp.
 SPEC_TOOLS_MAY_IMPORT = {
     "django_spec_agents.agent.types.agent_deps.AgentDeps",
     "django_spec_agents.AgentDeps",
@@ -45,6 +45,7 @@ SPEC_TOOLS_MAY_IMPORT = {
     "django_spec_agents.agent.utils.over_limit_note",
     "django_spec_agents.agent.utils.unread_note",
     "django_spec_agents.policy.failure.utils.vouch_for_the_caller",
+    "django_spec_agents.types.agent_transport.AGENT_TRANSPORT",
 }
 
 STORE = "django_spec_agents.contrib.store"

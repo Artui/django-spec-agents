@@ -7,6 +7,24 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Fixed
+
+- **`build_tool_catalog` lists a spec's arguments under the stamp its route calls with.**
+  An MCP server's tool is described under `build_call_context("mcp", action=<tool name>)`,
+  as django-spec-mcp's `tools/list` describes it, and a service spec under
+  `build_call_context(AGENT_TRANSPORT)`, as `SpecToolset` offers it. A filter a FilterSet's
+  `filters_for_call` drops for that route is no longer listed in the catalog, where a call
+  under the same stamp refused it as unknown.
+
+### Changed
+
+- **The kernel floor is `django-service-specs>=0.41.0`**, the release that asks a
+  FilterSet's `filters_for_call` per call.
+- **`AGENT_TRANSPORT` is defined in `django_spec_agents.types.agent_transport`**, so the
+  host's tool catalog reads it without importing `spec_tools`. Every spelling that imported
+  it still does: `django_spec_agents.spec_tools`, `spec_tools.types` and
+  `spec_tools.types.agent_transport` re-export the same string.
+
 ## [0.38.0] — 2026-12-08
 
 ### Added
