@@ -112,7 +112,32 @@ transports sharing one store share one user's thread list.** A conversation
 started at `/internal/agent` shows up in `/public/agent`'s history and can be
 resumed there — under the *public* agent's model, tools and guard policy.
 
-`ScopedConversationStore` partitions them without a migration:
+On the reference models, give each mount's `DefaultConversationStore` its own
+`scope`, the mount's agent id:
+
+```python
+from django_spec_agents.contrib.store import DefaultConversationStore
+
+internal = DefaultConversationStore(scope="internal")
+public = DefaultConversationStore(scope="public")
+```
+
+`StoredConversation` keys a thread by `(owner_id, scope, thread_id)`, so each store
+lists, loads, renames, unlinks and deletes only its own threads, the same `thread_id`
+in two scopes is two threads, and a list's `limit` counts this scope's rows alone.
+The scope is a column, not part of the `thread_id`, so it is invisible on the wire
+and costs the id none of its 255 characters; a child thread saved in a scope comes
+back from `DefaultChildSessionIndex` as `ThreadRef(thread_id, scope)`, the scope
+[child sessions](child-sessions.md) wake a thread under. A scope longer than the
+column is refused at construction with `IdentifierTooLongError`.
+
+`scope=None`, the default, is the unscoped partition: every thread saved before the
+column existed (migration `0011_conversation_scope` leaves those rows NULL) and
+every thread a store without a scope saves. **Giving an existing mount a scope hides
+its earlier threads from it**, so set one on a mount that already has history only
+with a data migration that writes the scope onto its rows.
+
+Over any other store, `ScopedConversationStore` partitions them without a migration:
 
 ```python
 from django_spec_agents import ScopedConversationStore
@@ -136,7 +161,7 @@ too, silently and in both directions. Names that merely share a prefix
 | `NullAttachmentStore` | The default. Uploads off. |
 | `DjangoSessionConversationStore` | Per-user persistence with **no migration** — conversations live in the Django session. Good for a demo or a small deployment. |
 | `ModelConversationStore` / `ModelAttachmentStore` | Abstract model-backed bases to subclass against your own models. |
-| `ScopedConversationStore` | Wraps any of the above to partition by scope. |
+| `ScopedConversationStore` | Wraps any of the above to partition by scope. `DefaultConversationStore(scope=...)` partitions at the query instead. |
 
 ## The reference models
 

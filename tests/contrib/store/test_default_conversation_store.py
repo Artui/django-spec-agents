@@ -447,3 +447,84 @@ def test_an_over_long_routine_id_is_refused_with_nothing_written() -> None:
 
     assert caught.value.field == "routine_id"
     assert not StoredConversation.objects.exists()
+
+
+def _two_mounts() -> tuple[DefaultConversationStore, DefaultConversationStore]:
+    alpha, beta = DefaultConversationStore(scope="alpha"), DefaultConversationStore(scope="beta")
+    alpha._store(_conv("a1", "alpha's thread"), "7")
+    beta._store(_conv("b1", "beta's thread"), "7")
+    return alpha, beta
+
+
+def test_two_scopes_over_one_table_list_disjoint_threads() -> None:
+    alpha, beta = _two_mounts()
+    DefaultConversationStore()._store(_conv("n1"), "7")
+
+    assert [m.thread_id for m in alpha._list("7", None)] == ["a1"]
+    assert [m.thread_id for m in beta._list("7", None)] == ["b1"]
+    assert [m.thread_id for m in DefaultConversationStore()._list("7", None)] == ["n1"]
+
+
+def test_a_scope_neither_fetches_nor_finds_another_scopes_thread() -> None:
+    alpha, beta = _two_mounts()
+
+    assert alpha._fetch("b1", "7") is None
+    assert not alpha._exists("b1", "7")
+    assert DefaultConversationStore()._fetch("a1", "7") is None
+
+
+def test_a_scope_cannot_rename_delete_or_unlink_another_scopes_thread() -> None:
+    alpha, beta = _two_mounts()
+    beta._store(dataclasses.replace(_conv("b1"), parent=ThreadRef("p", "beta")), "7")
+
+    alpha._rename("b1", "hijacked", "7")
+    alpha._unlink_parent("b1", "7")
+    alpha._remove("b1", "7")
+
+    row = StoredConversation.objects.get(thread_id="b1")
+    assert (row.scope, row.title, row.parent_thread_id) == ("beta", "beta's thread", "p")
+
+
+def test_the_same_thread_id_in_two_scopes_is_two_threads() -> None:
+    alpha, beta = DefaultConversationStore(scope="alpha"), DefaultConversationStore(scope="beta")
+    alpha._store(_conv("t1", "from alpha"), "7")
+    beta._store(_conv("t1", "from beta"), "7")
+    DefaultConversationStore()._store(_conv("t1", "unscoped"), "7")
+    alpha._store(_conv("t1", "alpha again"), "7")
+
+    fetched = {s: s._fetch("t1", "7") for s in (alpha, beta)}
+    assert [m["content"] for m in fetched[alpha].messages] == ["alpha again"]
+    assert [m["content"] for m in fetched[beta].messages] == ["from beta"]
+    assert StoredConversation.objects.filter(thread_id="t1").count() == 3
+
+
+def test_an_unscoped_store_writes_a_null_scope() -> None:
+    DefaultConversationStore()._store(_conv(), "7")
+
+    assert StoredConversation.objects.get().scope is None
+
+
+def test_deleting_one_scopes_thread_keeps_an_attachment_the_other_quotes() -> None:
+    stored_attachment("shared")
+    alpha, beta = DefaultConversationStore(scope="alpha"), DefaultConversationStore(scope="beta")
+    alpha._store(_conv_with("shared"), "7")
+    beta._store(_conv_with("shared"), "7")
+
+    alpha._remove("t1", "7")
+
+    assert StoredAttachment.objects.filter(attachment_id="shared").exists()
+    assert beta._fetch("t1", "7") is not None
+
+
+def test_an_over_long_scope_is_refused_at_construction() -> None:
+    with pytest.raises(IdentifierTooLongError) as raised:
+        DefaultConversationStore(scope=too_long(StoredConversation, "scope"))
+
+    assert raised.value.field == "scope"
+
+
+def test_a_scoped_store_still_offers_unlink_and_keeps_allow_anonymous() -> None:
+    store = DefaultConversationStore(scope="alpha", allow_anonymous=True)
+
+    assert callable(store.unlink_parent)
+    assert store._allow_anonymous

@@ -117,7 +117,8 @@ does `cancel_task`, which walks the tree from the child down.
 
 `DefaultChildSessionIndex(run_store)`, in the store app, is the one to use with
 `DefaultConversationStore`. It lists a parent's children, oldest first and in any scope,
-reading a scoped store's `scope:thread_id` column back into a `ThreadRef`, and takes each
+reading a row's `scope` column, which `DefaultConversationStore(scope=...)` writes, or else
+a `ScopedConversationStore`'s `scope:thread_id` key, back into a `ThreadRef`, and takes each
 child's status from the `RunStore`, idle where it holds none. The run store is keyed by
 the client's thread id, not its scope, so two children with one thread id in two scopes
 share one status, and `wake_thread`, which reads that status, waits on either's run. An

@@ -7,6 +7,17 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- **`DefaultConversationStore(scope=...)`**: two mounts over one `StoredConversation`
+  table each list, load, rename, unlink and delete only their own threads. The scope is
+  the mount's agent id, the notion `ThreadRef.scope` already names, and a child saved in
+  one comes back from `DefaultChildSessionIndex` with it. Migration
+  `0011_conversation_scope` adds a nullable `scope` column and keys a thread by
+  `(owner_id, scope, thread_id)`; existing rows stay NULL, the partition a store with no
+  scope keeps reading and writing, so `scope=None` behaves as before. A mount given a
+  scope no longer sees the threads it saved without one.
+
 ## [0.39.0] — 2026-12-09
 
 ### Fixed
