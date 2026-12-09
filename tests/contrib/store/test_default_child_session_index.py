@@ -211,3 +211,16 @@ async def test_the_toolset_lists_and_cancels_against_it(
     assert listed == [ChildSession(ThreadRef("c1", "research"), _RUNNING)]
     assert cancelled == "cancelled 2 running session(s)"
     assert runner.cancelled == ["g1", "c1"]
+
+
+async def test_a_child_in_a_column_scoped_store_carries_its_scope(
+    index: DefaultChildSessionIndex,
+) -> None:
+    store = DefaultConversationStore(scope="research")
+    await store.save(
+        Conversation(thread_id="c1", messages=[], parent=_PARENT), request=authed_request()
+    )
+
+    children = await index.children(_PARENT, request=authed_request())
+
+    assert [c.thread for c in children] == [ThreadRef("c1", "research")]

@@ -83,6 +83,7 @@ def test_an_installed_store_comes_across_with_its_rows(tmp_path: pathlib.Path) -
         [LABEL, "0008_waiting_calls"],
         [LABEL, "0009_conversation_routine"],
         [LABEL, "0010_spend_store"],
+        [LABEL, "0011_conversation_scope"],
     ]
     # The same rows, moved rather than recreated, so whatever points at them by key still does.
     moved = {model: after["content_types"][model] for model in before["content_types"]}

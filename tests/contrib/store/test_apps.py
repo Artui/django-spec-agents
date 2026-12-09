@@ -38,13 +38,13 @@ def test_the_sixteen_tables_are_named_from_the_label() -> None:
     assert tables == sorted(f"{LABEL}_{model}" for model in MODELS)
 
 
-def test_the_twelve_constraints_carry_the_packages_prefix() -> None:
+def test_the_thirteen_constraints_carry_the_packages_prefix() -> None:
     names = [
         constraint.name
         for model in apps.get_app_config(LABEL).get_models()
         for constraint in model._meta.constraints
     ]
-    assert len(names) == 12
+    assert len(names) == 13
     assert all(name.startswith("django_spec_agents_") for name in names), names
 
 

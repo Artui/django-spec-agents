@@ -32,7 +32,12 @@ class DefaultConversationStore(ModelConversationStore):
     ``conversation_store=``. For a bespoke schema, subclass
     [`ModelConversationStore`][django_spec_agents.ModelConversationStore] instead.
 
-    Every query filters by the ``owner_id`` the base resolves. A title is derived
+    Every query filters by the ``owner_id`` the base resolves, and by ``scope``. Two
+    mounts over one table each pass their own, the mount's agent id, so each lists,
+    opens, renames and deletes only its own threads, and a child thread's
+    [`ThreadRef`][django_spec_agents.ThreadRef] carries it. ``None``, the default, is
+    the unscoped partition every thread saved before ``scope`` existed belongs to, so
+    giving an existing mount a scope hides its earlier threads from it. A title is derived
     from the first user message at first save and then left alone except by a
     rename; the preview re-derives on every save.
 
@@ -48,6 +53,11 @@ class DefaultConversationStore(ModelConversationStore):
     and leaves its place in the list alone, as a rename does.
     """
 
+    def __init__(self, *, scope: str | None = None, allow_anonymous: bool = False) -> None:
+        check_column_widths(StoredConversation, scope=scope)
+        super().__init__(allow_anonymous=allow_anonymous)
+        self._scope = scope
+
     def check_identifiers(self, *, thread_id: str) -> None:
         """Raise ``IdentifierTooLongError`` for a ``thread_id`` its column cannot hold.
 
@@ -57,7 +67,7 @@ class DefaultConversationStore(ModelConversationStore):
         check_column_widths(StoredConversation, thread_id=thread_id)
 
     def _fetch(self, thread_id: str, owner_id: str | None) -> Conversation | None:
-        row = _thread_rows(thread_id, owner_id).first()
+        row = self._thread_rows(thread_id, owner_id).first()
         if row is None:
             return None
         return Conversation(
@@ -92,6 +102,7 @@ class DefaultConversationStore(ModelConversationStore):
             defaults["routine_id"] = conversation.routine_id
         row, created = StoredConversation.objects.get_or_create(
             owner_id=owner_id or "",
+            scope=self._scope,
             thread_id=conversation.thread_id,
             defaults={**defaults, "title": derive_title(messages)},
         )
@@ -104,7 +115,7 @@ class DefaultConversationStore(ModelConversationStore):
 
     def _remove(self, thread_id: str, owner_id: str | None) -> None:
         """Delete the thread, and with it the attachments nothing else holds."""
-        rows = _thread_rows(thread_id, owner_id)
+        rows = self._thread_rows(thread_id, owner_id)
         referenced = list(
             StoredAttachment.objects.filter(conversations__in=rows)
             .distinct()
@@ -117,7 +128,7 @@ class DefaultConversationStore(ModelConversationStore):
 
     def _list(self, owner_id: str | None, limit: int | None) -> ConversationMetaList:
         rows = (
-            StoredConversation.objects.filter(owner_id=owner_id or "")
+            StoredConversation.objects.filter(owner_id=owner_id or "", scope=self._scope)
             .order_by("-updated_at")
             .values(
                 "thread_id",
@@ -147,24 +158,25 @@ class DefaultConversationStore(ModelConversationStore):
 
     def _exists(self, thread_id: str, owner_id: str | None) -> bool:
         # Metadata-only, unlike the base's ``_fetch`` fallback: no message body is deserialized.
-        return _thread_rows(thread_id, owner_id).exists()
+        return self._thread_rows(thread_id, owner_id).exists()
 
     def _rename(self, thread_id: str, title: str, owner_id: str | None) -> None:
-        _thread_rows(thread_id, owner_id).update(title=title)
+        self._thread_rows(thread_id, owner_id).update(title=title)
 
     def _unlink_parent(self, thread_id: str, owner_id: str | None) -> None:
-        _thread_rows(thread_id, owner_id).update(
+        self._thread_rows(thread_id, owner_id).update(
             parent_thread_id=None, parent_scope=None, lineage=None
+        )
+
+    def _thread_rows(self, thread_id: str, owner_id: str | None) -> QuerySet[StoredConversation]:
+        """The owner's row for ``thread_id`` in this scope; anonymous is stored as ``""``."""
+        return StoredConversation.objects.filter(
+            owner_id=owner_id or "", scope=self._scope, thread_id=thread_id
         )
 
 
 def _parent(thread_id: str | None, scope: str | None) -> ThreadRef | None:
     return None if thread_id is None else ThreadRef(thread_id=thread_id, scope=scope)
-
-
-def _thread_rows(thread_id: str, owner_id: str | None) -> QuerySet[StoredConversation]:
-    """The owner's row for ``thread_id``, as a queryset; anonymous is stored as ``""``."""
-    return StoredConversation.objects.filter(owner_id=owner_id or "", thread_id=thread_id)
 
 
 __all__ = ["DefaultConversationStore"]
