@@ -3143,7 +3143,9 @@ showing it, and nothing else: its <code>title</code>, its <code>format</code>, i
 registry binding's <code>input_schema</code>, or the kernel's
 <code>spec_caller_input_schema</code> for an MCP server's tool (under the server's
 <code>pool_seeds</code> and the binding's <code>server_arguments</code>) and for a service
-spec. A <code>$ref</code> and a nullable union are read through. A title that only
+spec, each under the stamp its route lists the tool with, so a FilterSet's
+<code>filters_for_call</code> keeps here what that route's listing keeps.
+A <code>$ref</code> and a nullable union are read through. A title that only
 prettifies the key, as pydantic's are, is left out, and so are choices
 whose titles only repeat their values. Lazy strings are rendered in the
 language active now. An argument with nothing to say is left out, and an

@@ -2696,10 +2696,12 @@ value, and a check, a Validator's <code>validate</code>, the service, the select
 presenter of one call read the same value.</p>
 <p><strong>What a tool's schema reads.</strong> The schema is built once, when the toolset is
 constructed, with no run in hand. A Validator declaring
-<code>parameters(self, *, call_context=None)</code> is asked there with what
-<code>build_call_context(AGENT_TRANSPORT)</code> returns: <code>transport</code> is <code>"agent"</code>, and
-<code>request</code>, <code>view</code>, <code>format</code> and <code>action</code> are <code>None</code>. It says "a call through this
-transport", never "this caller". So:</p>
+<code>parameters(self, *, call_context=None)</code> (or a FilterSet declaring
+<code>filters_for_call</code>) is asked there with what
+<code>build_call_context(AGENT_TRANSPORT, action=&lt;tool name&gt;)</code> returns: <code>transport</code> is
+<code>"agent"</code>, <code>action</code> is the tool's name, as on each of its calls, and <code>request</code>, <code>view</code>
+and <code>format</code> are <code>None</code>. It says "a call to this tool through this transport", never
+"this caller". So:</p>
 <ul>
 <li>A field declared to the <code>"agent"</code> transport is offered, and required if it says
   so, and a call sending it is served. One declared only to another transport is

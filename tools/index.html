@@ -1826,7 +1826,10 @@ values. A kernel parameter has no title of its own and no hidden flag, so a spec
 arguments carry neither. An MCP tool's argument the server fills, from a pool seed or
 <code>server_arguments</code>, is never listed. A service spec's arguments are read as declared,
 under the default pool seeds: a transport's own seeds or server arguments do not
-narrow them.</p>
+narrow them. Each is asked under the stamp its route lists the tool with, transport
+<code>"mcp"</code> for an MCP server's tool and <code>"agent"</code> (<code>AGENT_TRANSPORT</code>) for a service spec,
+each with the tool's name as <code>action</code> and no request, so a filter a FilterSet's
+<code>filters_for_call</code> drops from that route's listing is not listed here either.</p>
 <h3 id="what-the-catalog-does-not-cover">What the catalog does not cover<a class="headerlink" href="#what-the-catalog-does-not-cover" title="Permanent link">&para;</a></h3>
 <p><strong>Only the sources above.</strong> A tool reaching the agent through a transport's
 <code>capabilities=</code> / <code>toolsets=</code> — an arbitrary <code>AbstractToolset</code> attached directly
