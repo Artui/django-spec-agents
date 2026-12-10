@@ -74,6 +74,17 @@ def _retrieve_spec() -> SelectorSpec:
     )
 
 
+def _many_spec(*, allow_none: bool = False) -> ServiceSpec:
+    return ServiceSpec(
+        service=lambda: [_row()],
+        presenter=_invoice(),
+        returns_many=True,
+        allow_none=allow_none,
+        atomic=False,
+        permissions=[Unrestricted()],
+    )
+
+
 def _entry(**sources: Any) -> dict[str, Any]:
     (entry,) = [e for e in build_tool_catalog(ToolRegistry(), **sources) if e["name"] == "t"]
     return entry
@@ -88,6 +99,14 @@ def test_a_list_spec_entry_addresses_its_row_fields_under_items() -> None:
 
 def test_a_retrieve_spec_entry_describes_the_single_row() -> None:
     assert _entry(service_specs={"t": _retrieve_spec()})["result"] == {"fields": _ROLES}
+
+
+@pytest.mark.parametrize("allow_none", [False, True], ids=["rows", "rows-or-none"])
+def test_a_service_returning_many_addresses_its_rows_under_items(allow_none: bool) -> None:
+    assert _entry(service_specs={"t": _many_spec(allow_none=allow_none)})["result"] == {
+        "rows": "items",
+        "fields": _ROLES,
+    }
 
 
 def test_a_spec_with_nothing_to_say_has_no_result_key() -> None:
@@ -124,7 +143,9 @@ def test_an_mcp_retrieve_entry_describes_the_single_row() -> None:
 
 
 @pytest.mark.parametrize(
-    ("spec", "args"), [(_list_spec(), {}), (_retrieve_spec(), {"pk": 1})], ids=["list", "one"]
+    ("spec", "args"),
+    [(_list_spec(), {}), (_retrieve_spec(), {"pk": 1}), (_many_spec(), {})],
+    ids=["list", "one", "many"],
 )
 def test_each_result_field_is_a_key_of_the_payload_the_toolset_returns(
     spec: SelectorSpec, args: dict[str, Any]

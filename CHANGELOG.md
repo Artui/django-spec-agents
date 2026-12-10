@@ -7,6 +7,21 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- **`build_tool_catalog` describes a spec tool's result rows.** An entry from
+  `service_specs=` or `mcp_server=` carries `result`, `{"rows"?: "items", "fields":
+  {name: {"role", "kind"?}}}`: the kernel's `output_field_roles`, read off the
+  projection the payload goes through (an MCP tool's binding's), so a client can draw a
+  list as rows titled by their label and hide their handles. `rows` names the payload
+  key holding a list's or a page's rows and is absent for a single row; a registry tool
+  and a spec with nothing marked have no `result`. The model-facing and MCP schemas are
+  unchanged.
+
+### Changed
+
+- **The kernel floor is `django-service-specs>=0.42.0`**, for `output_field_roles`.
+
 ## [0.40.0] — 2026-12-09
 
 ### Added
