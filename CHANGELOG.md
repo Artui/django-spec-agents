@@ -7,6 +7,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Changed
+
+- **The kernel floor is `django-service-specs>=0.43.0`**, in both `[specs]` and `[mcp]`.
+  A spec that presents affordances adds an `affordances` object to every row, and the
+  kernel's `output_field_roles` now names it a handle, so a catalog entry's `result`
+  carries `"affordances": {"role": "handle"}` and a client that draws titled rows hides it
+  with the other handles instead of drawing it as a content field.
+
 ## [0.41.0] — 2026-12-10
 
 ### Added

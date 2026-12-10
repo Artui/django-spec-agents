@@ -74,7 +74,7 @@ google = ["pydantic-ai-slim[google]>=2.69,<3"]
 # at 0.39.0, so both spec routes serve a choice as its value. The kernel line is the
 # catalog's: kernel 0.42.0 has ``output_field_roles``, which ``build_tool_catalog`` reads
 # for an MCP tool's ``result``; below it the catalog fails at import with no ``[specs]``.
-mcp = ["django-spec-mcp>=0.18.0", "django-service-specs>=0.42.0"]
+mcp = ["django-spec-mcp>=0.18.0", "django-service-specs>=0.43.0"]
 # Remote MCP servers a user connects (``django_spec_agents.connectors``), through
 # pydantic-ai's ``MCPToolset``: 2.69 has the per-run ``auth`` function. fastmcp 4 is
 # the first built on httpx2, the client the connect-time URL guard is; 3 speaks httpx.
@@ -140,7 +140,9 @@ specs = [
     # ``filters_for_call`` under ``call_context=``, which the toolset and catalog pass.
     # 0.42.0: ``output_field_roles``, which the catalog reads for a spec tool's ``result``;
     # below it the catalog cannot build a spec entry.
-    "django-service-specs>=0.42.0",
+    # 0.43.0: ``output_field_roles`` names a row's ``affordances`` a handle, so the
+    # catalog's ``result`` does not offer it to a display as content.
+    "django-service-specs>=0.43.0",
 ]
 # pydantic-ai-harness capabilities (lazy-imported; the core install stays slim):
 # CodeMode batching, compaction, step persistence, sub-agents. Harness 0.N pins
@@ -179,7 +181,7 @@ dev = [
     "django-spec-mcp>=0.18.0",
     # The [specs] extra's requirement, so ``spec_tools`` and its tests run in
     # dev, at the extra's floor.
-    "django-service-specs>=0.42.0",
+    "django-service-specs>=0.43.0",
     # For the filtered-selector tests: a ``filter_set`` is a django-filter
     # FilterSet, which the kernel derives the tool's filter arguments from.
     "django-filter>=23",
