@@ -79,7 +79,7 @@ guard through the schema is the case where `build_input_schema` was used
 Server-side tools execute server-side, so their JSON Schema never reaches the
 browser — which means a web component can't read an `x-summary` off it. That is
 what `build_tool_catalog` is for: a list of
-`{"name", "summary", "summary_template"?, "description"?, "arguments"?}` entries a
+`{"name", "summary", "summary_template"?, "description"?, "arguments"?, "result"?}` entries a
 frontend fetches to label tool-call cards. `summary_template` is present only for a registry tool that sets
 `@tool(summary_template=…)`.
 
@@ -138,6 +138,43 @@ narrow them. Each is asked under the stamp its route lists the tool with, transp
 `"mcp"` for an MCP server's tool and `"agent"` (`AGENT_TRANSPORT`) for a service spec,
 each with the tool's name as `action` and no request, so a filter a FilterSet's
 `filters_for_call` drops from that route's listing is not listed here either.
+
+### Result display
+
+A spec tool's entry, from `service_specs=` or `mcp_server=`, may also carry `result`,
+which says what each field of a result row is for, so a client can lay a list out as
+titled rows without reading the values:
+
+```json
+{
+  "name": "list_invoices",
+  "summary": "List invoices",
+  "result": {
+    "rows": "items",
+    "fields": {
+      "id": {"role": "handle"},
+      "number": {"role": "label"},
+      "due_at": {"role": "content", "kind": "moment"}
+    }
+  }
+}
+```
+
+`fields` is the kernel's `output_field_roles` for the spec: each field's `role`
+(`label`, `handle`, or `content` for a field with a kind) and its `kind` (`moment`,
+`duration`, or whatever a host's `ValueFormatter` declares). It is read off the same
+audience projection the payload goes through, an MCP tool's binding's for an MCP
+server's tool, so it names only fields the row declares and leaves out what the
+projection hides. A row may carry fewer: a spec's `shapes` can narrow it, and a field
+that is not always present can be missing. Only a row's top level is described;
+hidden fields, and plain content with no kind, are left out.
+
+`rows` names the payload key holding the rows, `"items"`, whenever the result is a
+list: a list selector, paged or not, a service declaring `many` or `returns_many`, and
+a service re-read through a list `output_selector_spec`. It is absent when the result
+is one row. A
+registry tool, and a spec with no field to describe, has no `result` key. The schemas
+the model and an MCP client read are unchanged: `result` is for a display only.
 
 ### What the catalog does not cover
 

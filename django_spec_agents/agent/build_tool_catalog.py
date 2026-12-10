@@ -22,7 +22,7 @@ def build_tool_catalog(
     is that channel: the component fetches it and maps tool name to label.
 
     Each entry is
-    ``{"name", "summary", "summary_template"?, "description"?, "arguments"?}``.
+    ``{"name", "summary", "summary_template"?, "description"?, "arguments"?, "result"?}``.
     ``summary`` is always present, resolved from ``@tool(summary=...)`` for
     registry tools and from ``display_name`` then ``title`` for an MCP server's,
     falling back to a prettified name. ``summary_template`` is a registry tool's
@@ -42,6 +42,14 @@ def build_tool_catalog(
     whose titles only repeat their values. Lazy strings are rendered in the
     language active now. An argument with nothing to say is left out, and an
     entry with no such argument has no ``arguments`` key.
+
+    ``result`` says what each field of a spec tool's result row is for, as
+    ``{"rows"?: "items", "fields": {name: {"role", "kind"?}}}``: the kernel's
+    ``output_field_roles``, read off the projection the payload goes through
+    (an MCP tool's binding's). ``rows`` names the payload key holding a list's
+    or a page's rows and is absent for a single row. A registry tool, and a
+    spec with no field to describe, has no ``result`` key. It is for a display
+    only: the schemas the model and an MCP client read are unchanged.
 
     **The catalog covers these sources and no others.** A tool attached through
     a transport's ``capabilities=`` / ``toolsets=`` is not listed and its card
@@ -85,7 +93,8 @@ def build_tool_catalog(
                 unknown_arguments=binding.unknown_arguments,
                 call_context=build_call_context(MCP_TRANSPORT, action=binding.name),
             )
-            catalog.append(_with_arguments(_entry(binding.name, summary, description), schema))
+            entry = _with_arguments(_entry(binding.name, summary, description), schema)
+            catalog.append(_with_result(entry, binding.spec, binding.audience_projection))
             seen.add(binding.name)
     if service_specs is not None:
         from django_service_specs import (
@@ -101,7 +110,8 @@ def build_tool_catalog(
                 continue
             stamp = build_call_context(AGENT_TRANSPORT, action=name)
             schema = spec_caller_input_schema(spec, call_context=stamp)
-            catalog.append(_with_arguments(_entry(name, None, spec_description(spec)), schema))
+            entry = _with_arguments(_entry(name, None, spec_description(spec)), schema)
+            catalog.append(_with_result(entry, spec))
             seen.add(name)
     return catalog
 
@@ -126,6 +136,17 @@ def _with_arguments(entry: dict[str, Any], schema: Mapping[str, Any]) -> dict[st
             arguments[key] = projected
     if arguments:
         entry["arguments"] = arguments
+    return entry
+
+
+def _with_result(entry: dict[str, Any], spec: Any, projection: Any = None) -> dict[str, Any]:
+    """The roles of a row's fields, under the payload key holding the rows when it is a list."""
+    from django_service_specs import output_field_roles, spec_output_schema
+
+    fields = output_field_roles(spec, projection=projection)
+    if fields:
+        many = (spec_output_schema(spec) or {}).get("type") in ("array", ["array", "null"])
+        entry["result"] = {"rows": "items", "fields": fields} if many else {"fields": fields}
     return entry
 
 

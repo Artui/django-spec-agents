@@ -142,6 +142,43 @@ jobs:
           print("BASE IMPORT OK", django.get_version(), django_spec_agents.__version__)
           PY
 
+      # ``[mcp]`` alone: the catalog reads the kernel for an MCP server's tools, and the
+      # all-extras step above lets ``[specs]`` hold the kernel above ``[mcp]``'s own floor.
+      # lowest-direct floats a transitive kernel to its newest, so a missing ``[mcp]``
+      # kernel line shows only as a resolve that admits a kernel below the catalog's.
+      - name: Build an MCP tool's catalog entry with [mcp] installed alone, at its floors
+        run: |
+          uv venv --python 3.11 .venv-mcp-floor
+          if uv pip install --dry-run --python .venv-mcp-floor/bin/python --refresh -e ".[mcp]" "django-service-specs==0.41.0"; then
+            echo "[mcp] resolves beside kernel 0.41.0, below the catalog's output_field_roles"
+            exit 1
+          fi
+          uv pip install --python .venv-mcp-floor/bin/python --resolution lowest-direct --refresh -e ".[mcp]"
+          uv pip list --python .venv-mcp-floor/bin/python
+          .venv-mcp-floor/bin/python - <<'PY'
+          import django
+          from django.conf import settings
+
+          settings.configure(
+              SECRET_KEY="x",
+              INSTALLED_APPS=["django.contrib.contenttypes", "django.contrib.auth"],
+              DATABASES={"default": {"ENGINE": "django.db.backends.sqlite3", "NAME": ":memory:"}},
+          )
+          django.setup()
+
+          from django_service_specs import SelectorKind, SelectorSpec, Unrestricted
+          from django_spec_mcp import MCPServer
+
+          from django_spec_agents import ToolRegistry, build_tool_catalog
+
+          server = MCPServer(name="floor")
+          spec = SelectorSpec(
+              kind=SelectorKind.LIST, selector=lambda user: [], permissions=[Unrestricted()]
+          )
+          server.register_tool(spec, name="t", description="d.", paginate=True)
+          print("MCP CATALOG OK", build_tool_catalog(ToolRegistry(), mcp_server=server))
+          PY
+
   # The package with no extra is what django-admin-agent ships, and the boundary
   # tests are what keep it importable that way: the root loads nothing of
   # ``spec_tools`` or the ``[specs]`` extra. Every other job installs every extra,
