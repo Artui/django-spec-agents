@@ -6,6 +6,7 @@ from typing import Any
 
 import pytest
 from django_service_specs import (
+    AFFORDANCES_KEY,
     FieldMarking,
     OutputField,
     Parameter,
@@ -60,6 +61,17 @@ def _list_spec(presenter: RowPresenter | None = None) -> SelectorSpec:
         kind=SelectorKind.LIST,
         selector=_rows,
         presenter=presenter or _invoice(),
+        permissions=[Unrestricted()],
+    )
+
+
+def _linked_spec() -> SelectorSpec:
+    close = ServiceSpec(service=lambda: None, atomic=False, permissions=[Unrestricted()])
+    return SelectorSpec(
+        kind=SelectorKind.LIST,
+        selector=lambda user: [vars(_row())],
+        presenter=_invoice(),
+        affordances={"close": close},
         permissions=[Unrestricted()],
     )
 
@@ -131,6 +143,11 @@ def test_a_service_reread_through_a_list_selector_addresses_its_rows_under_items
     assert _entry(service_specs={"t": spec})["result"] == {"rows": "items", "fields": _ROLES}
 
 
+def test_a_spec_with_links_names_its_affordances_a_handle() -> None:
+    fields = _entry(service_specs={"t": _linked_spec()})["result"]["fields"]
+    assert fields == {**_ROLES, AFFORDANCES_KEY: {"role": "handle"}}
+
+
 def test_a_spec_with_nothing_to_say_has_no_result_key() -> None:
     assert "result" not in _entry(
         service_specs={
@@ -158,6 +175,15 @@ def test_an_unpaged_mcp_list_entry_still_addresses_its_rows_under_items() -> Non
     assert _entry(mcp_server=server)["result"] == {"rows": "items", "fields": _ROLES}
 
 
+def test_an_mcp_entry_with_links_names_its_affordances_a_handle() -> None:
+    server = MCPServer(name="catalog-result-mcp-links")
+    server.register_tool(_linked_spec(), name="t", description="Invoices.", paginate=True)
+    assert _entry(mcp_server=server)["result"] == {
+        "rows": "items",
+        "fields": {**_ROLES, AFFORDANCES_KEY: {"role": "handle"}},
+    }
+
+
 def test_an_mcp_retrieve_entry_describes_the_single_row() -> None:
     server = MCPServer(name="catalog-result-mcp-one")
     server.register_tool(_retrieve_spec(), name="t", description="One invoice.")
@@ -166,8 +192,8 @@ def test_an_mcp_retrieve_entry_describes_the_single_row() -> None:
 
 @pytest.mark.parametrize(
     ("spec", "args"),
-    [(_list_spec(), {}), (_retrieve_spec(), {"pk": 1}), (_many_spec(), {})],
-    ids=["list", "one", "many"],
+    [(_list_spec(), {}), (_retrieve_spec(), {"pk": 1}), (_many_spec(), {}), (_linked_spec(), {})],
+    ids=["list", "one", "many", "links"],
 )
 def test_each_result_field_is_a_key_of_the_payload_the_toolset_returns(
     spec: SelectorSpec, args: dict[str, Any]

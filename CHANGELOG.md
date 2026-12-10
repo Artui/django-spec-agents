@@ -7,6 +7,16 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.42.0] — 2026-12-10
+
+### Changed
+
+- **The kernel floor is `django-service-specs>=0.43.0`**, in both `[specs]` and `[mcp]`.
+  A spec that presents affordances adds an `affordances` object to every row, and the
+  kernel's `output_field_roles` now names it a handle, so a catalog entry's `result`
+  carries `"affordances": {"role": "handle"}` and a client that draws titled rows hides it
+  with the other handles instead of drawing it as a content field.
+
 ## [0.41.0] — 2026-12-10
 
 ### Added
@@ -2207,7 +2217,8 @@ starts at [Moving from the old packages](https://artui.github.io/django-spec-age
   and `UrlKwarg` from `rest_framework_services`; the `spec_tools.types` modules for
   them are gone.
 
-[Unreleased]: https://github.com/Artui/django-spec-agents/compare/v0.41.0...HEAD
+[Unreleased]: https://github.com/Artui/django-spec-agents/compare/v0.42.0...HEAD
+[0.42.0]: https://github.com/Artui/django-spec-agents/compare/v0.41.0...v0.42.0
 [0.41.0]: https://github.com/Artui/django-spec-agents/compare/v0.40.0...v0.41.0
 [0.40.0]: https://github.com/Artui/django-spec-agents/compare/v0.39.0...v0.40.0
 [0.39.0]: https://github.com/Artui/django-spec-agents/compare/v0.38.0...v0.39.0
