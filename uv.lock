@@ -777,6 +777,7 @@ harness = [
     { name = "pydantic-ai-harness", extra = ["code-mode"] },
 ]
 mcp = [
+    { name = "django-service-specs" },
     { name = "django-spec-mcp" },
 ]
 openai = [
@@ -814,6 +815,7 @@ docs = [
 requires-dist = [
     { name = "anyio", specifier = ">=4.7" },
     { name = "django", specifier = ">=4.2" },
+    { name = "django-service-specs", marker = "extra == 'mcp'", specifier = ">=0.42.0" },
     { name = "django-service-specs", marker = "extra == 'specs'", specifier = ">=0.42.0" },
     { name = "django-spec-mcp", marker = "extra == 'mcp'", specifier = ">=0.18.0" },
     { name = "fastmcp-slim", extras = ["client"], marker = "extra == 'connectors'", specifier = ">=4.0.0,<5" },

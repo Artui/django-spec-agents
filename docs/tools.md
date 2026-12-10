@@ -164,12 +164,15 @@ titled rows without reading the values:
 (`label`, `handle`, or `content` for a field with a kind) and its `kind` (`moment`,
 `duration`, or whatever a host's `ValueFormatter` declares). It is read off the same
 audience projection the payload goes through, an MCP tool's binding's for an MCP
-server's tool, so every key it names is a key of the row the tool returns. Only a
-row's top level is described; hidden fields, and plain content with no kind, are left
-out.
+server's tool, so it names only fields the row declares and leaves out what the
+projection hides. A row may carry fewer: a spec's `shapes` can narrow it, and a field
+that is not always present can be missing. Only a row's top level is described;
+hidden fields, and plain content with no kind, are left out.
 
-`rows` names the payload key holding the rows, `"items"`, for a list selector (paged
-or not) and a service that returns many; it is absent when the result is one row. A
+`rows` names the payload key holding the rows, `"items"`, whenever the result is a
+list: a list selector, paged or not, a service declaring `many` or `returns_many`, and
+a service re-read through a list `output_selector_spec`. It is absent when the result
+is one row. A
 registry tool, and a spec with no field to describe, has no `result` key. The schemas
 the model and an MCP client read are unchanged: `result` is for a display only.
 

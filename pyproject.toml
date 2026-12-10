@@ -71,9 +71,10 @@ google = ["pydantic-ai-slim[google]>=2.69,<3"]
 # under an object ``outputSchema``, as ``[specs]`` serves the same spec, and a
 # scalar as its JSON text block with no ``structuredContent``; 0.14.0 is the first
 # ``aread_resource``, which serves a tool's MCP Apps view; 0.18.0 floors the kernel
-# at 0.39.0, so both spec routes serve a choice as its value. It brings the kernel at
-# the floor it requires, so no kernel line is needed here; ``[specs]`` floors its own.
-mcp = ["django-spec-mcp>=0.18.0"]
+# at 0.39.0, so both spec routes serve a choice as its value. The kernel line is the
+# catalog's: kernel 0.42.0 has ``output_field_roles``, which ``build_tool_catalog`` reads
+# for an MCP tool's ``result``; below it the catalog fails at import with no ``[specs]``.
+mcp = ["django-spec-mcp>=0.18.0", "django-service-specs>=0.42.0"]
 # Remote MCP servers a user connects (``django_spec_agents.connectors``), through
 # pydantic-ai's ``MCPToolset``: 2.69 has the per-run ``auth`` function. fastmcp 4 is
 # the first built on httpx2, the client the connect-time URL guard is; 3 speaks httpx.

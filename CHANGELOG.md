@@ -20,7 +20,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
-- **The kernel floor is `django-service-specs>=0.42.0`**, for `output_field_roles`.
+- **The kernel floor is `django-service-specs>=0.42.0`**, for `output_field_roles`, in
+  both `[specs]` and `[mcp]`: the catalog reads it for an MCP server's tools too, so
+  `[mcp]` now declares the kernel rather than taking django-spec-mcp's lower floor.
 
 ## [0.40.0] — 2026-12-09
 
