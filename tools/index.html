@@ -1876,7 +1876,10 @@ audience projection the payload goes through, an MCP tool's binding's for an MCP
 server's tool, so it names only fields the row declares and leaves out what the
 projection hides. A row may carry fewer: a spec's <code>shapes</code> can narrow it, and a field
 that is not always present can be missing. Only a row's top level is described;
-hidden fields, and plain content with no kind, are left out.</p>
+hidden fields, and plain content with no kind, are left out. A spec that presents
+affordances adds an <code>affordances</code> object to each row, and <code>fields</code> names it a handle,
+<code>"affordances": {"role": "handle"}</code>: it says what may be called on the row, so a
+display leaves it out with the other handles.</p>
 <p><code>rows</code> names the payload key holding the rows, <code>"items"</code>, whenever the result is a
 list: a list selector, paged or not, a service declaring <code>many</code> or <code>returns_many</code>, and
 a service re-read through a list <code>output_selector_spec</code>. It is absent when the result
