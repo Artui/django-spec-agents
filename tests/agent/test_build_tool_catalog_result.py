@@ -20,7 +20,7 @@ from django_spec_mcp import MCPServer
 from django_spec_agents import ToolRegistry
 from django_spec_agents.agent.build_tool_catalog import build_tool_catalog
 from django_spec_agents.spec_tools import SpecToolset
-from tests.spec_tools.kernel_specs import RowPresenter
+from tests.spec_tools.kernel_specs import RowPresenter, widget_input
 from tests.spec_tools.test_spec_toolset import ctx_for
 
 _DUE = datetime.datetime(2026, 3, 1, 9, 30, tzinfo=datetime.UTC)
@@ -107,6 +107,28 @@ def test_a_service_returning_many_addresses_its_rows_under_items(allow_none: boo
         "rows": "items",
         "fields": _ROLES,
     }
+
+
+def test_a_service_validating_many_rows_addresses_them_under_items() -> None:
+    spec = ServiceSpec(
+        service=lambda data: [_row()],
+        validator=widget_input(),
+        presenter=_invoice(),
+        many=True,
+        atomic=False,
+        permissions=[Unrestricted()],
+    )
+    assert _entry(service_specs={"t": spec})["result"] == {"rows": "items", "fields": _ROLES}
+
+
+def test_a_service_reread_through_a_list_selector_addresses_its_rows_under_items() -> None:
+    spec = ServiceSpec(
+        service=lambda: None,
+        output_selector_spec=_list_spec().derive(permissions=None),
+        atomic=False,
+        permissions=[Unrestricted()],
+    )
+    assert _entry(service_specs={"t": spec})["result"] == {"rows": "items", "fields": _ROLES}
 
 
 def test_a_spec_with_nothing_to_say_has_no_result_key() -> None:
