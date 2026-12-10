@@ -3131,7 +3131,7 @@ on the model that answered, across later runs continuing the stored history.</p>
 browser and a web component cannot read an <code>x-summary</code> off it. This catalog
 is that channel: the component fetches it and maps tool name to label.</p>
 <p>Each entry is
-<code>{"name", "summary", "summary_template"?, "description"?, "arguments"?}</code>.
+<code>{"name", "summary", "summary_template"?, "description"?, "arguments"?, "result"?}</code>.
 <code>summary</code> is always present, resolved from <code>@tool(summary=...)</code> for
 registry tools and from <code>display_name</code> then <code>title</code> for an MCP server's,
 falling back to a prettified name. <code>summary_template</code> is a registry tool's
@@ -3150,6 +3150,13 @@ prettifies the key, as pydantic's are, is left out, and so are choices
 whose titles only repeat their values. Lazy strings are rendered in the
 language active now. An argument with nothing to say is left out, and an
 entry with no such argument has no <code>arguments</code> key.</p>
+<p><code>result</code> says what each field of a spec tool's result row is for, as
+<code>{"rows"?: "items", "fields": {name: {"role", "kind"?}}}</code>: the kernel's
+<code>output_field_roles</code>, read off the projection the payload goes through
+(an MCP tool's binding's). <code>rows</code> names the payload key holding a list's
+or a page's rows and is absent for a single row. A registry tool, and a
+spec with no field to describe, has no <code>result</code> key. It is for a display
+only: the schemas the model and an MCP client read are unchanged.</p>
 <p><strong>The catalog covers these sources and no others.</strong> A tool attached through
 a transport's <code>capabilities=</code> / <code>toolsets=</code> is not listed and its card
 falls back to a prettified name — a degraded label, not a broken call.
