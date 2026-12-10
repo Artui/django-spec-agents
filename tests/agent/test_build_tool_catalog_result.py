@@ -175,6 +175,15 @@ def test_an_unpaged_mcp_list_entry_still_addresses_its_rows_under_items() -> Non
     assert _entry(mcp_server=server)["result"] == {"rows": "items", "fields": _ROLES}
 
 
+def test_an_mcp_entry_with_links_names_its_affordances_a_handle() -> None:
+    server = MCPServer(name="catalog-result-mcp-links")
+    server.register_tool(_linked_spec(), name="t", description="Invoices.", paginate=True)
+    assert _entry(mcp_server=server)["result"] == {
+        "rows": "items",
+        "fields": {**_ROLES, AFFORDANCES_KEY: {"role": "handle"}},
+    }
+
+
 def test_an_mcp_retrieve_entry_describes_the_single_row() -> None:
     server = MCPServer(name="catalog-result-mcp-one")
     server.register_tool(_retrieve_spec(), name="t", description="One invoice.")
