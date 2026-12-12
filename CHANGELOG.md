@@ -30,8 +30,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   with keys that are not text, such as `dict[date, int]`, ran and then raised `TypeError`
   while its `AuditEvent` was built, so the side effect had happened, the run failed and
   nothing was recorded. `arguments_repr` now writes such keys as text, and puts a marker
-  where a value is circular, nests past 64 levels or cannot be printed. Arguments JSON
-  can write keep the text they had.
+  where a value is circular, nests past 64 levels, cannot be printed or comes after
+  100,000 others. Arguments JSON can write keep the text they had.
 
 ## [0.42.0] — 2026-12-10
 

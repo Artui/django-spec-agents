@@ -158,3 +158,27 @@ def test_a_nest_within_the_limit_holding_keys_json_cannot_write_is_still_written
 def test_an_argument_set_that_is_not_a_dict_is_still_text() -> None:
     assert arguments_repr(_Open("plain")) == '"plain"'
     assert arguments_repr(_Unprintable()) == json.dumps("<unprintable>")
+
+
+def test_a_whole_number_python_will_not_write_is_a_marker() -> None:
+    assert json.loads(arguments_repr({"n": 10**5000, "m": 1})) == {"n": "<unprintable>", "m": 1}
+
+
+def test_values_past_the_limit_are_markers_so_shared_ones_cannot_multiply() -> None:
+    shared: Any = [1]
+    for _ in range(25):
+        shared = [shared, shared]
+
+    text = arguments_repr({_DAY: shared})
+
+    assert "<too many>" in text
+    assert len(text) < 2_000_000
+
+
+def test_every_value_up_to_the_limit_is_written() -> None:
+    # The dict and the list count as values too.
+    within = json.loads(arguments_repr({_DAY: [1] * 99_998}))
+    past = json.loads(arguments_repr({_DAY: [1] * 99_999}))
+
+    assert "<too many>" not in within["2025-01-02"]
+    assert past["2025-01-02"][-2:] == [1, "<too many>"]

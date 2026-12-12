@@ -1,13 +1,16 @@
 from __future__ import annotations
 
 import json
-from collections.abc import Callable
+from collections.abc import Callable, Iterator
+from itertools import count
 from typing import Any
 
 _CIRCULAR = "<circular>"
 _TOO_DEEP = "<too deep>"
+_TOO_MANY = "<too many>"
 _UNPRINTABLE = "<unprintable>"
 _MAX_DEPTH = 64
+_MAX_VALUES = 100_000
 _SCALARS = (str, int, float, bool, type(None))
 
 
@@ -16,12 +19,14 @@ def arguments_repr(arguments: Any) -> str:
     try:
         return json.dumps(arguments, default=str, sort_keys=True)
     except Exception:
-        return json.dumps(_plain(arguments, ()), sort_keys=True)
+        return json.dumps(_plain(arguments, (), count(1)), sort_keys=True)
 
 
-def _plain(value: Any, path: tuple[int, ...]) -> Any:
+def _plain(value: Any, path: tuple[int, ...], written: Iterator[int]) -> Any:
     """Only str-keyed dicts, lists and scalars, so the one dump after it cannot fail."""
-    return _guarded(lambda: _convert(value, path))
+    if next(written) > _MAX_VALUES:
+        return _TOO_MANY
+    return _guarded(lambda: _convert(value, path, written))
 
 
 def _guarded(make: Callable[[], Any]) -> Any:
@@ -32,8 +37,9 @@ def _guarded(make: Callable[[], Any]) -> Any:
         return _UNPRINTABLE
 
 
-def _convert(value: Any, path: tuple[int, ...]) -> Any:
+def _convert(value: Any, path: tuple[int, ...], written: Iterator[int]) -> Any:
     if isinstance(value, _SCALARS):
+        json.dumps(value)  # Python refuses to write an int of over 4300 digits.
         return value
     if id(value) in path:
         return _CIRCULAR
@@ -41,22 +47,24 @@ def _convert(value: Any, path: tuple[int, ...]) -> Any:
         return _TOO_DEEP
     inner = (*path, id(value))
     if isinstance(value, dict):
-        return _plain_dict(value, inner)
+        return _plain_dict(value, inner, written)
     if isinstance(value, list | tuple):
-        return [_plain(item, inner) for item in value]
+        return [_plain(item, inner, written) for item in value]
     return str(value)
 
 
-def _plain_dict(value: dict[Any, Any], path: tuple[int, ...]) -> dict[str, Any]:
+def _plain_dict(
+    value: dict[Any, Any], path: tuple[int, ...], written: Iterator[int]
+) -> dict[str, Any]:
     """Every key as text, as json writes the ones it knows; a clash keeps both under `#n`."""
     plain: dict[str, Any] = {}
     for key, item in value.items():
         text = _guarded(lambda key=key: _key_text(key))
-        unique, count = text, 1
+        unique, clashes = text, 1
         while unique in plain:
-            count += 1
-            unique = f"{text}#{count}"
-        plain[unique] = _plain(item, path)
+            clashes += 1
+            unique = f"{text}#{clashes}"
+        plain[unique] = _plain(item, path, written)
     return plain
 
 

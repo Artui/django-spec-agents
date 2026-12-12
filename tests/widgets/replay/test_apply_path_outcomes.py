@@ -35,6 +35,14 @@ def test_an_array_item_is_emptied_in_place_so_the_others_keep_their_paths() -> N
     assert shown == {"rows": [None, "kept", "viewer 2"]}
 
 
+def test_a_refusal_inside_an_array_item_empties_that_part_of_it_alone() -> None:
+    saved = {"rows": [{"owner": "kept", "total": "saver"}, {"total": "kept"}]}
+
+    shown = apply_path_outcomes(saved, {"/rows/0/total": REFUSED})
+
+    assert shown == {"rows": [{"owner": "kept"}, {"total": "kept"}]}
+
+
 def test_an_object_key_spelled_as_an_index_is_a_key() -> None:
     saved = {"years": {"0": "saver", "1": {"total": "saver"}, "2": "kept"}}
 
@@ -100,7 +108,9 @@ def test_an_ok_path_the_data_lacks_is_made_as_objects() -> None:
 
 
 @pytest.mark.parametrize("outcome", [REFUSED, _ok("viewer")], ids=["refused", "ok"])
-@pytest.mark.parametrize("pointer", ["/rows/7", "/rows/-", "/rows/01", "/rows/x/y", "/rows/7/y"])
+@pytest.mark.parametrize(
+    "pointer", ["/rows/7", "/rows/2", "/rows/-", "/rows/01", "/rows/x/y", "/rows/7/y"]
+)
 def test_a_path_naming_no_array_item_touches_none(pointer: str, outcome: ReplayResult) -> None:
     saved = {"rows": ["kept", "kept"]}
 
