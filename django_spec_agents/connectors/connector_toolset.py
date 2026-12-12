@@ -3,7 +3,6 @@ from __future__ import annotations
 import asyncio
 import base64
 import binascii
-import json
 import logging
 import re
 import time
@@ -24,6 +23,7 @@ from django_spec_agents.connectors.types.connector_limits import ConnectorLimits
 from django_spec_agents.policy.approvals.utils import answered_by_mark
 from django_spec_agents.policy.audit.types.audit_event import AuditEvent
 from django_spec_agents.policy.audit.types.audit_logger import AuditLogger
+from django_spec_agents.policy.audit.utils import arguments_repr
 from django_spec_agents.types.connector_metadata_key import CONNECTOR_METADATA_KEY
 from django_spec_agents.types.unavailable_instruction import UNAVAILABLE_INSTRUCTION
 
@@ -256,7 +256,7 @@ class ConnectorToolset(WrapperToolset[Any]):
     ) -> None:
         event = AuditEvent(
             tool_name=self.tool_name(name),
-            arguments_repr=json.dumps(arguments, default=str, sort_keys=True),
+            arguments_repr=arguments_repr(arguments),
             duration_ms=(time.perf_counter() - started) * 1000,
             success=error is None and not (result or {}).get("isError"),
             error=None if error is None else f"{type(error).__name__}: {error}",

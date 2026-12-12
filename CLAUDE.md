@@ -53,6 +53,7 @@ The host was published as `django-pydantic-agent` and `spec_tools` as
 | `skills/` | stored user skills: `AbstractSkill`, `SkillPolicy`, the writes, `StoredSkills` and `build_skill_tools` |
 | `routines/` | stored scheduled runs: `AbstractRoutine`, the schedule, the policy-checked writes and the `due_routines` sweep |
 | `connectors/` | remote MCP servers a user connects: `AbstractConnector`, `ConnectorPolicy`, the credential protocols, `UrlPolicy` and its guarded client, and `connector_toolsets`, which imports `pydantic_ai.mcp` in its body (`[connectors]`) |
+| `widgets/` | what a saved widget's refresh needs without a database, imported by leaf path (`widgets/__init__.py` stays empty): `replay_tool_call`, one saved call for a viewer with no run, and `apply_path_outcomes` |
 | `management/commands/` | `run_due_routines`, the sweep as a command the project schedules |
 | `contrib/store/` | the opt-in store app: models, its migrations, reference stores, management commands |
 | `types/` | the package-wide enums and constants, one per file |

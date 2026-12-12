@@ -7,6 +7,34 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.43.0] — 2026-12-12
+
+### Added
+
+- **`replay_tool_call` makes one saved tool call for a viewer with no agent run**
+  (`django_spec_agents.widgets.replay_tool_call`), so a surface an agent drew can be
+  refreshed without a model. It finds the toolset by its leaf's id among those passed in,
+  keeps every wrapper around it, and calls it under the viewer's `deps`. In `refresh` mode
+  only a tool that declares `readOnlyHint`, or that the host names, runs, and only when a
+  run would not ask a person first; in `action` mode anything else runs with the caller's
+  `consent=True` and not otherwise. It answers a `ReplayResult` whose status is `ok`,
+  `refused`, `unavailable`, `failed` or `client`, with a value for `ok` alone and no reason
+  for the others: the reason is on the call's `AuditEvent`, recorded with
+  `started_by="widget"`.
+- **`apply_path_outcomes` puts those results into a widget's saved data**
+  (`django_spec_agents.widgets.apply_path_outcomes`) by JSON Pointer. Every path whose
+  status is not `ok` is emptied, so a viewer never reads what the saver saw there. See
+  [Saved widgets](https://artui.github.io/django-spec-agents/widgets/).
+
+### Fixed
+
+- **A tool call is audited whatever its arguments hold.** A tool that took a dictionary
+  with keys that are not text, such as `dict[date, int]`, ran and then raised `TypeError`
+  while its `AuditEvent` was built, so the side effect had happened, the run failed and
+  nothing was recorded. `arguments_repr` now writes such keys as text, and puts a marker
+  where a value is circular, nests past 64 levels, cannot be printed or comes after
+  100,000 others. Arguments JSON can write keep the text they had.
+
 ## [0.42.0] — 2026-12-10
 
 ### Changed
@@ -2217,7 +2245,8 @@ starts at [Moving from the old packages](https://artui.github.io/django-spec-age
   and `UrlKwarg` from `rest_framework_services`; the `spec_tools.types` modules for
   them are gone.
 
-[Unreleased]: https://github.com/Artui/django-spec-agents/compare/v0.42.0...HEAD
+[Unreleased]: https://github.com/Artui/django-spec-agents/compare/v0.43.0...HEAD
+[0.43.0]: https://github.com/Artui/django-spec-agents/compare/v0.42.0...v0.43.0
 [0.42.0]: https://github.com/Artui/django-spec-agents/compare/v0.41.0...v0.42.0
 [0.41.0]: https://github.com/Artui/django-spec-agents/compare/v0.40.0...v0.41.0
 [0.40.0]: https://github.com/Artui/django-spec-agents/compare/v0.39.0...v0.40.0
