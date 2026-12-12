@@ -120,6 +120,7 @@ async def test_consent_reaches_a_tool_behind_an_approval_wrapper() -> None:
         {},
         {"annotations": None},
         {"annotations": {}},
+        {"annotations": ["readOnlyHint"]},
         {"annotations": {"readOnlyHint": 1, "destructiveHint": False}},
     ],
 )
