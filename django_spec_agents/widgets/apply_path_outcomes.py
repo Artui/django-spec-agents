@@ -5,29 +5,37 @@ import re
 from collections.abc import Mapping
 from typing import Any
 
-from django_spec_agents.widgets.recipe.types.path_outcome import PathOutcome
-from django_spec_agents.widgets.recipe.utils import pointer_tokens
+from django_spec_agents.widgets.types.replay_result import ReplayResult
+from django_spec_agents.widgets.types.replay_status import ReplayStatus
 
 _INDEX = re.compile(r"0|[1-9][0-9]{0,9}")
 
 
-def apply_path_outcomes(data: Any, outcomes: Mapping[str, PathOutcome]) -> Any:
-    """A copy of a widget's saved data with each path's outcome in place.
+def apply_path_outcomes(data: Any, outcomes: Mapping[str, ReplayResult]) -> Any:
+    """A copy of a widget's saved data with each JSON Pointer's outcome in place.
 
-    A path with a value is filled and one with an error is emptied, so nothing the saver
+    A path whose result is `OK` is filled and any other is emptied, so nothing the saver
     saw there reaches the viewer: an object's key goes, an array's item becomes `None`
     and the root becomes `{}`.
     """
-    paths = [(pointer_tokens(pointer), outcome) for pointer, outcome in outcomes.items()]
+    paths = [(_tokens(pointer), outcome) for pointer, outcome in outcomes.items()]
     paths.sort(key=lambda path: len(path[0]))
     shown = copy.deepcopy(data)
     for tokens, outcome in paths:
-        if outcome.error is None:
+        if outcome.status == ReplayStatus.OK:
             shown = _filled(shown, tokens, copy.deepcopy(outcome.value))
     for tokens, outcome in paths:
-        if outcome.error is not None:
+        if outcome.status != ReplayStatus.OK:
             shown = _emptied(shown, tokens)
     return shown
+
+
+def _tokens(pointer: str) -> tuple[str, ...]:
+    """The RFC 6901 tokens, read as the renderer reads them: `/` is the root, as `""` is."""
+    path = pointer.removeprefix("/")
+    if not path:
+        return ()
+    return tuple(token.replace("~1", "/").replace("~0", "~") for token in path.split("/"))
 
 
 def _emptied(node: Any, tokens: tuple[str, ...]) -> Any:
@@ -61,3 +69,6 @@ def _filled(node: Any, tokens: tuple[str, ...], value: Any) -> Any:
 
 def _is_item(items: list[Any], token: str) -> bool:
     return _INDEX.fullmatch(token) is not None and int(token) < len(items)
+
+
+__all__ = ["apply_path_outcomes"]

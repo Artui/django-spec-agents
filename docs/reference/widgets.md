@@ -1,88 +1,7 @@
 # Widgets
 
-The widget recipe and its evaluator. See [Saved widgets](../widgets.md) for the
-narrative. The recipe imports from `django_spec_agents.widgets.recipe`, and the replay
-from the module each heading names.
-
-## `parse_recipe`
-
-::: django_spec_agents.widgets.recipe.parse_recipe
-
-## `dump_recipe`
-
-::: django_spec_agents.widgets.recipe.dump_recipe
-
-## `recipe_schema`
-
-::: django_spec_agents.widgets.recipe.recipe_schema
-
-## `Recipe`
-
-::: django_spec_agents.widgets.recipe.Recipe
-
-## `RecipeCall`
-
-::: django_spec_agents.widgets.recipe.RecipeCall
-
-## `RecipePath`
-
-::: django_spec_agents.widgets.recipe.RecipePath
-
-## `RecipeParameter`
-
-::: django_spec_agents.widgets.recipe.RecipeParameter
-
-## `ParameterKind`
-
-::: django_spec_agents.widgets.recipe.ParameterKind
-
-## `resolve_parameters`
-
-::: django_spec_agents.widgets.recipe.resolve_parameters
-
-## `resolve_arguments`
-
-::: django_spec_agents.widgets.recipe.resolve_arguments
-
-## `evaluate_recipe`
-
-::: django_spec_agents.widgets.recipe.evaluate_recipe
-
-## `apply_path_outcomes`
-
-::: django_spec_agents.widgets.recipe.apply_path_outcomes
-
-## `PathOutcome`
-
-::: django_spec_agents.widgets.recipe.PathOutcome
-
-## `RecipeBounds`
-
-::: django_spec_agents.widgets.recipe.RecipeBounds
-
-## `RecipeError`
-
-::: django_spec_agents.widgets.recipe.RecipeError
-
-## `RecipeErrorCode`
-
-::: django_spec_agents.widgets.recipe.RecipeErrorCode
-
-## `lint_expression`
-
-::: django_spec_agents.widgets.recipe.lint_expression
-
-## `ProfileIssue`
-
-::: django_spec_agents.widgets.recipe.ProfileIssue
-
-## `ProfileRule`
-
-::: django_spec_agents.widgets.recipe.ProfileRule
-
-## `same_value`
-
-::: django_spec_agents.widgets.recipe.same_value
+Replaying a saved widget's calls. See [Saved widgets](../widgets.md) for the narrative.
+Each name imports from the module its heading gives.
 
 ## `widgets.replay_tool_call.replay_tool_call`
 
@@ -103,3 +22,7 @@ from the module each heading names.
 ## `widgets.types.replay_status.ReplayStatus`
 
 ::: django_spec_agents.widgets.types.replay_status.ReplayStatus
+
+## `widgets.apply_path_outcomes.apply_path_outcomes`
+
+::: django_spec_agents.widgets.apply_path_outcomes.apply_path_outcomes

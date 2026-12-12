@@ -1,9 +1,0 @@
-{
-  "name": "recipe-fixtures",
-  "private": true,
-  "type": "module",
-  "description": "Regenerates tests/fixtures/recipe with jsonata-js, the reference implementation.",
-  "dependencies": {
-    "jsonata": "2.3.3"
-  }
-}

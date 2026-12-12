@@ -6,24 +6,22 @@ from typing import Any
 
 import pytest
 
-from django_spec_agents.widgets.recipe import (
-    PathOutcome,
-    RecipeError,
-    RecipeErrorCode,
-    apply_path_outcomes,
-)
+from django_spec_agents.widgets.apply_path_outcomes import apply_path_outcomes
+from django_spec_agents.widgets.types.replay_result import ReplayResult
+from django_spec_agents.widgets.types.replay_status import ReplayStatus
 
-REFUSED = PathOutcome(error=RecipeError(RecipeErrorCode.MISSING_RESULT, "refused"))
+REFUSED = ReplayResult(ReplayStatus.REFUSED)
 
 
-def _ok(value: Any) -> PathOutcome:
-    return PathOutcome(value=value)
+def _ok(value: Any) -> ReplayResult:
+    return ReplayResult(ReplayStatus.OK, value)
 
 
-def test_an_error_empties_its_path_of_the_savers_data() -> None:
+@pytest.mark.parametrize("status", [s for s in ReplayStatus if s != ReplayStatus.OK])
+def test_every_status_but_ok_empties_its_path_of_the_savers_data(status: ReplayStatus) -> None:
     saved = {"title": "Orders", "orders": [{"total": "saver"}], "count": 3}
 
-    shown = apply_path_outcomes(saved, {"/orders": REFUSED, "/count": _ok(1)})
+    shown = apply_path_outcomes(saved, {"/orders": ReplayResult(status), "/count": _ok(1)})
 
     assert shown == {"title": "Orders", "count": 1}
     assert saved == {"title": "Orders", "orders": [{"total": "saver"}], "count": 3}
@@ -59,7 +57,7 @@ def test_both_spellings_of_the_root_reach_the_whole_model(root: str) -> None:
     assert apply_path_outcomes({"rows": ["saver"]}, {root: _ok({"rows": []})}) == {"rows": []}
 
 
-def _in_any_order(saved: Any, outcomes: dict[str, PathOutcome]) -> Any:
+def _in_any_order(saved: Any, outcomes: dict[str, ReplayResult]) -> Any:
     """The one answer every order of `outcomes` gives."""
     answers = [apply_path_outcomes(saved, dict(p)) for p in permutations(outcomes.items())]
     assert all(answer == answers[0] for answer in answers)
@@ -89,7 +87,7 @@ def test_an_ok_path_below_another_is_written_over_it() -> None:
 
 
 def test_two_spellings_of_one_path_are_one_path_and_the_refusal_wins() -> None:
-    assert _in_any_order({"rows": "saver"}, {"": _ok({"rows": 1}), "/": REFUSED}) == {}
+    assert _in_any_order({"rows": "saver"}, {"/rows": _ok(1), "rows": REFUSED}) == {}
 
 
 def test_an_ok_path_the_data_lacks_is_made_as_objects() -> None:
@@ -103,7 +101,7 @@ def test_an_ok_path_the_data_lacks_is_made_as_objects() -> None:
 
 @pytest.mark.parametrize("outcome", [REFUSED, _ok("viewer")], ids=["refused", "ok"])
 @pytest.mark.parametrize("pointer", ["/rows/7", "/rows/-", "/rows/01", "/rows/x/y", "/rows/7/y"])
-def test_a_path_naming_no_array_item_touches_none(pointer: str, outcome: PathOutcome) -> None:
+def test_a_path_naming_no_array_item_touches_none(pointer: str, outcome: ReplayResult) -> None:
     saved = {"rows": ["kept", "kept"]}
 
     assert apply_path_outcomes(saved, {pointer: outcome}) == copy.deepcopy(saved)

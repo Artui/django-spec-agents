@@ -1,6 +1,5 @@
 from __future__ import annotations
 
-import datetime
 from typing import Any
 
 import pytest
@@ -18,12 +17,7 @@ from django_service_specs import (
 
 from django_spec_agents import AgentDeps
 from django_spec_agents.spec_tools import SpecToolset
-from django_spec_agents.widgets.recipe import (
-    apply_path_outcomes,
-    evaluate_recipe,
-    parse_recipe,
-    resolve_arguments,
-)
+from django_spec_agents.widgets.apply_path_outcomes import apply_path_outcomes
 from django_spec_agents.widgets.replay_tool_call import replay_tool_call
 from django_spec_agents.widgets.types.replay_call import ReplayCall
 from django_spec_agents.widgets.types.replay_mode import ReplayMode
@@ -186,53 +180,21 @@ async def test_what_the_saver_saw_never_reaches_a_viewer_who_is_refused() -> Non
         descriptions={"whose": "Whose.", "open": "Open."},
     )
 
-    recipe = parse_recipe(
-        {
-            "format": "widget-recipe",
-            "version": 1,
-            "language": "jsonata-2/profile-1",
-            "timezone": "UTC",
-            "parameters": {"day": {"kind": "today"}},
-            "calls": [
-                {
-                    "id": name,
-                    "tool": name,
-                    "toolset": "specs",
-                    "side": "server",
-                    "arguments": {"word": "2026-12-01"},
-                    "argumentParameters": {"/word": "day"},
-                }
-                for name in ("whose", "open")
-            ],
-            "paths": {
-                f"/{name}": {"calls": [name], "expr": f"calls.{name}.(username & ' ' & word)"}
-                for name in ("whose", "open")
-            },
-            "frozen": ["/title"],
-        }
-    )
-    at = datetime.datetime(2026, 12, 11, tzinfo=datetime.UTC)
-
     async def surface(username: str, saved: Any) -> Any:
-        replayed = {
-            call_id: await replay_tool_call(
+        outcomes = {
+            f"/{name}": await replay_tool_call(
                 [toolset],
-                ReplayCall("specs", call_id, arguments),
+                ReplayCall("specs", name, {"word": "hi"}),
                 AgentDeps(user=get_user_model()(pk=1, username=username)),
                 mode=ReplayMode.REFRESH,
                 audit_logger=CapturingAuditLogger(),
             )
-            for call_id, arguments in resolve_arguments(recipe, at=at).items()
+            for name in ("whose", "open")
         }
-        results = {
-            call_id: result.value
-            for call_id, result in replayed.items()
-            if result.status == ReplayStatus.OK
-        }
-        return apply_path_outcomes(saved, evaluate_recipe(recipe, results, at=at))
+        return apply_path_outcomes(saved, outcomes)
 
     saved = await surface("saver", {"title": "Mine"})
     shown = await surface("viewer", saved)
 
-    assert saved["whose"] == saved["open"] == "saver 2026-12-11"
-    assert shown == {"title": "Mine", "open": "viewer 2026-12-11"}
+    assert saved["whose"] == saved["open"] == {"username": "saver", "word": "hi"}
+    assert shown == {"title": "Mine", "open": {"username": "viewer", "word": "hi"}}

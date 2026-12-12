@@ -129,7 +129,8 @@ def test_the_opt_in_app_loads_skills_and_checks_and_nothing_an_extra_installs() 
 def test_replaying_a_widgets_call_imports_with_no_extra_and_no_app_registry() -> None:
     modules = _modules_after(
         HOST_ONLY,
-        "import django_spec_agents.widgets.replay_tool_call",
+        "import django_spec_agents.widgets.apply_path_outcomes, "
+        "django_spec_agents.widgets.replay_tool_call",
     )
 
     assert "django_spec_agents.widgets.utils" in modules
@@ -139,40 +140,8 @@ def test_replaying_a_widgets_call_imports_with_no_extra_and_no_app_registry() ->
         "django_ag_ui",
         "fastmcp",
         "pydantic_ai.mcp",
-        "jsonata",
     )
     assert [p for p in kept_out if any(_is_or_under(m, p) for m in modules)] == []
-
-
-def test_only_widgets_recipe_loads_the_evaluator() -> None:
-    host = _modules_after(HOST_ONLY, f"{_BARE_ROOT_IMPORT}\nimport django_spec_agents.widgets")
-    recipe = _modules_after(
-        HOST_ONLY, f"{_BARE_ROOT_IMPORT}\nimport django_spec_agents.widgets.recipe"
-    )
-
-    assert "jsonata" not in host
-    assert "jsonata" in recipe
-    loaded = sorted(p for p in NOT_FROM_THE_ROOT if any(_is_or_under(m, p) for m in recipe))
-    assert loaded == []
-
-
-def test_runaway_recursion_still_raises_under_the_evaluators_recursion_limit() -> None:
-    # The evaluator raises the process's limit on import; a worker thread has the least stack.
-    script = """
-import sys, threading
-import django_spec_agents.widgets.recipe
-assert sys.getrecursionlimit() == 10_000
-caught = []
-def runaway(): return runaway()
-def run():
-    try: runaway()
-    except RecursionError: caught.append(True)
-thread = threading.Thread(target=run)
-thread.start()
-thread.join()
-assert caught == [True]
-"""
-    assert "jsonata" in _modules_after(HOST_ONLY, f"{_BARE_ROOT_IMPORT}\n{script}")
 
 
 @pytest.mark.skipif(
