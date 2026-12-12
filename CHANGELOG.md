@@ -33,6 +33,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **`jsonata-python>=0.7.2` is a dependency.** Only `widgets.recipe` imports it, and
   importing it raises the process's recursion limit to 10,000.
 
+### Fixed
+
+- **A tool call is audited whatever its arguments hold.** A tool that took a dictionary
+  with keys that are not text, such as `dict[date, int]`, ran and then raised `TypeError`
+  while its `AuditEvent` was built, so the side effect had happened, the run failed and
+  nothing was recorded. `arguments_repr` now writes such keys as text, and puts a marker
+  where a value is circular, nests past 64 levels or cannot be printed. Arguments JSON
+  can write keep the text they had.
+
 ## [0.42.0] — 2026-12-10
 
 ### Changed

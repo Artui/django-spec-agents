@@ -227,6 +227,18 @@ async def test_a_tool_visible_to_both_is_called_for_a_view() -> None:
 
 
 @pytest.mark.django_db(transaction=True)
+async def test_a_view_call_is_audited_when_json_cannot_write_its_arguments() -> None:
+    connector = await _connector([], approved=["save"])
+
+    audit = await _refused(
+        connector, "save", "not one this connector allows", {"word": "hi", 1: "at"}
+    )
+
+    [event] = audit.events
+    assert json.loads(event.arguments_repr) == {"1": "at", "word": "hi"}
+
+
+@pytest.mark.django_db(transaction=True)
 async def test_a_tool_not_allowed_is_refused_and_audited() -> None:
     connector = await _connector([], approved=["save"])
 
