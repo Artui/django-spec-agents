@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+from django_spec_agents.widgets.recipe.apply_path_outcomes import apply_path_outcomes
 from django_spec_agents.widgets.recipe.dump_recipe import dump_recipe
 from django_spec_agents.widgets.recipe.evaluate_recipe import evaluate_recipe
 from django_spec_agents.widgets.recipe.lint_expression import lint_expression
@@ -32,6 +33,7 @@ __all__ = [
     "RecipeErrorCode",
     "RecipeParameter",
     "RecipePath",
+    "apply_path_outcomes",
     "dump_recipe",
     "evaluate_recipe",
     "lint_expression",

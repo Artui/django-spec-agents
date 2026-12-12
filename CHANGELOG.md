@@ -17,6 +17,19 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   for each path, inside `RecipeBounds`. `lint_expression` refuses what would break on
   thin data, such as a lone match that answers bare, a total over nothing or a division
   by zero. See [Saved widgets](https://artui.github.io/django-spec-agents/widgets/).
+- **`apply_path_outcomes` puts a refresh into a widget's saved data**, by JSON Pointer.
+  Every path that gave no value is emptied, so a viewer whose call was refused never
+  reads what the saver saw there.
+- **`replay_tool_call` makes one saved tool call for a viewer with no agent run**
+  (`django_spec_agents.widgets.replay_tool_call`), so a surface an agent drew can be
+  refreshed without a model. It finds the toolset by its leaf's id among those passed in,
+  keeps every wrapper around it, and calls it under the viewer's `deps`. In `refresh` mode
+  only a tool that declares `readOnlyHint`, or that the host names, runs, and only when a
+  run would not ask a person first; in `action` mode anything else runs with the caller's
+  `consent=True` and not otherwise. It answers a `ReplayResult` whose status is `ok`,
+  `refused`, `unavailable`, `failed` or `client`, with a value for `ok` alone and no reason
+  for the others: the reason is on the call's `AuditEvent`, recorded with
+  `started_by="widget"`.
 - **`jsonata-python>=0.7.2` is a dependency.** Only `widgets.recipe` imports it, and
   importing it raises the process's recursion limit to 10,000.
 

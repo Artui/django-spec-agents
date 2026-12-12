@@ -129,6 +129,7 @@ def test_a_document_of_nothing_is_unsupported() -> None:
         ("/frozen", ["/rows"], "repeats or is inside"),
         ("/frozen", ["/rows/0"], "repeats or is inside"),
         ("/frozen", ["title"], "is not a JSON pointer"),
+        ("/frozen", ["/"], "repeats or is inside"),
     ],
 )
 def test_an_invalid_recipe_says_what_is_wrong(pointer: str, value: Any, words: str) -> None:

@@ -9,7 +9,9 @@ _TOKENS = re.compile(rf"{_QUOTED}|\?\?|\?:|[()\[\]{{}}]", re.DOTALL)
 
 
 def pointer_tokens(pointer: str) -> tuple[str, ...]:
-    """An RFC 6901 pointer's tokens, unescaped."""
+    """An RFC 6901 pointer's tokens, unescaped; `/` is the root too, as A2UI renderers read it."""
+    if pointer == "/":
+        return ()
     if pointer and not pointer.startswith("/"):
         raise ValueError(f"{pointer!r} is not a JSON pointer")
     return tuple(token.replace("~1", "/").replace("~0", "~") for token in pointer.split("/")[1:])

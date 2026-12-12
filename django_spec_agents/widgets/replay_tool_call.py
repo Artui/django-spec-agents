@@ -1,0 +1,306 @@
+from __future__ import annotations
+
+import inspect
+import json
+import logging
+import time
+from collections.abc import Collection, Iterable, Mapping
+from dataclasses import dataclass, replace
+from typing import Any
+from uuid import uuid4
+
+from pydantic_ai import ApprovalRequired, RunContext, ToolReturn
+from pydantic_ai.messages import ModelMessage, ModelResponse, tool_return_ta
+from pydantic_ai.models import Model, ModelRequestParameters
+from pydantic_ai.settings import ModelSettings
+from pydantic_ai.tools import ToolDefinition
+from pydantic_ai.toolsets import (
+    AbstractToolset,
+    CombinedToolset,
+    FunctionToolset,
+    ToolsetTool,
+    WrapperToolset,
+)
+from pydantic_ai.usage import RunUsage
+
+from django_spec_agents.policy.audit.types.audit_event import AuditEvent
+from django_spec_agents.policy.audit.types.audit_logger import AuditLogger
+from django_spec_agents.policy.guard.tool_guard import ToolGuard
+from django_spec_agents.policy.guard.types.tool_guard_config import ToolGuardConfig
+from django_spec_agents.registry.tool_registry import ToolRegistry
+from django_spec_agents.types.connector_metadata_key import CONNECTOR_METADATA_KEY
+from django_spec_agents.types.self_gated_metadata_key import SELF_GATED_METADATA_KEY
+from django_spec_agents.widgets.types.replay_call import ReplayCall
+from django_spec_agents.widgets.types.replay_mode import ReplayMode
+from django_spec_agents.widgets.types.replay_result import ReplayResult
+from django_spec_agents.widgets.types.replay_status import ReplayStatus
+from django_spec_agents.widgets.utils import is_denial
+
+logger = logging.getLogger(__name__)
+_STARTED_BY = "widget"
+
+
+async def replay_tool_call(
+    toolsets: Iterable[AbstractToolset[Any]],
+    call: ReplayCall,
+    deps: Any,
+    *,
+    mode: ReplayMode,
+    audit_logger: AuditLogger,
+    consent: bool = False,
+    read_only_tools: Collection[str] = (),
+    guard: ToolGuard | None = None,
+    organization_id: str | None = None,
+) -> ReplayResult:
+    """Make one saved tool call as the viewer `deps` and `toolsets` were built for, with no run."""
+    if call.side == "client":
+        return ReplayResult(ReplayStatus.CLIENT)
+    rules = _Rules(
+        consented=mode == ReplayMode.ACTION and consent is True,
+        read_only_tools=frozenset(read_only_tools),
+        guard=guard,
+    )
+    started = time.perf_counter()
+    outcome = await _replay(list(toolsets), call, deps, rules)
+    if outcome.status != ReplayStatus.CLIENT:
+        duration_ms = (time.perf_counter() - started) * 1000
+        event = _audit_event(call, outcome, deps, duration_ms, organization_id)
+        _record(audit_logger, event)
+    return ReplayResult(outcome.status, outcome.value)
+
+
+@dataclass(frozen=True)
+class _Rules:
+    """What this call may do: its consent, the host's read-only names and the host's guard."""
+
+    consented: bool
+    read_only_tools: frozenset[str]
+    guard: ToolGuard | None
+
+    def allow(self, tool_def: ToolDefinition) -> bool:
+        """A read that asks nobody always runs; anything else needs an action's consent."""
+        return self.consented or (self._reads(tool_def) and not self._asks(tool_def))
+
+    def _reads(self, tool_def: ToolDefinition) -> bool:
+        """Named by the host, or hinted read-only with no contrary mark; silence is neither."""
+        if tool_def.name in self.read_only_tools:
+            return True
+        annotations = (tool_def.metadata or {}).get("annotations")
+        hinted = isinstance(annotations, Mapping) and annotations.get("readOnlyHint") is True
+        unguarded = ToolGuard(ToolRegistry(), config=ToolGuardConfig())
+        return hinted and not unguarded.requires_approval(tool_def)
+
+    def _asks(self, tool_def: ToolDefinition) -> bool:
+        """Whether a run would ask a person first: the toolset, the tool or the host's guard."""
+        return (
+            tool_def.kind == "unapproved"
+            or bool((tool_def.metadata or {}).get(SELF_GATED_METADATA_KEY))
+            or (self.guard is not None and self.guard.requires_approval(tool_def))
+        )
+
+
+@dataclass(frozen=True)
+class _Outcome:
+    """A replay's end, with what only the audit line says."""
+
+    status: ReplayStatus
+    value: Any = None
+    detail: str | None = None
+    tool_def: ToolDefinition | None = None
+    received: Mapping[str, Any] | None = None
+
+
+async def _replay(
+    toolsets: list[AbstractToolset[Any]], call: ReplayCall, deps: Any, rules: _Rules
+) -> _Outcome:
+    """Opens the call's toolset as a run would; a close that fails leaves the outcome standing."""
+    outcome: _Outcome | None = None
+    try:
+        found = _holding(toolsets, call.toolset_id)
+        if found is None:
+            return _Outcome(ReplayStatus.UNAVAILABLE, detail=f"not one toolset {call.toolset_id!r}")
+        ctx = RunContext(
+            deps=deps,
+            model=_NoModel(),
+            usage=RunUsage(),
+            tool_call_id=f"widget-{uuid4().hex}",
+            run_step=1,
+        )
+        async with await found.for_run(ctx) as entered:
+            outcome = await _replay_in(await entered.for_run_step(ctx), call, ctx, rules)
+    except Exception as error:
+        if outcome is None:
+            return _failure(call.tool_name, error)
+        logger.warning("Closing toolset %r after a replay failed", call.toolset_id, exc_info=True)
+    return outcome
+
+
+def _holding(
+    toolsets: list[AbstractToolset[Any]], toolset_id: str | None
+) -> AbstractToolset[Any] | None:
+    """The toolset with the one leaf so named, its wrappers kept and its other leaves emptied."""
+    holders: list[AbstractToolset[Any]] = []
+    for toolset in toolsets:
+        leaves: list[AbstractToolset[Any]] = []
+        toolset.apply(leaves.append)
+        holders.extend(toolset for leaf in leaves if leaf.id == toolset_id)
+    # A toolset with no id is not the one a call with no id was saved from.
+    if toolset_id is None or len(holders) != 1:
+        return None
+    return holders[0].visit_and_replace(
+        lambda leaf: leaf if leaf.id == toolset_id else FunctionToolset()
+    )
+
+
+async def _replay_in(
+    toolset: AbstractToolset[Any], call: ReplayCall, ctx: RunContext[Any], rules: _Rules
+) -> _Outcome:
+    """Never raises, so an open session closes on an ordinary exit."""
+    tool_def: ToolDefinition | None = None
+    received: dict[str, Any] | None = None
+    try:
+        tool = _named(await toolset.get_tools(ctx), call.tool_name)
+        if tool is None:
+            return _absent(toolset)
+        tool_def = tool.tool_def
+        if tool_def.kind == "external":
+            return _Outcome(ReplayStatus.CLIENT)
+        if not rules.allow(tool_def):
+            detail = "it is not a read that asks nobody, and no person agreed to this call"
+            return _Outcome(ReplayStatus.REFUSED, detail=detail, tool_def=tool_def)
+        ctx = replace(
+            ctx,
+            tool_name=tool_def.name,
+            max_retries=tool.max_retries,
+            tool_call_approved=rules.consented,
+        )
+        received = await _validated(tool, call.arguments, ctx)
+        returned = await toolset.call_tool(tool_def.name, received, ctx, tool)
+        value = _as_json(returned)
+        return _Outcome(ReplayStatus.OK, value=value, tool_def=tool_def, received=received)
+    except Exception as error:
+        return replace(_failure(call.tool_name, error), tool_def=tool_def, received=received)
+
+
+def _named(tools: dict[str, ToolsetTool[Any]], name: str) -> ToolsetTool[Any] | None:
+    """The tool offered as `name`, or the same connector tool under the prefix it has now."""
+    if name in tools:
+        return tools[name]
+    _, _, server_name = name.partition("__")
+    for offered, tool in tools.items():
+        connector = (tool.tool_def.metadata or {}).get(CONNECTOR_METADATA_KEY)
+        if connector and offered == f"{connector['prefix']}__{server_name}":
+            return tool
+    return None
+
+
+def _absent(toolset: AbstractToolset[Any]) -> _Outcome:
+    """Why the tool is not offered: the viewer never connected, no answer, or simply gone."""
+    left = _left(toolset)
+    if left == "not_connected":
+        return _Outcome(ReplayStatus.REFUSED, detail="its connector is not connected")
+    if left is not None:
+        return _Outcome(ReplayStatus.FAILED, detail="its connector could not be reached")
+    return _Outcome(ReplayStatus.UNAVAILABLE, detail="its toolset no longer offers it")
+
+
+def _left(toolset: AbstractToolset[Any]) -> str | None:
+    """`ConnectorToolset.left`, read by name: importing connectors needs the app registry."""
+    left: str | None = getattr(toolset, "left", None)
+    if left is not None:
+        return left
+    inner: list[AbstractToolset[Any]] = []
+    if isinstance(toolset, WrapperToolset):
+        inner = [toolset.wrapped]
+    elif isinstance(toolset, CombinedToolset):
+        inner = list(toolset.toolsets)
+    return next((found for child in inner if (found := _left(child)) is not None), None)
+
+
+async def _validated(
+    tool: ToolsetTool[Any], arguments: Mapping[str, Any], ctx: RunContext[Any]
+) -> dict[str, Any]:
+    """The arguments as a run validates them before it calls the tool."""
+    validated: dict[str, Any] = tool.args_validator.validate_python(dict(arguments))
+    if tool.args_validator_func is not None:
+        checked = tool.args_validator_func(ctx, **validated)
+        if inspect.isawaitable(checked):
+            await checked
+    return validated
+
+
+def _as_json(returned: Any) -> Any:
+    """What the model would have been sent, encoded by pydantic-ai as a stored result is."""
+    value = returned.return_value if isinstance(returned, ToolReturn) else returned
+    return tool_return_ta.dump_python(value, mode="json", by_alias=True)
+
+
+def _failure(tool_name: str, error: Exception) -> _Outcome:
+    """A denial or an unanswered approval is a refusal; anything else is logged as a failure."""
+    detail = f"{type(error).__name__}: {error}"
+    if isinstance(error, ApprovalRequired) or is_denial(error):
+        return _Outcome(ReplayStatus.REFUSED, detail=detail)
+    logger.warning("Replaying tool %r failed", tool_name, exc_info=error)
+    return _Outcome(ReplayStatus.FAILED, detail=detail)
+
+
+def _audit_event(
+    call: ReplayCall,
+    outcome: _Outcome,
+    deps: Any,
+    duration_ms: float,
+    organization_id: str | None,
+) -> AuditEvent:
+    tool_def = outcome.tool_def
+    metadata = {} if tool_def is None else tool_def.metadata or {}
+    connector = metadata.get(CONNECTOR_METADATA_KEY) or {}
+    arguments = call.arguments if outcome.received is None else outcome.received
+    ok = outcome.status == ReplayStatus.OK
+    return AuditEvent(
+        tool_name=call.tool_name if tool_def is None else tool_def.name,
+        arguments_repr=json.dumps(dict(arguments), default=str, sort_keys=True),
+        duration_ms=duration_ms,
+        success=ok,
+        error=None if ok else f"{outcome.status}: {outcome.detail}",
+        result_size=len(str(outcome.value)) if ok else None,
+        organization_id=organization_id,
+        ip_address=getattr(deps, "ip_address", None),
+        connector_id=connector.get("id"),
+        connector_host=connector.get("host"),
+        started_by=_STARTED_BY,
+    )
+
+
+def _record(audit_logger: AuditLogger, event: AuditEvent) -> None:
+    """A sink that raises loses its line and nothing else, as on a run."""
+    try:
+        audit_logger.record(event)
+    except Exception:
+        logger.exception(
+            "audit logger %r raised while recording %r; event dropped",
+            type(audit_logger).__name__,
+            event.tool_name,
+        )
+
+
+class _NoModel(Model):
+    """The context's required model, refusing every request: a replay runs no model."""
+
+    @property
+    def model_name(self) -> str:
+        return "none"
+
+    @property
+    def system(self) -> str:
+        return "widget-replay"
+
+    async def request(
+        self,
+        messages: list[ModelMessage],
+        model_settings: ModelSettings | None,
+        model_request_parameters: ModelRequestParameters,
+    ) -> ModelResponse:
+        raise RuntimeError("A replayed tool call has no model to ask.")
+
+
+__all__ = ["replay_tool_call"]

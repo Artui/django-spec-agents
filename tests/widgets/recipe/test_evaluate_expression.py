@@ -63,10 +63,10 @@ def test_the_bounds_are_held_at_their_edge() -> None:
     assert _failure("1 + 1", depth=1) == "too_deep"
     nested = check_expression("calls", ()).jsonata
     assert nested is not None
-    data = {"calls": [[1]]}
-    assert run_expression(nested, data, parameters={}, bounds=RecipeBounds(depth=2)) == [[1]]
+    data = {"calls": [[[1]]]}
+    assert run_expression(nested, data, parameters={}, bounds=RecipeBounds(depth=3)) == [[[1]]]
     with pytest.raises(RecipeError) as caught:
-        run_expression(nested, data, parameters={}, bounds=RecipeBounds(depth=1))
+        run_expression(nested, data, parameters={}, bounds=RecipeBounds(depth=2))
     assert caught.value.code == "too_deep"
     assert run("{'a': 1, 'b': 2}", items=2) == {"a": 1, "b": 2}
     assert _failure("{'a': 1, 'b': 2}", items=1) == "too_many_items"

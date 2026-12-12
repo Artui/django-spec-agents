@@ -1,7 +1,8 @@
 # Widgets
 
 The widget recipe and its evaluator. See [Saved widgets](../widgets.md) for the
-narrative. Everything here imports from `django_spec_agents.widgets.recipe`.
+narrative. The recipe imports from `django_spec_agents.widgets.recipe`, and the replay
+from the module each heading names.
 
 ## `parse_recipe`
 
@@ -47,6 +48,10 @@ narrative. Everything here imports from `django_spec_agents.widgets.recipe`.
 
 ::: django_spec_agents.widgets.recipe.evaluate_recipe
 
+## `apply_path_outcomes`
+
+::: django_spec_agents.widgets.recipe.apply_path_outcomes
+
 ## `PathOutcome`
 
 ::: django_spec_agents.widgets.recipe.PathOutcome
@@ -78,3 +83,23 @@ narrative. Everything here imports from `django_spec_agents.widgets.recipe`.
 ## `same_value`
 
 ::: django_spec_agents.widgets.recipe.same_value
+
+## `widgets.replay_tool_call.replay_tool_call`
+
+::: django_spec_agents.widgets.replay_tool_call.replay_tool_call
+
+## `widgets.types.replay_call.ReplayCall`
+
+::: django_spec_agents.widgets.types.replay_call.ReplayCall
+
+## `widgets.types.replay_mode.ReplayMode`
+
+::: django_spec_agents.widgets.types.replay_mode.ReplayMode
+
+## `widgets.types.replay_result.ReplayResult`
+
+::: django_spec_agents.widgets.types.replay_result.ReplayResult
+
+## `widgets.types.replay_status.ReplayStatus`
+
+::: django_spec_agents.widgets.types.replay_status.ReplayStatus
