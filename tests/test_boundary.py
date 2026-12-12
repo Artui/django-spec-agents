@@ -126,6 +126,37 @@ def test_the_opt_in_app_loads_skills_and_checks_and_nothing_an_extra_installs() 
     assert not any(_is_or_under(m, p) for m in modules for p in ("fastmcp", "pydantic_ai.mcp"))
 
 
+def test_only_widgets_recipe_loads_the_evaluator() -> None:
+    host = _modules_after(HOST_ONLY, f"{_BARE_ROOT_IMPORT}\nimport django_spec_agents.widgets")
+    recipe = _modules_after(
+        HOST_ONLY, f"{_BARE_ROOT_IMPORT}\nimport django_spec_agents.widgets.recipe"
+    )
+
+    assert "jsonata" not in host
+    assert "jsonata" in recipe
+    loaded = sorted(p for p in NOT_FROM_THE_ROOT if any(_is_or_under(m, p) for m in recipe))
+    assert loaded == []
+
+
+def test_runaway_recursion_still_raises_under_the_evaluators_recursion_limit() -> None:
+    # The evaluator raises the process's limit on import; a worker thread has the least stack.
+    script = """
+import sys, threading
+import django_spec_agents.widgets.recipe
+assert sys.getrecursionlimit() == 10_000
+caught = []
+def runaway(): return runaway()
+def run():
+    try: runaway()
+    except RecursionError: caught.append(True)
+thread = threading.Thread(target=run)
+thread.start()
+thread.join()
+assert caught == [True]
+"""
+    assert "jsonata" in _modules_after(HOST_ONLY, f"{_BARE_ROOT_IMPORT}\n{script}")
+
+
 @pytest.mark.skipif(
     importlib.util.find_spec("django_service_specs") is None,
     reason="spec_tools needs the [specs] extra; the import scan below holds the rule without it",

@@ -53,6 +53,7 @@ The host was published as `django-pydantic-agent` and `spec_tools` as
 | `skills/` | stored user skills: `AbstractSkill`, `SkillPolicy`, the writes, `StoredSkills` and `build_skill_tools` |
 | `routines/` | stored scheduled runs: `AbstractRoutine`, the schedule, the policy-checked writes and the `due_routines` sweep |
 | `connectors/` | remote MCP servers a user connects: `AbstractConnector`, `ConnectorPolicy`, the credential protocols, `UrlPolicy` and its guarded client, and `connector_toolsets`, which imports `pydantic_ai.mcp` in its body (`[connectors]`) |
+| `widgets/` | what a saved widget's refresh needs without a database, imported by leaf path (`widgets/__init__.py` stays empty); `recipe/` is the stored recipe, its lint and its evaluator, and alone imports `jsonata`, which raises the process's recursion limit |
 | `management/commands/` | `run_due_routines`, the sweep as a command the project schedules |
 | `contrib/store/` | the opt-in store app: models, its migrations, reference stores, management commands |
 | `types/` | the package-wide enums and constants, one per file |
@@ -170,6 +171,7 @@ differently. Reasoning is *produced* here (a model-settings thinking config) but
 | `make init` | `uv sync --all-groups` + install pre-commit hooks |
 | `make test` | pytest with 100% line+branch coverage gate |
 | `make tool-schemas` | rewrite both pinned dumps: `tests/spec_tools/tool_schemas.json` (`get_tools`) and `tests/registry/tool_schemas.json` (the `ToolRegistry`) |
+| `make recipe-fixtures` | rewrite the answers in `tests/fixtures/recipe/` with jsonata-js, pinned in `scripts/recipe-fixtures/` (needs node); CI runs `recipe-fixtures-check` |
 | `make test-host-only` | the boundary tests on an install with no extra, in `build/host-only-venv` |
 | `make lint` | `ruff check .` + `ty check django_spec_agents` |
 | `make format` | `ruff format .` |

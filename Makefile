@@ -1,10 +1,12 @@
-.PHONY: help init test tool-schemas test-host-only lint lint-fix format format-check type-check deps-bump docs-serve docs-build release-bump release-publish release-publish-prepare release-publish-finalize release-check-branch
+.PHONY: help init test tool-schemas recipe-fixtures recipe-fixtures-check test-host-only lint lint-fix format format-check type-check deps-bump docs-serve docs-build release-bump release-publish release-publish-prepare release-publish-finalize release-check-branch
 
 help:
 	@echo "Available targets:"
 	@echo "  init             Sync deps (all groups) and install pre-commit hooks"
 	@echo "  test             Run pytest with coverage (100% required)"
 	@echo "  tool-schemas     Rewrite the tool-schema dumps (get_tools and the registry's)"
+	@echo "  recipe-fixtures  Rewrite the recipe fixtures' answers with jsonata-js (needs node)"
+	@echo "  recipe-fixtures-check  Fail when rewriting them changes a file"
 	@echo "  test-host-only   Run the boundary tests on an install with no extra"
 	@echo "  lint             Run ruff check + ty check"
 	@echo "  lint-fix         Auto-fix lint issues with ruff"
@@ -32,6 +34,19 @@ test:
 # gate is for the whole suite.
 tool-schemas:
 	TOOL_SCHEMAS_WRITE=1 uv run pytest -q --no-cov tests/spec_tools/test_tool_schemas.py tests/registry/test_tool_schemas.py
+
+# jsonata-js is the language's reference implementation, so it writes the answers the
+# Python evaluator is held to. Installed under build/ from the lock, which pins it.
+RECIPE_FIXTURES_DIR := build/recipe-fixtures
+
+recipe-fixtures:
+	mkdir -p $(RECIPE_FIXTURES_DIR)
+	cp scripts/recipe-fixtures/package.json scripts/recipe-fixtures/package-lock.json $(RECIPE_FIXTURES_DIR)
+	npm ci --prefix $(RECIPE_FIXTURES_DIR) --ignore-scripts --no-audit --no-fund --silent
+	node scripts/recipe-fixtures/generate.mjs $(RECIPE_FIXTURES_DIR) tests/fixtures/recipe/*.json
+
+recipe-fixtures-check: recipe-fixtures
+	git diff --exit-code -- tests/fixtures/recipe
 
 # The package with no extra, the install django-admin-agent ships, in a venv of
 # its own: ``uv run`` would sync the dev group, which brings every extra's

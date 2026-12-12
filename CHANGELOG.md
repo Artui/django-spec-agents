@@ -7,6 +7,19 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- **`django_spec_agents.widgets.recipe` refreshes a saved widget with no model run.** A
+  recipe is a stored JSON document naming the tool calls behind a widget and a JSONata
+  expression for each place in its data. `parse_recipe`, `dump_recipe` and
+  `recipe_schema` read and write it, `resolve_arguments` dates the calls' arguments in
+  the recipe's timezone, and `evaluate_recipe` answers a value or a typed `RecipeError`
+  for each path, inside `RecipeBounds`. `lint_expression` refuses what would break on
+  thin data, such as a lone match that answers bare, a total over nothing or a division
+  by zero. See [Saved widgets](https://artui.github.io/django-spec-agents/widgets/).
+- **`jsonata-python>=0.7.2` is a dependency.** Only `widgets.recipe` imports it, and
+  importing it raises the process's recursion limit to 10,000.
+
 ## [0.42.0] — 2026-12-10
 
 ### Changed

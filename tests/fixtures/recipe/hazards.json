@@ -1,0 +1,482 @@
+{
+  "inputs": {
+    "many": {
+      "calls": {
+        "e": {
+          "items": [
+            {
+              "id": 1,
+              "title": "T1",
+              "day": "2026-12-07",
+              "hours": 1,
+              "room": "A",
+              "tags": [
+                "a"
+              ]
+            },
+            {
+              "id": 2,
+              "title": "T2",
+              "day": "2026-12-08",
+              "hours": 2.5,
+              "room": "B",
+              "tags": [
+                "a"
+              ]
+            },
+            {
+              "id": 3,
+              "title": "T3",
+              "day": "2026-12-08",
+              "hours": 0.1,
+              "room": "A",
+              "tags": [
+                "a"
+              ]
+            },
+            {
+              "id": 4,
+              "title": "T4",
+              "day": null,
+              "hours": 0.2,
+              "room": null,
+              "tags": [
+                "a"
+              ]
+            }
+          ],
+          "page": {
+            "number": 1
+          }
+        }
+      }
+    },
+    "one": {
+      "calls": {
+        "e": {
+          "items": [
+            {
+              "id": 1,
+              "title": "T1",
+              "day": "2026-12-07",
+              "hours": 1,
+              "room": "A",
+              "tags": [
+                "a"
+              ]
+            }
+          ],
+          "page": {
+            "number": 1
+          }
+        }
+      }
+    },
+    "none": {
+      "calls": {
+        "e": {
+          "items": [],
+          "page": {
+            "number": 1
+          }
+        }
+      }
+    }
+  },
+  "cases": [
+    {
+      "name": "one match is bare",
+      "input": "one",
+      "expr": "calls.e.items[hours = 1].title",
+      "expected": "T1"
+    },
+    {
+      "name": "one row mapped is bare",
+      "input": "one",
+      "expr": "calls.e.items.title",
+      "expected": "T1"
+    },
+    {
+      "name": "a kept array of no match is nothing",
+      "input": "one",
+      "expr": "calls.e.items[hours = 9][]",
+      "error": "no_value"
+    },
+    {
+      "name": "a wrapped list of one",
+      "input": "one",
+      "expr": "[calls.e.items.title]",
+      "expected": [
+        "T1"
+      ]
+    },
+    {
+      "name": "a wrapped list of none",
+      "input": "none",
+      "expr": "[calls.e.items.title]",
+      "expected": []
+    },
+    {
+      "name": "a one-row list read whole stays a list",
+      "input": "one",
+      "expr": "calls.e.items",
+      "expected": [
+        {
+          "id": 1,
+          "title": "T1",
+          "day": "2026-12-07",
+          "hours": 1,
+          "room": "A",
+          "tags": [
+            "a"
+          ]
+        }
+      ]
+    },
+    {
+      "name": "the sum of no match drops its key",
+      "input": "one",
+      "expr": "{'hours': $sum(calls.e.items[hours = 9].hours), 'kept': 1}",
+      "expected": {
+        "kept": 1
+      }
+    },
+    {
+      "name": "the sum of an empty list",
+      "input": "none",
+      "expr": "$sum([calls.e.items.hours])",
+      "expected": 0
+    },
+    {
+      "name": "the sum of nothing",
+      "input": "none",
+      "expr": "$sum(missing)",
+      "error": "no_value"
+    },
+    {
+      "name": "one over zero",
+      "input": "one",
+      "expr": "1 / 0",
+      "error": "non_finite"
+    },
+    {
+      "name": "one over zero in a list",
+      "input": "one",
+      "expr": "[1 / 0]",
+      "error": "non_finite"
+    },
+    {
+      "name": "a remainder by zero",
+      "input": "one",
+      "expr": "5 % 0",
+      "error": "non_finite"
+    },
+    {
+      "name": "a power out of range",
+      "input": "one",
+      "expr": "$power(10, 400)",
+      "error": "D3061"
+    },
+    {
+      "name": "a literal out of range",
+      "input": "one",
+      "expr": "1e308 * 10 * 10",
+      "error": "D1001"
+    },
+    {
+      "name": "the root of a negative",
+      "input": "one",
+      "expr": "$sqrt(-1)",
+      "error": "D3060"
+    },
+    {
+      "name": "float sum",
+      "input": "one",
+      "expr": "0.1 + 0.2",
+      "expected": 0.30000000000000004
+    },
+    {
+      "name": "float sum in a list",
+      "input": "many",
+      "expr": "$sum([calls.e.items.hours])",
+      "expected": 3.8000000000000003
+    },
+    {
+      "name": "half even down",
+      "input": "one",
+      "expr": "$round(12.5)",
+      "expected": 12
+    },
+    {
+      "name": "half even up",
+      "input": "one",
+      "expr": "$round(13.5)",
+      "expected": 14
+    },
+    {
+      "name": "half even decimals",
+      "input": "one",
+      "expr": "$round(2.675, 2)",
+      "expected": 2.68
+    },
+    {
+      "name": "negative digits",
+      "input": "one",
+      "expr": "$round(1250, -2)",
+      "expected": 1200
+    },
+    {
+      "name": "stable sort on ties",
+      "input": "many",
+      "expr": "[calls.e.items[day != null]^(day).id]",
+      "expected": [
+        1,
+        2,
+        3
+      ]
+    },
+    {
+      "name": "descending sort",
+      "input": "many",
+      "expr": "[calls.e.items^(>hours).id]",
+      "expected": [
+        2,
+        1,
+        4,
+        3
+      ]
+    },
+    {
+      "name": "a zone offset",
+      "input": "one",
+      "expr": "$fromMillis(1765411200000, '[Y0001]-[M01]-[D01] [H01]:[m01]', '+0530')",
+      "expected": "2025-12-11 05:30"
+    },
+    {
+      "name": "a day name",
+      "input": "one",
+      "expr": "$fromMillis(1765411200000, '[FNn] [D1] [MNn]')",
+      "expected": "Thursday 11 December"
+    },
+    {
+      "name": "millis of a date",
+      "input": "one",
+      "expr": "$toMillis('2026-12-11')",
+      "expected": 1796947200000
+    },
+    {
+      "name": "millis of an offset",
+      "input": "one",
+      "expr": "$toMillis('2026-12-11T01:00:00+01:00')",
+      "expected": 1796947200000
+    },
+    {
+      "name": "sort by code point",
+      "input": "one",
+      "expr": "$sort(['b', 'A', 'a', 'B', 'é', 'z'])",
+      "expected": [
+        "A",
+        "B",
+        "a",
+        "b",
+        "z",
+        "é"
+      ]
+    },
+    {
+      "name": "number strings compare as text",
+      "input": "one",
+      "expr": "['10' < '9', 10 < 9]",
+      "expected": [
+        true,
+        false
+      ]
+    },
+    {
+      "name": "key order",
+      "input": "one",
+      "expr": "{'b': 1, 'a': 2, '1': 3}",
+      "expected": {
+        "1": 3,
+        "b": 1,
+        "a": 2
+      }
+    },
+    {
+      "name": "a third as text",
+      "input": "one",
+      "expr": "$string(1/3)",
+      "expected": "0.333333333333333"
+    },
+    {
+      "name": "a float sum as text",
+      "input": "one",
+      "expr": "$string(0.1 + 0.2)",
+      "expected": "0.3"
+    },
+    {
+      "name": "a large number as text",
+      "input": "one",
+      "expr": "$string(1e21)",
+      "expected": "1e+21"
+    },
+    {
+      "name": "a whole float as text",
+      "input": "one",
+      "expr": "$string(8.0)",
+      "expected": "8"
+    },
+    {
+      "name": "an object as text",
+      "input": "one",
+      "expr": "$string({'a': 1.0, 'b': [null, true]})",
+      "expected": "{\"a\":1,\"b\":[null,true]}"
+    },
+    {
+      "name": "null is not missing",
+      "input": "many",
+      "expr": "[$count(calls.e.items[day = null]), $count(calls.e.items[$not($exists(day))])]",
+      "expected": [
+        1,
+        0
+      ]
+    },
+    {
+      "name": "a null answer",
+      "input": "one",
+      "expr": "null",
+      "expected": null
+    },
+    {
+      "name": "a missing key is nothing",
+      "input": "one",
+      "expr": "missing",
+      "error": "no_value"
+    },
+    {
+      "name": "a missing key drops",
+      "input": "one",
+      "expr": "{'a': missing, 'b': null}",
+      "expected": {
+        "b": null
+      }
+    },
+    {
+      "name": "a coalesced miss",
+      "input": "one",
+      "expr": "missing ?? null",
+      "expected": null
+    },
+    {
+      "name": "a default for an empty text",
+      "input": "one",
+      "expr": "'' ?: 'none'",
+      "expected": "none"
+    },
+    {
+      "name": "distinct of objects",
+      "input": "one",
+      "expr": "$distinct([{'a': 1}, {'a': 1.0}, {'a': 2}])",
+      "expected": [
+        {
+          "a": 1
+        },
+        {
+          "a": 2
+        }
+      ]
+    },
+    {
+      "name": "in a list",
+      "input": "many",
+      "expr": "[calls.e.items['A' in room].id]",
+      "expected": [
+        1,
+        3
+      ]
+    },
+    {
+      "name": "one key is bare",
+      "input": "one",
+      "expr": "$keys({'a': 1})",
+      "expected": "a"
+    },
+    {
+      "name": "merge",
+      "input": "one",
+      "expr": "$merge([{'a': 1}, {'a': 2, 'b': 3}])",
+      "expected": {
+        "a": 2,
+        "b": 3
+      }
+    },
+    {
+      "name": "a text of two planes",
+      "input": "one",
+      "expr": "$length('aéb')",
+      "expected": 3
+    },
+    {
+      "name": "substring from the end",
+      "input": "one",
+      "expr": "$substring('2026-12-11', -2)",
+      "expected": "11"
+    },
+    {
+      "name": "type of null",
+      "input": "one",
+      "expr": "$type(null)",
+      "expected": "null"
+    },
+    {
+      "name": "a range",
+      "input": "one",
+      "expr": "[1..4]",
+      "expected": [
+        1,
+        2,
+        3,
+        4
+      ]
+    },
+    {
+      "name": "a nested list flattens",
+      "input": "one",
+      "expr": "[[1, 2], [$append([3], 4)]]",
+      "expected": [
+        [
+          1,
+          2
+        ],
+        [
+          3,
+          4
+        ]
+      ]
+    },
+    {
+      "name": "an averaged miss",
+      "input": "none",
+      "expr": "$average(calls.e.items.hours)",
+      "error": "no_value"
+    },
+    {
+      "name": "a comparison with text",
+      "input": "one",
+      "expr": "1 < 'a'",
+      "error": "T2009"
+    },
+    {
+      "name": "and over nothing",
+      "input": "one",
+      "expr": "missing and true",
+      "expected": false
+    },
+    {
+      "name": "text of a miss",
+      "input": "one",
+      "expr": "'a' & missing & 1",
+      "expected": "a1"
+    }
+  ]
+}
