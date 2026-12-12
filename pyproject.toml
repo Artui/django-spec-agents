@@ -53,6 +53,10 @@ dependencies = [
     "pydantic>=2.12",
     # pydantic refuses typing.TypedDict below Python 3.12; the floor is pydantic 2.12's.
     "typing-extensions>=4.14.1",
+    # Evaluates a saved widget's recipe; only ``widgets/recipe/`` imports it, because the
+    # import raises the process recursion limit to 10,000. 0.7.2 is the release the recipe
+    # fixtures were checked against jsonata-js 2.3.3 with.
+    "jsonata-python>=0.7.2",
 ]
 
 [project.optional-dependencies]
