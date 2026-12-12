@@ -1,6 +1,5 @@
 from __future__ import annotations
 
-import json
 import logging
 import time
 from contextvars import ContextVar
@@ -19,6 +18,7 @@ from pydantic_ai.tools import ToolDefinition
 from django_spec_agents.policy.approvals.utils import answered_by_mark
 from django_spec_agents.policy.audit.types.audit_event import AuditEvent
 from django_spec_agents.policy.audit.types.audit_logger import AuditLogger
+from django_spec_agents.policy.audit.utils import arguments_repr
 from django_spec_agents.types.connector_metadata_key import CONNECTOR_METADATA_KEY
 
 _fallback_logger = logging.getLogger("django_pydantic_agent.audit")
@@ -310,7 +310,7 @@ class AuditCapability(AbstractCapability[Any]):
         connector = connector if isinstance(connector, dict) else {}
         event = AuditEvent(
             tool_name=name,
-            arguments_repr=json.dumps(execution.arguments, default=str, sort_keys=True),
+            arguments_repr=arguments_repr(execution.arguments),
             duration_ms=execution.duration_ms,
             success=error is None,
             error=None if error is None else f"{type(error).__name__}: {error}",

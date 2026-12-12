@@ -1,7 +1,6 @@
 from __future__ import annotations
 
 import inspect
-import json
 import logging
 import time
 from collections.abc import Collection, Iterable, Mapping
@@ -25,6 +24,7 @@ from pydantic_ai.usage import RunUsage
 
 from django_spec_agents.policy.audit.types.audit_event import AuditEvent
 from django_spec_agents.policy.audit.types.audit_logger import AuditLogger
+from django_spec_agents.policy.audit.utils import arguments_repr
 from django_spec_agents.policy.guard.tool_guard import ToolGuard
 from django_spec_agents.policy.guard.types.tool_guard_config import ToolGuardConfig
 from django_spec_agents.registry.tool_registry import ToolRegistry
@@ -138,13 +138,12 @@ async def _replay(
 def _holding(
     toolsets: list[AbstractToolset[Any]], toolset_id: str | None
 ) -> AbstractToolset[Any] | None:
-    """The toolset with the one leaf so named, its wrappers kept and its other leaves emptied."""
     holders: list[AbstractToolset[Any]] = []
     for toolset in toolsets:
         leaves: list[AbstractToolset[Any]] = []
         toolset.apply(leaves.append)
         holders.extend(toolset for leaf in leaves if leaf.id == toolset_id)
-    # A toolset with no id is not the one a call with no id was saved from.
+    # Wrappers kept, other leaves emptied; no id matches no toolset, as a call saved with none.
     if toolset_id is None or len(holders) != 1:
         return None
     return holders[0].visit_and_replace(
@@ -258,7 +257,7 @@ def _audit_event(
     ok = outcome.status == ReplayStatus.OK
     return AuditEvent(
         tool_name=call.tool_name if tool_def is None else tool_def.name,
-        arguments_repr=json.dumps(dict(arguments), default=str, sort_keys=True),
+        arguments_repr=arguments_repr(dict(arguments)),
         duration_ms=duration_ms,
         success=ok,
         error=None if ok else f"{outcome.status}: {outcome.detail}",

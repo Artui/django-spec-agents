@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import asyncio
+import datetime
 import gc
 import logging
 import time
@@ -1798,3 +1799,24 @@ async def test_a_foreign_value_under_the_connector_key_records_no_connector() ->
     [event] = audit.events
     assert (event.tool_name, event.success) == ("ping", True)
     assert (event.connector_id, event.connector_host) == (None, None)
+
+
+async def test_a_tool_taking_date_keys_runs_once_and_is_recorded() -> None:
+    ran: list[dict[datetime.date, int]] = []
+
+    def tally(m: dict[datetime.date, int]) -> str:
+        """Tally by day."""
+        ran.append(m)
+        return "tallied"
+
+    audit = CapturingAuditLogger()
+    model = _scripted([ToolCallPart("tally", {"m": {"2025-01-02": 1, "2024-12-31": 2}})])
+
+    result = await _agent(tally, sink=audit, model=model).run("go", deps=_deps())
+
+    assert ran == [{datetime.date(2025, 1, 2): 1, datetime.date(2024, 12, 31): 2}]
+    assert result.output == "done"
+    assert [(e.tool_name, e.success, e.error) for e in audit.events] == [("tally", True, None)]
+    assert audit.events[0].arguments_repr == '{"m": {"2024-12-31": 2, "2025-01-02": 1}}'
+    returned = _tool_returns(result.all_messages())
+    assert [part.content for part in returned] == ["tallied"]

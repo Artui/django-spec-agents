@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import datetime
 import sys
 from collections.abc import Callable
 from dataclasses import dataclass, replace
@@ -361,3 +362,24 @@ def test_djangos_denial_is_one_where_the_kernel_is_not_installed() -> None:
     with mock.patch.dict(sys.modules, {"django_service_specs": None}):
         assert is_denial(PermissionDenied())
         assert not is_denial(RuntimeError())
+
+
+async def test_a_tool_taking_date_keys_runs_once_and_is_audited_once() -> None:
+    ran: list[dict[datetime.date, int]] = []
+
+    def tally(m: dict[datetime.date, int]) -> str:
+        ran.append(m)
+        return "tallied"
+
+    toolset: FunctionToolset[Any] = FunctionToolset(id="tools")
+    toolset.add_function(tally)
+    audit = CapturingAuditLogger()
+    call = ReplayCall("tools", "tally", {"m": {"2025-01-02": 1, "2024-12-31": 2}})
+
+    result = await _replay(toolset, name="tally", call=call, audit=audit, **_CONSENTED)
+
+    assert result == ReplayResult(ReplayStatus.OK, "tallied")
+    assert ran == [{datetime.date(2025, 1, 2): 1, datetime.date(2024, 12, 31): 2}]
+    [event] = audit.events
+    assert (event.tool_name, event.success) == ("tally", True)
+    assert event.arguments_repr == '{"m": {"2024-12-31": 2, "2025-01-02": 1}}'
