@@ -1,15 +1,23 @@
 from __future__ import annotations
 
+from typing import Any
+
+from django.db import router, transaction
 from django.db.models import QuerySet
 from django.utils import timezone
 
-from django_spec_agents.contrib.store.models import StoredAttachment, StoredConversation
+from django_spec_agents.contrib.store.models import (
+    StoredAttachment,
+    StoredConversation,
+    StoredMessage,
+)
 from django_spec_agents.contrib.store.reconcile_conversation_attachments import (
     reconcile_conversation_attachments,
 )
 from django_spec_agents.contrib.store.utils import (
     check_column_widths,
     delete_attachments,
+    message_digest,
     unreferenced_attachments,
 )
 from django_spec_agents.persistence.model_conversation_store import ModelConversationStore
@@ -40,6 +48,11 @@ class DefaultConversationStore(ModelConversationStore):
     giving an existing mount a scope hides its earlier threads from it. A title is derived
     from the first user message at first save and then left alone except by a
     rename; the preview re-derives on every save.
+
+    Each message is a ``StoredMessage`` row. A save is still handed the whole transcript,
+    and writes only from the first message that differs from the stored one, so appending
+    to a long thread costs the messages appended. Two saves of one thread run one after
+    the other, and the last one's transcript stands whole.
 
     Saving also reconciles which attachments the thread refers to, and deleting
     it drops the ones nothing else refers to, so an attachment's lifetime is tied
@@ -72,7 +85,7 @@ class DefaultConversationStore(ModelConversationStore):
             return None
         return Conversation(
             thread_id=row.thread_id,
-            messages=list(row.messages),
+            messages=list(_message_rows(row).order_by("position").values_list("body", flat=True)),
             owner_id=row.owner_id or None,
             parent=_parent(row.parent_thread_id, row.parent_scope),
             lineage=None if row.lineage is None else ChildLineageRecord.from_json(row.lineage),
@@ -90,28 +103,27 @@ class DefaultConversationStore(ModelConversationStore):
             routine_id=conversation.routine_id,
         )
         messages = conversation.messages
-        defaults: dict[str, object] = {
-            "messages": list(messages),
-            "preview": derive_preview(messages),
-        }
+        defaults: dict[str, object] = {"preview": derive_preview(messages)}
         if parent is not None:
             defaults.update(parent_thread_id=parent.thread_id, parent_scope=parent.scope)
         if conversation.lineage is not None:
             defaults["lineage"] = conversation.lineage.to_json()
         if conversation.routine_id is not None:
             defaults["routine_id"] = conversation.routine_id
-        row, created = StoredConversation.objects.get_or_create(
-            owner_id=owner_id or "",
-            scope=self._scope,
-            thread_id=conversation.thread_id,
-            defaults={**defaults, "title": derive_title(messages)},
-        )
-        if not created:
-            # ``.update()`` skips ``auto_now``, so bump ``updated_at`` by hand for recency order.
-            StoredConversation.objects.filter(pk=row.pk).update(
-                **defaults, updated_at=timezone.now()
+        rows = self._thread_rows(conversation.thread_id, owner_id)
+        with transaction.atomic(using=router.db_for_write(StoredConversation)):
+            # A write comes first: it takes the row's lock, and SQLite waits only for a first one.
+            written = rows.update(**defaults, updated_at=timezone.now())
+            row, created = StoredConversation.objects.get_or_create(
+                owner_id=owner_id or "",
+                scope=self._scope,
+                thread_id=conversation.thread_id,
+                defaults={**defaults, "title": derive_title(messages)},
             )
-        reconcile_conversation_attachments(row, messages)
+            if not (written or created):
+                rows.update(**defaults, updated_at=timezone.now())
+            _write_messages(row, messages)
+            reconcile_conversation_attachments(row, messages)
 
     def _remove(self, thread_id: str, owner_id: str | None) -> None:
         """Delete the thread, and with it the attachments nothing else holds."""
@@ -173,6 +185,24 @@ class DefaultConversationStore(ModelConversationStore):
         return StoredConversation.objects.filter(
             owner_id=owner_id or "", scope=self._scope, thread_id=thread_id
         )
+
+
+def _message_rows(conversation: StoredConversation) -> QuerySet[StoredMessage]:
+    return StoredMessage.objects.filter(conversation=conversation)
+
+
+def _write_messages(conversation: StoredConversation, messages: list[Any]) -> None:
+    """Replace the stored messages from the first one that differs, reading digests alone."""
+    rows = _message_rows(conversation)
+    stored = dict(rows.values_list("position", "digest"))
+    digests = [message_digest(message) for message in messages]
+    start = next((i for i, d in enumerate(digests) if stored.get(i) != d), len(digests))
+    if any(position >= start for position in stored):
+        rows.filter(position__gte=start).only("pk").delete()
+    StoredMessage.objects.bulk_create(
+        StoredMessage(conversation=conversation, position=i, body=messages[i], digest=digests[i])
+        for i in range(start, len(messages))
+    )
 
 
 def _parent(thread_id: str | None, scope: str | None) -> ThreadRef | None:

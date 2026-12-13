@@ -71,7 +71,7 @@ def test_an_installed_store_comes_across_with_its_rows(tmp_path: pathlib.Path) -
     after = _ran(_step(database, "new"))
 
     assert [table for table in after["tables"] if table.startswith(OLD_LABEL)] == []
-    assert len([table for table in after["tables"] if table.startswith(LABEL)]) == 16
+    assert len([table for table in after["tables"] if table.startswith(LABEL)]) == 17
     assert after["recorded"] == [
         [LABEL, "0001_initial"],
         [LABEL, "0002_text_columns"],
@@ -84,6 +84,9 @@ def test_an_installed_store_comes_across_with_its_rows(tmp_path: pathlib.Path) -
         [LABEL, "0009_conversation_routine"],
         [LABEL, "0010_spend_store"],
         [LABEL, "0011_conversation_scope"],
+        [LABEL, "0012_stored_message"],
+        [LABEL, "0013_copy_messages"],
+        [LABEL, "0014_drop_conversation_messages"],
     ]
     # The same rows, moved rather than recreated, so whatever points at them by key still does.
     moved = {model: after["content_types"][model] for model in before["content_types"]}
@@ -96,6 +99,7 @@ def test_an_installed_store_comes_across_with_its_rows(tmp_path: pathlib.Path) -
         "storedinboxclaim",
         "storedspendcounter",
         "storedspendmarker",
+        "storedmessage",
     }
     assert after["old_content_types"] == 0
     assert after["view_permissions"] == 1

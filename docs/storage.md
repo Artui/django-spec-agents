@@ -210,6 +210,56 @@ models before the app registry is ready — `AppRegistryNotReady` at startup, fo
 every project, whether or not it uses the stores. The leaf path is the price of the
 package being importable at all.
 
+### One row per message
+
+`StoredConversation` holds a thread's title, preview and links, and each message is a
+`StoredMessage` row: its `position`, its `body` exactly as the transport gave it, and a
+`digest` of that body. A save still hands the store the whole transcript. The store compares
+digests and writes from the first message that differs, so a run that appends to a thread of
+800 messages writes the messages it added and reads none of the others.
+
+| A save that | Writes |
+| --- | --- |
+| appends a run | that run's messages |
+| changes a message, or resubmits an earlier prompt | from that message on |
+| only adds a parent or a routine | no message |
+
+Two saves of one thread run one after the other, and the last one's transcript stands whole.
+
+To read a transcript, call the store's `load`, or its rows in order:
+
+```python
+conversation.message_rows.order_by("position").values_list("body", flat=True)
+```
+
+Change a thread through `save`, not by editing a row: a `body` changed without its `digest`
+looks unchanged to the next save, which then keeps your edit or writes over it depending on
+what else moved.
+
+#### Upgrading to 0.46
+
+Before 0.46 the transcript was one JSON column, `StoredConversation.messages`. Three
+migrations replace it: `0012` creates the rows, `0013` copies every thread and `0014` drops
+the column.
+
+1. **Stop every process that runs the old version**, workers included. Old code cannot read a
+   conversation once the column is gone, and what it saves during the copy can be lost, so
+   this is not an upgrade to roll out one process at a time.
+2. Back up the database, then run `migrate`. The copy commits one thread at a time, and it
+   needs room for a second copy of the transcripts until `0014` runs.
+3. Start the new version.
+
+If the copy is interrupted, run `migrate` again: it starts over and replaces what it wrote.
+A row whose column holds something other than a list stops it with the row's id, before
+anything is dropped.
+
+To go back, stop the new version and run `migrate django_spec_agents_store 0011`, which
+rebuilds the column from the rows, then install the old one. Going back only as far as `0013`
+leaves an empty column.
+
+Code of yours that read `StoredConversation.messages` fails with an `AttributeError`, or a
+`FieldError` in a query, and takes one of the two reads above instead.
+
 ### How long an id may be
 
 Each id the stores key on is a `CharField(max_length=255)`: `owner_id`, `thread_id`,
@@ -463,7 +513,7 @@ python manage.py agent_store_prune_attachments --older-than 7d --dry-run
 
 A transport that hands the model an attachment inline serialises the file into
 the message list as base64, and the message list is persisted: a 2.6 MB PDF costs
-roughly 3.5 MB in one row, loaded whole every time the thread is opened.
+roughly 3.5 MB in one message, loaded with the rest every time the thread is opened.
 Transports have stopped writing them and strip them on the way in, but a row
 already written keeps its payload until something rewrites it:
 
@@ -472,7 +522,7 @@ python manage.py agent_store_strip_inline_bytes --dry-run
 python manage.py agent_store_strip_inline_bytes
 ```
 
-It edits the JSON structurally rather than round-tripping it through a message
+It edits each message's JSON structurally rather than round-tripping it through a message
 type, because that round trip is exactly what would drop each message's `id` and
 the non-standard `attachments` array — the array that renders the chips and that
 the attachment relation is reconciled from. The bytes themselves are not lost:

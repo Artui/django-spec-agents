@@ -7,6 +7,22 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Changed
+
+- **Breaking: a conversation's messages are rows, and `StoredConversation.messages` is gone.**
+  `DefaultConversationStore` keeps each message in a `StoredMessage` row and writes only from
+  the first one that changed. Every save used to write the whole transcript again: over a
+  thread of 200 turns, PostgreSQL logged 125 MB for it and now logs 1.6 to 3.1 MB.
+  **Stop every process on the old version before you run `migrate`**: the migrations copy
+  every thread and then drop the column, and what an old process saves meanwhile can be lost.
+  `migrate django_spec_agents_store 0011` goes back. Code that read the column calls the
+  store's `load`, or reads `conversation.message_rows` in `position` order. The
+  `ConversationStore` protocol is unchanged, as is a store built on `ModelConversationStore`.
+  See [Upgrading to 0.46](https://artui.github.io/django-spec-agents/storage/#upgrading-to-046).
+- **Two saves of one thread no longer overlap.** The second waits for the first to finish.
+- **`agent_store_strip_inline_bytes` reads one message at a time** rather than a whole
+  thread. Its options and its output are the same.
+
 ## [0.45.0] — 2026-12-13
 
 ### Added
