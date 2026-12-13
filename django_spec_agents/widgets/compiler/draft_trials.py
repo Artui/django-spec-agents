@@ -17,7 +17,7 @@ from django_spec_agents.widgets.compiler.merge_recipes import merge_recipes
 from django_spec_agents.widgets.compiler.types.compile_status import CompileStatus
 from django_spec_agents.widgets.compiler.types.evidence import Evidence
 from django_spec_agents.widgets.compiler.types.recipe_draft import RecipeDraft
-from django_spec_agents.widgets.compiler.utils import narrow_recipe
+from django_spec_agents.widgets.compiler.utils import is_field_name, narrow_recipe
 from django_spec_agents.widgets.recipe.probe_shape import _variants, probe_shape
 from django_spec_agents.widgets.recipe.recipe_evaluator import RecipeEvaluator
 from django_spec_agents.widgets.recipe.same_value import same_value
@@ -169,14 +169,14 @@ def _constants(answers: list[Any], saved: Any, strings: frozenset[str]) -> list[
 
 
 def _atoms(value: Any) -> tuple[list[str], list[float]]:
-    """The texts, keys included, and the numbers of a JSON value; a bool is neither."""
+    """The texts, with keys that are no field name, and the numbers; a bool is neither."""
     texts: list[str] = []
     numbers: list[float] = []
     pending = [value]
     while pending:
         item = pending.pop()
         if isinstance(item, dict):
-            texts.extend(item)
+            texts.extend(key for key in item if not is_field_name(key))
             pending.extend(item.values())
         elif isinstance(item, list):
             pending.extend(item)

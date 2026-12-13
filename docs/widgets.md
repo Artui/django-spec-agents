@@ -443,8 +443,17 @@ It works in four steps:
 4. **What is proven is bound, and the rest is frozen.** `compiled.recipe` is ready for
    `dump_recipe`.
 
-A path that still gives values of the chat when its calls answer nothing is refused too. A
-constant behind a condition can get through, so review a recipe before it is shared.
+Each path also runs with every call null and with every list emptied. If both answers still
+hold a text of the chat's results, or a number other than 0 that the widget shows, the path is
+refused: it would show one person's values to everyone. So a fixed label that a result also
+holds, such as `'open'`, stays frozen. So does a path whose pointer names a key that is a value
+of the results, such as `/by/Blue Harbour`. Write rows instead of such keys.
+
+This catches copies, but it cannot prove there are none, so review a recipe before it is shared:
+
+- A constant behind a condition can get through, as in `$count(calls.c1) > 0 ? 46 : 0`.
+- A key that looks like a field name is let through, because `open` is often both a key of the
+  widget and a value of a row. A username used as a key looks the same.
 
 | `status` | Why paths are frozen |
 | --- | --- |

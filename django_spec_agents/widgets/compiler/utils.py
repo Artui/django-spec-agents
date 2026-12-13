@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import re
 from collections.abc import Collection, Sequence
 from dataclasses import replace
 from typing import Any
@@ -27,6 +28,11 @@ def telling_leaves(value: Any) -> set[str | float]:
 def telling_strings(value: Any) -> frozenset[str]:
     """The texts in a JSON value that two values seldom share by chance."""
     return frozenset(leaf for leaf in telling_leaves(value) if isinstance(leaf, str))
+
+
+def is_field_name(key: str) -> bool:
+    """Whether a key reads as a name in code, such as `open`, which results often hold as text."""
+    return re.fullmatch(r"[a-z_][A-Za-z0-9_]*", key) is not None
 
 
 def narrow_recipe(recipe: Recipe, pointers: Collection[str], frozen: Sequence[str] = ()) -> Recipe:

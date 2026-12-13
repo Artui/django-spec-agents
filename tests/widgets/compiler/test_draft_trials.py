@@ -110,6 +110,14 @@ async def test_a_key_that_is_a_value_of_the_chat_is_data_so_no_pointer_names_it(
     assert list(trials.best.paths) == ["/by/n1", "/total"]
 
 
+async def test_a_field_name_is_no_value_of_the_chat_though_a_row_holds_the_same_text() -> None:
+    strings = telling_strings(ROWS) | {"open", "start_hour"}
+    trials = _Trials(data={"open": 42, "row": {"start_hour": 42}}, strings=strings)
+
+    assert await trials.told({"/open": TOTAL, "/row": "{'start_hour': $sum([calls.c1.n])}"}) == ""
+    assert list(trials.best.paths) == ["/open", "/row"]
+
+
 async def test_a_path_reads_only_calls_the_model_was_shown() -> None:
     trials = _Trials()
 

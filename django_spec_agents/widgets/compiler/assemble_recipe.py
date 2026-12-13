@@ -5,7 +5,7 @@ from typing import Any
 
 from django_spec_agents.widgets.compiler.types.evidence import Evidence
 from django_spec_agents.widgets.compiler.types.recipe_draft import RecipeDraft
-from django_spec_agents.widgets.compiler.utils import narrow_recipe
+from django_spec_agents.widgets.compiler.utils import is_field_name, narrow_recipe
 from django_spec_agents.widgets.recipe.resolve_parameters import resolve_parameters
 from django_spec_agents.widgets.recipe.types.recipe import Recipe
 from django_spec_agents.widgets.recipe.types.recipe_parameter import RecipeParameter
@@ -90,7 +90,8 @@ def _paths(
         except ValueError as error:
             faults.append(f"{item.pointer}: {error}.")
             continue
-        if named := [token for token in pointer_tokens(item.pointer) if token in evidence.strings]:
+        tokens = [token for token in pointer_tokens(item.pointer) if not is_field_name(token)]
+        if named := [token for token in tokens if token in evidence.strings]:
             where = f"{item.pointer}: its key {named[0]!r} is a value of the chat"
             faults.append(f"{where}, so bind the object above it, or write rows rather than keys.")
         elif unknown := sorted(set(item.calls) - known):
