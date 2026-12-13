@@ -161,8 +161,12 @@ new recipe against the data it was written from, pass the time that data was mad
 
 An expression is [JSONata](https://docs.jsonata.org/) 2. It reads the answers as
 `calls.<id>` and the parameters as `$params.<name>`, and it sees only the calls its path
-names. `$now`, `$millis`, `$random` and `$eval` are refused wherever they appear, because
-their answer cannot be computed again: use a parameter for the time.
+names. `$random`, `$shuffle` and `$eval` are refused wherever they appear, because their
+answer cannot be computed again.
+
+`$now()` and `$millis()` answer `at`, not the clock, so a recipe evaluated twice at one
+instant answers the same. `$now()` is in UTC. For the viewer's day use a parameter, which
+is dated in the recipe's timezone: late in the evening, the two can differ by a day.
 
 A path that fails does not stop the others. Its `PathOutcome` has an `error` in place of
 a `value`, and its `result` is what `apply_path_outcomes` takes. The error's `code` says
@@ -181,10 +185,15 @@ process for all of the recipe's paths, and the operating system holds it to its 
 | the whole of `evaluate` | 5 s (`timeout`) | `timeout` |
 | results passed in, together as JSON | 1 MB | `results_too_large`, every path |
 | one path's answer as JSON | 64 KB | `output_too_large` |
+| one path's answer, lists and objects inside each other | 64 levels | `too_deep` |
 | children at once | 2 (`max_children`) | waits, then `unavailable` |
 
 Each answer is written as its path finishes. An expression that makes the system end the
 child therefore costs only its own path and those after it, which answer `not_run`.
+
+The 2 s cover the whole recipe, not one path. That is ample for sums and filters. But 32
+paths that each call a function on every one of 10,000 rows can run out: do the work once,
+in a tool, and let the recipe pick from its answer.
 
 The child has an empty environment and no access to your settings. Where it cannot start,
 every path answers `unavailable`, and nothing is evaluated in your process instead.
@@ -198,10 +207,10 @@ every path answers `unavailable`, and nothing is evaluated in your process inste
 
 | Where | State |
 | --- | --- |
-| Linux, x86-64 and arm64 | supported: the limits are tested on both |
+| Linux | supported: CI tests the limits on x86-64, and they were tried on arm64 |
 | gunicorn (`sync`, `gthread`, `gevent`) and uvicorn on Linux | tried: each can start the child |
 | macOS | for development only: it has no memory limit, so a hostile expression can take gigabytes until the CPU limit ends it |
-| Windows | unsupported: every path answers `unavailable` |
+| Windows | unsupported |
 | an x86-64 container emulated on Apple silicon | the child cannot start under the memory limit, so every path answers `unavailable`; use an arm64 image |
 | uWSGI, mod_wsgi, Daphne, Hypercorn, a seccomp profile stricter than Docker's, serverless hosts | untested |
 
@@ -226,8 +235,11 @@ value, so check its `error` too where `None` was saved.
 `probe_shape` runs the recipe again on the same results with no rows, with each row alone
 (eight at most) and with the rows doubled. It returns a `ShapeIssue` for each path whose
 answer disappears, or whose lists, objects or keys differ from the saved ones. Each has a
-one-line `message` for whoever writes the recipe, which quotes the data. Three things to
-know when you write one:
+one-line `message` for whoever writes the recipe, which quotes the data. A path
+that ends its child is judged alone, and the others run again without it. All of this can
+take many seconds, so do it when a widget is saved and never in a refresh.
+
+Three things to know when you write a recipe:
 
 - **Write rows, not an object keyed by the data.** `{"2": 12, "3": 12}` has other keys on
   other data, so the probe refuses it.

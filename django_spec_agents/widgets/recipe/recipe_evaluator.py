@@ -19,6 +19,7 @@ from django_spec_agents.widgets.recipe.types.recipe_error_code import RecipeErro
 from django_spec_agents.widgets.recipe.types.recipe_path import RecipePath
 
 _CHILD = str(pathlib.Path(__file__).with_name("recipe_child.py"))
+_EPOCH = datetime.datetime(1970, 1, 1, tzinfo=datetime.UTC)
 _RESULTS_BYTES = 1_000_000
 
 
@@ -46,10 +47,10 @@ class RecipeEvaluator:
     ) -> dict[str, PathOutcome]:
         """Every path's value from the calls' `results`, by call id, at the instant `at`.
 
-        Paths run in the recipe's order. One that fails does so alone, and one that ends
-        the child takes the paths after it along. Where no child can start, every path is
-        `unavailable`: nothing is evaluated in this process. The calling thread waits, so
-        an async caller runs this in a thread.
+        Paths run in the recipe's order and share the limits. One that fails does so alone,
+        and one that ends the child takes the paths after it along. Where no child can
+        start, every path is `unavailable`: nothing is evaluated in this process. The
+        calling thread waits, so an async caller runs this in a thread.
         """
         params = resolve_parameters(recipe, at=at)
         texts, bad = _as_json(results)
@@ -59,6 +60,7 @@ class RecipeEvaluator:
             job = {
                 "results": texts,
                 "params": params,
+                "millis": (at - _EPOCH) // datetime.timedelta(milliseconds=1),
                 "paths": [[path.calls, path.expr] for path in runnable.values()],
             }
             answered = self._run(json.dumps(job).encode(), len(runnable))
@@ -130,15 +132,18 @@ def _read(output: bytes, paths: int, ended: PathOutcome, unready: str) -> list[P
 
 
 def _outcome(line: bytes) -> PathOutcome:
-    answer = json.loads(line.decode("utf-8", "surrogatepass"))
+    try:
+        answer = json.loads(line.decode("utf-8", "surrogatepass"))
+    except ValueError as error:
+        return _failure(RecipeErrorCode.FAILED, f"the child wrote a line that is not JSON: {error}")
     if "error" in answer:
         return _failure(RecipeErrorCode(answer["error"]), answer["message"])
     return PathOutcome(value=answer["value"])
 
 
 def _ended(returncode: int) -> PathOutcome:
-    """The outcome of the path a child ended in, by how it ended."""
-    if returncode == -signal.SIGXCPU:
+    """The outcome of the path a child ended in. Windows has no SIGXCPU and no status below 0."""
+    if returncode < 0 and returncode == -signal.SIGXCPU:
         return _failure(RecipeErrorCode.TIMEOUT, "the CPU limit stopped it")
     return _failure(RecipeErrorCode.FAILED, f"the child ended with status {returncode}")
 

@@ -9,6 +9,7 @@ from django_spec_agents.widgets.recipe.recipe_evaluator import RecipeEvaluator
 from django_spec_agents.widgets.recipe.types.path_outcome import PathOutcome
 from django_spec_agents.widgets.recipe.types.recipe import Recipe
 from django_spec_agents.widgets.recipe.types.recipe_error_code import RecipeErrorCode
+from django_spec_agents.widgets.recipe.types.recipe_path import RecipePath
 from django_spec_agents.widgets.recipe.types.shape_issue import ShapeIssue
 
 _MOST_ROWS = 8
@@ -31,19 +32,35 @@ def probe_shape(
     saved ones, is an issue. No answer on doubled rows is not, since doubling breaks keys that
     were unique. An answer of null always passes, as does any answer where null was saved.
 
-    Raises `RecipeError` with the code `unavailable` where no child process can start.
+    The recipe runs up to ten times, or more where a path ends its child, so probe outside a
+    request. Raises `RecipeError` with the code `unavailable` where no child process can start.
     """
     issues: dict[str, ShapeIssue] = {}
     paths = recipe.paths
     for variant, rows in _variants(dict(results)):
-        if not paths:
-            break
-        draft = dataclasses.replace(recipe, paths=paths)
-        for pointer, outcome in evaluator.evaluate(draft, rows, at=at).items():
+        for pointer, outcome in _run_all(evaluator, recipe, paths, rows, at):
             if not _passes(variant, saved[pointer], outcome):
                 issues[pointer] = ShapeIssue(variant=variant, outcome=outcome)
         paths = {pointer: path for pointer, path in paths.items() if pointer not in issues}
     return issues
+
+
+def _run_all(
+    evaluator: RecipeEvaluator,
+    recipe: Recipe,
+    paths: Mapping[str, RecipePath],
+    results: Mapping[str, Any],
+    at: datetime.datetime,
+) -> Iterator[tuple[str, PathOutcome]]:
+    """Every path's own outcome: those behind one that ended the child run again in a new one."""
+    while paths:
+        outcomes = evaluator.evaluate(dataclasses.replace(recipe, paths=paths), results, at=at)
+        paths = {pointer: paths[pointer] for pointer, o in outcomes.items() if _not_run(o)}
+        yield from ((pointer, o) for pointer, o in outcomes.items() if pointer not in paths)
+
+
+def _not_run(outcome: PathOutcome) -> bool:
+    return outcome.error is not None and outcome.error.code is RecipeErrorCode.NOT_RUN
 
 
 def _passes(variant: str, saved: Any, outcome: PathOutcome) -> bool:

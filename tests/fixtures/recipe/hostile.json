@@ -10,6 +10,7 @@
     {"name": "deep recursion, not in tail position", "expr": "( $f := function($n){ 1 + $f($n + 1) }; $f(0) )", "nested_rows": null, "error": "too_deep"},
     {"name": "cross product", "expr": "$count([1..10000].([1..10000].($ * 2)))", "nested_rows": null, "error": "timeout"},
     {"name": "regex backtracking", "expr": "$match('aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa!', /^(a+)+$/)", "nested_rows": null, "error": "timeout"},
+    {"name": "an answer 1,200 deep", "expr": "( $f := function($n,$x){ $n = 0 ? $x : $f($n - 1, {'a':{'a':$x}}) }; $f(600, [1]) )", "nested_rows": null, "error": "too_deep"},
     {"name": "$pad", "expr": "$length($pad('x', 2000000000))", "nested_rows": null, "error": "out_of_memory"}
   ]
 }

@@ -76,6 +76,27 @@ def test_every_path_may_run_out_of_memory_in_turn() -> None:
     ]
 
 
+@pytest.mark.skipif(sys.platform != "linux", reason="the memory limit holds on Linux alone")
+def test_a_path_leaves_no_memory_held_for_the_next() -> None:
+    expr = "( $a := $pad('x', 60000000); $f := function($q){ $a & $q }; $g := [$f]; $length($a) )"
+
+    outcomes = RecipeEvaluator().evaluate(
+        recipe_of({f"/{n}": expr for n in range(8)}), {"e": []}, at=AT
+    )
+
+    assert [o.error or o.value for o in outcomes.values()] == [60_000_000] * 8
+
+
+@pytest.mark.skipif(sys.platform != "linux", reason="the memory limit holds on Linux alone")
+def test_memory_that_runs_out_beside_and_is_named_as_such() -> None:
+    recipe = recipe_of({"/a": "true and $length($pad('x', 2000000000)) > 1"})
+
+    outcome = RecipeEvaluator().evaluate(recipe, {"e": []}, at=AT)["/a"]
+
+    assert outcome.error is not None
+    assert outcome.error.code == "out_of_memory"
+
+
 def test_the_host_keeps_its_own_limits() -> None:
     import resource
 

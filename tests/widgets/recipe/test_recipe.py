@@ -152,3 +152,8 @@ def test_a_pointer_is_unescaped_and_reads_lists_by_index() -> None:
     for missing in ("/a~1b/1", "/a~1b/-", "/a~1b/00", "/a~1b/\u0660", "/a~1b/0/~1/0"):
         with pytest.raises(ValueError, match="nothing is at"):
             find_pointer(document, missing)
+    for text_or_number in ("0", 5):
+        with pytest.raises(ValueError, match="nothing is at"):
+            find_pointer({"a": text_or_number}, "/a/0")
+    with pytest.raises(ValueError, match="nothing is at"):
+        find_pointer({"a": {"b": 1}}, "/a/0")

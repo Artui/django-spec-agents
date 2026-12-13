@@ -1,7 +1,9 @@
 from __future__ import annotations
 
+import datetime
 import json
 import pathlib
+import signal
 import subprocess
 import sys
 import threading
@@ -35,6 +37,18 @@ def test_paths_share_a_child_and_one_that_fails_does_so_alone() -> None:
 
     assert _codes(outcomes) == {"/a": None, "/b": "failed", "/c": None}
     assert (outcomes["/a"].value, outcomes["/c"].value) == (1, 2)
+
+
+def test_the_clock_answers_the_instant_given_so_two_runs_agree() -> None:
+    recipe = recipe_of({"/now": "$now()", "/millis": "$millis()"})
+    tokyo = datetime.timezone(datetime.timedelta(hours=9))
+    at = datetime.datetime(2026, 12, 1, 8, 30, 0, 250_999, tzinfo=tokyo)
+
+    first, second = (RecipeEvaluator().evaluate(recipe, {"e": []}, at=at) for _ in range(2))
+
+    assert first["/now"].value == "2026-11-30T23:30:00.250Z"
+    assert first["/millis"].value == 1_796_081_400_250
+    assert first == second
 
 
 def test_a_path_that_ends_the_child_takes_only_those_after_it() -> None:
@@ -110,6 +124,50 @@ def test_results_are_counted_together_in_bytes() -> None:
     }
 
 
+def test_results_that_are_no_json_fail_the_paths_that_read_them() -> None:
+    deep: list[Any] = []
+    for _ in range(200_000):
+        deep = [deep]
+    results = {"deep": deep, "object": object(), "lone": "\ud800"}
+    document = {
+        "format": "widget-recipe",
+        "version": 1,
+        "language": "jsonata-2",
+        "timezone": "UTC",
+        "calls": [{"id": call, "tool": call, "side": "server"} for call in results],
+        "paths": {f"/{c}": {"calls": [c], "expr": f"$length(calls.{c})"} for c in results},
+    }
+
+    outcomes = RecipeEvaluator().evaluate(parse_recipe(document), results, at=AT)
+    while deep:
+        deep = deep.pop()
+
+    assert _codes(outcomes) == {"/deep": "not_data", "/object": "not_data", "/lone": None}
+    assert outcomes["/lone"].value == 1
+
+
+def test_the_time_limit_is_five_seconds_with_the_wait_for_a_place(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    given: list[float] = []
+
+    def run(*_: Any, timeout: float, **__: Any) -> Any:
+        given.append(timeout)
+        raise OSError
+
+    evaluator = RecipeEvaluator()
+    monkeypatch.setattr(subprocess, "run", run)
+    evaluator.evaluate(recipe_of({"/a": "1"}), {"e": []}, at=AT)
+    evaluator._slots.acquire()
+    evaluator._slots.acquire()
+    threading.Timer(0.5, evaluator._slots.release).start()
+    evaluator.evaluate(recipe_of({"/a": "1"}), {"e": []}, at=AT)
+
+    at_once, waited = given
+    assert 4.9 < at_once <= 5
+    assert waited < 4.6
+
+
 def test_a_recipe_with_nothing_to_run_starts_no_child(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setattr(subprocess, "run", None)
 
@@ -131,6 +189,26 @@ def test_every_path_is_unavailable_where_no_child_starts(
     assert _codes(outcomes) == {"/a": "unavailable", "/b": "unavailable"}
     if body and ">&2" in body:
         assert "no such module" in str(outcomes["/a"].error)
+
+
+def test_a_platform_without_the_cpu_signal_is_unavailable_too(
+    tmp_path: pathlib.Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.delattr(signal, "SIGXCPU")
+    evaluator = RecipeEvaluator(interpreter=_script(tmp_path / "python", "exit 1"))
+
+    outcomes = evaluator.evaluate(recipe_of({"/a": "1"}), {"e": []}, at=AT)
+
+    assert _codes(outcomes) == {"/a": "unavailable"}
+
+
+def test_a_line_that_is_no_answer_fails_its_path_alone(tmp_path: pathlib.Path) -> None:
+    body = """echo ready; echo oops; echo '{"value": 1}'"""
+    evaluator = RecipeEvaluator(interpreter=_script(tmp_path / "python", body))
+
+    outcomes = evaluator.evaluate(recipe_of({"/a": "1", "/b": "2"}), {"e": []}, at=AT)
+
+    assert _codes(outcomes) == {"/a": "failed", "/b": None}
 
 
 def test_a_process_that_names_no_interpreter_is_unavailable(

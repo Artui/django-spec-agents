@@ -208,7 +208,7 @@ docs = [
 [tool.pytest.ini_options]
 DJANGO_SETTINGS_MODULE = "tests.conftest_settings"
 asyncio_mode = "auto"
-addopts = "--cov=django_spec_agents --cov-report=term-missing --cov-fail-under=100 -rs"
+addopts = "--cov=django_spec_agents --cov-report=term-missing --cov-fail-under=100 -rfEs"
 testpaths = ["tests"]
 # django-spec-mcp warns when a tool is registered with no description. Bridge
 # fixtures register one deliberately, to cover the no-description path, so the

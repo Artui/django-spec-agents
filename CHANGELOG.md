@@ -19,7 +19,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   why in a `RecipeErrorCode`, and one that ends the child costs only itself and the paths
   after it. Where no child can start, every path is `unavailable`: nothing is evaluated in
   the web process. It is for Linux; macOS has no memory limit, so use it there for
-  development only, and Windows is unsupported.
+  development only, and Windows is unsupported. `$now()` and `$millis()` answer the instant
+  you pass, so an answer can be computed again; `$random`, `$shuffle` and `$eval` are refused.
 - **`probe_shape` finds a recipe that will not keep its shape**: it runs the recipe again on
   no rows, on each row alone and on doubled rows. `same_value` compares an answer with the
   saved one. See [Saved widgets](https://artui.github.io/django-spec-agents/widgets/).

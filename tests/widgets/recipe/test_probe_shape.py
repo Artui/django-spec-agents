@@ -109,6 +109,31 @@ def test_each_path_is_judged_alone() -> None:
     assert list(issues) == ["/bad"]
 
 
+def _endless_at(rows: int) -> str:
+    return f"( $f := function($n){{ $f($n + 1) }}; $count(calls.e) = {rows} ? $f(0) : 1 )"
+
+
+def test_a_path_that_ends_the_child_is_the_only_one_blamed() -> None:
+    recipe = recipe_of({"/bad": _endless_at(0), "/good": "$count(calls.e)"})
+
+    issues = probe_shape(RecipeEvaluator(), recipe, {"e": [1]}, {"/bad": 1, "/good": 1}, at=AT)
+
+    assert list(issues) == ["/bad"]
+    assert "the CPU limit" in issues["/bad"].message
+
+
+def test_a_path_behind_one_that_ends_the_child_is_still_judged() -> None:
+    recipe = recipe_of({"/bad": _endless_at(2), "/lost": "$count(calls.e) = 2 ? {} : 1"})
+
+    issues = probe_shape(RecipeEvaluator(), recipe, {"e": [1]}, {"/bad": 1, "/lost": 1}, at=AT)
+
+    assert {path: issue.variant for path, issue in issues.items()} == {"/lost": "rows doubled"}
+
+
+def test_any_rows_fit_where_none_were_saved() -> None:
+    assert _probe("$count(calls.e.items) = 3 ? [] : [{'a': 1}]") is None
+
+
 def test_a_probe_with_no_child_raises_rather_than_blaming_the_recipe() -> None:
     evaluator = RecipeEvaluator(interpreter="/nowhere/python")
 

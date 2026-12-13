@@ -9,7 +9,7 @@ class RecipeErrorCode(StrEnum):
     - `unsupported`, `invalid`: `parse_recipe` refused the document.
     - `unavailable`: no child process could start, or none was free in time.
     - `missing_result`, `results_too_large`, `not_data`: the results passed in.
-    - `refused_function`: the expression names `$now`, `$millis`, `$random` or `$eval`.
+    - `refused_function`: the expression names `$random`, `$shuffle` or `$eval`.
     - `timeout`, `out_of_memory`, `too_deep`, `output_too_large`: a limit stopped it.
     - `non_finite`, `no_value`: it answered infinity or NaN, or nothing at all.
     - `failed`: any other error, the expression's own or the end of its process.
