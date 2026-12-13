@@ -10,6 +10,7 @@ from django_spec_agents.contrib.store.models import (
     StoredInboxClaim,
     StoredMemory,
     StoredMemoryOperation,
+    StoredMessage,
     StoredRun,
     StoredRunEvent,
     StoredRunLog,
@@ -25,6 +26,7 @@ from django_spec_agents.contrib.store.models import (
     [
         (StoredConversation(thread_id="t1", title="Trip planning"), "Trip planning"),
         (StoredConversation(thread_id="t1", title=""), "t1"),
+        (StoredMessage(conversation=StoredConversation(thread_id="t1"), position=2), "t1#2"),
         (StoredAttachment(attachment_id="a1", name="notes.txt"), "notes.txt"),
         (StoredAttachment(attachment_id="a1", name=""), "a1"),
         (
@@ -51,6 +53,7 @@ from django_spec_agents.contrib.store.models import (
     ids=[
         "conversation-title",
         "conversation-thread-id-fallback",
+        "message-thread-and-position",
         "attachment-name",
         "attachment-id-fallback",
         "conversation-attachment-link",

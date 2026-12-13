@@ -7,12 +7,11 @@ from django_spec_agents.widgets.compiler.types.evidence import Evidence
 from django_spec_agents.widgets.compiler.types.recipe_draft import RecipeDraft
 from django_spec_agents.widgets.compiler.utils import holds_text, is_field_name, narrow_recipe
 from django_spec_agents.widgets.recipe.resolve_parameters import resolve_parameters
+from django_spec_agents.widgets.recipe.types.most_calls import MOST_CALLS
 from django_spec_agents.widgets.recipe.types.recipe import Recipe
 from django_spec_agents.widgets.recipe.types.recipe_parameter import RecipeParameter
 from django_spec_agents.widgets.recipe.types.recipe_path import RecipePath
 from django_spec_agents.widgets.recipe.utils import check_disjoint, find_pointer, pointer_tokens
-
-MOST_CALLS = 8
 
 
 def assemble_recipe(

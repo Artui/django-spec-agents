@@ -8,6 +8,8 @@ import subprocess
 import sys
 from typing import Any
 
+import django
+
 ROOT = pathlib.Path(__file__).resolve().parents[3]
 migration = importlib.import_module("django_spec_agents.contrib.store.migrations.0001_initial")
 OLD_LABEL = "django_pydantic_agent_store"
@@ -71,7 +73,7 @@ def test_an_installed_store_comes_across_with_its_rows(tmp_path: pathlib.Path) -
     after = _ran(_step(database, "new"))
 
     assert [table for table in after["tables"] if table.startswith(OLD_LABEL)] == []
-    assert len([table for table in after["tables"] if table.startswith(LABEL)]) == 16
+    assert len([table for table in after["tables"] if table.startswith(LABEL)]) == 17
     assert after["recorded"] == [
         [LABEL, "0001_initial"],
         [LABEL, "0002_text_columns"],
@@ -84,6 +86,9 @@ def test_an_installed_store_comes_across_with_its_rows(tmp_path: pathlib.Path) -
         [LABEL, "0009_conversation_routine"],
         [LABEL, "0010_spend_store"],
         [LABEL, "0011_conversation_scope"],
+        [LABEL, "0012_stored_message"],
+        [LABEL, "0013_copy_messages"],
+        [LABEL, "0014_drop_conversation_messages"],
     ]
     # The same rows, moved rather than recreated, so whatever points at them by key still does.
     moved = {model: after["content_types"][model] for model in before["content_types"]}
@@ -96,6 +101,7 @@ def test_an_installed_store_comes_across_with_its_rows(tmp_path: pathlib.Path) -
         "storedinboxclaim",
         "storedspendcounter",
         "storedspendmarker",
+        "storedmessage",
     }
     assert after["old_content_types"] == 0
     assert after["view_permissions"] == 1
@@ -119,9 +125,11 @@ def test_an_installed_store_comes_across_with_its_rows(tmp_path: pathlib.Path) -
     assert stale == (STALE_ON_POSTGRESQL if after["vendor"] == "postgresql" else set())
 
     like = _ran(_step(database, "alter"))
-    on_postgresql = after["vendor"] == "postgresql"
+    django_makes_it_again = after["vendor"] == "postgresql" and django.VERSION >= (5, 2)
     assert like == (
-        ["django_spec_agents_store_storedattachment_file_bb78a77a_like"] if on_postgresql else []
+        ["django_spec_agents_store_storedattachment_file_bb78a77a_like"]
+        if django_makes_it_again
+        else []
     )
 
 

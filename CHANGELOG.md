@@ -7,6 +7,40 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.46.0] — 2026-12-13
+
+### Added
+
+- **`agent_store_prune_snapshots`** deletes the snapshots that earlier releases left behind,
+  by the same rule as a save. `--dry-run` reports the count.
+
+### Changed
+
+- **Breaking: a conversation's messages are rows, and `StoredConversation.messages` is gone.**
+  `DefaultConversationStore` keeps each message in a `StoredMessage` row and writes only from
+  the first one that changed. Every save used to write the whole transcript again: over a
+  thread of 200 turns, PostgreSQL logged 125 MB for it and now logs 1.6 to 3.1 MB.
+  **Stop every process on the old version before you run `migrate`**: the migrations copy
+  every thread and then drop the column, and what an old process saves meanwhile can be lost.
+  `migrate django_spec_agents_store 0011` goes back. Code that read the column calls the
+  store's `load`, or reads `conversation.message_rows` in `position` order. The
+  `ConversationStore` protocol is unchanged, as is a store built on `ModelConversationStore`.
+  See [Upgrading to 0.46](https://artui.github.io/django-spec-agents/storage/#upgrading-to-046).
+- **Two saves of one thread no longer overlap.** The second waits for the first to finish.
+- **`agent_store_strip_inline_bytes` reads one message at a time** rather than a whole
+  thread. Its options and its output are the same.
+- **`DefaultStepStore` keeps a run's newest snapshot, not one per tool step.** Each save
+  deletes the same run's snapshots that `latest_snapshot` can no longer return, so a resume
+  or a fork reads what it read before. This saves disk, not write volume. If you read
+  `StoredSnapshot` rows as a history, copy them before you upgrade: they are gone once the
+  run saves again.
+
+### Fixed
+
+- **A save finds an attachment uploaded a moment before it, with a read replica.** It looked
+  for the attachments a thread quotes on the replica, which may be behind; it now looks where
+  it writes.
+
 ## [0.45.0] — 2026-12-13
 
 ### Added
@@ -2298,7 +2332,8 @@ starts at [Moving from the old packages](https://artui.github.io/django-spec-age
   and `UrlKwarg` from `rest_framework_services`; the `spec_tools.types` modules for
   them are gone.
 
-[Unreleased]: https://github.com/Artui/django-spec-agents/compare/v0.45.0...HEAD
+[Unreleased]: https://github.com/Artui/django-spec-agents/compare/v0.46.0...HEAD
+[0.46.0]: https://github.com/Artui/django-spec-agents/compare/v0.45.0...v0.46.0
 [0.45.0]: https://github.com/Artui/django-spec-agents/compare/v0.44.0...v0.45.0
 [0.44.0]: https://github.com/Artui/django-spec-agents/compare/v0.43.0...v0.44.0
 [0.43.0]: https://github.com/Artui/django-spec-agents/compare/v0.42.0...v0.43.0

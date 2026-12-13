@@ -13,6 +13,7 @@ from django_spec_agents.widgets.recipe.types.recipe_error import RecipeError
 from django_spec_agents.widgets.recipe.types.recipe_error_code import RecipeErrorCode
 from django_spec_agents.widgets.recipe.types.recipe_path import RecipePath
 from django_spec_agents.widgets.recipe.types.shape_issue import ShapeIssue
+from django_spec_agents.widgets.recipe.utils import change_lists, emptied_results
 
 _MOST_ROWS = 8
 _DOUBLED = "rows doubled"
@@ -87,10 +88,10 @@ def _passes(variant: str, saved: Any, outcome: PathOutcome) -> bool:
 def _variants(results: dict[str, Any]) -> Iterator[tuple[str, dict[str, Any]]]:
     """The results with every outermost list changed alike, each with its name."""
     longest = max((len(found) for found in _lists(results)), default=0)
-    yield "no rows", _changed(results, lambda rows: [])
+    yield "no rows", emptied_results(results)
     for number in range(min(longest, _MOST_ROWS)):
-        yield f"row {number + 1} alone", _changed(results, _one_row(number))
-    yield _DOUBLED, _changed(results, lambda rows: rows + rows)
+        yield f"row {number + 1} alone", change_lists(results, _one_row(number))
+    yield _DOUBLED, change_lists(results, lambda rows: rows + rows)
 
 
 def _one_row(number: int) -> Callable[[list[Any]], list[Any]]:
@@ -104,14 +105,6 @@ def _lists(value: Any) -> Iterator[list[Any]]:
     elif isinstance(value, dict):
         for item in value.values():
             yield from _lists(item)
-
-
-def _changed(value: Any, change: Callable[[list[Any]], list[Any]]) -> Any:
-    if isinstance(value, list):
-        return change(value)
-    if isinstance(value, dict):
-        return {key: _changed(item, change) for key, item in value.items()}
-    return value
 
 
 def _fits(saved: Any, got: Any) -> bool:

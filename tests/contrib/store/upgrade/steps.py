@@ -101,7 +101,11 @@ def upgrade() -> dict[str, Any]:
             [permission.content_type.app_label, permission.codename]
             for permission in Group.objects.get(name="readers").permissions.all()
         ],
-        "conversation": [conversation.thread_id, conversation.title, conversation.messages],
+        "conversation": [
+            conversation.thread_id,
+            conversation.title,
+            list(conversation.message_rows.order_by("position").values_list("body", flat=True)),
+        ],
         "attachments": [
             [attachment.name, attachment.file.name] for attachment in conversation.attachments.all()
         ],

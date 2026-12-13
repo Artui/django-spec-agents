@@ -16,7 +16,6 @@ class StoredConversation(models.Model):
     scope = models.CharField(max_length=255, null=True, blank=True, default=None)
     title = models.CharField(max_length=255, blank=True, default="")
     preview = models.TextField(blank=True, default="")
-    messages = models.JSONField(default=list)
     parent_thread_id = models.CharField(max_length=255, null=True, blank=True, default=None)
     parent_scope = models.CharField(max_length=255, null=True, blank=True, default=None)
     lineage = models.JSONField(null=True, blank=True, default=None)
@@ -47,6 +46,30 @@ class StoredConversation(models.Model):
 
     def __str__(self) -> str:
         return self.title or self.thread_id
+
+
+class StoredMessage(models.Model):
+    """One message of a conversation, verbatim, at its position in the transcript.
+
+    ``digest`` is ``message_digest`` of the message as saved, so a save need not read ``body``."""
+
+    conversation = models.ForeignKey(
+        StoredConversation, on_delete=models.CASCADE, related_name="message_rows"
+    )
+    position = models.PositiveIntegerField()
+    body = models.JSONField(null=True)
+    digest = models.CharField(max_length=64)
+
+    class Meta:
+        constraints = [
+            models.UniqueConstraint(
+                fields=["conversation", "position"],
+                name="django_spec_agents_message_conversation_position_unique",
+            )
+        ]
+
+    def __str__(self) -> str:
+        return f"{self.conversation.thread_id}#{self.position}"
 
 
 class StoredAttachment(models.Model):

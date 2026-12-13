@@ -1,7 +1,7 @@
 from __future__ import annotations
 
 import re
-from collections.abc import Iterable
+from collections.abc import Callable, Iterable, Mapping
 from typing import Any
 
 # The array indexes `apply_path_outcomes` reads: no sign, no leading zero, ASCII digits alone.
@@ -42,3 +42,17 @@ def find_pointer(document: Any, pointer: str) -> tuple[Any, str | int]:
     if container is None:
         raise ValueError("the empty pointer names the whole document")
     return container, key
+
+
+def change_lists(value: Any, change: Callable[[list[Any]], list[Any]]) -> Any:
+    """`value` with each outermost list replaced by `change` of it."""
+    if isinstance(value, list):
+        return change(value)
+    if isinstance(value, dict):
+        return {key: change_lists(item, change) for key, item in value.items()}
+    return value
+
+
+def emptied_results(results: Mapping[str, Any]) -> dict[str, Any]:
+    """The results with every outermost list emptied."""
+    return {call: change_lists(result, lambda rows: []) for call, result in results.items()}

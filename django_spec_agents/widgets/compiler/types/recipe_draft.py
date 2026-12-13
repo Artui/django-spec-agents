@@ -6,6 +6,7 @@ from typing import Annotated
 from pydantic import Field
 from pydantic.dataclasses import dataclass
 
+from django_spec_agents.widgets.recipe.types.most_paths import MOST_PATHS
 from django_spec_agents.widgets.recipe.types.recipe_parameter import RecipeParameter
 
 
@@ -33,7 +34,7 @@ class _Argument:
 class RecipeDraft:
     """What the model writes: never a tool's name or arguments, only the ids of calls it saw."""
 
-    paths: Annotated[list[_Path], Field(max_length=32)]
+    paths: Annotated[list[_Path], Field(max_length=MOST_PATHS)]
     parameters: list[_Parameter] = field(default_factory=list)
     arguments: Annotated[
         list[_Argument], Field(description="Arguments a parameter replaces at each refresh.")

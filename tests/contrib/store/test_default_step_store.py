@@ -4,8 +4,12 @@ from datetime import UTC, datetime, timedelta
 from typing import Any
 
 import pytest
+from asgiref.sync import sync_to_async
+from django.db import connection, transaction
 from django.db.models import Model
+from django.db.models.signals import pre_delete
 from django.test import override_settings
+from django.test.utils import CaptureQueriesContext
 from pydantic_ai.messages import (
     ModelMessagesTypeAdapter,
     ModelRequest,
@@ -16,6 +20,7 @@ from pydantic_ai.messages import (
 from pydantic_ai_harness.step_persistence import (
     ContinuableSnapshot,
     RunRecord,
+    SnapshotState,
     StepEvent,
     StepStore,
     ToolEffectRecord,
@@ -220,6 +225,149 @@ async def test_snapshots_default_to_complete() -> None:
     await store.save_snapshot(ContinuableSnapshot(run_id="r1", step_index=0, messages=_messages()))
     got = await store.latest_snapshot(run_id="r1")
     assert got is not None and got.state == "complete"
+
+
+def _rows(run_id: str = "r1", owner: str = "7") -> list[tuple[int, str]]:
+    rows = StoredSnapshot.objects.filter(owner_id=owner, run_id=run_id).order_by("id")
+    return list(rows.values_list("step_index", "state"))
+
+
+async def _save(
+    store: DefaultStepStore, run_id: str, step: int, state: SnapshotState = "complete"
+) -> None:
+    snapshot = ContinuableSnapshot(
+        run_id=run_id, step_index=step, messages=_messages(), state=state
+    )
+    await store.save_snapshot(snapshot)
+
+
+def _save_now(step: int) -> None:
+    """Save a complete snapshot of run ``r1`` in this thread."""
+    _store()._save_snapshot(ContinuableSnapshot(run_id="r1", step_index=step, messages=_messages()))
+
+
+async def _reads(store: DefaultStepStore, run_id: str = "r1") -> tuple[int | None, int | None]:
+    plain = await store.latest_snapshot(run_id=run_id)
+    including = await store.latest_snapshot(run_id=run_id, include_interrupted=True)
+    return (
+        None if plain is None else plain.step_index,
+        None if including is None else including.step_index,
+    )
+
+
+async def test_a_run_with_several_tool_steps_keeps_one_complete_snapshot() -> None:
+    store = _store()
+    for step in range(4):
+        await _save(store, "r1", step)
+    assert await sync_to_async(_rows)() == [(3, "complete")]
+    assert await _reads(store) == (3, 3)
+
+
+def test_a_snapshot_save_that_cannot_prune_stores_nothing() -> None:
+    _save_now(0)
+
+    def refuse(**kwargs: Any) -> None:
+        raise RuntimeError("no delete")
+
+    pre_delete.connect(refuse, sender=StoredSnapshot)
+    try:
+        with pytest.raises(RuntimeError, match="no delete"):
+            _save_now(1)
+    finally:
+        pre_delete.disconnect(refuse, sender=StoredSnapshot)
+
+    assert _rows() == [(0, "complete")]
+
+
+def test_a_snapshot_save_reads_no_messages() -> None:
+    _save_now(0)
+
+    def listener(**kwargs: Any) -> None: ...
+
+    pre_delete.connect(listener, sender=StoredSnapshot)
+    try:
+        with CaptureQueriesContext(connection) as ran:
+            _save_now(1)
+    finally:
+        pre_delete.disconnect(listener, sender=StoredSnapshot)
+
+    selects = [query["sql"] for query in ran if query["sql"].startswith("SELECT")]
+    assert selects
+    assert not any('"messages"' in sql for sql in selects)
+
+
+def test_a_snapshot_save_opens_its_transaction_where_it_writes(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    opened: list[str | None] = []
+    atomic = transaction.atomic
+
+    def recording(using: Any = None, **kwargs: Any) -> Any:
+        opened.append(using)
+        return atomic(using=using, **kwargs)
+
+    monkeypatch.setattr(
+        "django_spec_agents.contrib.store.default_step_store.transaction.atomic", recording
+    )
+    _save_now(0)
+
+    assert opened[0] == "default"
+
+
+async def test_a_complete_snapshot_supersedes_earlier_interrupted_ones() -> None:
+    store = _store()
+    await _save(store, "r1", 0, "interrupted")
+    await _save(store, "r1", 1)
+    assert await sync_to_async(_rows)() == [(1, "complete")]
+    assert await _reads(store) == (1, 1)
+
+
+async def test_an_interrupted_snapshot_keeps_the_newest_complete_and_drops_older_interrupted() -> (
+    None
+):
+    store = _store()
+    await _save(store, "r1", 0)
+    await _save(store, "r1", 1, "interrupted")
+    await _save(store, "r1", 2, "interrupted")
+    assert await sync_to_async(_rows)() == [(0, "complete"), (2, "interrupted")]
+    assert await _reads(store) == (0, 2)
+
+
+async def test_an_interrupted_only_run_keeps_its_newest_row() -> None:
+    store = _store()
+    await _save(store, "r1", 0, "interrupted")
+    await _save(store, "r1", 1, "interrupted")
+    assert await sync_to_async(_rows)() == [(1, "interrupted")]
+    assert await _reads(store) == (None, 1)
+
+
+async def test_a_saved_snapshot_leaves_another_run_and_another_owner_alone() -> None:
+    mine, other = _store(), _store("8")
+    await _save(mine, "r2", 0)
+    await _save(other, "r1", 0)
+    await _save(other, "r1", 1, "interrupted")
+    await _save(mine, "r1", 0)
+    await _save(mine, "r1", 1)
+    assert await sync_to_async(_rows)("r2") == [(0, "complete")]
+    assert await sync_to_async(_rows)("r1", "8") == [(0, "complete"), (1, "interrupted")]
+    assert await sync_to_async(_rows)() == [(1, "complete")]
+
+
+async def test_a_fork_reads_the_earlier_run_s_snapshot_and_leaves_it_in_place() -> None:
+    store = _store()
+    for step in range(3):
+        await _save(store, "parent", step)
+    resumed = await store.latest_snapshot(run_id="parent")
+    assert resumed is not None and resumed.step_index == 2
+    await store.save_snapshot(
+        ContinuableSnapshot(
+            run_id="fork", step_index=3, messages=resumed.messages, parent_run_id="parent"
+        )
+    )
+    await _save(store, "fork", 4)
+    assert await sync_to_async(_rows)("parent") == [(2, "complete")]
+    assert await sync_to_async(_rows)("fork") == [(4, "complete")]
+    assert await _reads(store, "parent") == (2, 2)
 
 
 # -- Tool effects -------------------------------------------------------------

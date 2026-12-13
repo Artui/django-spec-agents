@@ -3,12 +3,11 @@ from __future__ import annotations
 from collections.abc import Iterable, Sequence
 from dataclasses import replace
 
-from django_spec_agents.widgets.compiler.assemble_recipe import MOST_CALLS
+from django_spec_agents.widgets.recipe.types.most_calls import MOST_CALLS
+from django_spec_agents.widgets.recipe.types.most_paths import MOST_PATHS
 from django_spec_agents.widgets.recipe.types.recipe import Recipe
 from django_spec_agents.widgets.recipe.types.recipe_call import RecipeCall
 from django_spec_agents.widgets.recipe.utils import check_disjoint
-
-_MOST_PATHS = 32
 
 
 def merge_recipes(kept: Recipe, other: Recipe, order: Sequence[str]) -> Recipe:
@@ -25,7 +24,7 @@ def merge_recipes(kept: Recipe, other: Recipe, order: Sequence[str]) -> Recipe:
             if name in lifted or name in path.expr
         }
         if (
-            len(paths) >= _MOST_PATHS
+            len(paths) >= MOST_PATHS
             or len(calls.keys() | {call.id for call in theirs}) > MOST_CALLS
             or None in united
             or any(parameters.get(name, one) != one for name, one in needed.items())

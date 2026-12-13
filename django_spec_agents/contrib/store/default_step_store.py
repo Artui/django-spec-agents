@@ -3,6 +3,7 @@ from __future__ import annotations
 from typing import cast
 
 from asgiref.sync import sync_to_async
+from django.db import router, transaction
 from django.http import HttpRequest
 from pydantic_ai.messages import ModelMessagesTypeAdapter
 from pydantic_ai_harness.step_persistence import (
@@ -21,6 +22,7 @@ from django_spec_agents.contrib.store.models import (
     StoredStepEvent,
     StoredToolEffect,
 )
+from django_spec_agents.contrib.store.superseded_snapshots import superseded_snapshots
 from django_spec_agents.contrib.store.utils import check_column_widths, owner_or_none
 
 
@@ -45,6 +47,12 @@ class DefaultStepStore:
     capability's hooks fire mid-run, so refusing by raising would abort the run,
     and an anonymous visitor has no durable identity to resume under anyway. Pair
     the store with an authenticated mount for it to persist.
+
+    **A saved snapshot supersedes the run's earlier ones** in the same transaction: a
+    complete one leaves the run's only row, an interrupted one replaces earlier interrupted
+    rows and keeps the newest complete one, so no ``latest_snapshot`` read changes. The
+    table holds a run's resume point, not its history, and each save is still written in
+    full: this saves disk, not write volume.
 
     Add ``"django_spec_agents.contrib.store"`` to ``INSTALLED_APPS`` and run
     ``migrate`` for the backing tables. Requires the
@@ -218,17 +226,21 @@ class DefaultStepStore:
             conversation_id=snapshot.conversation_id,
             parent_run_id=snapshot.parent_run_id,
         )
-        StoredSnapshot.objects.create(
-            owner_id=owner,
-            run_id=snapshot.run_id,
-            step_index=snapshot.step_index,
-            messages=ModelMessagesTypeAdapter.dump_python(snapshot.messages, mode="json"),
-            conversation_id=snapshot.conversation_id,
-            parent_run_id=snapshot.parent_run_id,
-            agent_name=snapshot.agent_name,
-            timestamp=snapshot.timestamp,
-            state=snapshot.state,
-        )
+        with transaction.atomic(using=router.db_for_write(StoredSnapshot)):
+            StoredSnapshot.objects.create(
+                owner_id=owner,
+                run_id=snapshot.run_id,
+                step_index=snapshot.step_index,
+                messages=ModelMessagesTypeAdapter.dump_python(snapshot.messages, mode="json"),
+                conversation_id=snapshot.conversation_id,
+                parent_run_id=snapshot.parent_run_id,
+                agent_name=snapshot.agent_name,
+                timestamp=snapshot.timestamp,
+                state=snapshot.state,
+            )
+            run_rows = StoredSnapshot.objects.filter(owner_id=owner, run_id=snapshot.run_id)
+            superseded = superseded_snapshots(run_rows).values("pk")
+            StoredSnapshot.objects.filter(pk__in=superseded).only("pk").delete()
 
     def _latest_snapshot(
         self, run_id: str, include_interrupted: bool = False

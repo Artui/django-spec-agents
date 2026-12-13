@@ -144,7 +144,11 @@ the column and fails with an `IntegrityError` once one owner holds the same
 The key is two conditional unique constraints, one where `scope` is set and one
 where it is NULL, as `StoredInboxClaim`'s is. Django creates a conditional
 constraint only on a database with partial indexes, PostgreSQL and SQLite among
-them; on MySQL neither exists, so nothing there refuses a duplicate thread row.
+them.
+
+The app's migrations run on PostgreSQL and SQLite. On MySQL the first one,
+`0001_initial`, stops with a `TransactionManagementError`, so the app cannot be installed
+there: write your own store over [`ModelConversationStore`][django_spec_agents.ModelConversationStore].
 
 Over any other store, `ScopedConversationStore` partitions them without a migration:
 
@@ -209,6 +213,56 @@ is the natural guess and it does not exist. It cannot: this is a Django *app*, s
 models before the app registry is ready — `AppRegistryNotReady` at startup, for
 every project, whether or not it uses the stores. The leaf path is the price of the
 package being importable at all.
+
+### One row per message
+
+`StoredConversation` holds a thread's title, preview and links, and each message is a
+`StoredMessage` row: its `position`, its `body` exactly as the transport gave it, and a
+`digest` of that body. A save still hands the store the whole transcript. The store compares
+digests and writes from the first message that differs, so a run that appends to a thread of
+800 messages writes the messages it added and reads none of the others.
+
+| A save that | Writes |
+| --- | --- |
+| appends a run | that run's messages |
+| changes a message, or resubmits an earlier prompt | from that message on |
+| only adds a parent or a routine | no message |
+
+Two saves of one thread run one after the other, and the last one's transcript stands whole.
+
+To read a transcript, call the store's `load`, or its rows in order:
+
+```python
+conversation.message_rows.order_by("position").values_list("body", flat=True)
+```
+
+Change a thread through `save`, not by editing a row: a `body` changed without its `digest`
+looks unchanged to the next save, which then keeps your edit or writes over it depending on
+what else moved.
+
+#### Upgrading to 0.46
+
+Before 0.46 the transcript was one JSON column, `StoredConversation.messages`. Three
+migrations replace it: `0012` creates the rows, `0013` copies every thread and `0014` drops
+the column.
+
+1. **Stop every process that runs the old version**, workers included. Old code cannot read a
+   conversation once the column is gone, and what it saves during the copy can be lost, so
+   this is not an upgrade to roll out one process at a time.
+2. Back up the database, then run `migrate`. The copy commits one thread at a time, and it
+   needs room for a second copy of the transcripts until `0014` runs.
+3. Start the new version.
+
+If the copy is interrupted, run `migrate` again: it starts over and replaces what it wrote.
+A row whose column holds something other than a list stops it with the row's id, before
+anything is dropped.
+
+To go back, stop the new version and run `migrate django_spec_agents_store 0011`, which
+rebuilds the column from the rows, then install the old one. Going back only as far as `0013`
+leaves an empty column.
+
+Code of yours that read `StoredConversation.messages` fails with an `AttributeError`, or a
+`FieldError` in a query, and takes one of the two reads above instead.
 
 ### How long an id may be
 
@@ -436,7 +490,7 @@ stranded permanently; the prune command is exactly what collects them.
 
 ## Maintenance commands
 
-The `contrib.store` app ships five, all of them opt-in and none of them
+The `contrib.store` app ships six, all of them opt-in and none of them
 scheduled for you:
 
 | Command | What it does |
@@ -445,9 +499,10 @@ scheduled for you:
 | `agent_store_prune_attachments` | Delete unreferenced attachments older than `--older-than` (default `24h`). |
 | `agent_store_strip_inline_bytes` | Rewrite stored conversations to drop inlined base64 file content. |
 | `agent_store_purge_memory` | Erase every stored memory file for one owner. |
+| `agent_store_prune_snapshots` | Delete the step snapshots no resume or fork can read any more; see [Only the newest snapshot is kept](#only-the-newest-snapshot-is-kept). |
 | `agent_store_prune_run_logs` | Delete the event logs of runs that ended over `--older-than` ago (default `24h`), never a live run's; see [Run status and event logs](#run-status-and-event-logs). |
 
-All five take `--dry-run`.
+All six take `--dry-run`.
 
 **`--older-than` is why the prune command is safe to run.** References alone
 cannot tell an upload abandoned last month from one sitting in a composer right
@@ -463,7 +518,7 @@ python manage.py agent_store_prune_attachments --older-than 7d --dry-run
 
 A transport that hands the model an attachment inline serialises the file into
 the message list as base64, and the message list is persisted: a 2.6 MB PDF costs
-roughly 3.5 MB in one row, loaded whole every time the thread is opened.
+roughly 3.5 MB in one message, loaded with the rest every time the thread is opened.
 Transports have stopped writing them and strip them on the way in, but a row
 already written keeps its payload until something rewrites it:
 
@@ -472,7 +527,7 @@ python manage.py agent_store_strip_inline_bytes --dry-run
 python manage.py agent_store_strip_inline_bytes
 ```
 
-It edits the JSON structurally rather than round-tripping it through a message
+It edits each message's JSON structurally rather than round-tripping it through a message
 type, because that round trip is exactly what would drop each message's `id` and
 the non-standard `attachments` array — the array that renders the chips and that
 the attachment relation is reconciled from. The bytes themselves are not lost:
@@ -499,6 +554,22 @@ mid tool cycle, for example after a crash, so its pending tool calls may need to
 be re-run or closed out. Check `list_unresolved_tool_effects` for the run before
 resuming from one. Its `messages` are already a `list[ModelMessage]`, ready for
 `Agent.run(message_history=...)`.
+
+### Only the newest snapshot is kept
+
+`pydantic-ai-harness` saves the whole message history after every tool step. The store keeps
+what a resume or a fork can read and deletes the rest as it saves: a `complete` snapshot
+leaves the run one row, and an `interrupted` one replaces the run's earlier interrupted rows
+and keeps its newest `complete` one. `latest_snapshot` answers as it did before. This saves
+disk, not write volume, because each save is still written in full.
+
+The table is therefore a resume point and not a history. Rows an earlier release stored stay
+until their run saves again, or until you run the command, which goes by the same rule:
+
+```bash
+python manage.py agent_store_prune_snapshots --dry-run
+python manage.py agent_store_prune_snapshots
+```
 
 ### `list_runs` answers oldest first
 

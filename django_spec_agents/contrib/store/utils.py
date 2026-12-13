@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import hashlib
+import json
 from collections.abc import Iterable
 from datetime import datetime, timedelta
 from typing import Any, cast
@@ -50,6 +51,15 @@ def hash_file(handle: File) -> str:
     for chunk in handle.chunks(chunk_size=_CHUNK_SIZE):
         digest.update(chunk)
     return digest.hexdigest()
+
+
+def message_digest(message: Any) -> str:
+    """The SHA-256 of one message as JSON, as hex, whatever the order or the types of its keys."""
+    try:
+        text = json.dumps(message, sort_keys=True, separators=(",", ":"))
+    except TypeError:
+        text = json.dumps(json.loads(json.dumps(message)), sort_keys=True, separators=(",", ":"))
+    return hashlib.sha256(text.encode()).hexdigest()
 
 
 def unreferenced_attachments(attachments: QuerySet[StoredAttachment]) -> QuerySet[StoredAttachment]:

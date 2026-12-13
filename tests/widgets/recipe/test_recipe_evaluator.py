@@ -8,6 +8,7 @@ import subprocess
 import sys
 import threading
 import time
+from concurrent.futures import ThreadPoolExecutor
 from typing import Any
 
 import pytest
@@ -138,7 +139,14 @@ def test_results_that_are_no_json_fail_the_paths_that_read_them() -> None:
         "paths": {f"/{c}": {"calls": [c], "expr": f"$length(calls.{c})"} for c in results},
     }
 
-    outcomes = RecipeEvaluator().evaluate(parse_recipe(document), results, at=AT)
+    # Python 3.14 nests as deep as the stack allows, and `make` raises the main thread's.
+    usual = threading.stack_size(8 * 1024 * 1024)
+    try:
+        with ThreadPoolExecutor(1) as pool:
+            evaluate = RecipeEvaluator().evaluate
+            outcomes = pool.submit(evaluate, parse_recipe(document), results, at=AT).result()
+    finally:
+        threading.stack_size(usual)
     while deep:
         deep = deep.pop()
 
