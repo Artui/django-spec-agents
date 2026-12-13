@@ -15,6 +15,17 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   widget is refused while its recipe leaves any of its data neither computed nor frozen, and
   a shared one may freeze nothing, so nobody is shown what another person's call returned. A
   snapshot cannot be shared until your policy allows it.
+- **`compile_recipe` writes a widget's recipe from the chat that drew it**
+  (`widgets.compiler`). A model you name writes the expressions, and the server runs each
+  draft on the results the chat stored. A path is bound only if it gives the saved data
+  again and keeps its shape in `probe_shape`; the rest stays frozen. A wrong draft is told
+  where it differs, and three drafts is the most. The model never names a tool or an
+  argument, and a call that a refresh would refuse is never in a recipe. A date such as
+  "this month" becomes a parameter only where the chat's own time proves it. The result says
+  what is bound, why the rest is not, and the tokens used; one `widget.compile` audit event
+  records it without the data.
+- **`probe_shape` takes a `deadline`**, a `time.monotonic()` value. A path not checked by then
+  is an issue that says so. Without one it runs to its end, as before.
 - **A system check, `django_spec_agents.E004`**, fails for an installed widget model with no
   policy.
 - **`uncovered_pointers`** lists the values of a widget's data that a recipe does not account

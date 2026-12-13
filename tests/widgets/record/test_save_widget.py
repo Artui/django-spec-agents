@@ -6,18 +6,23 @@ from dataclasses import replace
 from typing import Any
 
 import pytest
+from asgiref.sync import async_to_sync
 from django.contrib.auth.models import AbstractBaseUser, AnonymousUser
 from django.http import HttpRequest
 from django.utils import timezone
 
+from django_spec_agents import AgentDeps
+from django_spec_agents.widgets.compiler import compile_recipe
 from django_spec_agents.widgets.invalid_widget_error import InvalidWidgetError
 from django_spec_agents.widgets.recipe import RecipeEvaluator
 from django_spec_agents.widgets.save_widget import save_widget
 from django_spec_agents.widgets.types.widget_mode import WidgetMode
 from django_spec_agents.widgets.types.widget_scope import WidgetScope
 from django_spec_agents.widgets.widget_write_refused_error import WidgetWriteRefusedError
+from tests.policy.audit.capturing_audit_logger import CapturingAuditLogger
+from tests.widgets.compiler.utils import Writer, called, chat, draft, tools, user
 from tests.widgets.record.testapp.models import TeamPolicy, TeamWidget
-from tests.widgets.record.utils import CATALOG, drawn, live, recipe, request_as, snapshot
+from tests.widgets.record.utils import CATALOG, DATA, drawn, live, recipe, request_as, snapshot
 
 SHARED = WidgetScope.SHARED
 
@@ -73,9 +78,9 @@ def test_a_live_widget_that_binds_nothing_stays_live(member: AbstractBaseUser) -
 def test_a_shared_snapshot_needs_the_policys_word(
     member: AbstractBaseUser, admin: AbstractBaseUser
 ) -> None:
-    for policy, user in [(TeamPolicy(), admin), (_SharesSnapshots(), member)]:
+    for policy, saver in [(TeamPolicy(), admin), (_SharesSnapshots(), member)]:
         with pytest.raises(WidgetWriteRefusedError, match="snapshot may not be shared"):
-            save_widget(policy, request_as(user), snapshot(SHARED))
+            save_widget(policy, request_as(saver), snapshot(SHARED))
     assert not TeamWidget.objects.exists()
 
     save_widget(_SharesSnapshots(), request_as(admin), snapshot(SHARED))
@@ -180,3 +185,28 @@ def test_saving_and_loading_start_no_child_and_evaluate_nothing(
     save_widget(TeamPolicy(), request_as(member), live("/total", "/note"))
 
     assert TeamWidget.objects.get().get_recipe() == recipe("/total", "/note")
+
+
+def test_a_compiled_recipe_is_one_a_live_widget_takes(member: AbstractBaseUser) -> None:
+    """Whatever the compile left frozen, the record's own cover check agrees with it."""
+    orders = [{"id": 1}, {"id": 2}, {"id": 3}]
+    writer = Writer(draft({"/total": "$count(calls.c1)"}))
+    compiled = async_to_sync(compile_recipe)(
+        chat(user("How many orders?"), called("list_orders", orders)),
+        "render",
+        DATA,
+        model=writer.model,
+        evaluator=RecipeEvaluator(),
+        timezone="Europe/London",
+        toolsets=[tools("list_orders")],
+        deps=AgentDeps(user=member),
+        audit_logger=CapturingAuditLogger(),
+    )
+    mine = replace(live(), recipe=compiled.recipe)
+
+    widget = save_widget(TeamPolicy(), request_as(member), mine)
+
+    assert (compiled.bound, compiled.frozen) == (["/total"], ["/note"])
+    assert widget.get_recipe() == compiled.recipe
+    with pytest.raises(InvalidWidgetError, match="cannot freeze"):
+        save_widget(TeamPolicy(), request_as(member), replace(mine, scope=SHARED))

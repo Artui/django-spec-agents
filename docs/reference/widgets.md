@@ -1,6 +1,6 @@
 # Widgets
 
-Storing a widget, replaying its calls and evaluating its recipe. See
+Storing a widget, compiling and evaluating its recipe, and replaying its calls. See
 [Saved widgets](../widgets.md) for the narrative. Each name imports from the module its
 heading gives.
 
@@ -143,3 +143,15 @@ heading gives.
 ## `widgets.recipe.ParameterKind`
 
 ::: django_spec_agents.widgets.recipe.ParameterKind
+
+## `widgets.compiler.compile_recipe`
+
+::: django_spec_agents.widgets.compiler.compile_recipe
+
+## `widgets.compiler.CompiledRecipe`
+
+::: django_spec_agents.widgets.compiler.CompiledRecipe
+
+## `widgets.compiler.CompileStatus`
+
+::: django_spec_agents.widgets.compiler.CompileStatus

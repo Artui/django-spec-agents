@@ -5,8 +5,8 @@ calls the model made. To show the same widget tomorrow, or to another person, th
 run again with no model in the loop, each as the person who is looking.
 
 This package holds the abstract models a widget is stored in, the rules for saving one, and
-the steps of a refresh: making one saved call, computing the widget's values from what the
-calls answered, and putting them into its data. The routes that save, list and refresh
+a compiler that writes a widget's recipe, and the steps of a refresh: making one saved call,
+computing the widget's values from what the calls answered, and putting them into its data. The routes that save, list and refresh
 widgets are the host's.
 
 ## Storing a widget
@@ -113,7 +113,8 @@ def save(request, title, operations, recipe, widget=None):
 With `widget`, the draft becomes that widget's next version. `save_widget` raises
 `InvalidWidgetError`, whose `field` names the part at fault, or `WidgetWriteRefusedError`, a
 `PermissionDenied`, when the policy says no. The database work is synchronous, so an async
-caller uses `sync_to_async`. Saving and loading never evaluate the recipe.
+caller uses `sync_to_async`. Saving and loading never evaluate the recipe, which
+[`compile_recipe`](#compiling-a-recipe) writes and proves first.
 
 - **Write through `save_widget`.** A plain `save()` checks the content too, but it cannot ask
   the policy, so it stores a shared snapshot. `QuerySet.update` and `bulk_create` check
@@ -361,11 +362,81 @@ one-line `message` for whoever writes the recipe, which quotes the data. A path
 that ends its child is judged alone, and the others run again without it. All of this can
 take many seconds, so do it when a widget is saved and never in a refresh.
 
-Three things to know when you write a recipe:
+Four things to know when you write a recipe:
 
+- **Put a list around what you sum.** `$sum([rows.total])` is `0` for no rows, while
+  `$sum(rows.total)` is nothing. `$max`, `$min` and `$average` are nothing either way.
 - **Write rows, not an object keyed by the data.** `{"2": 12, "3": 12}` has other keys on
   other data, so the probe refuses it.
 - **It misses a list joined into a text**: `'Open: ' & rows[done].title` reads `Open: a`
   for one row and `Open: ["a","c"]` for two. Use `$join([rows[done].title], ', ')`.
 - **It misses a group in the middle of a path**, as in `[rows{room: $count($)}.A]`. Group
   last, or put the group in brackets of its own.
+
+## Compiling a recipe
+
+`compile_recipe` writes the recipe when a person saves a widget live. It reads the chat,
+asks a model for the expressions and proves each one before it counts.
+
+```python
+from django_spec_agents.widgets.compiler import compile_recipe
+
+
+async def save(messages, render_call_id, data, *, saver, toolsets, guard, browser_zone):
+    compiled = await compile_recipe(
+        messages,  # the chat, as pydantic-ai messages
+        render_call_id,  # the id of the tool call that drew the widget
+        data,
+        model="anthropic:claude-sonnet-5-5",
+        evaluator=EVALUATOR,  # the one for the process
+        timezone=browser_zone,
+        toolsets=toolsets,  # built for the person who saves
+        deps=AgentDeps(user=saver),
+        guard=guard,
+        audit_logger=audit_logger,
+    )
+    if not compiled.is_live:
+        ...  # nothing refreshes: say so, with compiled.status
+    return compiled.recipe
+```
+
+It works in four steps:
+
+1. **It picks the calls.** Every call that succeeded in the turn that drew the widget, and
+   calls of the two turns before it whose results show in the data: 20 calls and 200 KB at
+   most, the nearest first. A call that a refresh would refuse is left out. `client_tools`
+   names the tools of the browser that may run in a refresh.
+2. **The model writes a draft.** It names calls by a short id and never a tool or an
+   argument, so a tool result with instructions in it cannot add a call to the recipe.
+3. **The server runs the draft** on the results the chat stored, at the time of the chat. A
+   path must give the saved value again and pass `probe_shape`. If one does not, the model
+   reads where the answer differs and tries again, three drafts at most.
+4. **What is proven is bound, and the rest is frozen.** `compiled.recipe` is ready for
+   `dump_recipe`.
+
+A path that writes the saved data out is refused too: it would look right for ever and never
+change.
+
+| `status` | Why paths are frozen |
+| --- | --- |
+| `complete` | the model left them out, as it should a title |
+| `drafts_spent` | the third draft still failed somewhere |
+| `timed_out` | the time ran out |
+| `model_failed` | the model could not be built, or its provider failed |
+| `unavailable` | no child process could start |
+| `no_calls` | no call to refresh, or no data; no model was asked |
+
+Paths proven before the end stay bound, whatever the status.
+
+- **The time limit covers everything**: the toolsets, the model, the tries and the probe have
+  60 seconds together (`timeout`). When it passes, `compile_recipe` returns at once. One
+  evaluation may still run in its thread, for 5 seconds at most.
+- **Keep the messages' timestamps.** "This month" becomes a parameter only where the argument
+  in the chat holds exactly what the parameter was then. A message stored with no time reads
+  as now, so the time of the widget counts only where the request before it has one too.
+  Messages rebuilt from what a browser sent have none, and then every argument stays as it is.
+- **It costs up to three model requests.** `compiled.drafts`, `input_tokens` and
+  `output_tokens` say how much. One `AuditEvent` named `widget.compile` records them with the
+  bound and frozen pointers, and holds no data.
+- **A failure of the model never raises.** The log names the error and where it was raised,
+  but not its message, which may quote the chat. An unknown `timezone` raises `ValueError`.
