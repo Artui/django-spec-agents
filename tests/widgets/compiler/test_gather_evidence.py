@@ -79,13 +79,13 @@ async def test_an_earlier_turns_call_is_kept_only_where_the_data_shows_what_it_a
     assert evidence.ask == "now"
 
 
-async def test_the_strings_of_every_result_read_are_kept_the_dropped_calls_too() -> None:
+async def test_the_texts_and_numbers_of_every_result_read_are_kept_the_dropped_calls_too() -> None:
     messages = chat(
         user("3 back"),
         called("a", {"old": "Older Mills", "no": "ab"}),
         user("now"),
         called("a", ["Blue Harbour", 41], {"n": 1}),
-        called("gone", {"who": "Quiet Mills", "Key Only": 1}),
+        called("gone", {"who": "Quiet Mills", "Key Only": 77}),
         called("a", "x" * 200_001, {"n": 2}),
         called("a", "Failed Inc", {"n": 3}, outcome="failed"),
     )
@@ -94,6 +94,7 @@ async def test_the_strings_of_every_result_read_are_kept_the_dropped_calls_too()
 
     assert [call.arguments for call in evidence.calls] == [{"n": 1}]
     assert evidence.strings == {"Blue Harbour", "Quiet Mills", "x" * 200_001, "Older Mills"}
+    assert evidence.figures == {41, 77}
 
 
 @pytest.mark.parametrize("shared", [True, None, 0, 9, 3.0, "ab", "  a  "])

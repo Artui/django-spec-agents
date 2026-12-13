@@ -443,17 +443,24 @@ It works in four steps:
 4. **What is proven is bound, and the rest is frozen.** `compiled.recipe` is ready for
    `dump_recipe`.
 
-Each path also runs with every call null and with every list emptied. If both answers still
-hold a text of the chat's results, or a number other than 0 that the widget shows, the path is
-refused: it would show one person's values to everyone. So a fixed label that a result also
-holds, such as `'open'`, stays frozen. So does a path whose pointer names a key that is a value
-of the results, such as `/by/Blue Harbour`. Write rows instead of such keys.
+Each path also runs with every call null and with every list emptied. The path is refused if
+both answers still hold a value of the chat, since it would show one person's values to everyone:
 
-This catches copies, but it cannot prove there are none, so review a recipe before it is shared:
+- a text of the results, alone or inside a longer one, as in `'Blue Harbour: ' & $sum(...)`
+- a number of the results inside a text, as in `'41 invoices are late'`
+- a number other than 0 that the widget shows
 
-- A constant behind a condition can get through, as in `$count(calls.c1) > 0 ? 46 : 0`.
-- A key that looks like a field name is let through, because `open` is often both a key of the
-  widget and a value of a row. A username used as a key looks the same.
+So a fixed label that names a value of the results stays frozen. So does a path whose pointer
+names a key that holds one, such as `/by/Blue Harbour`. Write rows instead of such keys.
+
+This catches copies, but it cannot prove there are none, so review a recipe before it is shared.
+These get through:
+
+- A constant behind a condition, as in `$count(calls.c1) > 0 ? 46 : 0`.
+- A value that looks like a field name, when it is a key or part of a longer text. `open` is
+  often a row's value and a word of a label, and a username such as `jsmith` looks the same.
+- A text of one or two characters, a part of a text such as `Blue`, and inside a text a whole
+  number under 10 or a total that no result holds.
 
 | `status` | Why paths are frozen |
 | --- | --- |
@@ -464,8 +471,8 @@ This catches copies, but it cannot prove there are none, so review a recipe befo
 | `unavailable` | no child process could start, or none was free in time |
 | `no_calls` | no call to refresh, or no data; no model was asked |
 
-A path proven in any draft stays bound, whatever the status, unless a later one overlaps it
-or the recipe is full.
+A path proven in any draft stays bound, whatever the status, unless a later one overlaps it,
+the recipe is full, or the two drafts give one parameter or argument different meanings.
 
 - **The time limit covers everything**: the toolsets, the model, the tries and the probe have
   60 seconds together (`timeout`). When it passes, `compile_recipe` returns at once. One

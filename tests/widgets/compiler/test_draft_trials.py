@@ -15,7 +15,7 @@ from django_spec_agents.widgets.compiler.draft_trials import DraftTrials
 from django_spec_agents.widgets.compiler.types.compile_status import CompileStatus
 from django_spec_agents.widgets.compiler.types.evidence import Evidence
 from django_spec_agents.widgets.compiler.types.recipe_draft import RecipeDraft
-from django_spec_agents.widgets.compiler.utils import telling_strings
+from django_spec_agents.widgets.compiler.utils import telling_figures, telling_strings
 from django_spec_agents.widgets.recipe import (
     PathOutcome,
     Recipe,
@@ -47,6 +47,7 @@ class _Trials(DraftTrials):
             calls=tuple(calls),
             results=options.pop("results", {call.id: ROWS for call in calls}),
             strings=options.pop("strings", telling_strings(ROWS)),
+            figures=options.pop("figures", telling_figures(ROWS)),
         )
         super().__init__(
             evaluator or RecipeEvaluator(),
@@ -93,6 +94,7 @@ async def test_a_pointer_the_recipe_cannot_hold_costs_its_own_path_alone(
         ("Blue Harbour", "/by/Blue Harbour"),
         ("Dropped Co", "/by/Dropped Co"),
         ("A/B Ltd", "/by/A~1B Ltd"),
+        ("Owed by Blue Harbour", "/by/Owed by Blue Harbour"),
     ],
 )
 async def test_a_key_that_is_a_value_of_the_chat_is_data_so_no_pointer_names_it(
@@ -106,7 +108,7 @@ async def test_a_key_that_is_a_value_of_the_chat_is_data_so_no_pointer_names_it(
         {pointer: "$sum([calls.c1.n])", "/by/n1": "$count(calls.c1)", "/total": TOTAL}
     )
 
-    assert f"{pointer}: its key {key!r} is a value of the chat, so bind the object above it" in told
+    assert f"{pointer}: its key {key!r} holds a value of the chat, so bind the object" in told
     assert list(trials.best.paths) == ["/by/n1", "/total"]
 
 
@@ -156,6 +158,10 @@ BY_HAND = (
         ("Blue Harbour", "$exists(calls.c1) ? 'Blue ' & 'Harbour' : ''"),
         ({"Quiet Mills": 42}, "{'Quiet Mills': $sum([calls.c1.n])}"),
         ("Dropped Co", "($c := calls; 'Dropped Co')"),
+        ("Blue Harbour: 42", "'Blue Harbour: ' & $sum([calls.c1.n])"),
+        ("BLUE HARBOUR 42", "$uppercase('Blue Harbour') & ' ' & $sum([calls.c1.n])"),
+        ("41 are late", "($c := calls; '41 are late')"),
+        ("Owed: 1,250.5", "($c := calls; 'Owed: 1,250.5')"),
         (
             [{"who": "Blue Harbour", "n": 41}, {"who": "Quiet Mills", "n": 1}],
             "calls ? [{'who': 'Blue Harbour', 'n': 41}, {'who': 'Quiet Mills', 'n': 1}] : []",
@@ -164,7 +170,8 @@ BY_HAND = (
 )
 async def test_a_path_that_writes_a_value_of_the_chat_out_is_refused(data: Any, expr: str) -> None:
     strings = telling_strings(ROWS) | {"Dropped Co"}
-    trials = _Trials(data={"p": data, "total": 42, "none": []}, strings=strings)
+    data = {"p": data, "total": 42, "none": []}
+    trials = _Trials(data=data, strings=strings, figures=frozenset({41, 1250.5}))
 
     told = await trials.told({"/p": expr, "/total": "$sum([calls.c1.n])", "/none": "[calls.x]"})
 
@@ -192,6 +199,8 @@ async def test_the_fault_names_what_the_path_wrote_out() -> None:
         ),
         ({"ok": True, "n": 42}, "{'ok': $count(calls.c1) >= 0, 'n': $sum([calls.c1.n])}"),
         (46, "$count(calls.c1) > 0 ? 46 : 0"),
+        ("Blue Harbours: 42", "'Blue Harbours: ' & $sum([calls.c1.n])"),
+        ("Top 5: 42", "'Top 5: ' & $sum([calls.c1.n])"),
     ],
 )
 async def test_a_constant_the_calls_chose_or_one_the_chat_does_not_hold_is_no_copy(
@@ -200,6 +209,13 @@ async def test_a_constant_the_calls_chose_or_one_the_chat_does_not_hold_is_no_co
     trials = _Trials(data={"p": data})
 
     assert await trials.told({"/p": expr}) == ""
+    assert list(trials.best.paths) == ["/p"]
+
+
+async def test_a_label_may_use_the_word_that_is_a_rows_state() -> None:
+    trials = _Trials(data={"p": "42 open tickets"}, strings=telling_strings(ROWS) | {"open"})
+
+    assert await trials.told({"/p": "$sum([calls.c1.n]) & ' open tickets'"}) == ""
     assert list(trials.best.paths) == ["/p"]
 
 

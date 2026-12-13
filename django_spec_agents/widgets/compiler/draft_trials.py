@@ -3,6 +3,7 @@ from __future__ import annotations
 import asyncio
 import datetime
 import json
+import re
 import time
 from collections.abc import Iterator, Mapping
 from concurrent.futures import ThreadPoolExecutor
@@ -17,7 +18,7 @@ from django_spec_agents.widgets.compiler.merge_recipes import merge_recipes
 from django_spec_agents.widgets.compiler.types.compile_status import CompileStatus
 from django_spec_agents.widgets.compiler.types.evidence import Evidence
 from django_spec_agents.widgets.compiler.types.recipe_draft import RecipeDraft
-from django_spec_agents.widgets.compiler.utils import is_field_name, narrow_recipe
+from django_spec_agents.widgets.compiler.utils import holds_text, is_field_name, narrow_recipe
 from django_spec_agents.widgets.recipe.probe_shape import _variants, probe_shape
 from django_spec_agents.widgets.recipe.recipe_evaluator import RecipeEvaluator
 from django_spec_agents.widgets.recipe.same_value import same_value
@@ -30,6 +31,7 @@ from django_spec_agents.widgets.recipe.utils import find_pointer
 _DIFFERENCES = 5
 _VALUE_CHARS = 120
 _LISTED = 3
+_NUMBER = re.compile(r"\d+(?:,\d{3})*(?:\.\d+)?")
 _LINE_CHARS = 400
 _MESSAGE_CHARS = 6_000
 
@@ -152,20 +154,27 @@ class DraftTrials:
         copied = {}
         for pointer in recipe.paths:
             given = [o.value for each in answers if (o := each[pointer]).error is None]
-            if kept := _constants(given, saved[pointer], self._evidence.strings):
+            if kept := _constants(given, saved[pointer], self._evidence):
                 copied[pointer] = kept
         return copied
 
 
-def _constants(answers: list[Any], saved: Any, strings: frozenset[str]) -> list[Any]:
-    """The leaves and keys of every answer that are a text of the chat or a number it saved."""
+def _constants(answers: list[Any], saved: Any, evidence: Evidence) -> list[Any]:
+    """What every answer holds of the chat: its texts and figures in a text, its saved numbers."""
     if not answers:
         return []
     found = [_atoms(answer) for answer in answers]
-    texts = set.intersection(*(set(texts) for texts, _ in found))
+    written = set.intersection(*(_written(texts, evidence) for texts, _ in found))
     numbers = set.intersection(*(set(numbers) for _, numbers in found))
     held = set(_atoms(saved)[1])
-    return sorted(texts & strings) + sorted(number for number in numbers & held if number)
+    return sorted(written) + sorted(number for number in numbers & held if number)
+
+
+def _written(texts: list[str], evidence: Evidence) -> set[str]:
+    """The texts of the chat that these hold, and the numbers in them that are its figures."""
+    held = {value for value in evidence.strings if any(holds_text(text, value) for text in texts)}
+    digits = {run for text in texts for run in _NUMBER.findall(text)}
+    return held | {run for run in digits if float(run.replace(",", "")) in evidence.figures}
 
 
 def _atoms(value: Any) -> tuple[list[str], list[float]]:

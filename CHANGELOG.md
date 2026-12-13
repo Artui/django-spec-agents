@@ -20,10 +20,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **`compile_recipe` writes a widget's recipe from the chat that drew it**
   (`widgets.compiler`). A model you name writes the expressions, and the server runs each
   draft on the results the chat stored. A path is bound only if it gives the saved data
-  again, keeps its shape in `probe_shape` and gives no value of the chat when its calls answer
-  nothing; the rest stays frozen. A wrong draft is told
-  where it differs, and three drafts is the most. The model never names a tool or an
-  argument, and a call that a refresh would refuse is never in a recipe. A date such as
+  again, keeps its shape in `probe_shape` and passes a check for values of the chat written
+  into it; the rest stays frozen. The check cannot find every copy, and `docs/widgets.md`
+  lists what gets through. A wrong draft is told where it differs, and three drafts is the
+  most. The model never names a tool or an argument, and a call that a refresh would refuse is never in a recipe. A date such as
   "this month" becomes a parameter only where the chat's own time proves it. The result says
   what is bound, why the rest is not, and the tokens used; one `widget.compile` audit event
   records it without the data.

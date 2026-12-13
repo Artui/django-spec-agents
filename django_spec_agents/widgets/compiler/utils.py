@@ -30,9 +30,22 @@ def telling_strings(value: Any) -> frozenset[str]:
     return frozenset(leaf for leaf in telling_leaves(value) if isinstance(leaf, str))
 
 
+def telling_figures(value: Any) -> frozenset[float]:
+    """The numbers in a JSON value that two values seldom share by chance."""
+    return frozenset(leaf for leaf in telling_leaves(value) if not isinstance(leaf, str))
+
+
 def is_field_name(key: str) -> bool:
     """Whether a key reads as a name in code, such as `open`, which results often hold as text."""
     return re.fullmatch(r"[a-z_][A-Za-z0-9_]*", key) is not None
+
+
+def holds_text(text: str, value: str) -> bool:
+    """Whether a text has this value in it, as whole words in any case; a field name must equal."""
+    if is_field_name(value):
+        return text == value
+    words = re.escape(value.strip().casefold())
+    return re.search(rf"(?<!\w){words}(?!\w)", text.casefold()) is not None
 
 
 def narrow_recipe(recipe: Recipe, pointers: Collection[str], frozen: Sequence[str] = ()) -> Recipe:
