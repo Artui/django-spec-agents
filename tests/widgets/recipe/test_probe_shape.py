@@ -1,13 +1,19 @@
 from __future__ import annotations
 
 import datetime
+import math
+import time
 from collections import defaultdict
+from collections.abc import Mapping
 from typing import Any
 
 import pytest
 
 from django_spec_agents.widgets.recipe import (
+    PathOutcome,
+    Recipe,
     RecipeError,
+    RecipeErrorCode,
     RecipeEvaluator,
     ShapeIssue,
     probe_shape,
@@ -141,3 +147,69 @@ def test_a_probe_with_no_child_raises_rather_than_blaming_the_recipe() -> None:
         probe_shape(evaluator, recipe_of({"/n": "1"}), ROWS, {"/n": 1}, at=AT)
 
     assert caught.value.code == "unavailable"
+
+
+class _Clocked(RecipeEvaluator):
+    """Answers null everywhere and moves the clock one second a run."""
+
+    def __init__(self, monkeypatch: pytest.MonkeyPatch, ends_child: str | None = None) -> None:
+        super().__init__()
+        self.now = 0.0
+        self._ends_child = ends_child
+        monkeypatch.setattr(time, "monotonic", lambda: self.now)
+
+    def evaluate(
+        self, recipe: Recipe, results: Mapping[str, Any], *, at: datetime.datetime
+    ) -> dict[str, PathOutcome]:
+        self.now += 1
+        outcomes = {pointer: PathOutcome() for pointer in recipe.paths}
+        if self._ends_child in outcomes:
+            behind = list(outcomes)[list(outcomes).index(self._ends_child) + 1 :]
+            error = RecipeError(RecipeErrorCode.NOT_RUN, "a path before it ended the child")
+            outcomes |= dict.fromkeys(behind, PathOutcome(error=error))
+        return outcomes
+
+
+def _probe_until(evaluator: _Clocked, deadline: float | None) -> list[tuple[str, str]]:
+    """Two paths over two rows, which is four variants: each issue's pointer and variant."""
+    recipe, saved = recipe_of({"/a": "1", "/b": "2"}), {"/a": None, "/b": None}
+    issues = probe_shape(evaluator, recipe, {"e": [1, 2]}, saved, at=AT, deadline=deadline)
+    for issue in issues.values():
+        assert issue.outcome.error is not None
+        assert issue.outcome.error.code is RecipeErrorCode.TIMEOUT
+        assert "the deadline passed before it was checked" in issue.message
+    return [(pointer, issue.variant) for pointer, issue in issues.items()]
+
+
+@pytest.mark.parametrize(
+    ("deadline", "variant"),
+    [(0.0, "no rows"), (1.0, "row 1 alone"), (1.5, "row 2 alone"), (3.0, "rows doubled")],
+)
+def test_every_path_undecided_at_the_deadline_is_an_issue(
+    monkeypatch: pytest.MonkeyPatch, deadline: float, variant: str
+) -> None:
+    evaluator = _Clocked(monkeypatch)
+
+    assert _probe_until(evaluator, deadline) == [("/a", variant), ("/b", variant)]
+    assert evaluator.now == math.ceil(deadline)
+
+
+def test_a_run_that_starts_before_the_deadline_still_decides(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    assert _probe_until(_Clocked(monkeypatch), 3.5) == []
+
+
+def test_a_path_behind_one_that_ended_the_child_is_undecided_at_the_deadline(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    assert _probe_until(_Clocked(monkeypatch, "/a"), 7.0) == [("/b", "rows doubled")]
+    assert _probe_until(_Clocked(monkeypatch, "/a"), 7.5) == []
+
+
+def test_a_probe_with_no_deadline_runs_to_its_end(monkeypatch: pytest.MonkeyPatch) -> None:
+    evaluator = _Clocked(monkeypatch)
+    evaluator.now = 1e9
+
+    assert _probe_until(evaluator, None) == []
+    assert evaluator.now == 1e9 + 4
