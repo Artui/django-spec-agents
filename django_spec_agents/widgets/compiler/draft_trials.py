@@ -13,6 +13,7 @@ from typing import Any
 from pydantic_ai import ModelRetry, RunContext
 
 from django_spec_agents.widgets.compiler.assemble_recipe import assemble_recipe
+from django_spec_agents.widgets.compiler.merge_recipes import merge_recipes
 from django_spec_agents.widgets.compiler.types.compile_status import CompileStatus
 from django_spec_agents.widgets.compiler.types.evidence import Evidence
 from django_spec_agents.widgets.compiler.types.recipe_draft import RecipeDraft
@@ -33,7 +34,7 @@ _MESSAGE_CHARS = 6_000
 
 
 class DraftTrials:
-    """Judges one compile's drafts, `allowed` at most, and keeps the best beyond the run.
+    """Judges one compile's drafts, `allowed` at most, and keeps every path proven beyond the run.
 
     Each trial has a thread of its own, since a closing event loop waits for its shared ones."""
 
@@ -74,14 +75,18 @@ class DraftTrials:
         finally:
             thread.shutdown(wait=False)
         faults += failures
-        if self._covered(proven) < self._covered(self.best):
-            faults.append("An earlier draft proved more than this one.")
-        else:
-            self.best = proven
+        self.best = self._merged(proven)
         if not faults:
             self.status = CompileStatus.COMPLETE
         elif ctx.usage.requests < self._allowed:
             raise ModelRetry(_message(faults, list(self.best.paths)))
+
+    def _merged(self, proven: Recipe) -> Recipe:
+        """What this draft proved with the earlier paths it does not overlap; the larger leads."""
+        order = [call.id for call in self._evidence.calls]
+        if self._covered(proven) < self._covered(self.best):
+            return merge_recipes(self.best, proven, order)
+        return merge_recipes(proven, self.best, order)
 
     def _covered(self, recipe: Recipe) -> int:
         """How many of the data's values the recipe's paths fill."""

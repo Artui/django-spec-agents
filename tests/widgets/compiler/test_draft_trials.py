@@ -357,17 +357,155 @@ async def test_the_list_of_proven_paths_is_bounded_too() -> None:
     assert len(told) < 6_200
 
 
-async def test_the_best_draft_is_the_one_that_fills_the_most_values() -> None:
+LATE = "$count(calls.c1[n > 50]) = 0 ? 'Nothing is late' : 'Some are late'"
+FIRST = "[calls.c1[0].{'who': who, 'n': n}]"
+USE = "($c := calls.c1; $params.d)"
+EARLIER = "An earlier draft proved more"
+
+
+async def test_a_path_proven_in_any_draft_stays_bound_when_a_later_one_breaks_it() -> None:
+    trials = _Trials()
+
+    await trials.told({"/total": TOTAL})
+    told = await trials.told({"/rows": ROWS_EXPR, "/none": "[calls.c1.x]", "/total": "calls"})
+
+    assert "/total: it " in told and EARLIER not in told
+    assert sorted(trials.best.paths) == ["/none", "/rows", "/total"]
+    assert [call.id for call in trials.best.calls] == ["c1"]
+
+
+async def test_a_draft_that_sends_less_keeps_what_an_earlier_one_proved() -> None:
     trials = _Trials()
 
     await trials.told({"/rows": ROWS_EXPR, "/absent": "calls"})
-    told = await trials.told({"/total": TOTAL, "/none": "[calls.c1.x]"})
+    told = await trials.told({"/total": TOTAL})
 
-    assert "An earlier draft proved more than this one." in told
-    assert "send them again unchanged: /rows" in told
+    assert told == ""
+    assert sorted(trials.best.paths) == ["/rows", "/total"]
+    assert trials.status is CompileStatus.COMPLETE
+
+
+async def test_where_paths_overlap_the_draft_covering_more_values_keeps_its_own() -> None:
+    trials = _Trials()
+
+    await trials.told({"/rows": ROWS_EXPR, "/absent": "calls"})
+    await trials.told({"/rows/0": FIRST, "/total": TOTAL})
+    assert sorted(trials.best.paths) == ["/rows", "/total"]
+
+    trials = _Trials()
+    await trials.told({"/rows/0": FIRST, "/absent": "calls"})
+    await trials.told({"/rows": ROWS_EXPR})
     assert list(trials.best.paths) == ["/rows"]
-    assert await trials.told({"/rows": "[calls.c2.{'who': who, 'n': n}]"}, calls=["c2"]) == ""
+
+
+async def test_the_same_pointer_proven_twice_is_this_drafts_on_a_tie() -> None:
+    trials = _Trials()
+    again = "[calls.c2.{'who': who, 'n': n}]"
+
+    await trials.told({"/rows": ROWS_EXPR, "/absent": "calls"})
+    assert await trials.told({"/rows": again}, calls=["c2"]) == ""
+
+    assert trials.best.paths["/rows"].expr == again
     assert [call.id for call in trials.best.calls] == ["c2"]
+
+
+async def test_a_path_whose_parameter_clashes_with_a_kept_one_is_left_out() -> None:
+    trials = _Trials(data={"day": "2026-12-10", "stamp": "2026-12-10T12:00:00+00:00"})
+
+    await trials.told({"/day": USE, "/absent": "calls"}, parameters={"d": {"kind": "today"}})
+    assert await trials.told({"/stamp": USE}, parameters={"d": {"kind": "now"}}) == ""
+
+    assert list(trials.best.paths) == ["/stamp"]
+    assert {name: str(one.kind) for name, one in trials.best.parameters.items()} == {"d": "now"}
+
+
+async def test_paths_that_share_a_parameter_of_one_definition_are_kept_together() -> None:
+    trials = _Trials(data={"day": "2026-12-10", "also": "2026-12-10"})
+    today = {"d": {"kind": "today"}}
+
+    await trials.told({"/day": USE, "/absent": "calls"}, parameters=today)
+    assert await trials.told({"/also": USE}, parameters=today) == ""
+
+    assert sorted(trials.best.paths) == ["/also", "/day"]
+    assert list(trials.best.parameters) == ["d"]
+
+
+async def test_a_parameter_no_kept_path_needs_is_dropped() -> None:
+    trials = _Trials(data={"day": "2026-12-10", "total": 42})
+
+    await trials.told({"/day": USE, "/absent": "calls"}, parameters={"d": {"kind": "today"}})
+    await trials.told({"/total": TOTAL, "/none": "calls"}, parameters={"e": {"kind": "now"}})
+
+    assert sorted(trials.best.paths) == ["/day", "/total"]
+    assert list(trials.best.parameters) == ["d"]
+
+
+async def test_the_lifts_of_a_call_two_drafts_read_are_united() -> None:
+    trials = _Trials()
+    both = [("c1", "/since", "from")]
+    parameters = {"from": {"kind": "month_start"}, "to": {"kind": "month_end"}}
+
+    await trials.told({"/total": TOTAL}, parameters=parameters, arguments=both)
+    await trials.told(
+        {"/note": LATE}, parameters=parameters, arguments=[*both, ("c1", "/to/0", "to")]
+    )
+
+    [call] = trials.best.calls
+    assert call.argument_parameters == {"/since": "from", "/to/0": "to"}
+    assert sorted(trials.best.paths) == ["/note", "/total"]
+    assert sorted(trials.best.parameters) == ["from", "to"]
+
+
+async def test_a_path_whose_lift_of_an_argument_names_another_parameter_is_left_out() -> None:
+    trials = _Trials()
+
+    await trials.told(
+        {"/total": TOTAL},
+        parameters={"a": {"kind": "month_start"}},
+        arguments=[("c1", "/since", "a")],
+    )
+    await trials.told(
+        {"/note": LATE},
+        parameters={"b": {"kind": "month_start"}},
+        arguments=[("c1", "/since", "b")],
+    )
+
+    [call] = trials.best.calls
+    assert list(trials.best.paths) == ["/note"]
+    assert (call.argument_parameters, list(trials.best.parameters)) == ({"/since": "b"}, ["b"])
+
+
+@pytest.mark.parametrize(("last", "bound"), [(8, True), (9, False)])
+async def test_a_path_that_would_take_the_calls_over_eight_is_left_out(
+    last: int, bound: bool
+) -> None:
+    trials = _Trials()
+    read = [f"c{number}" for number in range(5, last + 1)]
+    rows = (ROWS_EXPR, ["c1", "c2", "c3", "c4", "c5"])
+
+    await trials.told({"/rows": rows, "/absent": ("calls", ["c1"])})
+    await trials.told(
+        {"/total": ("$sum([calls.c5.n])", read), "/note": (LATE.replace("c1", "c2"), ["c2"])}
+    )
+
+    assert ("/total" in trials.best.paths) is bound
+    assert "/note" in trials.best.paths
+    assert [call.id for call in trials.best.calls] == [f"c{n}" for n in range(1, last + 1)][
+        : len(trials.best.calls)
+    ]
+    assert len(trials.best.calls) == (last if bound else 5)
+
+
+async def test_a_merge_stops_at_thirty_two_paths() -> None:
+    data = {f"k{number:02}": "Blue Harbour" for number in range(36)}
+    guarded = "$count(calls.c1) = 0 ? null : calls.c1[0].who"
+    trials = _Trials(data=data)
+
+    first = {f"/k{number:02}": guarded for number in range(31)}
+    assert await trials.told(first) == ""
+    assert await trials.told({f"/k{number:02}": guarded for number in range(31, 35)}) == ""
+
+    assert list(trials.best.paths) == [*first, "/k31"]
 
 
 async def test_the_last_draft_ends_the_run_though_it_fails() -> None:

@@ -103,6 +103,21 @@ async def test_a_wrong_draft_is_told_where_it_differs_and_tried_again() -> None:
     assert compiled.bound == ["/total", "/late"]
 
 
+async def test_a_path_proven_in_any_draft_is_bound_though_the_model_then_fails() -> None:
+    data = {**DATA, "orders": 3}
+    open_orders = "$count(calls.c1.items[state = 'open'])"
+    second = draft(
+        {"/late": open_orders, "/orders": "$count(calls.c1.items)", "/total": "calls.c1.items[0]"}
+    )
+    writer = Writer(draft({"/total": TOTAL, "/late": "calls"}), second, RuntimeError("down"))
+
+    compiled = await _compile(writer, data)
+
+    assert compiled.status is CompileStatus.MODEL_FAILED
+    assert (sorted(compiled.bound), compiled.frozen) == (["/late", "/orders", "/total"], ["/title"])
+    assert compiled.recipe.calls[0].id == "c1"
+
+
 async def test_the_third_draft_is_the_last_and_what_was_proven_stays_bound() -> None:
     wrong = draft({"/late": "$count(calls.c1.items)"})
     writer = Writer(draft({"/total": TOTAL, "/late": "0 * $count(calls)"}), wrong, wrong, wrong)
@@ -114,7 +129,8 @@ async def test_the_third_draft_is_the_last_and_what_was_proven_stays_bound() -> 
     assert (compiled.bound, compiled.frozen) == (["/total"], ["/late", "/title"])
     assert [call.id for call in compiled.recipe.calls] == ["c1"]
     assert "Proven, so send them again unchanged: /total" in writer.told(1)
-    assert "An earlier draft proved more than this one." in writer.told(2)
+    assert "Proven, so send them again unchanged: /total" in writer.told(2)
+    assert "An earlier draft" not in writer.told(2)
 
 
 async def test_a_path_that_loses_its_shape_gets_the_probes_message_and_stays_frozen() -> None:

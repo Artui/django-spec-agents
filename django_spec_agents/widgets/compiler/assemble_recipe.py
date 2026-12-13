@@ -12,7 +12,7 @@ from django_spec_agents.widgets.recipe.types.recipe_parameter import RecipeParam
 from django_spec_agents.widgets.recipe.types.recipe_path import RecipePath
 from django_spec_agents.widgets.recipe.utils import check_disjoint, find_pointer, pointer_tokens
 
-_MOST_CALLS = 8
+MOST_CALLS = 8
 
 
 def assemble_recipe(
@@ -97,8 +97,8 @@ def _paths(
             faults.append(f"{item.pointer}: there are no calls {unknown}.")
         elif not item.calls or "calls" not in item.expr:
             faults.append(f"{item.pointer}: it reads no call, so a refresh could not change it.")
-        elif len(read | set(item.calls)) > _MOST_CALLS:
-            faults.append(f"{item.pointer}: the draft reads over {_MOST_CALLS} calls with it.")
+        elif len(read | set(item.calls)) > MOST_CALLS:
+            faults.append(f"{item.pointer}: the draft reads over {MOST_CALLS} calls with it.")
         else:
             read |= set(item.calls)
             paths[item.pointer] = RecipePath(calls=item.calls, expr=item.expr)
