@@ -188,17 +188,21 @@ def _within_limits(made: list[_Made]) -> list[_Made]:
 async def _offers(
     toolsets: list[AbstractToolset[Any]], names: set[str], ctx: RunContext[Any]
 ) -> dict[str, tuple[str | None, ToolDefinition]]:
-    """Where a refresh finds each tool: under its own name, in the first toolset that offers it."""
+    """Each tool's place: its own name, in the first toolset that offers it. All list at once."""
+    if not names:
+        return {}
     leaves: list[AbstractToolset[Any]] = []
     for toolset in toolsets:
         toolset.apply(leaves.append)
+    ids = list(dict.fromkeys(leaf.id for leaf in leaves))
+    async with asyncio.TaskGroup() as group:
+        listing = [group.create_task(_tools(toolsets, toolset_id, ctx)) for toolset_id in ids]
     found: dict[str, tuple[str | None, ToolDefinition]] = {}
-    for toolset_id in dict.fromkeys(leaf.id for leaf in leaves):
-        wanted = names - found.keys()
-        if not wanted:
-            break
-        tools = await _tools(toolsets, toolset_id, ctx)
-        found |= {name: (toolset_id, tools[name].tool_def) for name in wanted & tools.keys()}
+    for toolset_id, task in zip(ids, listing, strict=True):
+        tools = task.result()
+        found |= {
+            name: (toolset_id, tools[name].tool_def) for name in names & tools.keys() - found.keys()
+        }
     return found
 
 

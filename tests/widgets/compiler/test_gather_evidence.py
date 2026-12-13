@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import asyncio
 import datetime
+import time
 from typing import Any
 
 import pytest
@@ -18,9 +19,10 @@ from pydantic_ai.toolsets import ExternalToolset, FunctionToolset, PrefixedTools
 
 from django_spec_agents import AgentDeps, ToolGuard, ToolGuardConfig, ToolRegistry
 from django_spec_agents.types.connector_metadata_key import CONNECTOR_METADATA_KEY
+from django_spec_agents.widgets.compiler import gather_evidence as gather_evidence_module
 from django_spec_agents.widgets.compiler.gather_evidence import gather_evidence
 from django_spec_agents.widgets.compiler.types.evidence import Evidence
-from tests.widgets.compiler.utils import ASKED, RENDERED, called, chat, tools, user
+from tests.widgets.compiler.utils import ASKED, READ, RENDERED, called, chat, tools, user
 
 
 async def _gather(messages: Any, data: Any = None, **options: Any) -> Evidence:
@@ -280,45 +282,56 @@ async def test_a_browsers_tool_is_a_client_call_where_the_host_lets_it_refresh()
 
 
 class _Session(FunctionToolset[Any]):
-    """A toolset with a session, which counts its openings and may fail around its listing."""
+    """A toolset with a session: it counts its openings and closings, and may fail or stall."""
 
-    def __init__(self, id: str, fails: str = "", limits: list[asyncio.Timeout] | None = None):
+    def __init__(self, id: str, fails: str = "", tool: str | None = None) -> None:
         super().__init__(id=id)
-        self.add_function(lambda: None, name=id, metadata={"annotations": {"readOnlyHint": True}})
-        self.opened = 0
+        self.add_function(lambda: None, name=tool or id, metadata=READ)
+        self.opened = self.closed = 0
+        self.tasks: list[asyncio.Task[Any] | None] = []
         self._fails = fails
-        self._limits = limits or []
 
     async def __aenter__(self) -> _Session:
         self.opened += 1
+        self.tasks.append(asyncio.current_task())
         if self._fails == "hangs":
-            self._limits[-1].reschedule(asyncio.get_running_loop().time())
+            _LIMITS[asyncio.current_task()].reschedule(asyncio.get_running_loop().time())
             await asyncio.Event().wait()
+        if self._fails == "stalls":
+            await asyncio.Event().wait()
+        if self._fails == "slow":
+            await asyncio.sleep(0.05)
         if self._fails == "opening":
             raise OSError("no server")
         return self
 
+    async def get_tools(self, ctx: Any) -> Any:
+        if self._fails == "listing":
+            await asyncio.Event().wait()
+        return await super().get_tools(ctx)
+
     async def __aexit__(self, *args: Any) -> None:
+        self.closed += 1
+        self.tasks.append(asyncio.current_task())
         if self._fails == "closing":
             raise OSError("no goodbye")
+
+
+_LIMITS: dict[asyncio.Task[Any] | None, asyncio.Timeout] = {}
 
 
 async def test_a_toolset_that_fails_costs_its_own_calls_alone(
     monkeypatch: pytest.MonkeyPatch, caplog: pytest.LogCaptureFixture
 ) -> None:
-    real, seconds, limits = asyncio.timeout, [], [asyncio.timeout(None)]
+    real, seconds = asyncio.timeout, []
 
     def endless(after: float) -> asyncio.Timeout:
         seconds.append(after)
-        limits.append(real(None))
-        return limits[-1]
+        _LIMITS[asyncio.current_task()] = real(None)
+        return _LIMITS[asyncio.current_task()]
 
     monkeypatch.setattr(asyncio, "timeout", endless)
-    toolsets = [
-        _Session("down", "opening"),
-        _Session("slow", "hangs", limits),
-        _Session("rude", "closing"),
-    ]
+    toolsets = [_Session("down", "opening"), _Session("slow", "hangs"), _Session("rude", "closing")]
     messages = chat(user("now"), *[called(name, 1) for name in ["down", "slow", "rude", "a"]])
 
     evidence = await _gather(messages, toolsets=[*toolsets, tools("a")])
@@ -329,12 +342,58 @@ async def test_a_toolset_that_fails_costs_its_own_calls_alone(
         assert f"Toolset '{toolset.id}' could not list its tools" in caplog.text
 
 
-async def test_no_toolset_is_opened_once_every_tool_is_found() -> None:
-    first, second = _Session("a"), _Session("z")
+async def test_toolsets_are_listed_together_so_hung_ones_cost_one_limit_not_six(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setattr(gather_evidence_module, "_TOOLSET_SECONDS", 0.2)
+    hung = [_Session(f"hung{number}", "stalls") for number in range(6)]
+    started = time.monotonic()
 
-    await _gather(chat(user("now"), called("a", 1)), toolsets=[first, second])
+    evidence = await _gather(chat(user("now"), called("a", 1)), toolsets=[*hung, tools("a")])
 
-    assert (first.opened, second.opened) == (1, 0)
+    assert time.monotonic() - started < 0.6
+    assert [call.tool for call in evidence.calls] == ["a"]
+
+
+async def test_each_toolset_is_opened_and_closed_inside_a_task_of_its_own() -> None:
+    sessions = [_Session(name) for name in "xyz"]
+    messages = chat(user("now"), *[called(name, 1) for name in "xyz"])
+
+    await _gather(messages, toolsets=sessions)
+
+    here = asyncio.current_task()
+    [x, y, z] = [session.tasks for session in sessions]
+    assert all(len(set(tasks)) == 1 and len(tasks) == 2 for tasks in (x, y, z))
+    assert len({x[0], y[0], z[0], here}) == 4
+
+
+async def test_where_two_toolsets_offer_a_tool_the_first_in_order_has_it_though_slower() -> None:
+    first, second = _Session("first", "slow", tool="a"), _Session("second", tool="a")
+
+    evidence = await _gather(chat(user("now"), called("a", 1)), toolsets=[first, second])
+
+    assert [call.toolset for call in evidence.calls] == ["first"]
+
+
+async def test_the_save_running_out_of_time_closes_every_toolset_being_listed() -> None:
+    sessions = [_Session("one", "listing"), _Session("two", "listing")]
+    messages = chat(user("now"), called("one", 1), called("two", 1))
+
+    with pytest.raises(TimeoutError):
+        async with asyncio.timeout(0.2):
+            await _gather(messages, toolsets=sessions)
+
+    assert [(session.opened, session.closed) for session in sessions] == [(1, 1), (1, 1)]
+
+
+async def test_no_toolset_is_opened_where_no_call_waits_for_one() -> None:
+    session = _Session("a")
+
+    evidence = await _gather(
+        chat(user("now"), called("pick", 1)), toolsets=[session], client_tools=["pick"]
+    )
+
+    assert (session.opened, [call.side for call in evidence.calls]) == (0, ["client"])
 
 
 @pytest.mark.parametrize(
