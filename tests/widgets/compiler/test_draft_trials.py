@@ -241,6 +241,34 @@ async def test_results_that_hold_no_list_are_judged_on_null_alone() -> None:
     assert f"/p: {WRITES_OUT}: 46." in told
 
 
+BESIDE = {"c1": 12, "c2": {"who": "Blue Harbour", "ok": True, "no": None, "rows": ROWS}}
+LEFT = "(calls.c1 - $count(calls.c2.rows))"
+
+
+@pytest.mark.parametrize(
+    ("data", "expr"),
+    [
+        (
+            "2 of 12, 10 left",
+            f"$count(calls.c2.rows) & ' of ' & calls.c1 & ', ' & {LEFT} & ' left'",
+        ),
+        ({"who": "Blue Harbour", "left": 10}, f"{{'who': calls.c2.who, 'left': {LEFT}}}"),
+    ],
+)
+async def test_what_a_result_says_beside_its_rows_is_read_not_written(data: Any, expr: str) -> None:
+    trials = _Trials(data={"p": data}, results=BESIDE, figures=frozenset({12}))
+
+    assert await trials.told({"/p": expr}, calls=["c1", "c2"]) == ""
+    assert list(trials.best.paths) == ["/p"]
+
+
+async def test_a_copy_is_found_though_the_path_fails_on_null() -> None:
+    trials = _Trials(data={"p": "Blue Harbour: 10"}, results=BESIDE)
+
+    told = await trials.told({"/p": f"'Blue Harbour: ' & {LEFT}"}, calls=["c1", "c2"])
+    assert f"/p: {WRITES_OUT}: " in told
+
+
 async def test_an_answer_that_is_none_does_not_count_among_the_constants() -> None:
     trials = _Trials(data={"p": 46})
 

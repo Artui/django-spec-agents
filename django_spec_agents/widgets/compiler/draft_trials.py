@@ -151,12 +151,24 @@ class DraftTrials:
         if emptied != results:
             inputs.append(emptied)
         answers = [self._evaluate(recipe, each) for each in inputs]
+        if failed := [pointer for pointer, outcome in answers[0].items() if outcome.error]:
+            blanked = {call: _blanked(result) for call, result in results.items()}
+            answers.append(self._evaluate(narrow_recipe(recipe, failed), blanked))
         copied = {}
         for pointer in recipe.paths:
-            given = [o.value for each in answers if (o := each[pointer]).error is None]
+            given = [o.value for each in answers if (o := each.get(pointer)) and not o.error]
             if kept := _constants(given, saved[pointer], self._evidence):
                 copied[pointer] = kept
         return copied
+
+
+def _blanked(value: Any) -> Any:
+    """A result with its shape alone: no rows, empty texts and zeros."""
+    if isinstance(value, dict):
+        return {key: _blanked(item) for key, item in value.items()}
+    if isinstance(value, bool) or value is None:
+        return value
+    return [] if isinstance(value, list) else "" if isinstance(value, str) else 0
 
 
 def _constants(answers: list[Any], saved: Any, evidence: Evidence) -> list[Any]:

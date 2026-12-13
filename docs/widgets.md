@@ -443,8 +443,9 @@ It works in four steps:
 4. **What is proven is bound, and the rest is frozen.** `compiled.recipe` is ready for
    `dump_recipe`.
 
-Each path also runs with every call null and with every list emptied. The path is refused if
-both answers still hold a value of the chat, since it would show one person's values to everyone:
+Each path also runs with every call null and with every list emptied, and one that fails on null
+runs with every text and number blanked too. The path is refused if all its answers still hold a
+value of the chat, since it would show one person's values to everyone:
 
 - a text of the results, alone or inside a longer one, as in `'Blue Harbour: ' & $sum(...)`
 - a number of the results inside a text, as in `'41 invoices are late'`
