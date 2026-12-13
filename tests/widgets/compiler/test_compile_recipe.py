@@ -42,7 +42,7 @@ TOP = (
     "($o := calls.c1.items; $c := calls.c2; $r := $c.{'name': name, "
     "'spent': ($id := id; $sum([$o[customer = $id].total]))}; [($r^(>spent))[[0..4]]])"
 )
-DATA = {"title": "This month", "total": 4300.5, "open": 2}
+DATA = {"title": "This month", "total": 4300.5, "late": 2}
 
 
 async def _compile(
@@ -69,13 +69,13 @@ async def test_a_reshaped_widget_compiles_to_a_recipe_that_gives_its_data_again(
         **DATA,
         "top": [{"name": "Blue Harbour", "spent": 4220.5}, {"name": "Quiet Mills", "spent": 80}],
     }
-    paths = {"/total": TOTAL, "/open": "$count(calls.c1.items[state = 'open'])", "/top": TOP}
+    paths = {"/total": TOTAL, "/late": "$count(calls.c1.items[state = 'open'])", "/top": TOP}
     writer = Writer(draft(paths, calls=["c1", "c2"]))
 
     compiled = await _compile(writer, data)
 
     assert (compiled.status, compiled.is_live) == (CompileStatus.COMPLETE, True)
-    assert (compiled.bound, compiled.frozen) == (["/total", "/open", "/top"], ["/title"])
+    assert (compiled.bound, compiled.frozen) == (["/total", "/late", "/top"], ["/title"])
     assert [(c.tool, c.toolset, c.side, c.arguments) for c in compiled.recipe.calls] == [
         ("list_orders", "tools", "server", SINCE),
         ("list_customers", "tools", "server", {}),
@@ -85,33 +85,33 @@ async def test_a_reshaped_widget_compiles_to_a_recipe_that_gives_its_data_again(
     answers = EVALUATOR.evaluate(stored, results, at=RENDERED)
     assert {p: outcome.value for p, outcome in answers.items()} == {
         "/total": 4300.5,
-        "/open": 2,
+        "/late": 2,
         "/top": data["top"],
     }
 
 
 async def test_a_wrong_draft_is_told_where_it_differs_and_tried_again() -> None:
     writer = Writer(
-        draft({"/total": "calls.c1.items[0].total", "/open": "$count(calls.c1.items)"}),
-        draft({"/total": TOTAL, "/open": "$count(calls.c1.items[state = 'open'])"}),
+        draft({"/total": "calls.c1.items[0].total", "/late": "$count(calls.c1.items)"}),
+        draft({"/total": TOTAL, "/late": "$count(calls.c1.items[state = 'open'])"}),
     )
 
     compiled = await _compile(writer)
 
-    assert "/total: it is 120.5, not 4300.5\n/open: it is 3, not 2" in writer.told(1)
+    assert "/total: it is 120.5, not 4300.5\n/late: it is 3, not 2" in writer.told(1)
     assert (compiled.status, compiled.drafts) == (CompileStatus.COMPLETE, 2)
-    assert compiled.bound == ["/total", "/open"]
+    assert compiled.bound == ["/total", "/late"]
 
 
 async def test_the_third_draft_is_the_last_and_what_was_proven_stays_bound() -> None:
-    wrong = draft({"/open": "$count(calls.c1.items)"})
-    writer = Writer(draft({"/total": TOTAL, "/open": "0 * $count(calls)"}), wrong, wrong, wrong)
+    wrong = draft({"/late": "$count(calls.c1.items)"})
+    writer = Writer(draft({"/total": TOTAL, "/late": "0 * $count(calls)"}), wrong, wrong, wrong)
 
     compiled = await _compile(writer)
 
     assert len(writer.heard) == 3
     assert (compiled.status, compiled.drafts) == (CompileStatus.DRAFTS_SPENT, 3)
-    assert (compiled.bound, compiled.frozen) == (["/total"], ["/open", "/title"])
+    assert (compiled.bound, compiled.frozen) == (["/total"], ["/late", "/title"])
     assert [call.id for call in compiled.recipe.calls] == ["c1"]
     assert "Proven, so send them again unchanged: /total" in writer.told(1)
     assert "An earlier draft proved more than this one." in writer.told(2)
@@ -224,7 +224,7 @@ async def test_a_provider_that_fails_keeps_what_was_proven_and_logs_no_data(
     caplog: pytest.LogCaptureFixture,
 ) -> None:
     failure = ModelHTTPError(529, "scripted", body="Blue Harbour spent 4220.5")
-    writer = Writer(draft({"/total": TOTAL, "/open": "$count(calls.c1.items)"}), failure)
+    writer = Writer(draft({"/total": TOTAL, "/late": "$count(calls.c1.items)"}), failure)
 
     compiled = await _compile(writer)
 
@@ -334,12 +334,12 @@ async def test_a_model_still_writing_at_the_deadline_leaves_what_was_proven_boun
         await asyncio.Event().wait()
 
     audit = CapturingAuditLogger()
-    first = draft({"/total": TOTAL, "/open": "$count(calls.c1.items)"})
+    first = draft({"/total": TOTAL, "/late": "$count(calls.c1.items)"})
 
     compiled = await _compile(Writer(first, stall), audit_logger=audit)
 
     assert (compiled.status, compiled.bound) == (CompileStatus.TIMED_OUT, ["/total"])
-    assert (compiled.frozen, compiled.drafts) == (["/open", "/title"], 1)
+    assert (compiled.frozen, compiled.drafts) == (["/late", "/title"], 1)
     assert audit.events[0].error == "timed_out"
 
 

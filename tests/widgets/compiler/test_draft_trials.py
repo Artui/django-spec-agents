@@ -15,6 +15,7 @@ from django_spec_agents.widgets.compiler.draft_trials import DraftTrials
 from django_spec_agents.widgets.compiler.types.compile_status import CompileStatus
 from django_spec_agents.widgets.compiler.types.evidence import Evidence
 from django_spec_agents.widgets.compiler.types.recipe_draft import RecipeDraft
+from django_spec_agents.widgets.compiler.utils import telling_strings
 from django_spec_agents.widgets.recipe import (
     PathOutcome,
     Recipe,
@@ -45,6 +46,7 @@ class _Trials(DraftTrials):
             rendered_at=options.pop("rendered_at", RENDERED),
             calls=tuple(calls),
             results={call.id: ROWS for call in calls},
+            strings=options.pop("strings", telling_strings(ROWS)),
         )
         super().__init__(
             evaluator or RecipeEvaluator(),
@@ -83,6 +85,29 @@ async def test_a_pointer_the_recipe_cannot_hold_costs_its_own_path_alone(
 
     assert fault in await trials.told({"/rows": ROWS_EXPR, pointer: TOTAL})
     assert list(trials.best.paths) == ["/rows"]
+
+
+@pytest.mark.parametrize(
+    ("key", "pointer"),
+    [
+        ("Blue Harbour", "/by/Blue Harbour"),
+        ("Dropped Co", "/by/Dropped Co"),
+        ("A/B Ltd", "/by/A~1B Ltd"),
+    ],
+)
+async def test_a_key_that_is_a_value_of_the_chat_is_data_so_no_pointer_names_it(
+    key: str, pointer: str
+) -> None:
+    data = {"by": {key: 42, "n1": 1}, "total": 42}
+    strings = telling_strings(ROWS) | {"Dropped Co", "A/B Ltd"}
+    trials = _Trials(data=data, strings=strings)
+
+    told = await trials.told(
+        {pointer: "$sum([calls.c1.n])", "/by/n1": "$count(calls)", "/total": TOTAL}
+    )
+
+    assert f"{pointer}: its key {key!r} is a value of the chat, so bind the object above it" in told
+    assert list(trials.best.paths) == ["/by/n1", "/total"]
 
 
 async def test_a_path_reads_only_calls_the_model_was_shown() -> None:
