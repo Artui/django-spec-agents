@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.46.0] — 2026-12-13
+
 ### Added
 
 - **`agent_store_prune_snapshots`** deletes the snapshots that earlier releases left behind,
@@ -2330,7 +2332,8 @@ starts at [Moving from the old packages](https://artui.github.io/django-spec-age
   and `UrlKwarg` from `rest_framework_services`; the `spec_tools.types` modules for
   them are gone.
 
-[Unreleased]: https://github.com/Artui/django-spec-agents/compare/v0.45.0...HEAD
+[Unreleased]: https://github.com/Artui/django-spec-agents/compare/v0.46.0...HEAD
+[0.46.0]: https://github.com/Artui/django-spec-agents/compare/v0.45.0...v0.46.0
 [0.45.0]: https://github.com/Artui/django-spec-agents/compare/v0.44.0...v0.45.0
 [0.44.0]: https://github.com/Artui/django-spec-agents/compare/v0.43.0...v0.44.0
 [0.43.0]: https://github.com/Artui/django-spec-agents/compare/v0.42.0...v0.43.0
