@@ -57,7 +57,9 @@ the calls it reads and an expression. Bind a whole list, not its items.
 
 Expressions are JSONata 2
 - A call's result is calls.<id> and a parameter is $params.<name>.
-- Compute, never copy: do not write the data's own values into an expression.
+- Compute, never copy: write no value of the data or of the results into an expression, and no \
+key of an object that is one. A path whose answer keeps such a value when every call is null or \
+has no rows is refused. No pointer may name a key that is a value of the results.
 - Always answer a value. null counts, nothing does not, and an object drops a key whose value is \
 nothing. $sum([rows.total]) is 0 for no rows, but without the [ ] it is nothing, and so are $max, \
 $min and $average.

@@ -16,8 +16,8 @@ from django_spec_agents.widgets.compiler.assemble_recipe import assemble_recipe
 from django_spec_agents.widgets.compiler.types.compile_status import CompileStatus
 from django_spec_agents.widgets.compiler.types.evidence import Evidence
 from django_spec_agents.widgets.compiler.types.recipe_draft import RecipeDraft
-from django_spec_agents.widgets.compiler.utils import narrow_recipe, telling_leaves
-from django_spec_agents.widgets.recipe.probe_shape import probe_shape
+from django_spec_agents.widgets.compiler.utils import narrow_recipe
+from django_spec_agents.widgets.recipe.probe_shape import _variants, probe_shape
 from django_spec_agents.widgets.recipe.recipe_evaluator import RecipeEvaluator
 from django_spec_agents.widgets.recipe.same_value import same_value
 from django_spec_agents.widgets.recipe.types.path_outcome import PathOutcome
@@ -101,8 +101,13 @@ class DraftTrials:
                 faults[pointer] = f"{pointer}: no answer: {outcome.error}"
             elif lines := list(islice(_differences(saved[pointer], outcome.value), _DIFFERENCES)):
                 faults[pointer] = f"{pointer}: " + "; ".join(lines)
-        for pointer in self._copied(narrow_recipe(recipe, saved.keys() - faults), results, saved):
-            faults[pointer] = f"{pointer}: it repeats the data whatever the calls answer."
+        for pointer, kept in self._copied(
+            narrow_recipe(recipe, saved.keys() - faults), results, saved
+        ).items():
+            listed = ", ".join(_short(value) for value in kept[:_DIFFERENCES])
+            faults[pointer] = (
+                f"{pointer}: it writes out values of the chat instead of computing them: {listed}."
+            )
         reproduced = narrow_recipe(recipe, saved.keys() - faults)
         issues = probe_shape(
             self._evaluator,
@@ -131,22 +136,49 @@ class DraftTrials:
 
     def _copied(
         self, recipe: Recipe, results: Mapping[str, Any], saved: Mapping[str, Any]
-    ) -> list[str]:
-        """The paths that write the saved data out, so still answer it when every call is null."""
-        suspects = []
-        for pointer, path in recipe.paths.items():
-            seen = set().union(*(telling_leaves(results[call]) for call in path.calls))
-            for leaf in telling_leaves(saved[pointer]):
-                written = str(leaf).removesuffix(".0") in path.expr
-                if written and (leaf in seen or not isinstance(leaf, str)):
-                    suspects.append(pointer)
-        nothing = dict.fromkeys(results)
-        outcomes = self._evaluate(narrow_recipe(recipe, suspects), nothing)
-        return [
-            pointer
-            for pointer, outcome in outcomes.items()
-            if same_value(outcome.value, saved[pointer])
-        ]
+    ) -> dict[str, list[Any]]:
+        """By pointer, what a path keeps of the chat when every call is null or has no rows."""
+        inputs = [dict.fromkeys(results)]
+        emptied = next(_variants(dict(results)))[1]
+        if emptied != results:
+            inputs.append(emptied)
+        answers = [self._evaluate(recipe, each) for each in inputs]
+        copied = {}
+        for pointer in recipe.paths:
+            given = [o.value for each in answers if (o := each[pointer]).error is None]
+            if kept := _constants(given, saved[pointer], self._evidence.strings):
+                copied[pointer] = kept
+        return copied
+
+
+def _constants(answers: list[Any], saved: Any, strings: frozenset[str]) -> list[Any]:
+    """The leaves and keys of every answer that are a text of the chat or a number it saved."""
+    if not answers:
+        return []
+    found = [_atoms(answer) for answer in answers]
+    texts = set.intersection(*(set(texts) for texts, _ in found))
+    numbers = set.intersection(*(set(numbers) for _, numbers in found))
+    held = set(_atoms(saved)[1])
+    return sorted(texts & strings) + sorted(number for number in numbers & held if number)
+
+
+def _atoms(value: Any) -> tuple[list[str], list[float]]:
+    """The texts, keys included, and the numbers of a JSON value; a bool is neither."""
+    texts: list[str] = []
+    numbers: list[float] = []
+    pending = [value]
+    while pending:
+        item = pending.pop()
+        if isinstance(item, dict):
+            texts.extend(item)
+            pending.extend(item.values())
+        elif isinstance(item, list):
+            pending.extend(item)
+        elif isinstance(item, str):
+            texts.append(item)
+        elif isinstance(item, (int, float)) and not isinstance(item, bool):
+            numbers.append(item)
+    return texts, numbers
 
 
 def _leaves(value: Any) -> int:

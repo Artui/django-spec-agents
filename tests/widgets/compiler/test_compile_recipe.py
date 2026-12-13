@@ -464,7 +464,13 @@ async def test_the_model_reads_the_rules_the_ask_the_dates_the_calls_and_the_dat
     assert [tool.name for tool in writer.info.output_tools] == ["try_recipe"]
     assert writer.info.function_tools == []
     rules = writer.info.instructions or ""
-    for rule in ["Always answer a value", "Write rows", "no rows should say", "$eval are refused"]:
+    for rule in [
+        "Compute, never copy: write no value of the data or of the results",
+        "Always answer a value",
+        "Write rows",
+        "no rows should say",
+        "$eval are refused",
+    ]:
         assert rule in rules
     assert "{{" not in rules and "You have 3 drafts" in rules
     prompt = writer.told(0)

@@ -45,7 +45,7 @@ class _Trials(DraftTrials):
             ask="",
             rendered_at=options.pop("rendered_at", RENDERED),
             calls=tuple(calls),
-            results={call.id: ROWS for call in calls},
+            results=options.pop("results", {call.id: ROWS for call in calls}),
             strings=options.pop("strings", telling_strings(ROWS)),
         )
         super().__init__(
@@ -98,12 +98,12 @@ async def test_a_pointer_the_recipe_cannot_hold_costs_its_own_path_alone(
 async def test_a_key_that_is_a_value_of_the_chat_is_data_so_no_pointer_names_it(
     key: str, pointer: str
 ) -> None:
-    data = {"by": {key: 42, "n1": 1}, "total": 42}
+    data = {"by": {key: 42, "n1": 2}, "total": 42}
     strings = telling_strings(ROWS) | {"Dropped Co", "A/B Ltd"}
     trials = _Trials(data=data, strings=strings)
 
     told = await trials.told(
-        {pointer: "$sum([calls.c1.n])", "/by/n1": "$count(calls)", "/total": TOTAL}
+        {pointer: "$sum([calls.c1.n])", "/by/n1": "$count(calls.c1)", "/total": TOTAL}
     )
 
     assert f"{pointer}: its key {key!r} is a value of the chat, so bind the object above it" in told
@@ -128,36 +128,96 @@ async def test_a_path_that_reads_no_call_is_refused(calls: list[str], expr: str)
     assert trials.best.paths == {}
 
 
+WRITES_OUT = "it writes out values of the chat instead of computing them"
+BLUE_ROWS = [{"name": "Blue Harbour", "n": 41}, {"name": "Quiet Mills", "n": 1}]
+BY_HAND = (
+    "[{'name': 'Blue Harbour', 'n': $sum([calls.c1[who = 'Blue Harbour'].n])}, "
+    "{'name': 'Quiet Mills', 'n': $sum([calls.c1[who = 'Quiet Mills'].n])}]"
+)
+
+
 @pytest.mark.parametrize(
-    "expr",
+    ("data", "expr"),
     [
-        "calls ? [{'who': 'Blue Harbour', 'n': 41}, {'who': 'Quiet Mills', 'n': 1}] : []",
-        "($c := calls.c1; [{'who': 'Blue Harbour', 'n': 41}, {'who': 'Quiet Mills', 'n': 1}])",
+        ([{"name": "Blue Harbour", "n": 41}, {"name": "Quiet Mills", "n": 1}], BY_HAND),
+        (46, "($c := calls.c1; 40 + 6)"),
+        (3, "($c := calls.c1; 3)"),
+        (42.0, "($c := calls; 42)"),
+        ({"limit": 5, "n": 42}, "{'limit': 5, 'n': $sum([calls.c1.n])}"),
+        ("Blue Harbour", "($c := calls.c1; 'Blue ' & 'Harbour')"),
+        ("Blue Harbour", "$exists(calls.c1) ? 'Blue ' & 'Harbour' : ''"),
+        ({"Quiet Mills": 42}, "{'Quiet Mills': $sum([calls.c1.n])}"),
+        ("Dropped Co", "($c := calls; 'Dropped Co')"),
+        (
+            [{"who": "Blue Harbour", "n": 41}, {"who": "Quiet Mills", "n": 1}],
+            "calls ? [{'who': 'Blue Harbour', 'n': 41}, {'who': 'Quiet Mills', 'n': 1}] : []",
+        ),
     ],
 )
-async def test_a_path_that_writes_the_data_out_is_refused(expr: str) -> None:
-    trials = _Trials()
+async def test_a_path_that_writes_a_value_of_the_chat_out_is_refused(data: Any, expr: str) -> None:
+    strings = telling_strings(ROWS) | {"Dropped Co"}
+    trials = _Trials(data={"p": data, "total": 42, "none": []}, strings=strings)
 
-    told = await trials.told({"/rows": expr, "/total": "($c := calls; 42)", "/none": "[calls.x]"})
+    told = await trials.told({"/p": expr, "/total": "$sum([calls.c1.n])", "/none": "[calls.x]"})
 
-    assert "/rows: it repeats the data whatever the calls answer." in told
-    assert "/total: it repeats the data whatever the calls answer." in told
-    assert list(trials.best.paths) == ["/none"]
-
-
-async def test_a_whole_number_is_a_copy_however_the_data_spells_it() -> None:
-    told = await _Trials(data={"total": 42.0}).told({"/total": "($c := calls; 42)"})
-
-    assert "/total: it repeats the data whatever the calls answer." in told
+    assert f"/p: {WRITES_OUT}: " in told
+    assert f"/total: {WRITES_OUT}" not in told
+    assert list(trials.best.paths) == ["/total", "/none"]
 
 
-async def test_a_constant_the_calls_chose_is_no_copy() -> None:
-    late = "$count(calls.c1[n > 50]) = 0 ? 'Nothing is late' : 'Some are late'"
-    blue = "[calls.c1[who = 'Blue Harbour' or n = 1].{'who': who, 'n': n}]"
-    trials = _Trials()
+async def test_the_fault_names_what_the_path_wrote_out() -> None:
+    trials = _Trials(data={"p": 46})
 
-    assert await trials.told({"/note": late, "/rows": blue}) == ""
-    assert (trials.status, list(trials.best.paths)) == (CompileStatus.COMPLETE, ["/note", "/rows"])
+    told = await trials.told({"/p": "($c := calls.c1; 40 + 6)"})
+
+    assert f"/p: {WRITES_OUT}: 46." in told
+
+
+@pytest.mark.parametrize(
+    ("data", "expr"),
+    [
+        ("Nothing is late", "$count(calls.c1[n > 50]) = 0 ? 'Nothing is late' : 'Some are late'"),
+        (8, "$count(calls.c1[n > 40]) = 0 ? 7 : 8"),
+        (
+            {"total": 42, "late": 0},
+            "{'total': $sum([calls.c1.n]), 'late': $count(calls.c1[n > 99])}",
+        ),
+        ({"ok": True, "n": 42}, "{'ok': $count(calls.c1) >= 0, 'n': $sum([calls.c1.n])}"),
+        (46, "$count(calls.c1) > 0 ? 46 : 0"),
+    ],
+)
+async def test_a_constant_the_calls_chose_or_one_the_chat_does_not_hold_is_no_copy(
+    data: Any, expr: str
+) -> None:
+    trials = _Trials(data={"p": data})
+
+    assert await trials.told({"/p": expr}) == ""
+    assert list(trials.best.paths) == ["/p"]
+
+
+async def test_a_count_of_one_row_is_no_copy_though_null_counts_one_too() -> None:
+    trials = _Trials(data={"p": 1}, results={"c1": ROWS[:1]})
+
+    assert await trials.told({"/p": "$count([calls.c1])"}) == ""
+    assert list(trials.best.paths) == ["/p"]
+
+
+async def test_results_with_no_rows_to_empty_are_not_a_second_input() -> None:
+    trials = _Trials(data={"total": 42}, results={"c1": {"total": 42}})
+
+    assert await trials.told({"/total": "calls.c1.total"}) == ""
+    assert list(trials.best.paths) == ["/total"]
+
+
+async def test_a_number_is_a_copy_only_where_the_saved_value_holds_it() -> None:
+    trials = _Trials(data={"p": 8, "q": 7})
+
+    told = await trials.told(
+        {"/p": "$count(calls.c1[n > 40]) = 0 ? 7 : 8", "/q": "($c := calls; 7)"}
+    )
+
+    assert f"/q: {WRITES_OUT}: 7." in told
+    assert list(trials.best.paths) == ["/p"]
 
 
 async def test_a_draft_reads_eight_calls_at_most() -> None:
@@ -326,8 +386,8 @@ async def test_a_draft_of_no_paths_says_that_nothing_can_be_computed() -> None:
 
 
 async def test_without_a_date_the_clock_is_the_instant_and_parameters_are_refused() -> None:
-    trials = _Trials(rendered_at=None, data={"year": datetime.datetime.now(datetime.UTC).year})
-    year = "$number($substring($now(), 0, 4)) + 0 * $count(calls)"
+    trials = _Trials(rendered_at=None, data={"year": str(datetime.datetime.now(datetime.UTC).year)})
+    year = "($c := calls; $substring($now(), 0, 4))"
 
     told = await trials.told({"/year": year}, parameters={"day": {"kind": "today"}})
 
@@ -336,7 +396,7 @@ async def test_without_a_date_the_clock_is_the_instant_and_parameters_are_refuse
 
 
 class _Scripted(RecipeEvaluator):
-    """Answers what is saved at one second a run, but the named code for paths that hold it."""
+    """Answers what is saved where a call has rows, else null; each run takes a second."""
 
     def __init__(self, monkeypatch: pytest.MonkeyPatch, fails_on_run: int = 0) -> None:
         super().__init__()
@@ -352,7 +412,8 @@ class _Scripted(RecipeEvaluator):
         self.ran.append(list(recipe.paths))
         self.at.add(at)
         self.read |= results.keys()
-        outcomes = {p: PathOutcome(value=DATA[p.removeprefix("/")]) for p in recipe.paths}
+        real = any(results.values())
+        outcomes = {p: PathOutcome(value=DATA[p[1:]] if real else None) for p in recipe.paths}
         for number, (pointer, path) in enumerate(recipe.paths.items()):
             if "killer" in path.expr:
                 ended = RecipeError(RecipeErrorCode.OUT_OF_MEMORY, "memory ran out")
@@ -382,16 +443,16 @@ async def test_a_path_behind_one_that_ends_the_child_is_still_tried(
 
 async def test_the_probe_gets_only_the_time_that_is_left(monkeypatch: pytest.MonkeyPatch) -> None:
     evaluator = _Scripted(monkeypatch)
-    trials = _Trials(evaluator, deadline=3.0)
+    trials = _Trials(evaluator, deadline=5.0)
 
     told = await trials.told({"/total": "calls"})
 
-    assert len(evaluator.ran) == 3
+    assert len(evaluator.ran) == 5
     assert "/total: With row 2 alone it gives no answer: the deadline passed" in told
     assert (trials.best.paths, evaluator.at, evaluator.read) == ({}, {RENDERED}, {"c1"})
 
 
-@pytest.mark.parametrize("run", [1, 2])
+@pytest.mark.parametrize("run", [1, 2, 3, 4])
 async def test_no_child_for_the_try_or_for_the_probe_ends_the_run(
     monkeypatch: pytest.MonkeyPatch, run: int
 ) -> None:
