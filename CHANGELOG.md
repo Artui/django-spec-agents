@@ -7,6 +7,27 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- **A widget's recipe computes its data again with no model** (`widgets.recipe`). A recipe
+  is a JSON document (`widget-recipe` version 1, with `parse_recipe`, `dump_recipe` and
+  `recipe_schema`) that holds the calls to replay, parameters such as `month_start` dated in
+  the recipe's own timezone, and a JSONata 2 expression for each place in the widget's data.
+  `resolve_arguments` and `resolve_parameters` date it at an instant you pass.
+- **`RecipeEvaluator` runs those expressions in a child process under hard limits**: 256 MB
+  of address space, 2 s of CPU, 5 s in all and two children at once. A path that fails says
+  why in a `RecipeErrorCode`, and one that ends the child costs only itself and the paths
+  after it. Where no child can start, every path is `unavailable`: nothing is evaluated in
+  the web process. It is for Linux; macOS has no memory limit, so use it there for
+  development only, and Windows is unsupported.
+- **`probe_shape` finds a recipe that will not keep its shape**: it runs the recipe again on
+  no rows, on each row alone and on doubled rows. `same_value` compares an answer with the
+  saved one. See [Saved widgets](https://artui.github.io/django-spec-agents/widgets/).
+
+### Changed
+
+- **`jsonata-python>=0.7.2` is a new core dependency.** Only the child process imports it.
+
 ## [0.43.0] — 2026-12-12
 
 ### Added
