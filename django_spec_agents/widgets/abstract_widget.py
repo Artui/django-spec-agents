@@ -34,7 +34,7 @@ class AbstractWidget(models.Model):
     catalog_id = models.TextField()
     recipe = models.JSONField(null=True, blank=True, default=None)
     version = models.PositiveIntegerField(default=1)
-    saved_by = models.ForeignKey(
+    saved_by = models.ForeignKey(  # ty: ignore[deprecated]
         settings.AUTH_USER_MODEL,
         null=True,
         blank=True,
