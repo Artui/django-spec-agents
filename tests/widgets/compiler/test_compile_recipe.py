@@ -362,12 +362,15 @@ class _Stuck(RecipeEvaluator):
         return {pointer: PathOutcome(value=4300.5) for pointer in recipe.paths}
 
 
-async def test_an_evaluation_still_running_at_the_deadline_is_left_behind(
+def test_an_evaluation_still_running_at_the_deadline_is_left_behind_by_a_sync_caller_too(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    evaluator = _Stuck(_Limit(monkeypatch))
+    async def save() -> tuple[CompiledRecipe, _Stuck]:
+        evaluator = _Stuck(_Limit(monkeypatch))
+        writer = Writer(draft({"/total": TOTAL}))
+        return await _compile(writer, evaluator=evaluator), evaluator
 
-    compiled = await _compile(Writer(draft({"/total": TOTAL})), evaluator=evaluator)
+    compiled, evaluator = asyncio.run(save())
 
     assert not evaluator.ended.is_set()
     assert (compiled.status, compiled.bound, evaluator.runs) == (CompileStatus.TIMED_OUT, [], 1)

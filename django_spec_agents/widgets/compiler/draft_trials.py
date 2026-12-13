@@ -5,6 +5,7 @@ import datetime
 import json
 import time
 from collections.abc import Iterator, Mapping
+from concurrent.futures import ThreadPoolExecutor
 from dataclasses import replace
 from itertools import islice
 from typing import Any
@@ -34,7 +35,7 @@ _MESSAGE_CHARS = 6_000
 class DraftTrials:
     """Judges one compile's drafts, `allowed` at most, and keeps the best beyond the run.
 
-    `best` starts as `blank` and holds proven paths alone; a trial the deadline cut adds none."""
+    Each trial has a thread of its own, since a closing event loop waits for its shared ones."""
 
     def __init__(
         self,
@@ -63,11 +64,15 @@ class DraftTrials:
             raise ModelRetry("Send one draft at a time. Only your first was tried.")
         self._tried_at_step = ctx.run_step
         recipe, faults = assemble_recipe(draft, self._blank, self._evidence, self._data)
+        thread = ThreadPoolExecutor(1)
         try:
-            proven, failures = await asyncio.to_thread(self._judge, recipe)
+            judging = asyncio.get_running_loop().run_in_executor(thread, self._judge, recipe)
+            proven, failures = await judging
         except RecipeError:
             self.status = CompileStatus.UNAVAILABLE
             return
+        finally:
+            thread.shutdown(wait=False)
         faults += failures
         if self._covered(proven) < self._covered(self.best):
             faults.append("An earlier draft proved more than this one.")
