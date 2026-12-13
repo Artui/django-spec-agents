@@ -4,7 +4,6 @@ import asyncio
 import datetime
 import json
 import logging
-from collections import defaultdict
 from collections.abc import Collection, Iterable, Sequence
 from dataclasses import dataclass
 from typing import Any, Literal
@@ -23,12 +22,11 @@ from pydantic_ai.usage import RunUsage
 
 from django_spec_agents.policy.guard.tool_guard import ToolGuard
 from django_spec_agents.widgets.compiler.types.evidence import Evidence
-from django_spec_agents.widgets.compiler.utils import telling_leaves
+from django_spec_agents.widgets.compiler.utils import telling_leaves, telling_strings
 from django_spec_agents.widgets.recipe.types.recipe_call import RecipeCall
 from django_spec_agents.widgets.replay_tool_call import (
     _as_json,
     _holding,
-    _named,
     _NoModel,
     _Rules,
 )
@@ -83,6 +81,7 @@ async def gather_evidence(
         rendered_at=chat.rendered_at,
         calls=tuple(calls),
         results={recorded.id: call.result for recorded, call in zip(calls, kept, strict=True)},
+        strings=frozenset().union(*(telling_strings(call.result) for call in chat.made)),
     )
 
 
@@ -189,24 +188,22 @@ def _within_limits(made: list[_Made]) -> list[_Made]:
 async def _offers(
     toolsets: list[AbstractToolset[Any]], names: set[str], ctx: RunContext[Any]
 ) -> dict[str, tuple[str | None, ToolDefinition]]:
-    """Where a refresh would find each tool: under its own name, or one connector's new prefix."""
+    """Each tool's place: its own name, in the first toolset that offers it. All list at once."""
+    if not names:
+        return {}
     leaves: list[AbstractToolset[Any]] = []
     for toolset in toolsets:
         toolset.apply(leaves.append)
-    exact: dict[str, tuple[str | None, ToolDefinition]] = {}
-    renamed: dict[str, list[tuple[str | None, ToolDefinition]]] = defaultdict(list)
-    for toolset_id in dict.fromkeys(leaf.id for leaf in leaves):
-        wanted = names - exact.keys()
-        if not wanted:
-            break
-        tools = await _tools(toolsets, toolset_id, ctx)
-        for name in wanted:
-            tool = _named(tools, name)
-            if name in tools:
-                exact[name] = (toolset_id, tools[name].tool_def)
-            elif tool is not None:
-                renamed[name].append((toolset_id, tool.tool_def))
-    return {name: found[0] for name, found in renamed.items() if len(found) == 1} | exact
+    ids = list(dict.fromkeys(leaf.id for leaf in leaves))
+    async with asyncio.TaskGroup() as group:
+        listing = [group.create_task(_tools(toolsets, toolset_id, ctx)) for toolset_id in ids]
+    found: dict[str, tuple[str | None, ToolDefinition]] = {}
+    for toolset_id, task in zip(ids, listing, strict=True):
+        tools = task.result()
+        found |= {
+            name: (toolset_id, tools[name].tool_def) for name in names & tools.keys() - found.keys()
+        }
+    return found
 
 
 async def _tools(

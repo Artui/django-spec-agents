@@ -57,7 +57,9 @@ the calls it reads and an expression. Bind a whole list, not its items.
 
 Expressions are JSONata 2
 - A call's result is calls.<id> and a parameter is $params.<name>.
-- Compute, never copy: do not write the data's own values into an expression.
+- Compute, never copy: write no value of the data or of the results into an expression, and no \
+key of an object that is one. A path whose answer keeps such a value when every call is null or \
+has no rows is refused. No pointer may name a key that is a value of the results.
 - Always answer a value. null counts, nothing does not, and an object drops a key whose value is \
 nothing. $sum([rows.total]) is 0 for no rows, but without the [ ] it is nothing, and so are $max, \
 $min and $average.
@@ -113,7 +115,8 @@ async def compile_recipe(
     The model, the tries and the probe have `timeout` seconds together. When they pass, what was
     proven is bound and the rest is frozen. One evaluation may still be running in a thread,
     for at most the evaluator's own timeout. A model that fails never raises: `status` says why
-    paths are frozen. One `AuditEvent` named `widget.compile` records the cost and the paths.
+    paths are frozen. One `AuditEvent` named `widget.compile` records the cost and how many
+    paths are bound and frozen, never a pointer, since a key of the data is data.
 
     Raises `ValueError` for a timezone that does not exist.
     """
@@ -263,14 +266,14 @@ def _name(model: Model | str) -> str:
 
 
 def _details(compiled: CompiledRecipe) -> dict[str, Any]:
-    """The save's audit line: what it cost and which paths refresh, never a value."""
+    """The save's audit line: what it cost and how many paths are bound and frozen."""
     return {
         "model": compiled.model,
         "drafts": compiled.drafts,
         "input_tokens": compiled.input_tokens,
         "output_tokens": compiled.output_tokens,
-        "bound": compiled.bound,
-        "frozen": compiled.frozen,
+        "bound": len(compiled.bound),
+        "frozen": len(compiled.frozen),
     }
 
 

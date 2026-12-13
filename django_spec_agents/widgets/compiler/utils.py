@@ -24,6 +24,11 @@ def telling_leaves(value: Any) -> set[str | float]:
     return telling
 
 
+def telling_strings(value: Any) -> frozenset[str]:
+    """The texts in a JSON value that two values seldom share by chance."""
+    return frozenset(leaf for leaf in telling_leaves(value) if isinstance(leaf, str))
+
+
 def narrow_recipe(recipe: Recipe, pointers: Collection[str], frozen: Sequence[str] = ()) -> Recipe:
     """The recipe with these paths alone, and only the calls and parameters they need."""
     paths = {pointer: path for pointer, path in recipe.paths.items() if pointer in pointers}

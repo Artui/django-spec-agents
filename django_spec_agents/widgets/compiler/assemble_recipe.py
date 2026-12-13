@@ -10,9 +10,9 @@ from django_spec_agents.widgets.recipe.resolve_parameters import resolve_paramet
 from django_spec_agents.widgets.recipe.types.recipe import Recipe
 from django_spec_agents.widgets.recipe.types.recipe_parameter import RecipeParameter
 from django_spec_agents.widgets.recipe.types.recipe_path import RecipePath
-from django_spec_agents.widgets.recipe.utils import check_disjoint, find_pointer
+from django_spec_agents.widgets.recipe.utils import check_disjoint, find_pointer, pointer_tokens
 
-_MOST_CALLS = 8
+MOST_CALLS = 8
 
 
 def assemble_recipe(
@@ -90,12 +90,15 @@ def _paths(
         except ValueError as error:
             faults.append(f"{item.pointer}: {error}.")
             continue
-        if unknown := sorted(set(item.calls) - known):
+        if named := [token for token in pointer_tokens(item.pointer) if token in evidence.strings]:
+            where = f"{item.pointer}: its key {named[0]!r} is a value of the chat"
+            faults.append(f"{where}, so bind the object above it, or write rows rather than keys.")
+        elif unknown := sorted(set(item.calls) - known):
             faults.append(f"{item.pointer}: there are no calls {unknown}.")
         elif not item.calls or "calls" not in item.expr:
             faults.append(f"{item.pointer}: it reads no call, so a refresh could not change it.")
-        elif len(read | set(item.calls)) > _MOST_CALLS:
-            faults.append(f"{item.pointer}: the draft reads over {_MOST_CALLS} calls with it.")
+        elif len(read | set(item.calls)) > MOST_CALLS:
+            faults.append(f"{item.pointer}: the draft reads over {MOST_CALLS} calls with it.")
         else:
             read |= set(item.calls)
             paths[item.pointer] = RecipePath(calls=item.calls, expr=item.expr)
