@@ -19,14 +19,14 @@ from django_spec_agents.widgets.compiler.types.compile_status import CompileStat
 from django_spec_agents.widgets.compiler.types.evidence import Evidence
 from django_spec_agents.widgets.compiler.types.recipe_draft import RecipeDraft
 from django_spec_agents.widgets.compiler.utils import holds_text, is_field_name, narrow_recipe
-from django_spec_agents.widgets.recipe.probe_shape import _variants, probe_shape
+from django_spec_agents.widgets.recipe.probe_shape import probe_shape
 from django_spec_agents.widgets.recipe.recipe_evaluator import RecipeEvaluator
 from django_spec_agents.widgets.recipe.same_value import same_value
 from django_spec_agents.widgets.recipe.types.path_outcome import PathOutcome
 from django_spec_agents.widgets.recipe.types.recipe import Recipe
 from django_spec_agents.widgets.recipe.types.recipe_error import RecipeError
 from django_spec_agents.widgets.recipe.types.recipe_error_code import RecipeErrorCode
-from django_spec_agents.widgets.recipe.utils import find_pointer
+from django_spec_agents.widgets.recipe.utils import emptied_results, find_pointer
 
 _DIFFERENCES = 5
 _VALUE_CHARS = 120
@@ -147,7 +147,7 @@ class DraftTrials:
     ) -> dict[str, list[Any]]:
         """By pointer, what a path keeps of the chat when every call is null or has no rows."""
         inputs = [dict.fromkeys(results)]
-        emptied = next(_variants(dict(results)))[1]
+        emptied = emptied_results(results)
         if emptied != results:
             inputs.append(emptied)
         answers = [self._evaluate(recipe, each) for each in inputs]
