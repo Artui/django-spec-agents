@@ -8449,6 +8449,10 @@ the unscoped partition every thread saved before <code>scope</code> existed belo
 giving an existing mount a scope hides its earlier threads from it. A title is derived
 from the first user message at first save and then left alone except by a
 rename; the preview re-derives on every save.</p>
+<p>Each message is a <code>StoredMessage</code> row. A save is still handed the whole transcript,
+and writes only from the first message that differs from the stored one, so appending
+to a long thread costs the messages appended. Two saves of one thread run one after
+the other, and the last one's transcript stands whole.</p>
 <p>Saving also reconciles which attachments the thread refers to, and deleting
 it drops the ones nothing else refers to, so an attachment's lifetime is tied
 to the conversations quoting it. An upload that was never sent belongs to no
@@ -8604,6 +8608,11 @@ stay off the event loop.</p>
 capability's hooks fire mid-run, so refusing by raising would abort the run,
 and an anonymous visitor has no durable identity to resume under anyway. Pair
 the store with an authenticated mount for it to persist.</p>
+<p><strong>A saved snapshot supersedes the run's earlier ones</strong> in the same transaction: a
+complete one leaves the run's only row, an interrupted one replaces earlier interrupted
+rows and keeps the newest complete one, so no <code>latest_snapshot</code> read changes. The
+table holds a run's resume point, not its history, and each save is still written in
+full: this saves disk, not write volume.</p>
 <p>Add <code>"django_spec_agents.contrib.store"</code> to <code>INSTALLED_APPS</code> and run
 <code>migrate</code> for the backing tables. Requires the
 <code>django-spec-agents[harness]</code> extra.</p>
