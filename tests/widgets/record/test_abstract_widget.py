@@ -4,6 +4,7 @@ from typing import Any
 
 import pytest
 from django.contrib.auth.models import AbstractBaseUser
+from django.db import models
 
 from django_spec_agents.widgets.invalid_widget_error import InvalidWidgetError
 from django_spec_agents.widgets.recipe import RecipeError, dump_recipe
@@ -145,3 +146,44 @@ def test_sharing_by_a_plain_save_is_checked(member: AbstractBaseUser) -> None:
 
     with pytest.raises(InvalidWidgetError, match="cannot freeze"):
         widget.save(update_fields=["scope"])
+
+
+class _Replica:
+    """Reads from a database that is not there, as a replica that lags would mislead."""
+
+    def db_for_read(self, model: type[models.Model], **hints: Any) -> str:
+        return "replica"
+
+    def db_for_write(self, model: type[models.Model], **hints: Any) -> str:
+        return "default"
+
+
+def test_the_stored_mode_is_read_where_the_widget_was(
+    member: AbstractBaseUser, settings: Any
+) -> None:
+    widget = _widget(member)
+    widget.save()
+    settings.DATABASE_ROUTERS = [_Replica()]
+    widget.mode, widget.recipe = "snapshot", None
+
+    with pytest.raises(InvalidWidgetError, match="mode cannot change"):
+        widget.save()
+
+
+class _HidesAll(models.Manager):
+    def get_queryset(self) -> models.QuerySet:
+        return super().get_queryset().none()
+
+
+def test_the_stored_mode_is_read_past_a_manager_that_hides_rows(
+    member: AbstractBaseUser, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    widget = _widget(member)
+    widget.save()
+    hides = _HidesAll()
+    hides.model = TeamWidget
+    monkeypatch.setattr(TeamWidget._meta, "default_manager", hides)
+    widget.mode, widget.recipe = "snapshot", None
+
+    with pytest.raises(InvalidWidgetError, match="mode cannot change"):
+        widget.save()
