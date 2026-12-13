@@ -23,7 +23,7 @@ from pydantic_ai.usage import RunUsage
 
 from django_spec_agents.policy.guard.tool_guard import ToolGuard
 from django_spec_agents.widgets.compiler.types.evidence import Evidence
-from django_spec_agents.widgets.compiler.utils import telling_leaves
+from django_spec_agents.widgets.compiler.utils import telling_leaves, telling_strings
 from django_spec_agents.widgets.recipe.types.recipe_call import RecipeCall
 from django_spec_agents.widgets.replay_tool_call import (
     _as_json,
@@ -83,6 +83,7 @@ async def gather_evidence(
         rendered_at=chat.rendered_at,
         calls=tuple(calls),
         results={recorded.id: call.result for recorded, call in zip(calls, kept, strict=True)},
+        strings=frozenset().union(*(telling_strings(call.result) for call in chat.made)),
     )
 
 
