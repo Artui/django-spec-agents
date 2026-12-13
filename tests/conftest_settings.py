@@ -20,6 +20,7 @@ INSTALLED_APPS = [
     "tests.skills.testapp",
     "tests.routines.testapp",
     "tests.connectors.testapp",
+    "tests.widgets.record.testapp",
 ]
 
 # Skip migrations for the spec_tools test app — pytest-django builds the schema
@@ -31,6 +32,7 @@ MIGRATION_MODULES = {
     "routines_unguarded": None,
     "connectors_testapp": None,
     "connectors_unguarded": None,
+    "widgets_unguarded": None,
 }
 
 # ``TEST["NAME"]`` is what makes a connection genuinely closable, and it is load

@@ -52,7 +52,8 @@ class AuditEvent:
 
     started_by: str | None = None
     """``"view"`` for a call a connector's MCP Apps view started through
-    ``call_tool_for_view``, ``None`` for a model's call."""
+    ``call_tool_for_view``, ``"widget"`` for one ``replay_tool_call`` made and for the
+    ``widget.compile`` record of ``compile_recipe``, ``None`` for a model's call."""
 
 
 __all__ = ["AuditEvent"]

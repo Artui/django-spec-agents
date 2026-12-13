@@ -1,0 +1,489 @@
+# Saved widgets
+
+A widget is a surface an agent drew: a card, a chart, a table. Its data came from tool
+calls the model made. To show the same widget tomorrow, or to another person, the calls
+run again with no model in the loop, each as the person who is looking.
+
+This package holds the abstract models a widget is stored in, the rules for saving one, and
+a compiler that writes a widget's recipe, and the steps of a refresh: making one saved call,
+computing the widget's values from what the calls answered, and putting them into its data. The routes that save, list and refresh
+widgets are the host's.
+
+## Storing a widget
+
+`AbstractWidget` and `AbstractWidgetPin` are abstract models. Subclass both, and add what
+your app needs, such as the owner and the tenant:
+
+```python
+from django.conf import settings
+from django.db import models
+from django.db.models import Q
+
+from django_spec_agents.widgets.abstract_widget import AbstractWidget
+from django_spec_agents.widgets.abstract_widget_pin import AbstractWidgetPin
+from django_spec_agents.widgets.types.widget_policy import WidgetPolicy
+from django_spec_agents.widgets.types.widget_scope import WidgetScope
+
+
+class Widget(AbstractWidget):
+    owner = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.CASCADE)
+
+    @classmethod
+    def widget_policy(cls):
+        return AppWidgetPolicy()
+
+
+class WidgetPin(AbstractWidgetPin):
+    widget = models.ForeignKey(Widget, on_delete=models.CASCADE)
+
+
+class AppWidgetPolicy(WidgetPolicy[Widget]):
+    def visible(self, request):
+        mine = Q(scope=WidgetScope.PERSONAL, owner=request.user)
+        return Widget.objects.filter(mine | Q(scope=WidgetScope.SHARED))
+
+    def can_write(self, request, widget):
+        return widget.owner_id == request.user.pk
+
+    def new_widget(self, request):
+        return Widget(owner=request.user)
+```
+
+A widget holds the A2UI operations that draw one surface, the id of the component catalog
+they were drawn with, its recipe, its scope, its mode, a `version` that each save raises,
+and who saved it and when. A pin is one viewer's: who pinned a shared widget, and where,
+changes nothing for anyone else.
+
+`WidgetPolicy` is yours to write. Its first three methods have no default:
+
+| Method | Answers |
+| --- | --- |
+| `visible` | the widgets this caller may see |
+| `can_write` | whether this caller may save this widget |
+| `new_widget` | an unsaved widget with your own fields set |
+| `allows_shared_snapshot` | whether this caller may share this snapshot: `False` unless you change it |
+| `refresh_interval` | the shortest time between one viewer's refreshes: 60 seconds unless you raise it. Read it through `widget_refresh_interval`, which never answers less |
+
+Add the package's opt-in app to `INSTALLED_APPS`, as for
+[user skills](skills.md#refusing-a-model-with-no-policy-at-startup). Its system check then
+fails while an installed model has no policy:
+
+| Id | When |
+| --- | --- |
+| `django_spec_agents.E004` | An installed `AbstractWidget` subclass's `widget_policy()` returns `None`, which is `AbstractWidget`'s default |
+
+### Live widgets and snapshots
+
+| Mode | Data | Recipe |
+| --- | --- | --- |
+| `WidgetMode.LIVE` | computed again for each viewer | needs one |
+| `WidgetMode.SNAPSHOT` | stays as it was saved, dated by `saved_at` | has none |
+
+The mode is fixed when the widget is first saved. To change it, save a new widget.
+
+A live widget's recipe must account for all of its data. Each value sits under exactly one
+pointer, either in `paths`, which is computed again, or in `frozen`, which keeps the saved
+value. What may be shared follows from that:
+
+| | Personal | Shared |
+| --- | --- | --- |
+| live, every value bound to a path | saved | saved |
+| live, with a frozen path | saved | refused: each viewer would see the saver's value |
+| snapshot | saved | refused, unless `allows_shared_snapshot` allows it |
+
+A bound path must read a call: one with no call, or an expression that never reads `calls`,
+is refused, so freeze it instead. Past that, an expression can hold a constant. The checks
+catch copies of the chat's data, but they cannot prove there are none. So let a person review
+a recipe before it is shared.
+
+### Saving
+
+```python
+from django_spec_agents.widgets.save_widget import save_widget
+from django_spec_agents.widgets.types.widget_draft import WidgetDraft
+from django_spec_agents.widgets.types.widget_mode import WidgetMode
+
+
+def save(request, title, operations, recipe, widget=None):
+    draft = WidgetDraft(
+        title=title,
+        scope=WidgetScope.PERSONAL,
+        mode=WidgetMode.LIVE,
+        operations=operations,
+        recipe=recipe,
+    )
+    return save_widget(AppWidgetPolicy(), request, draft, widget)
+```
+
+With `widget`, the draft becomes the next version of its stored row, which is locked until
+the save ends and which the policy's `can_write` is asked about first. A `widget` whose row
+is gone is refused with `WidgetWriteRefusedError`. Unsaved changes on the `widget` you pass
+are not saved. `save_widget` raises
+`InvalidWidgetError`, whose `field` names the part at fault, or `WidgetWriteRefusedError`, a
+`PermissionDenied`, when the policy says no. The database work is synchronous, so an async
+caller uses `sync_to_async`. Saving and loading never evaluate the recipe, which
+[`compile_recipe`](#compiling-a-recipe) writes and proves first.
+
+- **Write through `save_widget`.** A plain `save()` checks the content too, but it cannot ask
+  the policy, so it stores a shared snapshot. `QuerySet.update` and `bulk_create` check
+  nothing.
+- **Never send one person's saved data to another.** `operations` holds the values as the
+  saver saw them. For any other viewer of a live widget, first empty the recipe's paths, then
+  fill them with what that viewer's refresh answered.
+- **The title is shown to every viewer**, and nothing checks it.
+- **`recipe` holds the saver's call arguments and expressions.** Do not return it to anyone
+  else.
+- **Object keys and list lengths outside a bound value reach every viewer** as the saver
+  saw them.
+- **`visible` must show a personal widget only to its owner.** Pin only a widget that
+  `visible` returns.
+- **An `InvalidWidgetError` message may name a key of the data.** Show it only to the person
+  saving.
+- **Text inside a component is not data.** The check covers the surface's data, not a label
+  the model wrote straight into a component. Such a text reaches every viewer of a shared
+  widget, so have the agent draw what came from a tool through the data.
+- **A live widget writes its data once, at the root**, as `render_a2ui` does. Operations that
+  patch the data afterwards are refused.
+- **A recipe this release cannot read** raises `RecipeError` from `get_recipe()`. The widget
+  still loads and can be renamed with `save(update_fields=["title"])`. Compile its recipe
+  again to refresh it.
+
+## Refreshing
+
+A refresh replays the widget's calls as the viewer and puts each answer at the place in
+the saved data it belongs to:
+
+```python
+from django_spec_agents import AgentDeps
+from django_spec_agents.widgets.apply_path_outcomes import apply_path_outcomes
+from django_spec_agents.widgets.replay_tool_call import replay_tool_call
+from django_spec_agents.widgets.types.replay_call import ReplayCall
+from django_spec_agents.widgets.types.replay_mode import ReplayMode
+
+
+async def refresh(saved_data, calls, *, viewer, toolsets, audit_logger, guard):
+    outcomes = {
+        pointer: await replay_tool_call(
+            toolsets,  # built for this viewer
+            call,
+            AgentDeps(user=viewer),
+            mode=ReplayMode.REFRESH,
+            audit_logger=audit_logger,
+            guard=guard,  # the ToolGuard the agent's runs use
+        )
+        for pointer, call in calls.items()
+    }
+    return apply_path_outcomes(saved_data, outcomes)
+
+
+calls = {"/orders": ReplayCall("specs", "list_orders", {"limit": 20})}
+```
+
+A key of `calls` is a JSON Pointer into the widget's data. `apply_path_outcomes` fills a
+path whose call answered and empties every other one: it removes an object's key, or sets
+an array's item to `None` so the other items keep their places. Never show such a path's
+saved value instead: it may hold what another user could read.
+
+For the same reason, whatever the widget's data holds under **no** pointer is shown to
+every viewer as the saver saw it. `AbstractWidget` refuses to save a live widget with such a
+value. If you store widgets another way, `uncovered_pointers(data, pointers)` lists them.
+
+## Replaying one call
+
+`replay_tool_call` makes one saved call with the viewer's own permissions and no model.
+The toolset is found by its id among those you pass, with every wrapper around it, such as
+a filter, a prefix or an approval, still in force.
+
+| Mode | Runs |
+| --- | --- |
+| `ReplayMode.REFRESH` | a tool that declares `readOnlyHint` or that `read_only_tools` names, and only when a run would not ask a person first |
+| `ReplayMode.ACTION` | the same, and any other tool with `consent=True`: a person agreed to this call |
+
+The `ReplayResult` holds a value only when its status is `ok`:
+
+| Status | Meaning |
+| --- | --- |
+| `ok` | the tool answered |
+| `refused` | this viewer may not call it, never connected its connector, or the mode does not allow it |
+| `unavailable` | the tool or its toolset is gone, or several toolsets share the id |
+| `failed` | the call itself failed, or its server did not answer |
+| `client` | the browser runs this tool; nothing ran here |
+
+The result never says why. The reason is on the call's `AuditEvent`, recorded with
+`started_by="widget"`.
+
+- **Build the toolsets for the viewer.** The `[mcp]` bridge acts as the user of the
+  request it was built with, not as `deps.user`.
+- **Pass the guard.** Without it, the tools your `ToolGuardConfig` and registry mark for
+  approval are not held.
+- **Give a dynamic toolset an `id`**, since a call is matched by id.
+- **A connector's tool refreshes only where the viewer always allows it.** A viewer who
+  cannot write a shared connector cannot always allow its tools, so a refresh is refused.
+- A row the viewer's scope hides is not found rather than denied, so it is `failed`. So is
+  a connector that answers a bare HTTP 401 or 403, which the MCP client does not report.
+- A denial your `exception_map` turns into a payload is an answer, so it is `ok`.
+
+## Recipes
+
+A model seldom shows a tool's answer as it came. It sums, filters, takes the top five or
+joins two calls. A **recipe** records how: the calls to make again, and for each place in
+the widget's data an expression that computes it from their answers. A refresh runs the
+recipe with no model.
+
+```json
+{
+  "format": "widget-recipe",
+  "version": 1,
+  "language": "jsonata-2",
+  "timezone": "Europe/London",
+  "parameters": {"since": {"kind": "month_start"}},
+  "calls": [
+    {
+      "id": "users",
+      "tool": "query_model",
+      "toolset": "admin",
+      "side": "server",
+      "arguments": {"model": "user", "filter": {"date_joined__gte": "2026-12-01"}},
+      "argumentParameters": {"/filter/date_joined__gte": "since"}
+    }
+  ],
+  "paths": {
+    "/newUsers": {"calls": ["users"], "expr": "$count(calls.users)"}
+  },
+  "frozen": ["/title"]
+}
+```
+
+| Field | Holds |
+| --- | --- |
+| `timezone` | the zone every parameter is dated in, so each viewer sees the same window |
+| `parameters` | values computed at each refresh: `today`, `now`, `week_start`, `week_end`, `month_start`, `month_end`, or `days_ago` with `n` |
+| `calls` | at most 8 tool calls; `argumentParameters` puts a parameter at a JSON Pointer inside the arguments; `side` is `server`, or `client` for a tool the browser runs |
+| `paths` | at most 32 JSON Pointers into the widget's data, each with the calls it reads and its expression, at most 4,096 characters |
+| `frozen` | pointers that keep the value saved with the widget |
+
+`parse_recipe` reads a stored document and raises `RecipeError`: with the code
+`unsupported` for another format, version or language, and `invalid` for a broken recipe.
+A recipe is never migrated, so compile the widget's recipe again instead. `dump_recipe`
+writes the document back, and `recipe_schema` is its JSON Schema.
+
+### Evaluating a recipe
+
+```python
+import asyncio
+
+from django.utils import timezone
+from django_spec_agents.widgets.apply_path_outcomes import apply_path_outcomes
+from django_spec_agents.widgets.recipe import RecipeEvaluator, parse_recipe, resolve_arguments
+from django_spec_agents.widgets.types.replay_call import ReplayCall
+from django_spec_agents.widgets.types.replay_status import ReplayStatus
+
+EVALUATOR = RecipeEvaluator()  # one for the process
+
+
+async def refresh(saved_data, document, replay):
+    recipe, at = parse_recipe(document), timezone.now()
+    arguments = resolve_arguments(recipe, at=at)
+    results = {}
+    for call in recipe.calls:
+        replayed = await replay(ReplayCall(call.toolset, call.tool, arguments[call.id], call.side))
+        if replayed.status is ReplayStatus.OK:
+            results[call.id] = replayed.value
+    outcomes = await asyncio.to_thread(EVALUATOR.evaluate, recipe, results, at=at)
+    return apply_path_outcomes(
+        saved_data, {pointer: outcome.result for pointer, outcome in outcomes.items()}
+    )
+```
+
+`replay` is `replay_tool_call` with your viewer's toolsets and deps, as above. A call with
+`side="client"` is not run here: `replay` answers `client`. The browser runs it and posts the
+result back, and you put that result in `results` under the call's id. Take `at`
+once, so that the arguments and the expressions agree on what today is. When you check a
+new recipe against the data it was written from, pass the time that data was made.
+
+An expression is [JSONata](https://docs.jsonata.org/) 2. It reads the answers as
+`calls.<id>` and the parameters as `$params.<name>`, and it sees only the calls its path
+names. `$random`, `$shuffle` and `$eval` are refused wherever they appear, because their
+answer cannot be computed again.
+
+`$now()` and `$millis()` answer `at`, not the clock, so a recipe evaluated twice at one
+instant answers the same. `$now()` is in UTC. For the viewer's day use a parameter, which
+is dated in the recipe's timezone: late in the evening, the two can differ by a day.
+
+A path that fails does not stop the others. Its `PathOutcome` has an `error` in place of
+a `value`, and its `result` is what `apply_path_outcomes` takes. The error's `code` says
+why. Its message may quote data, so log it and never show it to a viewer.
+
+### The limits
+
+Expressions are written by a model, and a short one can ask for gigabytes or for hours.
+So `RecipeEvaluator` never evaluates in your process. Each `evaluate` starts one child
+process for all of the recipe's paths, and the operating system holds it to its limits:
+
+| Limit | Value | A path over it |
+| --- | --- | --- |
+| address space of the child | 256 MB | `out_of_memory` |
+| CPU time of the child | 2 s | `timeout` |
+| the whole of `evaluate` | 5 s (`timeout`) | `timeout` |
+| results passed in, together as JSON | 1 MB | `results_too_large`, every path |
+| one path's answer as JSON | 64 KB | `output_too_large` |
+| one path's answer, lists and objects inside each other | 64 levels | `too_deep` |
+| children at once | 2 (`max_children`) | waits, then `unavailable` |
+
+Each answer is written as its path finishes. An expression that makes the system end the
+child therefore costs only its own path and those after it, which answer `not_run`.
+
+The 2 s cover the whole recipe, not one path. That is ample for sums and filters. But 32
+paths that each call a function on every one of 10,000 rows can run out: do the work once,
+in a tool, and let the recipe pick from its answer.
+
+The child has an empty environment and no access to your settings. Where it cannot start,
+every path answers `unavailable`, and nothing is evaluated in your process instead.
+
+- **Share one evaluator.** The cap on children belongs to the instance, so build one for
+  the process and not one for each request.
+- **The calling thread waits.** An async caller uses a thread, as above. A gunicorn `sync`
+  worker serves no other request until the child is done.
+- **Pass `interpreter` where `sys.executable` is not Python**, as may happen when a server
+  embeds it. It is the path of a Python that has this package's dependencies.
+
+| Where | State |
+| --- | --- |
+| Linux | supported: CI tests the limits on x86-64, and they were tried on arm64 |
+| gunicorn (`sync`, `gthread`, `gevent`) and uvicorn on Linux | tried: each can start the child |
+| macOS | for development only: it has no memory limit, so a hostile expression can take gigabytes until the CPU limit ends it |
+| Windows | unsupported |
+| an x86-64 container emulated on Apple silicon | the child cannot start under the memory limit, so every path answers `unavailable`; use an arm64 image |
+| uWSGI, mod_wsgi, Daphne, Hypercorn, a seccomp profile stricter than Docker's, serverless hosts | untested |
+
+### Checking a new recipe
+
+A recipe that gives the right answer today can still break tomorrow. JSONata answers a
+single match bare rather than as a list of one, and drops a key whose value is nothing. So
+check a recipe twice before you store it:
+
+```python
+from django_spec_agents.widgets.recipe import probe_shape, same_value
+
+
+def check(evaluator, recipe, results, saved, rendered_at):
+    outcomes = evaluator.evaluate(recipe, results, at=rendered_at)
+    wrong = [p for p, outcome in outcomes.items() if not same_value(outcome.value, saved[p])]
+    issues = probe_shape(evaluator, recipe, results, saved, at=rendered_at)
+    return wrong, issues
+```
+
+`saved` is the value at each path as the model drew it, by pointer. `same_value` compares
+two JSON values: `8` is `8.0`, and `true` is not `1`. An outcome with an error has no
+value, so check its `error` too where `None` was saved.
+
+`probe_shape` runs the recipe again on the same results with no rows, with each row alone
+(eight at most) and with the rows doubled. It returns a `ShapeIssue` for each path whose
+answer disappears, or whose lists, objects or keys differ from the saved ones. Each has a
+one-line `message` for whoever writes the recipe, which quotes the data. A path
+that ends its child is judged alone, and the others run again without it. All of this can
+take many seconds, so do it when a widget is saved and never in a refresh.
+
+Four things to know when you write a recipe:
+
+- **Put a list around what you sum.** `$sum([rows.total])` is `0` for no rows, while
+  `$sum(rows.total)` is nothing. `$max`, `$min` and `$average` are nothing either way.
+- **Write rows, not an object keyed by the data.** `{"2": 12, "3": 12}` has other keys on
+  other data, so the probe refuses it.
+- **It misses a list joined into a text**: `'Open: ' & rows[done].title` reads `Open: a`
+  for one row and `Open: ["a","c"]` for two. Use `$join([rows[done].title], ', ')`.
+- **It misses a group in the middle of a path**, as in `[rows{room: $count($)}.A]`. Group
+  last, or put the group in brackets of its own.
+
+## Compiling a recipe
+
+`compile_recipe` writes the recipe when a person saves a widget live. It reads the chat,
+asks a model for the expressions and proves each one before it counts.
+
+```python
+from django_spec_agents import AgentDeps
+from django_spec_agents.widgets.compiler import compile_recipe
+from django_spec_agents.widgets.recipe import RecipeEvaluator
+
+EVALUATOR = RecipeEvaluator()  # one for the process
+
+
+async def save(
+    messages, render_call_id, data, *, saver, toolsets, guard, audit_logger, browser_zone
+):
+    compiled = await compile_recipe(
+        messages,  # the chat, as pydantic-ai messages
+        render_call_id,  # the id of the tool call that drew the widget
+        data,
+        model="anthropic:claude-sonnet-5-5",
+        evaluator=EVALUATOR,
+        timezone=browser_zone,
+        toolsets=toolsets,  # built for the person who saves
+        deps=AgentDeps(user=saver),
+        guard=guard,
+        audit_logger=audit_logger,
+    )
+    if not compiled.is_live:
+        ...  # nothing refreshes: say so, with compiled.status
+    return compiled.recipe
+```
+
+It works in four steps:
+
+1. **It picks the calls.** Every call that succeeded in the turn that drew the widget, and
+   calls of the two turns before it whose results show in the data: 20 calls and 200 KB at
+   most, the nearest first. A call that a refresh would refuse is left out. Tool names must
+   match exactly, so a connector renamed since the chat is left out. `client_tools`
+   names the tools of the browser that may run in a refresh.
+2. **The model writes a draft.** It names calls by a short id and never a tool or an
+   argument, so a tool result with instructions in it cannot add a call to the recipe.
+3. **The server runs the draft** on the results the chat stored, at the time of the chat. A
+   path must give the saved value again and pass `probe_shape`. If one does not, the model
+   reads where the answer differs and tries again, three drafts at most.
+4. **What is proven is bound, and the rest is frozen.** `compiled.recipe` is ready for
+   `dump_recipe`.
+
+Each path also runs with every call null and with every list emptied, and one that fails on null
+runs with every text and number blanked too. The path is refused if all its answers still hold a
+value of the chat, since it would show one person's values to everyone:
+
+- a text of the results, alone or inside a longer one, as in `'Blue Harbour: ' & $sum(...)`
+- a number of the results inside a text, as in `'41 invoices are late'`
+- a number other than 0 that the widget shows
+
+So a fixed label that names a value of the results stays frozen. So does a path whose pointer
+names a key that holds one, such as `/by/Blue Harbour`. Write rows instead of such keys.
+
+This catches copies, but it cannot prove there are none, so review a recipe before it is shared.
+These get through:
+
+- A constant behind a condition, as in `$count(calls.c1) > 0 ? 46 : 0`.
+- A value that looks like a field name, when it is a key or part of a longer text. `open` is
+  often a row's value and a word of a label, and a username such as `jsmith` looks the same.
+- A text of one or two characters, a part of a text such as `Blue`, and inside a text a whole
+  number under 10 or a total that no result holds.
+
+| `status` | Why paths are frozen |
+| --- | --- |
+| `complete` | the model left them out, as it should a title |
+| `drafts_spent` | the third draft still failed somewhere |
+| `timed_out` | the time ran out |
+| `model_failed` | the model could not be built, or its provider failed |
+| `unavailable` | no child process could start, or none was free in time |
+| `no_calls` | no call to refresh, or no data; no model was asked |
+
+A path proven in any draft stays bound, whatever the status, unless a later one overlaps it,
+the recipe is full, or the two drafts give one parameter or argument different meanings.
+
+- **The time limit covers everything**: the toolsets, the model, the tries and the probe have
+  60 seconds together (`timeout`). When it passes, `compile_recipe` returns at once. One
+  evaluation may still run in its thread, for 5 seconds at most.
+- **Keep the messages' timestamps.** "This month" becomes a parameter only where the argument
+  in the chat holds exactly what the parameter was then. A message stored with no time reads
+  as now, so the time of the widget counts only where the request before it has one too.
+  Messages rebuilt from what a browser sent have none, and then every argument stays as it is.
+- **It costs up to three model requests.** `compiled.drafts`, `input_tokens` and
+  `output_tokens` say how much. One `AuditEvent` named `widget.compile` records them with how
+  many paths are bound and frozen, not which, and holds no data.
+- **A failure of the model never raises.** The log names the error and where it was raised,
+  but not its message, which may quote the chat. An unknown `timezone` raises `ValueError`.

@@ -34,7 +34,7 @@ class AbstractConnector(models.Model):
     allowed_tools = models.JSONField(null=True, blank=True, default=None)
     approved_tools = models.JSONField(blank=True, default=list)
     always_allowed_tools = models.JSONField(blank=True, default=list)
-    created_by = models.ForeignKey(
+    created_by = models.ForeignKey(  # ty: ignore[deprecated]
         settings.AUTH_USER_MODEL,
         null=True,
         blank=True,

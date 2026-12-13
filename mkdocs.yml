@@ -93,6 +93,7 @@ nav:
       - Routines: routines.md
       - Connectors: connectors.md
       - Child sessions: child-sessions.md
+      - Saved widgets: widgets.md
       - Integrations: integrations.md
       - Reference:
           - reference/index.md
@@ -106,6 +107,7 @@ nav:
           - Routines: reference/routines.md
           - Connectors: reference/connectors.md
           - Child sessions: reference/child-sessions.md
+          - Widgets: reference/widgets.md
   - Spec tools:
       - spec-tools/index.md
       - Quickstart: spec-tools/quickstart.md

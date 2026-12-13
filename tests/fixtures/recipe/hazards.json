@@ -1,0 +1,23 @@
+{
+  "results": {"e": {"items": [{"id": 1, "title": "a", "hours": 3, "room": "A", "done": true}, {"id": 2, "title": "b", "hours": 1.5, "room": "B", "done": false}, {"id": 3, "title": "c", "hours": 4, "room": "A", "done": true}]}},
+  "cases": [
+    {"name": "a filter held in a name", "expr": "( $r := calls.e.items[done]; {'t': $r.title} )", "caught": true},
+    {"name": "a filter passed to a function", "expr": "( $f := function($x){ {'t': $x.title} }; $f(calls.e.items[done]) )", "caught": true},
+    {"name": "a filter passed to an inline function", "expr": "{'t': function($x){ $x[done] }(calls.e.items)}", "caught": true},
+    {"name": "a filter bound inside an object", "expr": "{'a': $x := calls.e.items[done].title}", "caught": true},
+    {"name": "a pair as a step", "expr": "[calls.e.items.[id, title]]", "caught": true},
+    {"name": "a pair from $map", "expr": "[$map(calls.e.items, function($r){ [$r.id, $r.title] })]", "caught": true},
+    {"name": "a pair from $each", "expr": "[$each(calls.e.items{$string(id): title}, function($v, $k){ [$k, $v] })]", "caught": true},
+    {"name": "titles inside a group", "expr": "calls.e.items{room: {'titles': title}}", "caught": true},
+    {"name": "$boolean of nothing", "expr": "{'a': $boolean(calls.e.items[0].hours)}", "caught": true},
+    {"name": "$not of nothing", "expr": "{'a': $not(calls.e.items[0].hours)}", "caught": true},
+    {"name": "$type of nothing", "expr": "{'a': $type(calls.e.items[0].hours)}", "caught": true},
+    {"name": "$join of nothing", "expr": "{'a': $join(calls.e.items.title, ', ')}", "caught": true},
+    {"name": "$string of nothing", "expr": "{'a': $string(calls.e.items.title)}", "caught": true},
+    {"name": "$sift with nothing left", "expr": "{'h': $sift(calls.e.items[0], function($v, $k){ $k = 'title' and $v = 'a' })}", "caught": true},
+    {"name": "a guard on the wrong branch", "expr": "( $n := $count(calls.e.items); $n = 0 ? 1 / $n : 0 )", "caught": true},
+    {"name": "a guard that drops its key", "expr": "{'a': $count(calls.e.items.hours) = 0 ? $max(calls.e.items.hours) : 1}", "caught": true},
+    {"name": "a list joined into a text", "expr": "{'s': 'Open: ' & calls.e.items[done].title}", "caught": false},
+    {"name": "a group in the middle of a path", "expr": "[calls.e.items{room: $count($)}.A]", "caught": false}
+  ]
+}

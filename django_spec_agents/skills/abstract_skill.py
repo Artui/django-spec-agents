@@ -21,7 +21,7 @@ class AbstractSkill(models.Model):
     user_invocable = models.BooleanField(default=True)
     model_invocable = models.BooleanField(default=True)
     enabled = models.BooleanField(default=True)
-    created_by = models.ForeignKey(
+    created_by = models.ForeignKey(  # ty: ignore[deprecated]
         settings.AUTH_USER_MODEL,
         null=True,
         blank=True,
