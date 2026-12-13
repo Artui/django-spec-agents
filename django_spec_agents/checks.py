@@ -11,6 +11,7 @@ from django.db import models
 from django_spec_agents.connectors.abstract_connector import AbstractConnector
 from django_spec_agents.routines.abstract_routine import AbstractRoutine
 from django_spec_agents.skills.abstract_skill import AbstractSkill
+from django_spec_agents.widgets.abstract_widget import AbstractWidget
 
 
 @dataclass(frozen=True)
@@ -41,6 +42,12 @@ _GUARDED_BASES = (
         policy=lambda model: model.connector_policy(),
         hint="Override connector_policy() on the model to return its ConnectorPolicy.",
         no_policy_id="django_spec_agents.E003",
+    ),
+    _GuardedBase(
+        base=AbstractWidget,
+        policy=lambda model: model.widget_policy(),
+        hint="Override widget_policy() on the model to return its WidgetPolicy.",
+        no_policy_id="django_spec_agents.E004",
     ),
 )
 

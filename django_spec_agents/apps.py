@@ -5,7 +5,7 @@ from django.core import checks
 
 
 class SpecAgentsConfig(AppConfig):
-    """Opt-in app for skills, routines or connectors; its checks refuse a model with no policy."""
+    """Opt-in app for the stored models; its checks refuse a concrete one with no policy."""
 
     name = "django_spec_agents"
     label = "django_spec_agents"

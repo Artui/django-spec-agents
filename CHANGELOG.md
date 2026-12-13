@@ -7,6 +7,35 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.45.0] — 2026-12-13
+
+### Added
+
+- **A widget can be stored, with a policy for who sees and saves it** (`AbstractWidget`,
+  `AbstractWidgetPin`, `WidgetPolicy` and `save_widget`, under `django_spec_agents.widgets`).
+  A live widget is computed again for each viewer; a snapshot stays as it was saved. A live
+  widget is refused while its recipe leaves any of its data neither computed nor frozen or
+  binds a path that reads no call, and a shared one may freeze nothing. An expression can
+  still hold a constant, and the checks cannot prove there is none, so review a recipe before
+  it is shared. A snapshot cannot be shared until your policy allows it. Saving again judges
+  the row as stored now, locked until the save ends, and refuses one that is gone.
+- **`compile_recipe` writes a widget's recipe from the chat that drew it**
+  (`widgets.compiler`). A model you name writes the expressions, and the server runs each
+  draft on the results the chat stored. A path is bound only if it gives the saved data
+  again, keeps its shape in `probe_shape` and passes a check for values of the chat written
+  into it; the rest stays frozen. The check cannot find every copy, and `docs/widgets.md`
+  lists what gets through. A wrong draft is told where it differs, and three drafts is the
+  most. The model never names a tool or an argument, and a call that a refresh would refuse is never in a recipe. A date such as
+  "this month" becomes a parameter only where the chat's own time proves it. The result says
+  what is bound, why the rest is not, and the tokens used; one `widget.compile` audit event
+  records it without the data.
+- **`probe_shape` takes a `deadline`**, a `time.monotonic()` value. A path not checked by then
+  is an issue that says so. Without one it runs to its end, as before.
+- **A system check, `django_spec_agents.E004`**, fails for an installed widget model with no
+  policy.
+- **`uncovered_pointers`** lists the values of a widget's data that a recipe does not account
+  for.
+
 ## [0.44.0] — 2026-12-13
 
 ### Added
@@ -2269,7 +2298,8 @@ starts at [Moving from the old packages](https://artui.github.io/django-spec-age
   and `UrlKwarg` from `rest_framework_services`; the `spec_tools.types` modules for
   them are gone.
 
-[Unreleased]: https://github.com/Artui/django-spec-agents/compare/v0.44.0...HEAD
+[Unreleased]: https://github.com/Artui/django-spec-agents/compare/v0.45.0...HEAD
+[0.45.0]: https://github.com/Artui/django-spec-agents/compare/v0.44.0...v0.45.0
 [0.44.0]: https://github.com/Artui/django-spec-agents/compare/v0.43.0...v0.44.0
 [0.43.0]: https://github.com/Artui/django-spec-agents/compare/v0.42.0...v0.43.0
 [0.42.0]: https://github.com/Artui/django-spec-agents/compare/v0.41.0...v0.42.0

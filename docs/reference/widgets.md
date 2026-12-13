@@ -1,8 +1,56 @@
 # Widgets
 
-Replaying a saved widget's calls and evaluating its recipe. See
+Storing a widget, compiling and evaluating its recipe, and replaying its calls. See
 [Saved widgets](../widgets.md) for the narrative. Each name imports from the module its
 heading gives.
+
+## `widgets.abstract_widget.AbstractWidget`
+
+::: django_spec_agents.widgets.abstract_widget.AbstractWidget
+
+## `widgets.abstract_widget_pin.AbstractWidgetPin`
+
+::: django_spec_agents.widgets.abstract_widget_pin.AbstractWidgetPin
+
+## `widgets.types.widget_policy.WidgetPolicy`
+
+::: django_spec_agents.widgets.types.widget_policy.WidgetPolicy
+
+## `widgets.save_widget.save_widget`
+
+::: django_spec_agents.widgets.save_widget.save_widget
+
+## `widgets.types.widget_draft.WidgetDraft`
+
+::: django_spec_agents.widgets.types.widget_draft.WidgetDraft
+
+## `widgets.types.widget_mode.WidgetMode`
+
+::: django_spec_agents.widgets.types.widget_mode.WidgetMode
+
+## `widgets.types.widget_scope.WidgetScope`
+
+::: django_spec_agents.widgets.types.widget_scope.WidgetScope
+
+## `widgets.invalid_widget_error.InvalidWidgetError`
+
+::: django_spec_agents.widgets.invalid_widget_error.InvalidWidgetError
+
+## `widgets.widget_write_refused_error.WidgetWriteRefusedError`
+
+::: django_spec_agents.widgets.widget_write_refused_error.WidgetWriteRefusedError
+
+## `widgets.widget_refresh_interval.widget_refresh_interval`
+
+::: django_spec_agents.widgets.widget_refresh_interval.widget_refresh_interval
+
+## `widgets.uncovered_pointers.uncovered_pointers`
+
+::: django_spec_agents.widgets.uncovered_pointers.uncovered_pointers
+
+## `widgets.widget_data.widget_data`
+
+::: django_spec_agents.widgets.widget_data.widget_data
 
 ## `widgets.replay_tool_call.replay_tool_call`
 
@@ -95,3 +143,15 @@ heading gives.
 ## `widgets.recipe.ParameterKind`
 
 ::: django_spec_agents.widgets.recipe.ParameterKind
+
+## `widgets.compiler.compile_recipe`
+
+::: django_spec_agents.widgets.compiler.compile_recipe
+
+## `widgets.compiler.CompiledRecipe`
+
+::: django_spec_agents.widgets.compiler.CompiledRecipe
+
+## `widgets.compiler.CompileStatus`
+
+::: django_spec_agents.widgets.compiler.CompileStatus
