@@ -33,6 +33,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   `StoredSnapshot` rows as a history, copy them before you upgrade: they are gone once the
   run saves again.
 
+### Fixed
+
+- **A save finds an attachment uploaded a moment before it, with a read replica.** It looked
+  for the attachments a thread quotes on the replica, which may be behind; it now looks where
+  it writes.
+
 ## [0.45.0] — 2026-12-13
 
 ### Added

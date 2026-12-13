@@ -144,7 +144,11 @@ the column and fails with an `IntegrityError` once one owner holds the same
 The key is two conditional unique constraints, one where `scope` is set and one
 where it is NULL, as `StoredInboxClaim`'s is. Django creates a conditional
 constraint only on a database with partial indexes, PostgreSQL and SQLite among
-them; on MySQL neither exists, so nothing there refuses a duplicate thread row.
+them.
+
+The app's migrations run on PostgreSQL and SQLite. On MySQL the first one,
+`0001_initial`, stops with a `TransactionManagementError`, so the app cannot be installed
+there: write your own store over [`ModelConversationStore`][django_spec_agents.ModelConversationStore].
 
 Over any other store, `ScopedConversationStore` partitions them without a migration:
 

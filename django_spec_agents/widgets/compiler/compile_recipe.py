@@ -27,6 +27,8 @@ from django_spec_agents.widgets.compiler.types.compiled_recipe import CompiledRe
 from django_spec_agents.widgets.compiler.types.evidence import Evidence
 from django_spec_agents.widgets.recipe.recipe_evaluator import RecipeEvaluator
 from django_spec_agents.widgets.recipe.resolve_parameters import resolve_parameters
+from django_spec_agents.widgets.recipe.types.most_calls import MOST_CALLS
+from django_spec_agents.widgets.recipe.types.most_paths import MOST_PATHS
 from django_spec_agents.widgets.recipe.types.parameter_kind import ParameterKind
 from django_spec_agents.widgets.recipe.types.recipe import Recipe
 from django_spec_agents.widgets.recipe.types.recipe_parameter import RecipeParameter
@@ -53,7 +55,7 @@ Paths
 the calls it reads and an expression. Bind a whole list, not its items.
 - Leave out what only the writer could say, such as a title. It keeps its saved value.
 - No pointer may be inside another, and none may be the whole of the data.
-- At most 32 paths, 8 different calls and 4,096 characters an expression.
+- At most {MOST_PATHS} paths, {MOST_CALLS} different calls and 4,096 characters an expression.
 
 Expressions are JSONata 2
 - A call's result is calls.<id> and a parameter is $params.<name>.

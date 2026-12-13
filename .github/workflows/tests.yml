@@ -259,6 +259,8 @@ jobs:
             tests/contrib/store/test_default_conversation_store.py \
             tests/contrib/store/test_default_conversation_store_messages.py \
             tests/contrib/store/management/commands/test_agent_store_strip_inline_bytes.py \
+            tests/contrib/store/test_default_step_store.py \
+            tests/contrib/store/management/commands/test_agent_store_prune_snapshots.py \
             tests/contrib/store/test_default_inbound_queue.py::test_two_connections_racing_for_one_inbox_one_wins \
             tests/contrib/store/test_default_run_store.py::test_two_connections_resuming_one_park_one_wins \
             tests/contrib/store/test_default_run_store_append.py \

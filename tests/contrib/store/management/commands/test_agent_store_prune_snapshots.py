@@ -8,9 +8,11 @@ import pytest
 from django.core.management import call_command
 from django.db import connection
 from django.db.models.signals import post_delete
+from django.test import override_settings
 from django.test.utils import CaptureQueriesContext
 
 from django_spec_agents.contrib.store.models import StoredSnapshot
+from tests.contrib.store.reads_elsewhere import ReadsElsewhere
 
 pytestmark = pytest.mark.django_db
 
@@ -88,6 +90,14 @@ def test_no_body_is_read_where_a_delete_signal_is_connected() -> None:
         post_delete.disconnect(listener)
 
     assert not any('"messages"' in query["sql"] for query in ran.captured_queries)
+
+
+def test_reads_the_database_it_deletes_from() -> None:
+    _seed()
+
+    with override_settings(DATABASE_ROUTERS=[ReadsElsewhere()]):
+        assert _run("--dry-run") == "Would delete 6 snapshot row(s).\n"
+        assert _run() == "Deleted 6 snapshot row(s).\n"
 
 
 def test_a_second_run_finds_nothing() -> None:

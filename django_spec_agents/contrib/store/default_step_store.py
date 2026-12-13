@@ -3,7 +3,7 @@ from __future__ import annotations
 from typing import cast
 
 from asgiref.sync import sync_to_async
-from django.db import transaction
+from django.db import router, transaction
 from django.http import HttpRequest
 from pydantic_ai.messages import ModelMessagesTypeAdapter
 from pydantic_ai_harness.step_persistence import (
@@ -226,7 +226,7 @@ class DefaultStepStore:
             conversation_id=snapshot.conversation_id,
             parent_run_id=snapshot.parent_run_id,
         )
-        with transaction.atomic():
+        with transaction.atomic(using=router.db_for_write(StoredSnapshot)):
             StoredSnapshot.objects.create(
                 owner_id=owner,
                 run_id=snapshot.run_id,

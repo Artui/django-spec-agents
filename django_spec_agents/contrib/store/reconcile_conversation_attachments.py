@@ -33,8 +33,9 @@ def reconcile_conversation_attachments(
     inside a conversation save, where an exception would lose the user's message.
     """
     quoted = _quoted_ids(messages)
+    attachments = StoredAttachment.objects.using(conversation._state.db)
     conversation.attachments.set(
-        StoredAttachment.objects.filter(owner_id=conversation.owner_id, attachment_id__in=quoted)
+        attachments.filter(owner_id=conversation.owner_id, attachment_id__in=quoted)
     )
 
 

@@ -8,6 +8,8 @@ import subprocess
 import sys
 from typing import Any
 
+import django
+
 ROOT = pathlib.Path(__file__).resolve().parents[3]
 migration = importlib.import_module("django_spec_agents.contrib.store.migrations.0001_initial")
 OLD_LABEL = "django_pydantic_agent_store"
@@ -123,9 +125,10 @@ def test_an_installed_store_comes_across_with_its_rows(tmp_path: pathlib.Path) -
     assert stale == (STALE_ON_POSTGRESQL if after["vendor"] == "postgresql" else set())
 
     like = _ran(_step(database, "alter"))
-    on_postgresql = after["vendor"] == "postgresql"
+    # Django before 5.2 drops the index and does not make it again for the new type.
+    made = after["vendor"] == "postgresql" and django.VERSION >= (5, 2)
     assert like == (
-        ["django_spec_agents_store_storedattachment_file_bb78a77a_like"] if on_postgresql else []
+        ["django_spec_agents_store_storedattachment_file_bb78a77a_like"] if made else []
     )
 
 

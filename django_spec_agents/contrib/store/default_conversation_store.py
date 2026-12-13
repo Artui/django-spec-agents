@@ -3,7 +3,7 @@ from __future__ import annotations
 from typing import Any
 
 from django.db import router, transaction
-from django.db.models import QuerySet
+from django.db.models import F, QuerySet
 from django.utils import timezone
 
 from django_spec_agents.contrib.store.models import (
@@ -126,14 +126,16 @@ class DefaultConversationStore(ModelConversationStore):
             reconcile_conversation_attachments(row, messages)
 
     def _remove(self, thread_id: str, owner_id: str | None) -> None:
-        """Delete the thread, and with it the attachments nothing else holds."""
         rows = self._thread_rows(thread_id, owner_id)
         referenced = list(
             StoredAttachment.objects.filter(conversations__in=rows)
             .distinct()
             .values_list("pk", flat=True)
         )
-        rows.delete()
+        with transaction.atomic(using=router.db_for_write(StoredConversation)):
+            # Waits for a save in progress, whose new message rows the delete would not see.
+            rows.update(updated_at=F("updated_at"))
+            rows.delete()
         delete_attachments(
             unreferenced_attachments(StoredAttachment.objects.filter(pk__in=referenced))
         )
@@ -188,7 +190,8 @@ class DefaultConversationStore(ModelConversationStore):
 
 
 def _message_rows(conversation: StoredConversation) -> QuerySet[StoredMessage]:
-    return StoredMessage.objects.filter(conversation=conversation)
+    """Its messages where it was read or written: a replica behind would mislead a save."""
+    return StoredMessage.objects.using(conversation._state.db).filter(conversation=conversation)
 
 
 def _write_messages(conversation: StoredConversation, messages: list[Any]) -> None:
@@ -199,7 +202,7 @@ def _write_messages(conversation: StoredConversation, messages: list[Any]) -> No
     start = next((i for i, d in enumerate(digests) if stored.get(i) != d), len(digests))
     if any(position >= start for position in stored):
         rows.filter(position__gte=start).only("pk").delete()
-    StoredMessage.objects.bulk_create(
+    rows.bulk_create(
         StoredMessage(conversation=conversation, position=i, body=messages[i], digest=digests[i])
         for i in range(start, len(messages))
     )

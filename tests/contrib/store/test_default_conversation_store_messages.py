@@ -8,12 +8,15 @@ import pytest
 from django.db import connection
 from django.db.models import QuerySet
 from django.db.models.signals import post_delete
+from django.test import override_settings
 from django.test.utils import CaptureQueriesContext
 
 from django_spec_agents.contrib.store import default_conversation_store
 from django_spec_agents.contrib.store.default_conversation_store import DefaultConversationStore
+from django_spec_agents.contrib.store.models import StoredConversation, StoredMessage
 from django_spec_agents.persistence.types.conversation import Conversation
 from django_spec_agents.persistence.types.thread_ref import ThreadRef
+from tests.contrib.store.reads_elsewhere import ReadsElsewhere
 
 TABLE = "django_spec_agents_store_storedmessage"
 
@@ -130,6 +133,42 @@ def test_a_message_whose_keys_come_in_another_order_is_unchanged() -> None:
     assert [sql.split()[0] for sql in ran if TABLE in sql] == ["SELECT"]
 
 
+def test_a_message_with_keys_of_two_types_is_saved_as_json_keeps_it() -> None:
+    _save([{"n": {"a": 1, 2: "b"}}])
+
+    ran = _save([{"n": {"a": 1, 2: "b"}}])
+
+    assert _stored() == [{"n": {"a": 1, "2": "b"}}]
+    assert [sql.split()[0] for sql in ran if TABLE in sql] == ["SELECT"]
+
+
+def test_messages_load_in_position_order() -> None:
+    row = StoredConversation.objects.create(owner_id="7", thread_id="t1")
+    for position in (2, 0, 1):
+        StoredMessage.objects.create(conversation=row, position=position, body=position)
+
+    assert _stored() == [0, 1, 2]
+
+
+def test_a_save_compares_with_the_database_it_writes_to() -> None:
+    _save(_messages("m1", "m2"))
+
+    with override_settings(DATABASE_ROUTERS=[ReadsElsewhere()]):
+        _save(_messages("m1", "m3"))
+
+    assert _stored() == _messages("m1", "m3")
+
+
+def test_a_save_updates_the_conversation_once() -> None:
+    first, later = _save(_messages("m1")), _save(_messages("m1", "m2"))
+
+    for ran, verbs in ((first, ["UPDATE", "SELECT", "INSERT"]), (later, ["UPDATE", "SELECT"])):
+        touching = [
+            sql.split()[0] for sql in ran if '_storedconversation"' in sql.split("WHERE")[0]
+        ]
+        assert touching == verbs
+
+
 def test_a_message_that_is_null_or_no_object_round_trips() -> None:
     messages = [None, "text", 7, {"content": "żółć", "n": [1.5, {}]}]
 
@@ -219,3 +258,41 @@ def test_two_saves_at_once_leave_the_last_ones_transcript_whole(
 
     assert (waited, failures) == (True, [])
     assert _stored() == _messages("m1", "m2", "x")
+
+
+@pytest.mark.skipif(connection.vendor != "postgresql", reason="SQLite serialises its writers")
+@pytest.mark.django_db(transaction=True)
+def test_a_delete_during_a_save_waits_and_removes_the_thread(
+    paused: tuple[threading.Event, threading.Event],
+) -> None:
+    reached, resume = paused
+    resume.set()
+    _save(_messages("m1"))
+    reached.clear()
+    resume.clear()
+    failures: list[BaseException] = []
+
+    def run(act: Callable[[], None]) -> None:
+        try:
+            act()
+        except BaseException as error:
+            failures.append(error)
+        finally:
+            connection.close()
+
+    store = DefaultConversationStore()
+    saved = Conversation("t1", _messages("m1", "m2"))
+    save = threading.Thread(target=run, args=(lambda: store._store(saved, "7"),))
+    remove = threading.Thread(target=run, args=(lambda: store._remove("t1", "7"),))
+    save.start()
+    assert reached.wait(timeout=10)
+    remove.start()
+    remove.join(timeout=0.5)
+    waited = remove.is_alive()
+    resume.set()
+    save.join()
+    remove.join()
+
+    assert (waited, failures) == (True, [])
+    assert store._fetch("t1", "7") is None
+    assert not StoredMessage.objects.exists()

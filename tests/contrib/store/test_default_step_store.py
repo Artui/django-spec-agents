@@ -5,8 +5,11 @@ from typing import Any
 
 import pytest
 from asgiref.sync import sync_to_async
+from django.db import connection, transaction
 from django.db.models import Model
+from django.db.models.signals import pre_delete
 from django.test import override_settings
+from django.test.utils import CaptureQueriesContext
 from pydantic_ai.messages import (
     ModelMessagesTypeAdapter,
     ModelRequest,
@@ -238,6 +241,11 @@ async def _save(
     await store.save_snapshot(snapshot)
 
 
+def _save_now(step: int) -> None:
+    """Save a complete snapshot of run ``r1`` in this thread."""
+    _store()._save_snapshot(ContinuableSnapshot(run_id="r1", step_index=step, messages=_messages()))
+
+
 async def _reads(store: DefaultStepStore, run_id: str = "r1") -> tuple[int | None, int | None]:
     plain = await store.latest_snapshot(run_id=run_id)
     including = await store.latest_snapshot(run_id=run_id, include_interrupted=True)
@@ -253,6 +261,57 @@ async def test_a_run_with_several_tool_steps_keeps_one_complete_snapshot() -> No
         await _save(store, "r1", step)
     assert await sync_to_async(_rows)() == [(3, "complete")]
     assert await _reads(store) == (3, 3)
+
+
+def test_a_snapshot_save_that_cannot_prune_stores_nothing() -> None:
+    _save_now(0)
+
+    def refuse(**kwargs: Any) -> None:
+        raise RuntimeError("no delete")
+
+    pre_delete.connect(refuse, sender=StoredSnapshot)
+    try:
+        with pytest.raises(RuntimeError, match="no delete"):
+            _save_now(1)
+    finally:
+        pre_delete.disconnect(refuse, sender=StoredSnapshot)
+
+    assert _rows() == [(0, "complete")]
+
+
+def test_a_snapshot_save_reads_no_messages() -> None:
+    _save_now(0)
+
+    def listener(**kwargs: Any) -> None: ...
+
+    pre_delete.connect(listener, sender=StoredSnapshot)
+    try:
+        with CaptureQueriesContext(connection) as ran:
+            _save_now(1)
+    finally:
+        pre_delete.disconnect(listener, sender=StoredSnapshot)
+
+    selects = [query["sql"] for query in ran if query["sql"].startswith("SELECT")]
+    assert selects
+    assert not any('"messages"' in sql for sql in selects)
+
+
+def test_a_snapshot_save_opens_its_transaction_where_it_writes(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    opened: list[str | None] = []
+    atomic = transaction.atomic
+
+    def recording(using: Any = None, **kwargs: Any) -> Any:
+        opened.append(using)
+        return atomic(using=using, **kwargs)
+
+    monkeypatch.setattr(
+        "django_spec_agents.contrib.store.default_step_store.transaction.atomic", recording
+    )
+    _save_now(0)
+
+    assert opened[0] == "default"
 
 
 async def test_a_complete_snapshot_supersedes_earlier_interrupted_ones() -> None:

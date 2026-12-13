@@ -4,6 +4,7 @@ from argparse import ArgumentParser
 from typing import Any
 
 from django.core.management.base import BaseCommand
+from django.db import router
 
 from django_spec_agents.contrib.store.models import StoredSnapshot
 from django_spec_agents.contrib.store.superseded_snapshots import superseded_snapshots
@@ -24,15 +25,15 @@ class Command(BaseCommand):
         )
 
     def handle(self, *args: Any, **options: Any) -> None:
-        superseded = superseded_snapshots(StoredSnapshot.objects.all())
+        # A replica behind would name the same rows again after they are deleted.
+        rows = StoredSnapshot.objects.using(router.db_for_write(StoredSnapshot))
+        superseded = superseded_snapshots(rows)
         if options["dry_run"]:
             self.stdout.write(f"Would delete {superseded.count()} snapshot row(s).")
             return
         deleted = 0
         while pks := list(superseded.values_list("pk", flat=True)[:_BATCH]):
-            # A delete signal makes Django load the rows: leave the bodies out.
-            rows = StoredSnapshot.objects.filter(pk__in=pks).only("pk")
-            deleted += rows.delete()[0]
+            deleted += rows.filter(pk__in=pks).only("pk").delete()[0]
         self.stdout.write(f"Deleted {deleted} snapshot row(s).")
 
 
