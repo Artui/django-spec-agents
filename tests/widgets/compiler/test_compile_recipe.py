@@ -411,7 +411,7 @@ async def test_a_cancelled_save_stays_cancelled_and_is_still_audited() -> None:
     assert [(event.success, event.error) for event in audit.events] == [(False, "interrupted")]
 
 
-async def test_one_audit_line_says_what_the_save_cost_and_no_value() -> None:
+async def test_one_audit_line_says_what_the_save_cost_and_counts_the_paths() -> None:
     audit = CapturingAuditLogger()
     deps = AgentDeps(user="saver", ip_address="203.0.113.9")
 
@@ -425,9 +425,10 @@ async def test_one_audit_line_says_what_the_save_cost_and_no_value() -> None:
         "drafts": 1,
         "input_tokens": compiled.input_tokens,
         "output_tokens": compiled.output_tokens,
-        "bound": ["/total"],
-        "frozen": ["/open", "/title"],
+        "bound": 1,
+        "frozen": 2,
     }
+    assert "/total" not in event.arguments_repr and "/title" not in event.arguments_repr
     assert compiled.output_tokens > 0
     assert (event.tool_name, event.started_by) == ("widget.compile", "widget")
     assert (event.success, event.error) == (True, None)

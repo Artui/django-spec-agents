@@ -10,7 +10,7 @@ class CompileStatus(StrEnum):
     - `drafts_spent`: the last draft allowed still failed somewhere.
     - `timed_out`: the time ran out.
     - `model_failed`: the model could not be built, or its provider failed.
-    - `unavailable`: no child process could start to check a draft.
+    - `unavailable`: no child process could start to check a draft, or none was free in time.
     - `no_calls`: no tool call a refresh may make, or no data that a pointer can name. No
       model was asked.
 

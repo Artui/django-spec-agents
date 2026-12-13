@@ -113,7 +113,8 @@ async def compile_recipe(
     The model, the tries and the probe have `timeout` seconds together. When they pass, what was
     proven is bound and the rest is frozen. One evaluation may still be running in a thread,
     for at most the evaluator's own timeout. A model that fails never raises: `status` says why
-    paths are frozen. One `AuditEvent` named `widget.compile` records the cost and the paths.
+    paths are frozen. One `AuditEvent` named `widget.compile` records the cost and how many
+    paths are bound and frozen, never a pointer, since a key of the data is data.
 
     Raises `ValueError` for a timezone that does not exist.
     """
@@ -263,14 +264,14 @@ def _name(model: Model | str) -> str:
 
 
 def _details(compiled: CompiledRecipe) -> dict[str, Any]:
-    """The save's audit line: what it cost and which paths refresh, never a value."""
+    """The save's audit line: what it cost and how many paths are bound and frozen."""
     return {
         "model": compiled.model,
         "drafts": compiled.drafts,
         "input_tokens": compiled.input_tokens,
         "output_tokens": compiled.output_tokens,
-        "bound": compiled.bound,
-        "frozen": compiled.frozen,
+        "bound": len(compiled.bound),
+        "frozen": len(compiled.frozen),
     }
 
 
