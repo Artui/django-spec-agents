@@ -93,6 +93,37 @@ def test_content_that_breaks_a_rule_is_refused_by_a_plain_save(
     assert not TeamWidget.objects.exists()
 
 
+CALL = {"id": "orders", "tool": "list_orders", "toolset": "specs", "side": "server"}
+READS = {"calls": ["orders"], "expr": "$count(calls.orders)"}
+
+
+@pytest.mark.parametrize("scope", ["personal", "shared"])
+@pytest.mark.parametrize(
+    "path",
+    [
+        {"calls": [], "expr": "$count(calls.orders)"},
+        {"calls": ["orders"], "expr": "48210"},
+        {"calls": [], "expr": "48210"},
+    ],
+)
+def test_a_path_that_reads_no_call_is_refused_to_be_bound(
+    member: AbstractBaseUser, scope: str, path: dict[str, Any]
+) -> None:
+    held = {"format": "widget-recipe", "version": 1, "language": "jsonata-2"}
+    held |= {"timezone": "Europe/London", "calls": [CALL], "frozen": []}
+    stored = held | {"paths": {"/total": path, "/note": READS}}
+
+    with pytest.raises(InvalidWidgetError) as refused:
+        _widget(member, scope=scope, recipe=stored).save()
+
+    assert refused.value.field == "recipe"
+    assert "reads no call, so freeze it instead" in str(refused.value)
+    assert '"/total"' in str(refused.value)
+    assert not TeamWidget.objects.exists()
+    both = stored | {"paths": {"/total": READS, "/note": READS}}
+    _widget(member, scope=scope, recipe=both).save()
+
+
 def test_no_refusal_quotes_what_the_widget_holds(member: AbstractBaseUser) -> None:
     broken = dump_recipe(recipe("/total")) | {"timezone": "secret place"}
 
@@ -187,3 +218,69 @@ def test_the_stored_mode_is_read_past_a_manager_that_hides_rows(
 
     with pytest.raises(InvalidWidgetError, match="mode cannot change"):
         widget.save()
+
+
+def _stale(member: AbstractBaseUser, **changes: Any) -> tuple[TeamWidget, TeamWidget]:
+    """A widget saved personal with `/note` frozen, and a copy in memory with `changes`."""
+    _widget(member).save()
+    stale = TeamWidget.objects.get()
+    for name, value in changes.items():
+        setattr(stale, name, value)
+    return stale, TeamWidget.objects.get()
+
+
+def test_a_partial_save_checks_what_the_row_will_hold(member: AbstractBaseUser) -> None:
+    unfrozen = dump_recipe(recipe("/total", "/note"))
+    stale, _ = _stale(member, recipe=unfrozen, scope="shared")
+
+    with pytest.raises(InvalidWidgetError, match='cannot freeze "/note"'):
+        stale.save(update_fields=["scope"])
+
+    assert TeamWidget.objects.get().scope == "personal"
+
+
+def test_a_partial_save_does_not_read_a_field_it_leaves_out_from_memory(
+    member: AbstractBaseUser,
+) -> None:
+    unfrozen = dump_recipe(recipe("/total", "/note"))
+    _widget(member, recipe=unfrozen).save()
+    stale = TeamWidget.objects.get()
+    stale.recipe, stale.scope = None, "shared"
+
+    stale.save(update_fields=["scope"])
+
+    assert TeamWidget.objects.get().scope == "shared"
+    assert TeamWidget.objects.get().get_recipe() == recipe("/total", "/note")
+
+
+def test_a_save_naming_every_checked_field_checks_what_is_in_memory(
+    member: AbstractBaseUser,
+) -> None:
+    unfrozen = dump_recipe(recipe("/total", "/note"))
+    stale, _ = _stale(member, recipe=unfrozen, scope="shared")
+    every = ["scope", "mode", "operations", "catalog_id", "recipe"]
+
+    stale.save(update_fields=every)
+
+    assert TeamWidget.objects.get().scope == "shared"
+    stale.recipe = None
+    with pytest.raises(InvalidWidgetError, match="needs a recipe"):
+        stale.save(update_fields=every)
+
+
+def test_a_partial_save_checks_the_fields_it_names_from_memory(member: AbstractBaseUser) -> None:
+    stale, _ = _stale(member, recipe=None)
+
+    with pytest.raises(InvalidWidgetError, match="needs a recipe"):
+        stale.save(update_fields=["recipe", "scope"])
+
+
+def test_a_partial_save_reads_the_stored_row_once(
+    member: AbstractBaseUser, django_assert_num_queries: Any
+) -> None:
+    _widget(member, recipe=dump_recipe(recipe("/total", "/note"))).save()
+    stale = TeamWidget.objects.get()
+    stale.scope = "shared"
+
+    with django_assert_num_queries(2):
+        stale.save(update_fields=["scope"])

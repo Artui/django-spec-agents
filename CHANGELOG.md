@@ -12,9 +12,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **A widget can be stored, with a policy for who sees and saves it** (`AbstractWidget`,
   `AbstractWidgetPin`, `WidgetPolicy` and `save_widget`, under `django_spec_agents.widgets`).
   A live widget is computed again for each viewer; a snapshot stays as it was saved. A live
-  widget is refused while its recipe leaves any of its data neither computed nor frozen, and
-  a shared one may freeze nothing, so nobody is shown what another person's call returned. A
-  snapshot cannot be shared until your policy allows it.
+  widget is refused while its recipe leaves any of its data neither computed nor frozen or
+  binds a path that reads no call, and a shared one may freeze nothing. An expression can
+  still hold a constant, and the checks cannot prove there is none, so review a recipe before
+  it is shared. A snapshot cannot be shared until your policy allows it. Saving again judges
+  the row as stored now, locked until the save ends, and refuses one that is gone.
 - **`compile_recipe` writes a widget's recipe from the chat that drew it**
   (`widgets.compiler`). A model you name writes the expressions, and the server runs each
   draft on the results the chat stored. A path is bound only if it gives the saved data

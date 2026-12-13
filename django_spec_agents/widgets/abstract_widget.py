@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import copy
 from collections.abc import Sequence
 from typing import Any, Self
 
@@ -8,7 +9,7 @@ from django.db import models
 from django.utils import timezone
 
 from django_spec_agents.widgets.invalid_widget_error import InvalidWidgetError
-from django_spec_agents.widgets.recipe import Recipe, RecipeError, parse_recipe
+from django_spec_agents.widgets.recipe import Recipe, RecipeError, RecipePath, parse_recipe
 from django_spec_agents.widgets.types.widget_mode import WidgetMode
 from django_spec_agents.widgets.types.widget_policy import WidgetPolicy
 from django_spec_agents.widgets.types.widget_scope import WidgetScope
@@ -58,32 +59,43 @@ class AbstractWidget(models.Model):
     def save(self, *args: Any, **kwargs: Any) -> None:
         """Save, raising `InvalidWidgetError` for content that breaks its mode's or scope's rules.
 
-        A save whose `update_fields` names none of that content is not checked, so a widget
+        A save whose `update_fields` names some of that content checks what the row will hold,
+        the rest read from the stored row. One that names none is not checked, so a widget
         whose recipe this release no longer reads can still be renamed.
         """
         update_fields = kwargs.get("update_fields")
-        if update_fields is None or not _CHECKED.isdisjoint(update_fields):
-            self._check_content()
+        named = _CHECKED if update_fields is None else _CHECKED.intersection(update_fields)
+        if named:
+            self._check_content(named)
         super().save(*args, **kwargs)
 
-    def _check_content(self) -> None:
+    def _check_content(self, named: frozenset[str]) -> None:
+        stored = self._stored(named)
+        held = copy.copy(self)
+        for field, value in (stored or {}).items():
+            if field not in named:
+                setattr(held, field, value)
+        held._check(None if stored is None else stored["mode"])
+
+    def _stored(self, named: frozenset[str]) -> dict[str, Any] | None:
+        """The stored row's mode and every checked field `named` leaves out, in one read."""
+        if self._state.adding:
+            return None
+        rows = type(self)._base_manager.using(self._state.db).filter(pk=self.pk)
+        return rows.values("mode", *(_CHECKED - named)).first()
+
+    def _check(self, stored_mode: str | None) -> None:
         if self.scope not in list(WidgetScope):
             raise InvalidWidgetError("The scope is personal or shared.", field="scope")
         if self.mode not in list(WidgetMode):
             raise InvalidWidgetError("The mode is live or snapshot.", field="mode")
-        if self._stored_mode() not in (None, self.mode):
+        if stored_mode not in (None, self.mode):
             raise InvalidWidgetError("A saved widget's mode cannot change.", field="mode")
         _check_surface(self.operations, self.catalog_id)
         if self.mode == WidgetMode.LIVE:
             self._check_live()
         elif self.recipe is not None:
             raise InvalidWidgetError("A snapshot has no recipe.", field="recipe")
-
-    def _stored_mode(self) -> str | None:
-        if self._state.adding:
-            return None
-        rows = type(self)._base_manager.using(self._state.db).filter(pk=self.pk)
-        return rows.values_list("mode", flat=True).first()
 
     def _check_live(self) -> None:
         """A value under no pointer would reach every viewer as the saver saw it."""
@@ -93,6 +105,11 @@ class AbstractWidget(models.Model):
             raise InvalidWidgetError(f"The recipe is {error.code}.", field="recipe") from error
         if recipe is None:
             raise InvalidWidgetError("A live widget needs a recipe.", field="recipe")
+        if blind := [at for at, path in recipe.paths.items() if _reads_no_call(path)]:
+            raise InvalidWidgetError(
+                f"The recipe path {_named(blind)} reads no call, so freeze it instead.",
+                field="recipe",
+            )
         pointers = [*recipe.paths, *recipe.frozen]
         if uncovered := uncovered_pointers(widget_data(self.operations), pointers):
             raise InvalidWidgetError(
@@ -116,6 +133,11 @@ def _check_surface(operations: Any, catalog_id: str) -> None:
         raise InvalidWidgetError("A widget is one surface.", field="operations")
     if not catalog_id or created[0].get("catalogId") != catalog_id:
         raise InvalidWidgetError("The surface names another catalog.", field="catalog_id")
+
+
+def _reads_no_call(path: RecipePath) -> bool:
+    """A path that names no call or whose expression never reads `calls` holds a constant."""
+    return not path.calls or "calls" not in path.expr
 
 
 def _is_known(operation: Any) -> bool:
