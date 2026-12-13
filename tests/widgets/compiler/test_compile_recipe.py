@@ -419,7 +419,6 @@ async def test_one_audit_line_says_what_the_save_cost_and_no_value() -> None:
     [event] = audit.events
     assert json.loads(event.arguments_repr) == {
         "model": "scripted",
-        "status": "complete",
         "drafts": 1,
         "input_tokens": compiled.input_tokens,
         "output_tokens": compiled.output_tokens,

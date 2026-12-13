@@ -1,12 +1,14 @@
 from __future__ import annotations
 
 import asyncio
+import json
 import logging
 import time
 import traceback
 from collections.abc import Collection, Iterable, Sequence
 from dataclasses import replace
 from typing import Any
+from zoneinfo import ZoneInfo
 
 from pydantic_ai import Agent, ToolOutput, UsageLimitExceeded
 from pydantic_ai.messages import ModelMessage
@@ -18,19 +20,23 @@ from django_spec_agents.policy.audit.types.audit_event import AuditEvent
 from django_spec_agents.policy.audit.types.audit_logger import AuditLogger
 from django_spec_agents.policy.audit.utils import arguments_repr
 from django_spec_agents.policy.guard.tool_guard import ToolGuard
-from django_spec_agents.widgets.compiler.build_prompt import build_prompt
 from django_spec_agents.widgets.compiler.draft_trials import DraftTrials
 from django_spec_agents.widgets.compiler.gather_evidence import gather_evidence
 from django_spec_agents.widgets.compiler.types.compile_status import CompileStatus
 from django_spec_agents.widgets.compiler.types.compiled_recipe import CompiledRecipe
+from django_spec_agents.widgets.compiler.types.evidence import Evidence
 from django_spec_agents.widgets.recipe.recipe_evaluator import RecipeEvaluator
+from django_spec_agents.widgets.recipe.resolve_parameters import resolve_parameters
+from django_spec_agents.widgets.recipe.types.parameter_kind import ParameterKind
 from django_spec_agents.widgets.recipe.types.recipe import Recipe
+from django_spec_agents.widgets.recipe.types.recipe_parameter import RecipeParameter
 from django_spec_agents.widgets.replay_tool_call import _STARTED_BY, _record
 from django_spec_agents.widgets.uncovered_pointers import uncovered_pointers
 
 logger = logging.getLogger(__name__)
 _TOOL_NAME = "widget.compile"
 _DRAFTS = 3
+_ASK_CHARS = 2_000
 # Out of the way of the request limit: one answer with several wrong drafts spends several.
 _RETRIES = 100
 _INSTRUCTIONS = f"""\
@@ -139,8 +145,7 @@ async def compile_recipe(
                     trials = DraftTrials(
                         evaluator, evidence, data, blank=blank, deadline=deadline, allowed=_DRAFTS
                     )
-                    prompt = build_prompt(evidence, data, blank=blank)
-                    status = await _draft(model, trials, prompt, usage)
+                    status = await _draft(model, trials, _prompt(evidence, data, blank), usage)
         error = None if status is CompileStatus.COMPLETE else str(status)
     except TimeoutError:
         status = CompileStatus.TIMED_OUT
@@ -176,6 +181,48 @@ def _has_pointers(data: Any) -> bool:
         and bool(data)
         and not (isinstance(data, dict) and "" in data)
     )
+
+
+def _prompt(evidence: Evidence, data: Any, blank: Recipe) -> str:
+    """What the model reads of one chat: the ask, the date it was, the calls and the data."""
+    calls = "\n".join(
+        _json(
+            {
+                "id": call.id,
+                "tool": call.tool,
+                "arguments": call.arguments,
+                "result": evidence.results[call.id],
+            }
+        )
+        for call in evidence.calls
+    )
+    return "\n\n".join(
+        [
+            f"The person asked:\n{evidence.ask[:_ASK_CHARS]}",
+            _dates(evidence, blank),
+            f"The calls, one a line:\n{calls}",
+            f"The widget's data:\n{_json(data)}",
+        ]
+    )
+
+
+def _dates(evidence: Evidence, blank: Recipe) -> str:
+    """Every parameter's value in the chat, so that the model can tell which literal it was."""
+    if evidence.rendered_at is None:
+        return "The date of the chat is not known, so use no parameter."
+    kinds = [kind for kind in ParameterKind if kind is not ParameterKind.DAYS_AGO]
+    recipe = replace(blank, parameters={kind: RecipeParameter(kind=kind) for kind in kinds})
+    values = resolve_parameters(recipe, at=evidence.rendered_at)
+    weekday = evidence.rendered_at.astimezone(ZoneInfo(blank.timezone)).strftime("%A")
+    listed = "\n".join(f"{kind} = {value}" for kind, value in values.items())
+    return (
+        f"Parameters had these values in the chat, a {weekday} in {blank.timezone}:\n{listed}\n"
+        "days_ago = today less n days"
+    )
+
+
+def _json(value: Any) -> str:
+    return json.dumps(value, ensure_ascii=False, separators=(",", ":"))
 
 
 async def _draft(
@@ -219,7 +266,6 @@ def _details(compiled: CompiledRecipe) -> dict[str, Any]:
     """The save's audit line: what it cost and which paths refresh, never a value."""
     return {
         "model": compiled.model,
-        "status": compiled.status,
         "drafts": compiled.drafts,
         "input_tokens": compiled.input_tokens,
         "output_tokens": compiled.output_tokens,
