@@ -1,0 +1,16 @@
+{
+  "cases": [
+    {"name": "review 398 chars", "expr": "( $a0 := 'xxxxxxxxxxxxxxxx'; $a1 := $a0 & $a0; $a2 := $a1 & $a1; $a3 := $a2 & $a2; $a4 := $a3 & $a3; $a5 := $a4 & $a4; $a6 := $a5 & $a5; $a7 := $a6 & $a6; $a8 := $a7 & $a7; $a9 := $a8 & $a8; $a10 := $a9 & $a9; $a11 := $a10 & $a10; $a12 := $a11 & $a11; $a13 := $a12 & $a12; $a14 := $a13 & $a13; $a15 := $a14 & $a14; $a16 := $a15 & $a15; $a17 := $a16 & $a16; $count([1..10000].($a17 & $string($))) )", "nested_rows": null, "error": "out_of_memory"},
+    {"name": "$map ending in $uppercase", "expr": "( $a0 := 'xxxxxxxxxxxxxxxx'; $a1 := $a0 & $a0; $a2 := $a1 & $a1; $a3 := $a2 & $a2; $a4 := $a3 & $a3; $a5 := $a4 & $a4; $a6 := $a5 & $a5; $a7 := $a6 & $a6; $a8 := $a7 & $a7; $a9 := $a8 & $a8; $a10 := $a9 & $a9; $a11 := $a10 & $a10; $a12 := $a11 & $a11; $a13 := $a12 & $a12; $a14 := $a13 & $a13; $a15 := $a14 & $a14; $a16 := $a15 & $a15; $a17 := $a16 & $a16; $count($map([1..10000], function($i){ $uppercase($a17) })) )", "nested_rows": null, "error": "out_of_memory"},
+    {"name": "$map ending in $join", "expr": "( $a0 := 'xxxxxxxxxxxxxxxx'; $a1 := $a0 & $a0; $a2 := $a1 & $a1; $a3 := $a2 & $a2; $a4 := $a3 & $a3; $a5 := $a4 & $a4; $a6 := $a5 & $a5; $a7 := $a6 & $a6; $a8 := $a7 & $a7; $a9 := $a8 & $a8; $a10 := $a9 & $a9; $a11 := $a10 & $a10; $a12 := $a11 & $a11; $a13 := $a12 & $a12; $a14 := $a13 & $a13; $a15 := $a14 & $a14; $a16 := $a15 & $a15; $a17 := $a16 & $a16; $count($map([1..10000], function($i){ $join([$a15, $string($i)]) })) )", "nested_rows": null, "error": "out_of_memory"},
+    {"name": "$string of a list 1,800 deep", "expr": "( $f := function($n, $x){ $n = 0 ? $x : $f($n - 1, [[$x]]) }; $length($string($f(900, [1..50]), true)) )", "nested_rows": null, "error": null},
+    {"name": "$distinct, 10,000 nested rows", "expr": "$count($distinct(calls.r))", "nested_rows": [10000, 40], "error": "timeout"},
+    {"name": "$distinct, no data", "expr": "$count($distinct([1..10000].{'z': {'a':{'b':{'c':[1000..1010]}}}, 'id': $}))", "nested_rows": null, "error": "timeout"},
+    {"name": "endless recursion", "expr": "( $f := function($n){ $f($n + 1) }; $f(0) )", "nested_rows": null, "error": "timeout"},
+    {"name": "deep recursion, not in tail position", "expr": "( $f := function($n){ 1 + $f($n + 1) }; $f(0) )", "nested_rows": null, "error": "too_deep"},
+    {"name": "cross product", "expr": "$count([1..10000].([1..10000].($ * 2)))", "nested_rows": null, "error": "timeout"},
+    {"name": "regex backtracking", "expr": "$match('aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa!', /^(a+)+$/)", "nested_rows": null, "error": "timeout"},
+    {"name": "an answer 1,200 deep", "expr": "( $f := function($n,$x){ $n = 0 ? $x : $f($n - 1, {'a':{'a':$x}}) }; $f(600, [1]) )", "nested_rows": null, "error": "too_deep"},
+    {"name": "$pad", "expr": "$length($pad('x', 2000000000))", "nested_rows": null, "error": "out_of_memory"}
+  ]
+}

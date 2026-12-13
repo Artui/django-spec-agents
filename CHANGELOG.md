@@ -7,6 +7,30 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.44.0] — 2026-12-13
+
+### Added
+
+- **A widget's recipe computes its data again with no model** (`widgets.recipe`). A recipe
+  is a JSON document (`widget-recipe` version 1, with `parse_recipe`, `dump_recipe` and
+  `recipe_schema`) that holds the calls to replay, parameters such as `month_start` dated in
+  the recipe's own timezone, and a JSONata 2 expression for each place in the widget's data.
+  `resolve_arguments` and `resolve_parameters` date it at an instant you pass.
+- **`RecipeEvaluator` runs those expressions in a child process under hard limits**: 256 MB
+  of address space, 2 s of CPU, 5 s in all and two children at once. A path that fails says
+  why in a `RecipeErrorCode`, and one that ends the child costs only itself and the paths
+  after it. Where no child can start, every path is `unavailable`: nothing is evaluated in
+  the web process. It is for Linux; macOS has no memory limit, so use it there for
+  development only, and Windows is unsupported. `$now()` and `$millis()` answer the instant
+  you pass, so an answer can be computed again; `$random`, `$shuffle` and `$eval` are refused.
+- **`probe_shape` finds a recipe that will not keep its shape**: it runs the recipe again on
+  no rows, on each row alone and on doubled rows. `same_value` compares an answer with the
+  saved one. See [Saved widgets](https://artui.github.io/django-spec-agents/widgets/).
+
+### Changed
+
+- **`jsonata-python>=0.7.2` is a new core dependency.** Only the child process imports it.
+
 ## [0.43.0] — 2026-12-12
 
 ### Added
@@ -2245,7 +2269,8 @@ starts at [Moving from the old packages](https://artui.github.io/django-spec-age
   and `UrlKwarg` from `rest_framework_services`; the `spec_tools.types` modules for
   them are gone.
 
-[Unreleased]: https://github.com/Artui/django-spec-agents/compare/v0.43.0...HEAD
+[Unreleased]: https://github.com/Artui/django-spec-agents/compare/v0.44.0...HEAD
+[0.44.0]: https://github.com/Artui/django-spec-agents/compare/v0.43.0...v0.44.0
 [0.43.0]: https://github.com/Artui/django-spec-agents/compare/v0.42.0...v0.43.0
 [0.42.0]: https://github.com/Artui/django-spec-agents/compare/v0.41.0...v0.42.0
 [0.41.0]: https://github.com/Artui/django-spec-agents/compare/v0.40.0...v0.41.0

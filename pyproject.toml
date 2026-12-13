@@ -53,6 +53,10 @@ dependencies = [
     "pydantic>=2.12",
     # pydantic refuses typing.TypedDict below Python 3.12; the floor is pydantic 2.12's.
     "typing-extensions>=4.14.1",
+    # Evaluates a saved widget's recipe. Only ``widgets/recipe/recipe_child.py`` imports it,
+    # in a process of its own, because the import raises the recursion limit to 10,000.
+    # 0.7.2 is the release the recipe fixtures were measured with.
+    "jsonata-python>=0.7.2",
 ]
 
 [project.optional-dependencies]
@@ -204,7 +208,7 @@ docs = [
 [tool.pytest.ini_options]
 DJANGO_SETTINGS_MODULE = "tests.conftest_settings"
 asyncio_mode = "auto"
-addopts = "--cov=django_spec_agents --cov-report=term-missing --cov-fail-under=100"
+addopts = "--cov=django_spec_agents --cov-report=term-missing --cov-fail-under=100 -rfEs"
 testpaths = ["tests"]
 # django-spec-mcp warns when a tool is registered with no description. Bridge
 # fixtures register one deliberately, to cover the no-description path, so the
@@ -298,7 +302,7 @@ root = ["./django_spec_agents"]
 # django_spec_agents/version.py and promotes the CHANGELOG [Unreleased] block
 # under a new dated heading.
 [tool.bumpversion]
-current_version = "0.43.0"
+current_version = "0.44.0"
 allow_dirty = false
 commit = false
 tag = false
