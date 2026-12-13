@@ -120,6 +120,12 @@ async def test_a_path_that_writes_the_data_out_is_refused(expr: str) -> None:
     assert list(trials.best.paths) == ["/none"]
 
 
+async def test_a_whole_number_is_a_copy_however_the_data_spells_it() -> None:
+    told = await _Trials(data={"total": 42.0}).told({"/total": "($c := calls; 42)"})
+
+    assert "/total: it repeats the data whatever the calls answer." in told
+
+
 async def test_a_constant_the_calls_chose_is_no_copy() -> None:
     late = "$count(calls.c1[n > 50]) = 0 ? 'Nothing is late' : 'Some are late'"
     blue = "[calls.c1[who = 'Blue Harbour' or n = 1].{'who': who, 'n': n}]"
@@ -131,15 +137,11 @@ async def test_a_constant_the_calls_chose_is_no_copy() -> None:
 
 async def test_a_draft_reads_eight_calls_at_most() -> None:
     trials, eight = _Trials(), [f"c{number}" for number in range(1, 9)]
-    written = draft({"/rows": ROWS_EXPR}, calls=eight)
-    ninth = draft({"/total": "$sum([calls.c9.n])"}, calls=["c9"])
-    written["paths"] += ninth["paths"]
+    ninth = ("$sum([calls.c9.n])", ["c9"])
 
-    told = await trials.told({})
-    assert told == ""
-    ctx = RunContext(deps=None, model=TestModel(), usage=RunUsage(requests=2), run_step=2)
-    with pytest.raises(ModelRetry, match="/total: the draft reads over 8 calls with it"):
-        await trials.try_recipe(ctx, TypeAdapter(RecipeDraft).validate_python(written))
+    told = await trials.told({"/rows": (ROWS_EXPR, eight), "/total": ninth})
+
+    assert "/total: the draft reads over 8 calls with it" in told
     assert [call.id for call in trials.best.calls] == eight
 
 
@@ -177,7 +179,7 @@ async def test_only_the_calls_and_parameters_a_proven_path_needs_are_kept() -> N
     await trials.told(
         {
             "/total": TOTAL,
-            "/note": "$params.late & calls.c2[0].who",
+            "/note": ("$params.late & calls.c2[0].who", ["c2"]),
             "/none": "[calls.c1[$params.day = '']]",
         },
         calls=["c1"],
@@ -260,6 +262,16 @@ async def test_a_message_is_bounded_whatever_the_data_holds() -> None:
     assert len(told) < 6_200
 
 
+async def test_the_list_of_proven_paths_is_bounded_too() -> None:
+    data = {f"{number}-{'k' * 600}": "Blue Harbour" for number in range(31)}
+    trials = _Trials(data=data)
+
+    guarded = "$count(calls.c1) = 0 ? null : calls.c1[0].who"
+    told = await trials.told({**{f"/{key}": guarded for key in data}, "/no": "calls"})
+    assert len(trials.best.paths) == 31
+    assert len(told) < 6_200
+
+
 async def test_the_best_draft_is_the_one_that_fills_the_most_values() -> None:
     trials = _Trials()
 
@@ -304,6 +316,8 @@ class _Scripted(RecipeEvaluator):
     def __init__(self, monkeypatch: pytest.MonkeyPatch, fails_on_run: int = 0) -> None:
         super().__init__()
         self.ran: list[list[str]] = []
+        self.at: set[datetime.datetime] = set()
+        self.read: set[str] = set()
         self._fails_on_run = fails_on_run
         monkeypatch.setattr(time, "monotonic", lambda: float(len(self.ran)))
 
@@ -311,6 +325,8 @@ class _Scripted(RecipeEvaluator):
         self, recipe: Recipe, results: Mapping[str, Any], *, at: datetime.datetime
     ) -> dict[str, PathOutcome]:
         self.ran.append(list(recipe.paths))
+        self.at.add(at)
+        self.read |= results.keys()
         outcomes = {p: PathOutcome(value=DATA[p.removeprefix("/")]) for p in recipe.paths}
         for number, (pointer, path) in enumerate(recipe.paths.items()):
             if "killer" in path.expr:
@@ -347,7 +363,7 @@ async def test_the_probe_gets_only_the_time_that_is_left(monkeypatch: pytest.Mon
 
     assert len(evaluator.ran) == 3
     assert "/total: With row 2 alone it gives no answer: the deadline passed" in told
-    assert trials.best.paths == {}
+    assert (trials.best.paths, evaluator.at, evaluator.read) == ({}, {RENDERED}, {"c1"})
 
 
 @pytest.mark.parametrize("run", [1, 2])

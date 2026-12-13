@@ -56,15 +56,16 @@ def _uncalled() -> None:
 
 
 def draft(
-    paths: dict[str, str],
+    paths: dict[str, str | tuple[str, list[str]]],
     *,
     calls: Sequence[str] = ("c1",),
     parameters: dict[str, Any] | None = None,
     arguments: Iterable[tuple[str, str, str]] = (),
 ) -> dict[str, Any]:
-    """The arguments of one `try_recipe`, every path reading every one of `calls`."""
+    """The arguments of one `try_recipe`; a path that names no calls reads all of `calls`."""
+    read = {p: path if isinstance(path, tuple) else (path, calls) for p, path in paths.items()}
     return {
-        "paths": [{"pointer": p, "calls": list(calls), "expr": expr} for p, expr in paths.items()],
+        "paths": [{"pointer": p, "calls": ids, "expr": expr} for p, (expr, ids) in read.items()],
         "parameters": [{"name": n, "value": value} for n, value in (parameters or {}).items()],
         "arguments": [{"call": c, "argument": a, "parameter": p} for c, a, p in arguments],
     }

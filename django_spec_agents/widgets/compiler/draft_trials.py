@@ -89,19 +89,20 @@ class DraftTrials:
     def _judge(self, recipe: Recipe) -> tuple[Recipe, list[str]]:
         """The recipe with its proven paths alone, and the fault of each other; runs in a thread."""
         saved = {pointer: self._saved(pointer) for pointer in recipe.paths}
+        results = {call.id: self._evidence.results[call.id] for call in recipe.calls}
         faults: dict[str, str] = {}
-        for pointer, outcome in self._evaluate(recipe, self._evidence.results).items():
+        for pointer, outcome in self._evaluate(recipe, results).items():
             if outcome.error is not None:
                 faults[pointer] = f"{pointer}: no answer: {outcome.error}"
             elif lines := list(islice(_differences(saved[pointer], outcome.value), _DIFFERENCES)):
                 faults[pointer] = f"{pointer}: " + "; ".join(lines)
-        for pointer in self._copied(narrow_recipe(recipe, saved.keys() - faults), saved):
+        for pointer in self._copied(narrow_recipe(recipe, saved.keys() - faults), results, saved):
             faults[pointer] = f"{pointer}: it repeats the data whatever the calls answer."
         reproduced = narrow_recipe(recipe, saved.keys() - faults)
         issues = probe_shape(
             self._evaluator,
             reproduced,
-            self._evidence.results,
+            results,
             saved,
             at=self._at,
             deadline=self._deadline,
@@ -123,9 +124,10 @@ class DraftTrials:
             paths = {p: paths[p] for p, code in codes.items() if code is RecipeErrorCode.NOT_RUN}
         return outcomes
 
-    def _copied(self, recipe: Recipe, saved: Mapping[str, Any]) -> list[str]:
-        """The paths that write the saved data out, and so answer it with every result gone."""
-        results = self._evidence.results
+    def _copied(
+        self, recipe: Recipe, results: Mapping[str, Any], saved: Mapping[str, Any]
+    ) -> list[str]:
+        """The paths that write the saved data out, so still answer it when every call is null."""
         suspects = []
         for pointer, path in recipe.paths.items():
             seen = set().union(*(telling_leaves(results[call]) for call in path.calls))
@@ -138,7 +140,7 @@ class DraftTrials:
         return [
             pointer
             for pointer, outcome in outcomes.items()
-            if outcome.error is None and same_value(outcome.value, saved[pointer])
+            if same_value(outcome.value, saved[pointer])
         ]
 
 

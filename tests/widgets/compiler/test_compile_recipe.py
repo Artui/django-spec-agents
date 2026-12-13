@@ -212,12 +212,12 @@ async def test_a_third_draft_of_the_wrong_shape_ends_the_run_quietly(
 
 async def test_one_answer_is_one_draft() -> None:
     wrong, right = draft({"/total": "$count(calls.c1)"}), draft({"/total": TOTAL})
-    writer = Writer([wrong, right], right)
+    writer = Writer([wrong, right, {"paths": 4}], [wrong, {"paths": 4}], right)
 
     compiled = await _compile(writer)
 
     assert "Send one draft at a time" in writer.told(1)
-    assert (compiled.drafts, compiled.status) == (2, CompileStatus.COMPLETE)
+    assert (compiled.drafts, compiled.status) == (3, CompileStatus.COMPLETE)
 
 
 async def test_a_provider_that_fails_keeps_what_was_proven_and_logs_no_data(
@@ -396,16 +396,13 @@ async def test_the_time_limit_is_the_one_asked_for(monkeypatch: pytest.MonkeyPat
 
 
 async def test_a_cancelled_save_stays_cancelled_and_is_still_audited() -> None:
-    started, audit = asyncio.Event(), CapturingAuditLogger()
+    audit = CapturingAuditLogger()
 
     async def stall() -> None:
-        started.set()
+        task.cancel()
         await asyncio.Event().wait()
 
     task = asyncio.create_task(_compile(Writer(stall), audit_logger=audit))
-    await started.wait()
-    task.cancel()
-
     with pytest.raises(asyncio.CancelledError):
         await task
     assert [(event.success, event.error) for event in audit.events] == [(False, "interrupted")]
@@ -444,6 +441,15 @@ async def test_an_audit_sink_that_raises_loses_its_line_and_nothing_else() -> No
     compiled = await _compile(Writer(draft({"/total": TOTAL})), audit_logger=Broken())
 
     assert compiled.bound == ["/total"]
+
+
+async def test_a_long_ask_is_cut_short() -> None:
+    writer = Writer(draft({}))
+
+    await _compile(writer, messages=chat(user("w" * 5_000), called("list_customers", [])))
+
+    assert writer.told(0).count("w" * 2_000) == 1
+    assert "w" * 2_001 not in writer.told(0)
 
 
 async def test_the_model_reads_the_rules_the_ask_the_dates_the_calls_and_the_data() -> None:

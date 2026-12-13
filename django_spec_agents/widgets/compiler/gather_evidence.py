@@ -188,14 +188,14 @@ def _within_limits(made: list[_Made]) -> list[_Made]:
 
 async def _offers(
     toolsets: list[AbstractToolset[Any]], names: set[str], ctx: RunContext[Any]
-) -> dict[str, tuple[str, ToolDefinition]]:
+) -> dict[str, tuple[str | None, ToolDefinition]]:
     """Where a refresh would find each tool: under its own name, or one connector's new prefix."""
     leaves: list[AbstractToolset[Any]] = []
     for toolset in toolsets:
         toolset.apply(leaves.append)
-    exact: dict[str, tuple[str, ToolDefinition]] = {}
-    renamed: dict[str, list[tuple[str, ToolDefinition]]] = defaultdict(list)
-    for toolset_id in dict.fromkeys(leaf.id for leaf in leaves if leaf.id is not None):
+    exact: dict[str, tuple[str | None, ToolDefinition]] = {}
+    renamed: dict[str, list[tuple[str | None, ToolDefinition]]] = defaultdict(list)
+    for toolset_id in dict.fromkeys(leaf.id for leaf in leaves):
         wanted = names - exact.keys()
         if not wanted:
             break
@@ -210,7 +210,7 @@ async def _offers(
 
 
 async def _tools(
-    toolsets: list[AbstractToolset[Any]], toolset_id: str, ctx: RunContext[Any]
+    toolsets: list[AbstractToolset[Any]], toolset_id: str | None, ctx: RunContext[Any]
 ) -> dict[str, ToolsetTool[Any]]:
     """What one leaf offers, opened as a replay opens it; none where it fails or shares its id."""
     tools: dict[str, ToolsetTool[Any]] = {}

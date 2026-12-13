@@ -18,7 +18,6 @@ from pydantic_ai.toolsets import ExternalToolset, FunctionToolset, PrefixedTools
 
 from django_spec_agents import AgentDeps, ToolGuard, ToolGuardConfig, ToolRegistry
 from django_spec_agents.types.connector_metadata_key import CONNECTOR_METADATA_KEY
-from django_spec_agents.widgets.compiler import gather_evidence as module
 from django_spec_agents.widgets.compiler.gather_evidence import gather_evidence
 from django_spec_agents.widgets.compiler.types.evidence import Evidence
 from tests.widgets.compiler.utils import ASKED, RENDERED, called, chat, tools, user
@@ -154,16 +153,23 @@ async def test_the_twenty_nearest_calls_are_kept() -> None:
     assert [value for _, value in _kept(await _gather(chat(user("now"), *made)))] == [*range(2, 22)]
 
 
-async def test_the_nearest_results_that_fit_two_hundred_kilobytes_are_kept() -> None:
+@pytest.mark.parametrize(
+    ("nearest", "kept"), [("z" * 99_995, 3), ("z" * 99_996, 2), ("é" * 49_997 + "z", 3)]
+)
+async def test_the_nearest_results_that_fit_two_hundred_kilobytes_are_kept(
+    nearest: str, kept: int
+) -> None:
     messages = chat(
         user("now"),
         called("a", "x", {"n": 1}),
         called("a", "é" * 60_000, {"n": 2}),
-        called("a", "y" * 99_996, {"n": 3}),
-        called("b", "z" * 99_995),
+        called("a", "y" * 99_998, {"n": 3}),
+        called("b", nearest),
     )
 
-    assert [len(value) for _, value in _kept(await _gather(messages))] == [1, 99_996, 99_995]
+    evidence = await _gather(messages)
+
+    assert [value[0] for _, value in _kept(evidence)] == ["x", "y", nearest[0]][-kept:]
 
 
 async def test_a_result_is_encoded_as_a_replay_encodes_it() -> None:
@@ -258,15 +264,17 @@ async def test_a_browsers_tool_is_a_client_call_where_the_host_lets_it_refresh()
 class _Session(FunctionToolset[Any]):
     """A toolset with a session, which counts its openings and may fail around its listing."""
 
-    def __init__(self, id: str, fails: str = "") -> None:
+    def __init__(self, id: str, fails: str = "", limits: list[asyncio.Timeout] | None = None):
         super().__init__(id=id)
         self.add_function(lambda: None, name=id, metadata={"annotations": {"readOnlyHint": True}})
         self.opened = 0
         self._fails = fails
+        self._limits = limits or []
 
     async def __aenter__(self) -> _Session:
         self.opened += 1
         if self._fails == "hangs":
+            self._limits[-1].reschedule(asyncio.get_running_loop().time())
             await asyncio.Event().wait()
         if self._fails == "opening":
             raise OSError("no server")
@@ -280,13 +288,25 @@ class _Session(FunctionToolset[Any]):
 async def test_a_toolset_that_fails_costs_its_own_calls_alone(
     monkeypatch: pytest.MonkeyPatch, caplog: pytest.LogCaptureFixture
 ) -> None:
-    monkeypatch.setattr(module, "_TOOLSET_SECONDS", 0.05)
-    toolsets = [_Session("down", "opening"), _Session("slow", "hangs"), _Session("rude", "closing")]
+    real, seconds, limits = asyncio.timeout, [], [asyncio.timeout(None)]
+
+    def endless(after: float) -> asyncio.Timeout:
+        seconds.append(after)
+        limits.append(real(None))
+        return limits[-1]
+
+    monkeypatch.setattr(asyncio, "timeout", endless)
+    toolsets = [
+        _Session("down", "opening"),
+        _Session("slow", "hangs", limits),
+        _Session("rude", "closing"),
+    ]
     messages = chat(user("now"), *[called(name, 1) for name in ["down", "slow", "rude", "a"]])
 
     evidence = await _gather(messages, toolsets=[*toolsets, tools("a")])
 
     assert [call.tool for call in evidence.calls] == ["rude", "a"]
+    assert seconds == [10.0] * 4
     for toolset in toolsets:
         assert f"Toolset '{toolset.id}' could not list its tools" in caplog.text
 

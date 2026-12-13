@@ -8,7 +8,7 @@ from collections.abc import Collection, Iterable, Sequence
 from dataclasses import replace
 from typing import Any
 
-from pydantic_ai import Agent, ToolOutput, UnexpectedModelBehavior, UsageLimitExceeded
+from pydantic_ai import Agent, ToolOutput, UsageLimitExceeded
 from pydantic_ai.messages import ModelMessage
 from pydantic_ai.models import Model, infer_model
 from pydantic_ai.toolsets import AbstractToolset
@@ -31,6 +31,8 @@ from django_spec_agents.widgets.uncovered_pointers import uncovered_pointers
 logger = logging.getLogger(__name__)
 _TOOL_NAME = "widget.compile"
 _DRAFTS = 3
+# Out of the way of the request limit: one answer with several wrong drafts spends several.
+_RETRIES = 100
 _INSTRUCTIONS = f"""\
 A chat showed a person a widget. Its data was written from the results of tool calls. Write a \
 recipe that computes the same data from those results with no model, so that the widget can be \
@@ -191,14 +193,13 @@ async def _draft(
             trials.try_recipe, name="try_recipe", description="Try a draft of the recipe."
         ),
         instructions=_INSTRUCTIONS,
-        retries={"output": _DRAFTS - 1},
+        retries={"output": _RETRIES},
     )
     try:
         await agent.run(prompt, usage=usage, usage_limits=UsageLimits(request_limit=_DRAFTS))
+    except UsageLimitExceeded:
+        return CompileStatus.DRAFTS_SPENT
     except Exception as error:
-        unfinished = isinstance(error, (UnexpectedModelBehavior, UsageLimitExceeded))
-        if unfinished and usage.requests == _DRAFTS:
-            return CompileStatus.DRAFTS_SPENT
         logger.warning(
             "The model %r failed to write a widget recipe: %s %s\n%s",
             _name(model),
