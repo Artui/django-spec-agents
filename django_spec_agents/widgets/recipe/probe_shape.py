@@ -2,18 +2,21 @@ from __future__ import annotations
 
 import dataclasses
 import datetime
+import time
 from collections.abc import Callable, Iterator, Mapping
 from typing import Any
 
 from django_spec_agents.widgets.recipe.recipe_evaluator import RecipeEvaluator
 from django_spec_agents.widgets.recipe.types.path_outcome import PathOutcome
 from django_spec_agents.widgets.recipe.types.recipe import Recipe
+from django_spec_agents.widgets.recipe.types.recipe_error import RecipeError
 from django_spec_agents.widgets.recipe.types.recipe_error_code import RecipeErrorCode
 from django_spec_agents.widgets.recipe.types.recipe_path import RecipePath
 from django_spec_agents.widgets.recipe.types.shape_issue import ShapeIssue
 
 _MOST_ROWS = 8
 _DOUBLED = "rows doubled"
+_NO_TIME = "the deadline passed before it was checked"
 
 
 def probe_shape(
@@ -23,6 +26,7 @@ def probe_shape(
     saved: Mapping[str, Any],
     *,
     at: datetime.datetime,
+    deadline: float | None = None,
 ) -> dict[str, ShapeIssue]:
     """The paths whose answer would not keep its shape as the data changes, with one issue each.
 
@@ -32,15 +36,23 @@ def probe_shape(
     saved ones, is an issue. No answer on doubled rows is not, since doubling breaks keys that
     were unique. An answer of null always passes, as does any answer where null was saved.
 
+    `deadline` is a `time.monotonic()` value, and no run starts after it. Every path still
+    undecided then is an issue with the code `timeout`, so a path with no issue always passed
+    every check. A run already started finishes, within the evaluator's own timeout.
+
     The recipe runs up to ten times, or more where a path ends its child, so probe outside a
     request. Raises `RecipeError` with the code `unavailable` where no child process can start.
     """
     issues: dict[str, ShapeIssue] = {}
     paths = recipe.paths
     for variant, rows in _variants(dict(results)):
-        for pointer, outcome in _run_all(evaluator, recipe, paths, rows, at):
+        undecided = set(paths)
+        for pointer, outcome in _run_all(evaluator, recipe, paths, rows, at, deadline):
+            undecided.remove(pointer)
             if not _passes(variant, saved[pointer], outcome):
                 issues[pointer] = ShapeIssue(variant=variant, outcome=outcome)
+        late = PathOutcome(error=RecipeError(RecipeErrorCode.TIMEOUT, _NO_TIME))
+        issues |= {p: ShapeIssue(variant=variant, outcome=late) for p in paths if p in undecided}
         paths = {pointer: path for pointer, path in paths.items() if pointer not in issues}
     return issues
 
@@ -51,9 +63,10 @@ def _run_all(
     paths: Mapping[str, RecipePath],
     results: Mapping[str, Any],
     at: datetime.datetime,
+    deadline: float | None,
 ) -> Iterator[tuple[str, PathOutcome]]:
-    """Every path's own outcome: those behind one that ended the child run again in a new one."""
-    while paths:
+    """Every path's own outcome by the deadline: one behind a path that ended the child reruns."""
+    while paths and (deadline is None or time.monotonic() < deadline):
         outcomes = evaluator.evaluate(dataclasses.replace(recipe, paths=paths), results, at=at)
         paths = {pointer: paths[pointer] for pointer, o in outcomes.items() if _not_run(o)}
         yield from ((pointer, o) for pointer, o in outcomes.items() if pointer not in paths)
