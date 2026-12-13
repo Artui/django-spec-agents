@@ -252,14 +252,15 @@ def _connector(prefix: str, id: str) -> FunctionToolset[Any]:
     return tools(f"{prefix}__search", id=id, metadata=metadata)
 
 
-async def test_a_connector_under_a_new_prefix_is_found_where_only_one_matches() -> None:
-    messages = chat(user("now"), called("old__search", 1))
-    one, other = _connector("new", "first"), _connector("newer", "second")
-    same = tools("old__search", id="third")
+async def test_a_tool_of_another_connector_is_no_stand_in_for_one_that_is_down() -> None:
+    messages = chat(user("now"), called("github__search", 1), called("jira__search", 2))
+    jira, same = _connector("jira", "jira"), tools("github__search", id="github")
 
-    assert [c.toolset for c in (await _gather(messages, toolsets=[one])).calls] == ["first"]
-    assert (await _gather(messages, toolsets=[one, other])).calls == ()
-    assert [c.toolset for c in (await _gather(messages, toolsets=[one, same])).calls] == ["third"]
+    assert [c.toolset for c in (await _gather(messages, toolsets=[jira])).calls] == ["jira"]
+    assert [c.toolset for c in (await _gather(messages, toolsets=[jira, same])).calls] == [
+        "github",
+        "jira",
+    ]
 
 
 async def test_a_browsers_tool_is_a_client_call_where_the_host_lets_it_refresh() -> None:
