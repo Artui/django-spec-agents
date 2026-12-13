@@ -25,8 +25,8 @@ class _NonFinite(Exception): ...
 
 
 def main() -> None:
-    _set_limits()
     """Limit this process before any third-party line runs, then answer the job on stdin."""
+    _set_limits()
     import jsonata  # noqa: F401
 
     _refuse_functions()

@@ -134,11 +134,13 @@ def _read(output: bytes, paths: int, ended: PathOutcome, unready: str) -> list[P
 def _outcome(line: bytes) -> PathOutcome:
     try:
         answer = json.loads(line.decode("utf-8", "surrogatepass"))
-    except ValueError as error:
-        return _failure(RecipeErrorCode.FAILED, f"the child wrote a line that is not JSON: {error}")
-    if "error" in answer:
-        return _failure(RecipeErrorCode(answer["error"]), answer["message"])
-    return PathOutcome(value=answer["value"])
+        if "error" in answer:
+            return _failure(RecipeErrorCode(answer["error"]), answer["message"])
+        return PathOutcome(value=answer["value"])
+    except (KeyError, TypeError, ValueError) as error:
+        return _failure(
+            RecipeErrorCode.FAILED, f"the child wrote a line that is no answer: {error}"
+        )
 
 
 def _ended(returncode: int) -> PathOutcome:

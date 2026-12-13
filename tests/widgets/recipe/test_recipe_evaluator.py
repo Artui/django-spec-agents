@@ -202,8 +202,9 @@ def test_a_platform_without_the_cpu_signal_is_unavailable_too(
     assert _codes(outcomes) == {"/a": "unavailable"}
 
 
-def test_a_line_that_is_no_answer_fails_its_path_alone(tmp_path: pathlib.Path) -> None:
-    body = """echo ready; echo oops; echo '{"value": 1}'"""
+@pytest.mark.parametrize("line", ["oops", "5", "{}", '"error"', '{"error": "other"}'])
+def test_a_line_that_is_no_answer_fails_its_path_alone(tmp_path: pathlib.Path, line: str) -> None:
+    body = f"""echo ready; echo '{line}'; echo '{{"value": 1}}'"""
     evaluator = RecipeEvaluator(interpreter=_script(tmp_path / "python", body))
 
     outcomes = evaluator.evaluate(recipe_of({"/a": "1", "/b": "2"}), {"e": []}, at=AT)
