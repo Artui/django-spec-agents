@@ -1,0 +1,360 @@
+from __future__ import annotations
+
+import datetime
+import time
+from collections.abc import Mapping
+from typing import Any
+
+import pytest
+from pydantic import TypeAdapter, ValidationError
+from pydantic_ai import ModelRetry, RunContext
+from pydantic_ai.models.test import TestModel
+from pydantic_ai.usage import RunUsage
+
+from django_spec_agents.widgets.compiler.draft_trials import DraftTrials
+from django_spec_agents.widgets.compiler.types.compile_status import CompileStatus
+from django_spec_agents.widgets.compiler.types.evidence import Evidence
+from django_spec_agents.widgets.compiler.types.recipe_draft import RecipeDraft
+from django_spec_agents.widgets.recipe import (
+    PathOutcome,
+    Recipe,
+    RecipeCall,
+    RecipeError,
+    RecipeErrorCode,
+    RecipeEvaluator,
+)
+from tests.widgets.compiler.utils import RENDERED, draft
+from tests.widgets.recipe.utils import recipe_of
+
+ROWS = [{"who": "Blue Harbour", "n": 41}, {"who": "Quiet Mills", "n": 1}]
+CALL = {"since": "2026-12-01", "to": ["2026-12-31"], "month": 12}
+DATA = {"rows": ROWS, "total": 42, "none": [], "note": "Nothing is late"}
+TOTAL = "$sum([calls.c1.n])"
+ROWS_EXPR = "[calls.c1.{'who': who, 'n': n}]"
+
+
+class _Trials(DraftTrials):
+    """One compile's trials over nine calls, each of which answered `ROWS`."""
+
+    def __init__(self, evaluator: RecipeEvaluator | None = None, **options: Any) -> None:
+        calls = [
+            RecipeCall(id=f"c{n}", tool="list", side="server", arguments=CALL) for n in range(1, 10)
+        ]
+        evidence = Evidence(
+            ask="",
+            rendered_at=options.pop("rendered_at", RENDERED),
+            calls=tuple(calls),
+            results={call.id: ROWS for call in calls},
+        )
+        super().__init__(
+            evaluator or RecipeEvaluator(),
+            evidence,
+            options.pop("data", DATA),
+            **{"blank": recipe_of({}, []), "deadline": float("inf"), "allowed": 3, **options},
+        )
+        self.step = 0
+
+    async def told(self, *arguments: Any, **options: Any) -> str:
+        """What the model hears about its next draft, or nothing where the run ends."""
+        self.step += 1
+        usage = RunUsage(requests=self.step)
+        ctx = RunContext(deps=None, model=TestModel(), usage=usage, run_step=self.step)
+        written = TypeAdapter(RecipeDraft).validate_python(draft(*arguments, **options))
+        try:
+            await self.try_recipe(ctx, written)
+        except ModelRetry as retry:
+            return retry.message
+        return ""
+
+
+@pytest.mark.parametrize(
+    ("pointer", "fault"),
+    [
+        ("/absent", "/absent: nothing is at '/absent'."),
+        ("total", "total: 'total' is not a JSON pointer."),
+        ("", ": the empty pointer names the whole document."),
+        ("/rows/0", "/rows/0: pointer ['rows', '0'] repeats or is inside ['rows']."),
+    ],
+)
+async def test_a_pointer_the_recipe_cannot_hold_costs_its_own_path_alone(
+    pointer: str, fault: str
+) -> None:
+    trials = _Trials()
+
+    assert fault in await trials.told({"/rows": ROWS_EXPR, pointer: TOTAL})
+    assert list(trials.best.paths) == ["/rows"]
+
+
+async def test_a_path_reads_only_calls_the_model_was_shown() -> None:
+    trials = _Trials()
+
+    told = await trials.told({"/total": TOTAL}, calls=["c1", "delete_everything"])
+    assert "/total: there are no calls ['delete_everything']." in told
+    assert (trials.best.calls, trials.best.paths) == ([], {})
+
+
+@pytest.mark.parametrize(("calls", "expr"), [([], "$count(calls) * 0 + 42"), (["c1"], "42")])
+async def test_a_path_that_reads_no_call_is_refused(calls: list[str], expr: str) -> None:
+    trials = _Trials()
+
+    told = await trials.told({"/total": expr}, calls=calls)
+
+    assert "/total: it reads no call, so a refresh could not change it." in told
+    assert trials.best.paths == {}
+
+
+@pytest.mark.parametrize(
+    "expr",
+    [
+        "calls ? [{'who': 'Blue Harbour', 'n': 41}, {'who': 'Quiet Mills', 'n': 1}] : []",
+        "($c := calls.c1; [{'who': 'Blue Harbour', 'n': 41}, {'who': 'Quiet Mills', 'n': 1}])",
+    ],
+)
+async def test_a_path_that_writes_the_data_out_is_refused(expr: str) -> None:
+    trials = _Trials()
+
+    told = await trials.told({"/rows": expr, "/total": "($c := calls; 42)", "/none": "[calls.x]"})
+
+    assert "/rows: it repeats the data whatever the calls answer." in told
+    assert "/total: it repeats the data whatever the calls answer." in told
+    assert list(trials.best.paths) == ["/none"]
+
+
+async def test_a_constant_the_calls_chose_is_no_copy() -> None:
+    late = "$count(calls.c1[n > 50]) = 0 ? 'Nothing is late' : 'Some are late'"
+    blue = "[calls.c1[who = 'Blue Harbour' or n = 1].{'who': who, 'n': n}]"
+    trials = _Trials()
+
+    assert await trials.told({"/note": late, "/rows": blue}) == ""
+    assert (trials.status, list(trials.best.paths)) == (CompileStatus.COMPLETE, ["/note", "/rows"])
+
+
+async def test_a_draft_reads_eight_calls_at_most() -> None:
+    trials, eight = _Trials(), [f"c{number}" for number in range(1, 9)]
+    written = draft({"/rows": ROWS_EXPR}, calls=eight)
+    ninth = draft({"/total": "$sum([calls.c9.n])"}, calls=["c9"])
+    written["paths"] += ninth["paths"]
+
+    told = await trials.told({})
+    assert told == ""
+    ctx = RunContext(deps=None, model=TestModel(), usage=RunUsage(requests=2), run_step=2)
+    with pytest.raises(ModelRetry, match="/total: the draft reads over 8 calls with it"):
+        await trials.try_recipe(ctx, TypeAdapter(RecipeDraft).validate_python(written))
+    assert [call.id for call in trials.best.calls] == eight
+
+
+@pytest.mark.parametrize(
+    ("lift", "fault"),
+    [
+        (("c0", "/since", "from"), "Argument '/since' of 'c0': there is no such call."),
+        (("c1", "/since", "to"), "Argument '/since' of 'c1': there is no parameter 'to'."),
+        (("c1", "/until", "from"), "Argument '/until' of 'c1': nothing is at '/until'."),
+        (
+            ("c1", "/to/0", "from"),
+            "Argument '/to/0' of 'c1' is '2026-12-31', but 'from' was '2026-12-01' then.",
+        ),
+        (("c1", "/month", "from"), "Argument '/month' of 'c1' is 12, but 'from' was"),
+    ],
+)
+async def test_an_argument_is_lifted_only_where_the_parameter_gave_it(
+    lift: tuple[str, str, str], fault: str
+) -> None:
+    trials = _Trials()
+    parameters = {"from": {"kind": "month_start"}}
+
+    told = await trials.told(
+        {"/total": TOTAL}, parameters=parameters, arguments=[lift, ("c1", "/since", "from")]
+    )
+
+    assert fault in told
+    [call] = trials.best.calls
+    assert (call.arguments, call.argument_parameters) == (CALL, {"/since": "from"})
+
+
+async def test_only_the_calls_and_parameters_a_proven_path_needs_are_kept() -> None:
+    trials = _Trials()
+
+    await trials.told(
+        {
+            "/total": TOTAL,
+            "/note": "$params.late & calls.c2[0].who",
+            "/none": "[calls.c1[$params.day = '']]",
+        },
+        calls=["c1"],
+        parameters={
+            "from": {"kind": "month_start"},
+            "late": {"kind": "now"},
+            "day": {"kind": "days_ago", "n": 2},
+            "spare": {"kind": "today"},
+        },
+        arguments=[("c1", "/since", "from"), ("c2", "/since", "from")],
+    )
+
+    assert [call.id for call in trials.best.calls] == ["c1"]
+    assert list(trials.best.parameters) == ["from", "day"]
+
+
+async def test_two_parameters_of_one_name_are_a_fault() -> None:
+    written = draft({"/total": TOTAL}, parameters={"day": {"kind": "today"}})
+    written["parameters"] *= 2
+    ctx = RunContext(deps=None, model=TestModel(), usage=RunUsage(requests=1), run_step=1)
+
+    with pytest.raises(ModelRetry, match="Two parameters are named 'day'"):
+        await _Trials().try_recipe(ctx, TypeAdapter(RecipeDraft).validate_python(written))
+
+
+@pytest.mark.parametrize(
+    "written",
+    [
+        draft({f"/{number}": "calls" for number in range(33)}),
+        draft({"/a": ""}),
+        draft({"/a": "x" * 4097}),
+        draft({}, parameters={"a b": {"kind": "today"}}),
+        draft({}, parameters={"a": {"kind": "days_ago"}}),
+        draft({}, parameters={"a": {"kind": "last_year"}}),
+    ],
+)
+def test_a_draft_over_the_recipes_own_limits_is_malformed(written: dict[str, Any]) -> None:
+    with pytest.raises(ValidationError):
+        TypeAdapter(RecipeDraft).validate_python(written)
+
+
+async def test_the_differences_name_their_place_and_are_cut_short() -> None:
+    data = {
+        "rows": [{"a": 1, "b": [1, 2]}, {"a": 2, "b": [1]}],
+        "long": ["x" * 500],
+        "many": list(range(50)),
+        "bare": [{"a": 1}],
+    }
+    trials = _Trials(data=data)
+
+    told = await trials.told(
+        {
+            "/rows": "($c := calls; [{'a': 1, 'c': 0, 'b': [1, 3]}])",
+            "/long": "($c := calls; ['y'])",
+            "/many": "($c := calls; [[1..50]][0])",
+            "/bare": "($c := calls; {'a': 1})",
+        }
+    )
+
+    lines = dict(line.split(": ", 1) for line in told.splitlines() if line.startswith("/"))
+    assert lines["/rows"] == "it has 1 items, not 2; /0/c is not in the data; /0/b/1 is 3, not 2"
+    assert lines["/long"] == f'/0 is "y", not "{"x" * 119}...'
+    assert lines["/many"].count(";") == 4
+    assert lines["/bare"] == 'it is {"a": 1}, not [{"a": 1}]'
+
+
+async def test_a_missing_key_is_named() -> None:
+    told = await _Trials(data={"row": {"a": 1, "b": 2}}).told({"/row": "{'a': $count(calls)}"})
+
+    assert "/row: /b is missing" in told
+
+
+async def test_a_message_is_bounded_whatever_the_data_holds() -> None:
+    data = {f"{number}-{'k' * 600}": "v" * 600 for number in range(32)}
+    trials = _Trials(data=data)
+
+    told = await trials.told({f"/{key}": "'n' & $count(calls)" for key in data})
+
+    assert "and 17 more" in told
+    assert len(told) < 6_200
+
+
+async def test_the_best_draft_is_the_one_that_fills_the_most_values() -> None:
+    trials = _Trials()
+
+    await trials.told({"/rows": ROWS_EXPR, "/absent": "calls"})
+    told = await trials.told({"/total": TOTAL, "/none": "[calls.c1.x]"})
+
+    assert "An earlier draft proved more than this one." in told
+    assert "send them again unchanged: /rows" in told
+    assert list(trials.best.paths) == ["/rows"]
+    assert await trials.told({"/rows": "[calls.c2.{'who': who, 'n': n}]"}, calls=["c2"]) == ""
+    assert [call.id for call in trials.best.calls] == ["c2"]
+
+
+async def test_the_last_draft_ends_the_run_though_it_fails() -> None:
+    trials = _Trials(allowed=2)
+
+    assert await trials.told({"/total": "$count(calls)"}) != ""
+    assert await trials.told({"/total": "$count(calls)"}) == ""
+    assert trials.status is CompileStatus.DRAFTS_SPENT
+
+
+async def test_a_draft_of_no_paths_says_that_nothing_can_be_computed() -> None:
+    trials = _Trials()
+
+    assert await trials.told({}) == ""
+    assert (trials.status, trials.best.paths) == (CompileStatus.COMPLETE, {})
+
+
+async def test_without_a_date_the_clock_is_the_instant_and_parameters_are_refused() -> None:
+    trials = _Trials(rendered_at=None, data={"year": datetime.datetime.now(datetime.UTC).year})
+    year = "$number($substring($now(), 0, 4)) + 0 * $count(calls)"
+
+    told = await trials.told({"/year": year}, parameters={"day": {"kind": "today"}})
+
+    assert "The chat has no date, so use no parameter" in told
+    assert (list(trials.best.paths), trials.best.parameters) == (["/year"], {})
+
+
+class _Scripted(RecipeEvaluator):
+    """Answers what is saved at one second a run, but the named code for paths that hold it."""
+
+    def __init__(self, monkeypatch: pytest.MonkeyPatch, fails_on_run: int = 0) -> None:
+        super().__init__()
+        self.ran: list[list[str]] = []
+        self._fails_on_run = fails_on_run
+        monkeypatch.setattr(time, "monotonic", lambda: float(len(self.ran)))
+
+    def evaluate(
+        self, recipe: Recipe, results: Mapping[str, Any], *, at: datetime.datetime
+    ) -> dict[str, PathOutcome]:
+        self.ran.append(list(recipe.paths))
+        outcomes = {p: PathOutcome(value=DATA[p.removeprefix("/")]) for p in recipe.paths}
+        for number, (pointer, path) in enumerate(recipe.paths.items()):
+            if "killer" in path.expr:
+                ended = RecipeError(RecipeErrorCode.OUT_OF_MEMORY, "memory ran out")
+                behind = RecipeError(RecipeErrorCode.NOT_RUN, "a path before it ended the child")
+                after = list(recipe.paths)[number + 1 :]
+                outcomes |= {pointer: PathOutcome(error=ended)}
+                outcomes |= dict.fromkeys(after, PathOutcome(error=behind))
+                break
+        if len(self.ran) == self._fails_on_run:
+            gone = RecipeError(RecipeErrorCode.UNAVAILABLE, "no child was free in time")
+            return dict.fromkeys(recipe.paths, PathOutcome(error=gone))
+        return outcomes
+
+
+async def test_a_path_behind_one_that_ends_the_child_is_still_tried(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    evaluator = _Scripted(monkeypatch)
+    trials = _Trials(evaluator)
+
+    told = await trials.told({"/rows": "calls.killer", "/total": "calls", "/none": "calls"})
+
+    assert evaluator.ran[:2] == [["/rows", "/total", "/none"], ["/total", "/none"]]
+    assert "/rows: no answer: memory ran out" in told
+    assert list(trials.best.paths) == ["/total", "/none"]
+
+
+async def test_the_probe_gets_only_the_time_that_is_left(monkeypatch: pytest.MonkeyPatch) -> None:
+    evaluator = _Scripted(monkeypatch)
+    trials = _Trials(evaluator, deadline=3.0)
+
+    told = await trials.told({"/total": "calls"})
+
+    assert len(evaluator.ran) == 3
+    assert "/total: With row 2 alone it gives no answer: the deadline passed" in told
+    assert trials.best.paths == {}
+
+
+@pytest.mark.parametrize("run", [1, 2])
+async def test_no_child_for_the_try_or_for_the_probe_ends_the_run(
+    monkeypatch: pytest.MonkeyPatch, run: int
+) -> None:
+    trials = _Trials(_Scripted(monkeypatch, fails_on_run=run))
+
+    assert await trials.told({"/total": "calls"}) == ""
+    assert (trials.status, trials.best.paths) == (CompileStatus.UNAVAILABLE, {})
