@@ -486,7 +486,7 @@ stranded permanently; the prune command is exactly what collects them.
 
 ## Maintenance commands
 
-The `contrib.store` app ships five, all of them opt-in and none of them
+The `contrib.store` app ships six, all of them opt-in and none of them
 scheduled for you:
 
 | Command | What it does |
@@ -495,9 +495,10 @@ scheduled for you:
 | `agent_store_prune_attachments` | Delete unreferenced attachments older than `--older-than` (default `24h`). |
 | `agent_store_strip_inline_bytes` | Rewrite stored conversations to drop inlined base64 file content. |
 | `agent_store_purge_memory` | Erase every stored memory file for one owner. |
+| `agent_store_prune_snapshots` | Delete the step snapshots no resume or fork can read any more; see [Only the newest snapshot is kept](#only-the-newest-snapshot-is-kept). |
 | `agent_store_prune_run_logs` | Delete the event logs of runs that ended over `--older-than` ago (default `24h`), never a live run's; see [Run status and event logs](#run-status-and-event-logs). |
 
-All five take `--dry-run`.
+All six take `--dry-run`.
 
 **`--older-than` is why the prune command is safe to run.** References alone
 cannot tell an upload abandoned last month from one sitting in a composer right
@@ -549,6 +550,22 @@ mid tool cycle, for example after a crash, so its pending tool calls may need to
 be re-run or closed out. Check `list_unresolved_tool_effects` for the run before
 resuming from one. Its `messages` are already a `list[ModelMessage]`, ready for
 `Agent.run(message_history=...)`.
+
+### Only the newest snapshot is kept
+
+`pydantic-ai-harness` saves the whole message history after every tool step. The store keeps
+what a resume or a fork can read and deletes the rest as it saves: a `complete` snapshot
+leaves the run one row, and an `interrupted` one replaces the run's earlier interrupted rows
+and keeps its newest `complete` one. `latest_snapshot` answers as it did before. This saves
+disk, not write volume, because each save is still written in full.
+
+The table is therefore a resume point and not a history. Rows an earlier release stored stay
+until their run saves again, or until you run the command, which goes by the same rule:
+
+```bash
+python manage.py agent_store_prune_snapshots --dry-run
+python manage.py agent_store_prune_snapshots
+```
 
 ### `list_runs` answers oldest first
 

@@ -30,7 +30,9 @@ class Command(BaseCommand):
             return
         deleted = 0
         while pks := list(superseded.values_list("pk", flat=True)[:_BATCH]):
-            deleted += StoredSnapshot.objects.filter(pk__in=pks).delete()[0]
+            # A delete signal makes Django load the rows: leave the bodies out.
+            rows = StoredSnapshot.objects.filter(pk__in=pks).only("pk")
+            deleted += rows.delete()[0]
         self.stdout.write(f"Deleted {deleted} snapshot row(s).")
 
 

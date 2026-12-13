@@ -2,9 +2,13 @@ from __future__ import annotations
 
 from datetime import UTC, datetime
 from io import StringIO
+from typing import Any
 
 import pytest
 from django.core.management import call_command
+from django.db import connection
+from django.db.models.signals import post_delete
+from django.test.utils import CaptureQueriesContext
 
 from django_spec_agents.contrib.store.models import StoredSnapshot
 
@@ -69,6 +73,21 @@ def test_dry_run_reports_and_changes_nothing() -> None:
     assert _run("--dry-run") == "Would delete 6 snapshot row(s).\n"
 
     assert _kept() == before
+
+
+def test_no_body_is_read_where_a_delete_signal_is_connected() -> None:
+    _seed()
+
+    def listener(**kwargs: Any) -> None: ...
+
+    post_delete.connect(listener)
+    try:
+        with CaptureQueriesContext(connection) as ran:
+            assert _run() == "Deleted 6 snapshot row(s).\n"
+    finally:
+        post_delete.disconnect(listener)
+
+    assert not any('"messages"' in query["sql"] for query in ran.captured_queries)
 
 
 def test_a_second_run_finds_nothing() -> None:

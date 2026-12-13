@@ -239,9 +239,8 @@ class DefaultStepStore:
                 state=snapshot.state,
             )
             run_rows = StoredSnapshot.objects.filter(owner_id=owner, run_id=snapshot.run_id)
-            StoredSnapshot.objects.filter(
-                pk__in=superseded_snapshots(run_rows).values("pk")
-            ).delete()
+            superseded = superseded_snapshots(run_rows).values("pk")
+            StoredSnapshot.objects.filter(pk__in=superseded).only("pk").delete()
 
     def _latest_snapshot(
         self, run_id: str, include_interrupted: bool = False

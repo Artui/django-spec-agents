@@ -7,6 +7,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- **`agent_store_prune_snapshots`** deletes the snapshots that earlier releases left behind,
+  by the same rule as a save. `--dry-run` reports the count.
+
 ### Changed
 
 - **Breaking: a conversation's messages are rows, and `StoredConversation.messages` is gone.**
@@ -22,6 +27,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **Two saves of one thread no longer overlap.** The second waits for the first to finish.
 - **`agent_store_strip_inline_bytes` reads one message at a time** rather than a whole
   thread. Its options and its output are the same.
+- **`DefaultStepStore` keeps a run's newest snapshot, not one per tool step.** Each save
+  deletes the same run's snapshots that `latest_snapshot` can no longer return, so a resume
+  or a fork reads what it read before. This saves disk, not write volume. If you read
+  `StoredSnapshot` rows as a history, copy them before you upgrade: they are gone once the
+  run saves again.
 
 ## [0.45.0] — 2026-12-13
 
