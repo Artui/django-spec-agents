@@ -209,6 +209,30 @@ async def test_results_with_no_rows_to_empty_are_not_a_second_input() -> None:
     assert list(trials.best.paths) == ["/total"]
 
 
+async def test_results_that_hold_no_list_are_judged_on_null_alone() -> None:
+    trials = _Trials(data={"p": 46}, results={"c1": {"total": 42}})
+
+    told = await trials.told({"/p": "($c := calls.c1; 40 + 6)"})
+
+    assert f"/p: {WRITES_OUT}: 46." in told
+
+
+async def test_an_answer_that_is_none_does_not_count_among_the_constants() -> None:
+    trials = _Trials(data={"p": 46})
+
+    told = await trials.told({"/p": "$type(calls.c1) = 'array' ? 46 : calls.c1.nothing"})
+
+    assert f"/p: {WRITES_OUT}: 46." in told
+
+
+async def test_the_fault_lists_three_of_the_values_written_out_at_most() -> None:
+    trials = _Trials(data={"p": [11, 12, 13, 14]})
+
+    told = await trials.told({"/p": "($c := calls; [11, 12, 13, 14])"})
+
+    assert f"/p: {WRITES_OUT}: 11, 12, 13." in told
+
+
 async def test_a_number_is_a_copy_only_where_the_saved_value_holds_it() -> None:
     trials = _Trials(data={"p": 8, "q": 7})
 
@@ -428,6 +452,43 @@ async def test_paths_that_share_a_parameter_of_one_definition_are_kept_together(
 
     assert sorted(trials.best.paths) == ["/also", "/day"]
     assert list(trials.best.parameters) == ["d"]
+
+
+async def test_a_path_that_needs_no_parameter_is_kept_beside_one_that_clashes() -> None:
+    trials = _Trials(data={**DATA, "day": "2026-12-10", "stamp": "2026-12-10T12:00:00+00:00"})
+    rows = {"/rows": ROWS_EXPR, "/day": USE, "/absent": "calls"}
+
+    await trials.told(rows, parameters={"d": {"kind": "today"}})
+    await trials.told({"/stamp": USE, "/total": TOTAL}, parameters={"d": {"kind": "now"}})
+
+    assert sorted(trials.best.paths) == ["/day", "/rows", "/total"]
+    assert {name: str(one.kind) for name, one in trials.best.parameters.items()} == {"d": "today"}
+
+
+async def test_the_parameters_an_added_path_needs_come_with_it() -> None:
+    trials = _Trials(data={**DATA, "day": "2026-12-10"})
+    parameters = {"d": {"kind": "today"}, "from": {"kind": "month_start"}}
+
+    await trials.told({"/rows": ROWS_EXPR, "/absent": "calls"})
+    await trials.told({"/day": USE, "/note": LATE}, parameters=parameters)
+    assert sorted(trials.best.parameters) == ["d"]
+
+    await trials.told(
+        {"/total": TOTAL}, parameters=parameters, arguments=[("c1", "/since", "from")]
+    )
+    assert sorted(trials.best.parameters) == ["d", "from"]
+    assert trials.best.calls[0].argument_parameters == {"/since": "from"}
+
+
+async def test_the_calls_of_a_merged_recipe_keep_the_order_of_the_chat() -> None:
+    trials = _Trials()
+
+    await trials.told(
+        {"/rows": "[calls.c2.{'who': who, 'n': n}]", "/absent": "calls"}, calls=["c2"]
+    )
+    await trials.told({"/total": TOTAL})
+
+    assert [call.id for call in trials.best.calls] == ["c1", "c2"]
 
 
 async def test_a_parameter_no_kept_path_needs_is_dropped() -> None:

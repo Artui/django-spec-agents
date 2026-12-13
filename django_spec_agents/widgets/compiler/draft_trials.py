@@ -29,6 +29,7 @@ from django_spec_agents.widgets.recipe.utils import find_pointer
 
 _DIFFERENCES = 5
 _VALUE_CHARS = 120
+_LISTED = 3
 _LINE_CHARS = 400
 _MESSAGE_CHARS = 6_000
 
@@ -109,7 +110,7 @@ class DraftTrials:
         for pointer, kept in self._copied(
             narrow_recipe(recipe, saved.keys() - faults), results, saved
         ).items():
-            listed = ", ".join(_short(value) for value in kept[:_DIFFERENCES])
+            listed = ", ".join(_short(value) for value in kept[:_LISTED])
             faults[pointer] = (
                 f"{pointer}: it writes out values of the chat instead of computing them: {listed}."
             )
