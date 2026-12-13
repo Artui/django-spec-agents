@@ -7,6 +7,19 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- **A widget can be stored, with a policy for who sees and saves it** (`AbstractWidget`,
+  `AbstractWidgetPin`, `WidgetPolicy` and `save_widget`, under `django_spec_agents.widgets`).
+  A live widget is computed again for each viewer; a snapshot stays as it was saved. A live
+  widget is refused while its recipe leaves any of its data neither computed nor frozen, and
+  a shared one may freeze nothing, so nobody is shown what another person's call returned. A
+  snapshot cannot be shared until your policy allows it.
+- **A system check, `django_spec_agents.E004`**, fails for an installed widget model with no
+  policy.
+- **`uncovered_pointers`** lists the values of a widget's data that a recipe does not account
+  for.
+
 ## [0.44.0] — 2026-12-13
 
 ### Added

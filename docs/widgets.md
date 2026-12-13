@@ -4,9 +4,131 @@ A widget is a surface an agent drew: a card, a chart, a table. Its data came fro
 calls the model made. To show the same widget tomorrow, or to another person, the calls
 run again with no model in the loop, each as the person who is looking.
 
-This package holds the parts of that which need no database: making one saved call,
-computing the widget's values from what the calls answered, and putting them into its
-data. Storing a widget and its recipe, and serving a refresh, are the host's.
+This package holds the abstract models a widget is stored in, the rules for saving one, and
+the steps of a refresh: making one saved call, computing the widget's values from what the
+calls answered, and putting them into its data. The routes that save, list and refresh
+widgets are the host's.
+
+## Storing a widget
+
+`AbstractWidget` and `AbstractWidgetPin` are abstract models. Subclass both, and add what
+your app needs, such as the owner and the tenant:
+
+```python
+from django.conf import settings
+from django.db import models
+from django.db.models import Q
+
+from django_spec_agents.widgets.abstract_widget import AbstractWidget
+from django_spec_agents.widgets.abstract_widget_pin import AbstractWidgetPin
+from django_spec_agents.widgets.types.widget_policy import WidgetPolicy
+from django_spec_agents.widgets.types.widget_scope import WidgetScope
+
+
+class Widget(AbstractWidget):
+    owner = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.CASCADE)
+
+    @classmethod
+    def widget_policy(cls):
+        return AppWidgetPolicy()
+
+
+class WidgetPin(AbstractWidgetPin):
+    widget = models.ForeignKey(Widget, on_delete=models.CASCADE)
+
+
+class AppWidgetPolicy(WidgetPolicy[Widget]):
+    def visible(self, request):
+        mine = Q(scope=WidgetScope.PERSONAL, owner=request.user)
+        return Widget.objects.filter(mine | Q(scope=WidgetScope.SHARED))
+
+    def can_write(self, request, widget):
+        return widget.owner_id == request.user.pk
+
+    def new_widget(self, request):
+        return Widget(owner=request.user)
+```
+
+A widget holds the A2UI operations that draw one surface, the id of the component catalog
+they were drawn with, its recipe, its scope, its mode, a `version` that each save raises,
+and who saved it and when. A pin is one viewer's: who pinned a shared widget, and where,
+changes nothing for anyone else.
+
+`WidgetPolicy` is yours to write. Its first three methods have no default:
+
+| Method | Answers |
+| --- | --- |
+| `visible` | the widgets this caller may see |
+| `can_write` | whether this caller may save this widget |
+| `new_widget` | an unsaved widget with your own fields set |
+| `allows_shared_snapshot` | whether this caller may share this snapshot: `False` unless you change it |
+| `refresh_interval` | the shortest time between one viewer's refreshes: 60 seconds unless you raise it. Read it through `widget_refresh_interval`, which never answers less |
+
+Add the package's opt-in app to `INSTALLED_APPS`, as for
+[user skills](skills.md#refusing-a-model-with-no-policy-at-startup). Its system check then
+fails while an installed model has no policy:
+
+| Id | When |
+| --- | --- |
+| `django_spec_agents.E004` | An installed `AbstractWidget` subclass's `widget_policy()` returns `None`, which is `AbstractWidget`'s default |
+
+### Live widgets and snapshots
+
+| Mode | Data | Recipe |
+| --- | --- | --- |
+| `WidgetMode.LIVE` | computed again for each viewer | needs one |
+| `WidgetMode.SNAPSHOT` | stays as it was saved, dated by `saved_at` | has none |
+
+The mode is fixed when the widget is first saved. To change it, save a new widget.
+
+A live widget's recipe must account for all of its data. Each value sits under exactly one
+pointer, either in `paths`, which is computed again, or in `frozen`, which keeps the saved
+value. What may be shared follows from that:
+
+| | Personal | Shared |
+| --- | --- | --- |
+| live, every value computed | saved | saved |
+| live, with a frozen path | saved | refused: each viewer would see the saver's value |
+| snapshot | saved | refused, unless `allows_shared_snapshot` allows it |
+
+### Saving
+
+```python
+from django_spec_agents.widgets.save_widget import save_widget
+from django_spec_agents.widgets.types.widget_draft import WidgetDraft
+from django_spec_agents.widgets.types.widget_mode import WidgetMode
+
+
+def save(request, title, operations, recipe, widget=None):
+    draft = WidgetDraft(
+        title=title,
+        scope=WidgetScope.PERSONAL,
+        mode=WidgetMode.LIVE,
+        operations=operations,
+        recipe=recipe,
+    )
+    return save_widget(AppWidgetPolicy(), request, draft, widget)
+```
+
+With `widget`, the draft becomes that widget's next version. `save_widget` raises
+`InvalidWidgetError`, whose `field` names the part at fault, or `WidgetWriteRefusedError`, a
+`PermissionDenied`, when the policy says no. The database work is synchronous, so an async
+caller uses `sync_to_async`. Saving and loading never evaluate the recipe.
+
+- **Write through `save_widget`.** A plain `save()` checks the content too, but it cannot ask
+  the policy, so it stores a shared snapshot. `QuerySet.update` and `bulk_create` check
+  nothing.
+- **Never send one person's saved data to another.** `operations` holds the values as the
+  saver saw them. For any other viewer of a live widget, first empty the recipe's paths, then
+  fill them with what that viewer's refresh answered.
+- **Text inside a component is not data.** The check covers the surface's data, not a label
+  the model wrote straight into a component. Such a text reaches every viewer of a shared
+  widget, so have the agent draw what came from a tool through the data.
+- **A live widget writes its data once, at the root**, as `render_a2ui` does. Operations that
+  patch the data afterwards are refused.
+- **A recipe this release cannot read** raises `RecipeError` from `get_recipe()`. The widget
+  still loads and can be renamed with `save(update_fields=["title"])`. Compile its recipe
+  again to refresh it.
 
 ## Refreshing
 
@@ -45,8 +167,8 @@ an array's item to `None` so the other items keep their places. Never show such 
 saved value instead: it may hold what another user could read.
 
 For the same reason, whatever the widget's data holds under **no** pointer is shown to
-every viewer as the saver saw it. Before you share a widget, check that each value that
-came from a tool call is under a pointer.
+every viewer as the saver saw it. `AbstractWidget` refuses to save a live widget with such a
+value. If you store widgets another way, `uncovered_pointers(data, pointers)` lists them.
 
 ## Replaying one call
 
