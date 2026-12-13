@@ -150,7 +150,7 @@ async def compile_recipe(
                         evaluator, evidence, data, blank=blank, deadline=deadline, allowed=_DRAFTS
                     )
                     status = await _draft(model, trials, _prompt(evidence, data, blank), usage)
-        error = None if status is CompileStatus.COMPLETE else str(status)
+            error = None if status is CompileStatus.COMPLETE else str(status)
     except TimeoutError:
         status = CompileStatus.TIMED_OUT
         error = str(status)
