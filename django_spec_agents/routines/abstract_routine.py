@@ -38,7 +38,7 @@ class AbstractRoutine(models.Model):
     next_fire_at = models.DateTimeField(null=True, blank=True, db_index=True)
     last_run_id = models.CharField(max_length=255, null=True, blank=True, default=None)
     last_thread_id = models.CharField(max_length=255, null=True, blank=True, default=None)
-    created_by = models.ForeignKey(
+    created_by = models.ForeignKey(  # ty: ignore[deprecated]
         settings.AUTH_USER_MODEL,
         null=True,
         blank=True,
