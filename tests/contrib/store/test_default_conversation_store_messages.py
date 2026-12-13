@@ -5,6 +5,7 @@ from collections.abc import Callable, Iterator
 from typing import Any
 
 import pytest
+from django.core.files.base import ContentFile
 from django.db import connection
 from django.db.models import QuerySet
 from django.db.models.signals import post_delete
@@ -13,7 +14,11 @@ from django.test.utils import CaptureQueriesContext
 
 from django_spec_agents.contrib.store import default_conversation_store
 from django_spec_agents.contrib.store.default_conversation_store import DefaultConversationStore
-from django_spec_agents.contrib.store.models import StoredConversation, StoredMessage
+from django_spec_agents.contrib.store.models import (
+    StoredAttachment,
+    StoredConversation,
+    StoredMessage,
+)
 from django_spec_agents.persistence.types.conversation import Conversation
 from django_spec_agents.persistence.types.thread_ref import ThreadRef
 from tests.contrib.store.reads_elsewhere import ReadsElsewhere
@@ -281,7 +286,9 @@ def test_a_delete_during_a_save_waits_and_removes_the_thread(
             connection.close()
 
     store = DefaultConversationStore()
-    saved = Conversation("t1", _messages("m1", "m2"))
+    quoting = {**_message("m2"), "attachments": [{"id": "a1"}]}
+    saved = Conversation("t1", [_message("m1"), quoting])
+    StoredAttachment.objects.create(owner_id="7", attachment_id="a1", file=ContentFile(b"x", "a1"))
     save = threading.Thread(target=run, args=(lambda: store._store(saved, "7"),))
     remove = threading.Thread(target=run, args=(lambda: store._remove("t1", "7"),))
     save.start()
@@ -296,3 +303,4 @@ def test_a_delete_during_a_save_waits_and_removes_the_thread(
     assert (waited, failures) == (True, [])
     assert store._fetch("t1", "7") is None
     assert not StoredMessage.objects.exists()
+    assert not StoredAttachment.objects.exists()

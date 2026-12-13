@@ -127,14 +127,14 @@ class DefaultConversationStore(ModelConversationStore):
 
     def _remove(self, thread_id: str, owner_id: str | None) -> None:
         rows = self._thread_rows(thread_id, owner_id)
-        referenced = list(
-            StoredAttachment.objects.filter(conversations__in=rows)
-            .distinct()
-            .values_list("pk", flat=True)
-        )
         with transaction.atomic(using=router.db_for_write(StoredConversation)):
             # Waits for a save in progress, whose new message rows the delete would not see.
             rows.update(updated_at=F("updated_at"))
+            referenced = list(
+                StoredAttachment.objects.filter(conversations__in=rows)
+                .distinct()
+                .values_list("pk", flat=True)
+            )
             rows.delete()
         delete_attachments(
             unreferenced_attachments(StoredAttachment.objects.filter(pk__in=referenced))
