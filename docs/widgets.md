@@ -87,9 +87,14 @@ value. What may be shared follows from that:
 
 | | Personal | Shared |
 | --- | --- | --- |
-| live, every value computed | saved | saved |
+| live, every value bound to a path | saved | saved |
 | live, with a frozen path | saved | refused: each viewer would see the saver's value |
 | snapshot | saved | refused, unless `allows_shared_snapshot` allows it |
+
+A bound path must read a call: one with no call, or an expression that never reads `calls`,
+is refused, so freeze it instead. Past that, an expression can hold a constant. The checks
+catch copies of the chat's data, but they cannot prove there are none. So let a person review
+a recipe before it is shared.
 
 ### Saving
 
@@ -110,7 +115,10 @@ def save(request, title, operations, recipe, widget=None):
     return save_widget(AppWidgetPolicy(), request, draft, widget)
 ```
 
-With `widget`, the draft becomes that widget's next version. `save_widget` raises
+With `widget`, the draft becomes the next version of its stored row, which is locked until
+the save ends and which the policy's `can_write` is asked about first. A `widget` whose row
+is gone is refused with `WidgetWriteRefusedError`. Unsaved changes on the `widget` you pass
+are not saved. `save_widget` raises
 `InvalidWidgetError`, whose `field` names the part at fault, or `WidgetWriteRefusedError`, a
 `PermissionDenied`, when the policy says no. The database work is synchronous, so an async
 caller uses `sync_to_async`. Saving and loading never evaluate the recipe, which
@@ -122,6 +130,15 @@ caller uses `sync_to_async`. Saving and loading never evaluate the recipe, which
 - **Never send one person's saved data to another.** `operations` holds the values as the
   saver saw them. For any other viewer of a live widget, first empty the recipe's paths, then
   fill them with what that viewer's refresh answered.
+- **The title is shown to every viewer**, and nothing checks it.
+- **`recipe` holds the saver's call arguments and expressions.** Do not return it to anyone
+  else.
+- **Object keys and list lengths outside a bound value reach every viewer** as the saver
+  saw them.
+- **`visible` must show a personal widget only to its owner.** Pin only a widget that
+  `visible` returns.
+- **An `InvalidWidgetError` message may name a key of the data.** Show it only to the person
+  saving.
 - **Text inside a component is not data.** The check covers the surface's data, not a label
   the model wrote straight into a component. Such a text reaches every viewer of a shared
   widget, so have the agent draw what came from a tool through the data.
@@ -269,7 +286,7 @@ async def refresh(saved_data, document, replay):
     arguments = resolve_arguments(recipe, at=at)
     results = {}
     for call in recipe.calls:
-        replayed = await replay(ReplayCall(call.toolset, call.tool, arguments[call.id]))
+        replayed = await replay(ReplayCall(call.toolset, call.tool, arguments[call.id], call.side))
         if replayed.status is ReplayStatus.OK:
             results[call.id] = replayed.value
     outcomes = await asyncio.to_thread(EVALUATOR.evaluate, recipe, results, at=at)
@@ -278,7 +295,9 @@ async def refresh(saved_data, document, replay):
     )
 ```
 
-`replay` is `replay_tool_call` with your viewer's toolsets and deps, as above. Take `at`
+`replay` is `replay_tool_call` with your viewer's toolsets and deps, as above. A call with
+`side="client"` is not run here: `replay` answers `client`. The browser runs it and posts the
+result back, and you put that result in `results` under the call's id. Take `at`
 once, so that the arguments and the expressions agree on what today is. When you check a
 new recipe against the data it was written from, pass the time that data was made.
 
@@ -346,9 +365,12 @@ check a recipe twice before you store it:
 ```python
 from django_spec_agents.widgets.recipe import probe_shape, same_value
 
-outcomes = EVALUATOR.evaluate(recipe, results, at=rendered_at)
-wrong = [p for p, outcome in outcomes.items() if not same_value(outcome.value, saved[p])]
-issues = probe_shape(EVALUATOR, recipe, results, saved, at=rendered_at)
+
+def check(evaluator, recipe, results, saved, rendered_at):
+    outcomes = evaluator.evaluate(recipe, results, at=rendered_at)
+    wrong = [p for p, outcome in outcomes.items() if not same_value(outcome.value, saved[p])]
+    issues = probe_shape(evaluator, recipe, results, saved, at=rendered_at)
+    return wrong, issues
 ```
 
 `saved` is the value at each path as the model drew it, by pointer. `same_value` compares
@@ -379,16 +401,22 @@ Four things to know when you write a recipe:
 asks a model for the expressions and proves each one before it counts.
 
 ```python
+from django_spec_agents import AgentDeps
 from django_spec_agents.widgets.compiler import compile_recipe
+from django_spec_agents.widgets.recipe import RecipeEvaluator
+
+EVALUATOR = RecipeEvaluator()  # one for the process
 
 
-async def save(messages, render_call_id, data, *, saver, toolsets, guard, browser_zone):
+async def save(
+    messages, render_call_id, data, *, saver, toolsets, guard, audit_logger, browser_zone
+):
     compiled = await compile_recipe(
         messages,  # the chat, as pydantic-ai messages
         render_call_id,  # the id of the tool call that drew the widget
         data,
         model="anthropic:claude-sonnet-5-5",
-        evaluator=EVALUATOR,  # the one for the process
+        evaluator=EVALUATOR,
         timezone=browser_zone,
         toolsets=toolsets,  # built for the person who saves
         deps=AgentDeps(user=saver),
@@ -404,7 +432,8 @@ It works in four steps:
 
 1. **It picks the calls.** Every call that succeeded in the turn that drew the widget, and
    calls of the two turns before it whose results show in the data: 20 calls and 200 KB at
-   most, the nearest first. A call that a refresh would refuse is left out. `client_tools`
+   most, the nearest first. A call that a refresh would refuse is left out. Tool names must
+   match exactly, so a connector renamed since the chat is left out. `client_tools`
    names the tools of the browser that may run in a refresh.
 2. **The model writes a draft.** It names calls by a short id and never a tool or an
    argument, so a tool result with instructions in it cannot add a call to the recipe.
@@ -414,8 +443,8 @@ It works in four steps:
 4. **What is proven is bound, and the rest is frozen.** `compiled.recipe` is ready for
    `dump_recipe`.
 
-A path that writes the saved data out is refused too: it would look right for ever and never
-change.
+A path that still gives values of the chat when its calls answer nothing is refused too. A
+constant behind a condition can get through, so review a recipe before it is shared.
 
 | `status` | Why paths are frozen |
 | --- | --- |
@@ -423,10 +452,11 @@ change.
 | `drafts_spent` | the third draft still failed somewhere |
 | `timed_out` | the time ran out |
 | `model_failed` | the model could not be built, or its provider failed |
-| `unavailable` | no child process could start |
+| `unavailable` | no child process could start, or none was free in time |
 | `no_calls` | no call to refresh, or no data; no model was asked |
 
-Paths proven before the end stay bound, whatever the status.
+A path proven in any draft stays bound, whatever the status, unless a later one overlaps it
+or the recipe is full.
 
 - **The time limit covers everything**: the toolsets, the model, the tries and the probe have
   60 seconds together (`timeout`). When it passes, `compile_recipe` returns at once. One
@@ -436,7 +466,7 @@ Paths proven before the end stay bound, whatever the status.
   as now, so the time of the widget counts only where the request before it has one too.
   Messages rebuilt from what a browser sent have none, and then every argument stays as it is.
 - **It costs up to three model requests.** `compiled.drafts`, `input_tokens` and
-  `output_tokens` say how much. One `AuditEvent` named `widget.compile` records them with the
-  bound and frozen pointers, and holds no data.
+  `output_tokens` say how much. One `AuditEvent` named `widget.compile` records them with how
+  many paths are bound and frozen, not which, and holds no data.
 - **A failure of the model never raises.** The log names the error and where it was raised,
   but not its message, which may quote the chat. An unknown `timezone` raises `ValueError`.

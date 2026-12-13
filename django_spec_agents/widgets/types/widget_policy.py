@@ -12,10 +12,10 @@ from django_spec_agents.widgets.types.min_widget_refresh_interval import (
     MIN_WIDGET_REFRESH_INTERVAL,
 )
 
-WidgetT = TypeVar("WidgetT", bound=models.Model)
+_WidgetT = TypeVar("_WidgetT", bound=models.Model)
 
 
-class WidgetPolicy(Protocol, Generic[WidgetT]):
+class WidgetPolicy(Protocol, Generic[_WidgetT]):
     """Who sees which widgets, and who may save what: the consumer's, never a default.
 
     Subclass it: the first three methods are yours to write, and the last two have an
@@ -23,25 +23,25 @@ class WidgetPolicy(Protocol, Generic[WidgetT]):
     """
 
     @abstractmethod
-    def visible(self, request: HttpRequest) -> Iterable[WidgetT]:
+    def visible(self, request: HttpRequest) -> Iterable[_WidgetT]:
         """Every widget the caller may see, personal and shared."""
         ...
 
     @abstractmethod
-    def can_write(self, request: HttpRequest, widget: WidgetT) -> bool:
+    def can_write(self, request: HttpRequest, widget: _WidgetT) -> bool:
         """Whether the caller may save `widget`, a new unsaved one or an existing row."""
         ...
 
     @abstractmethod
-    def new_widget(self, request: HttpRequest) -> WidgetT:
+    def new_widget(self, request: HttpRequest) -> _WidgetT:
         """An unsaved widget carrying what your model adds, such as its owner and tenant."""
         ...
 
-    def allows_shared_snapshot(self, request: HttpRequest, widget: WidgetT) -> bool:
+    def allows_shared_snapshot(self, request: HttpRequest, widget: _WidgetT) -> bool:
         """Whether the caller may share this snapshot, whose viewers all see the saver's data."""
         return False
 
-    def refresh_interval(self, request: HttpRequest, widget: WidgetT) -> timedelta:
+    def refresh_interval(self, request: HttpRequest, widget: _WidgetT) -> timedelta:
         """The shortest time between one viewer's refreshes; under 60 seconds counts as 60."""
         return MIN_WIDGET_REFRESH_INTERVAL
 

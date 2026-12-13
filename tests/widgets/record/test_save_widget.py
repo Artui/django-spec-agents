@@ -8,6 +8,7 @@ from typing import Any
 import pytest
 from asgiref.sync import async_to_sync
 from django.contrib.auth.models import AbstractBaseUser, AnonymousUser
+from django.db import connection, models, transaction
 from django.http import HttpRequest
 from django.utils import timezone
 
@@ -210,3 +211,110 @@ def test_a_compiled_recipe_is_one_a_live_widget_takes(member: AbstractBaseUser) 
     assert widget.get_recipe() == compiled.recipe
     with pytest.raises(InvalidWidgetError, match="cannot freeze"):
         save_widget(TeamPolicy(), request_as(member), replace(mine, scope=SHARED))
+
+
+def test_a_stale_widget_whose_row_moved_to_another_owner_is_refused(
+    member: AbstractBaseUser, other: AbstractBaseUser
+) -> None:
+    widget = save_widget(TeamPolicy(), request_as(member), live("/total", "/note"))
+    TeamWidget.objects.update(owner=other)
+
+    with pytest.raises(WidgetWriteRefusedError, match="may not save"):
+        save_widget(TeamPolicy(), request_as(member), live("/total", "/note", title="Mine"), widget)
+
+    stored = TeamWidget.objects.get()
+    assert (stored.owner, stored.title, stored.version) == (other, "Orders", 1)
+    assert (widget.owner, widget.title, widget.version) == (member, "Orders", 1)
+
+
+def test_a_stale_widget_is_saved_over_the_row_as_it_is_now(
+    member: AbstractBaseUser, admin: AbstractBaseUser
+) -> None:
+    widget = save_widget(TeamPolicy(), request_as(member), live("/total", "/note"))
+    TeamWidget.objects.update(owner=admin)
+    widget.owner = member
+
+    save_widget(TeamPolicy(), request_as(admin), live("/total", "/note", title="Again"), widget)
+
+    stored = TeamWidget.objects.get()
+    assert (stored.owner, stored.title, stored.version) == (admin, "Again", 2)
+
+
+def test_a_widget_whose_row_is_gone_is_refused(member: AbstractBaseUser) -> None:
+    widget = save_widget(TeamPolicy(), request_as(member), live("/total", "/note"))
+    TeamWidget.objects.all().delete()
+
+    with pytest.raises(WidgetWriteRefusedError, match="may not save"):
+        save_widget(TeamPolicy(), request_as(member), live("/total", "/note"), widget)
+
+    assert not TeamWidget.objects.exists()
+
+
+class _Watches(TeamPolicy):
+    """Records how deep in transactions each `can_write` was asked."""
+
+    def __init__(self) -> None:
+        self.depths: list[int] = []
+
+    def can_write(self, request: HttpRequest, widget: TeamWidget) -> bool:
+        self.depths.append(len(connection.savepoint_ids))
+        return super().can_write(request, widget)
+
+
+def test_the_row_is_locked_and_judged_and_written_in_one_transaction(
+    member: AbstractBaseUser, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    widget = save_widget(TeamPolicy(), request_as(member), live("/total", "/note"))
+    locked: list[bool] = []
+    select = models.QuerySet.select_for_update
+
+    def watch(self: models.QuerySet, *args: Any, **kwargs: Any) -> models.QuerySet:
+        locked.append(True)
+        return select(self, *args, **kwargs)
+
+    monkeypatch.setattr(models.QuerySet, "select_for_update", watch)
+    policy = _Watches()
+    save_widget(policy, request_as(member), live("/total", "/note"), widget)
+    save_widget(policy, request_as(member), live("/total", "/note"))
+
+    assert locked == [True]
+    assert policy.depths == [1, 1, 0]
+
+
+def test_the_transaction_is_on_the_database_the_widget_came_from(
+    member: AbstractBaseUser, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    widget = save_widget(TeamPolicy(), request_as(member), live("/total", "/note"))
+    usings: list[Any] = []
+    atomic = transaction.atomic
+
+    def watch(using: Any = None, **kwargs: Any) -> Any:
+        usings.append(using)
+        return atomic(using, **kwargs)
+
+    monkeypatch.setattr(transaction, "atomic", watch)
+    save_widget(TeamPolicy(), request_as(member), live("/total", "/note"), widget)
+
+    assert usings == [widget._state.db] == ["default"]
+
+
+class _ReplicaForQueries:
+    """Sends every query to a database that is not there, but a write of an instance home."""
+
+    def db_for_read(self, model: type[models.Model], **hints: Any) -> str:
+        return "replica"
+
+    def db_for_write(self, model: type[models.Model], **hints: Any) -> str:
+        instance = hints.get("instance")
+        return "replica" if instance is None else instance._state.db
+
+
+def test_the_row_is_read_from_the_database_the_widget_came_from(
+    member: AbstractBaseUser, settings: Any
+) -> None:
+    widget = save_widget(TeamPolicy(), request_as(member), live("/total", "/note"))
+    settings.DATABASE_ROUTERS = [_ReplicaForQueries()]
+
+    saved = save_widget(TeamPolicy(), request_as(member), live("/total", "/note"), widget)
+
+    assert saved.version == 2
