@@ -208,6 +208,12 @@ async def test_the_audit_line_names_the_tenant_and_the_address() -> None:
     assert (audit.events[0].organization_id, audit.events[0].ip_address) == ("acme", "192.0.2.1")
 
 
+async def test_toolsets_given_once_are_enough() -> None:
+    given = (toolset for toolset in [Ledger().toolset])
+
+    assert (await _bind(_Binder([_proposed()]), toolsets=given)).actions == {"mark_paid": PAY}
+
+
 async def test_a_scope_no_one_knows_is_a_shared_one() -> None:
     noted = [_proposed(fixed=[("status", "paid"), ("note", "by Ann")])]
 

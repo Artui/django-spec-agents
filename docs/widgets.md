@@ -350,7 +350,7 @@ the token no longer matches, and the answer is a new card.
 | `ok` | the tool ran: refresh the widget |
 | `consent` | nothing ran: show `result.consent` |
 | `refused` | this viewer may not call the tool, or never connected its connector |
-| `unavailable` | the button is bound to nothing, its tool is gone or changed, or a shared widget fixes a value the schema does not list |
+| `unavailable` | the button is bound to nothing, its tool is gone or changed, its schema cannot be read, or a shared widget fixes a value the schema does not list |
 | `failed` | the click lacks a value the tool needs, or the call itself failed |
 
 - **The result never holds the tool's answer.** It was written for a model, and may say more than
@@ -359,7 +359,8 @@ the token no longer matches, and the answer is a new card.
   runs twice, so disable the button while a click is in flight, and keep the route's CSRF
   protection.
 - **`prompts` holds your own question for a tool**, by the tool's name, the one it has now or
-  the one it was bound under. Without one, the card has the tool's `x-confirm` text. A tool that raises its own approval gets this card, not its own.
+  the one it was bound under. Without one, the card has the tool's `x-confirm` text. A tool that
+  raises its own approval gets this card, not its own.
 - **Only the bound keys of `context` are read.** A tool, an argument or any other key the client
   adds is ignored.
 - **A number typed into a text field** arrives as text. It becomes a number where the argument
