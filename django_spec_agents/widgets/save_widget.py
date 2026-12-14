@@ -6,6 +6,7 @@ from django.http import HttpRequest
 from django.utils import timezone
 
 from django_spec_agents.widgets.abstract_widget import AbstractWidget
+from django_spec_agents.widgets.actions.utils import dump_binding
 from django_spec_agents.widgets.invalid_widget_error import InvalidWidgetError
 from django_spec_agents.widgets.recipe import dump_recipe
 from django_spec_agents.widgets.types.widget_draft import WidgetDraft
@@ -30,10 +31,10 @@ def save_widget(
     are not saved. It evaluates no recipe, so check the recipe before, as the compiler does.
 
     Raises `InvalidWidgetError` for a broken rule: a live widget without a recipe, a snapshot
-    with one, a value the recipe neither binds nor freezes, or a shared live widget with a
-    frozen path. Raises `WidgetWriteRefusedError` when the policy refuses, which includes a
-    shared snapshot unless `allows_shared_snapshot` says otherwise, and when the row of
-    `widget` is gone.
+    with one, a value the recipe neither binds nor freezes, a shared live widget with a frozen
+    path, or an action that is on a snapshot or that no component sends. Raises
+    `WidgetWriteRefusedError` when the policy refuses, which includes a shared snapshot unless
+    `allows_shared_snapshot` says otherwise, and when the row of `widget` is gone.
     """
     if not draft.title.strip():
         raise InvalidWidgetError("A widget needs a title.", field="title")
@@ -78,6 +79,7 @@ def _apply(widget: AbstractWidget, draft: WidgetDraft) -> None:
     widget.operations = list(draft.operations)
     widget.catalog_id = _catalog_id(draft)
     widget.recipe = None if draft.recipe is None else dump_recipe(draft.recipe)
+    widget.actions = {name: dump_binding(binding) for name, binding in draft.actions.items()}
     widget.saved_at = timezone.now()
 
 

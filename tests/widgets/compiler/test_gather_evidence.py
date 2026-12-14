@@ -19,7 +19,7 @@ from pydantic_ai.toolsets import ExternalToolset, FunctionToolset, PrefixedTools
 
 from django_spec_agents import AgentDeps, ToolGuard, ToolGuardConfig, ToolRegistry
 from django_spec_agents.types.connector_metadata_key import CONNECTOR_METADATA_KEY
-from django_spec_agents.widgets.compiler import gather_evidence as gather_evidence_module
+from django_spec_agents.widgets import offered_tools as offered_tools_module
 from django_spec_agents.widgets.compiler.gather_evidence import gather_evidence
 from django_spec_agents.widgets.compiler.types.evidence import Evidence
 from tests.widgets.compiler.utils import ASKED, READ, RENDERED, called, chat, tools, user
@@ -346,7 +346,7 @@ async def test_a_toolset_that_fails_costs_its_own_calls_alone(
 async def test_toolsets_are_listed_together_so_hung_ones_cost_one_limit_not_six(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    monkeypatch.setattr(gather_evidence_module, "_TOOLSET_SECONDS", 0.2)
+    monkeypatch.setattr(offered_tools_module, "_TOOLSET_SECONDS", 0.2)
     hung = [_Session(f"hung{number}", "stalls") for number in range(6)]
     started = time.monotonic()
 

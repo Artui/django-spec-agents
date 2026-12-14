@@ -1,6 +1,5 @@
 from __future__ import annotations
 
-import asyncio
 import datetime
 import json
 import logging
@@ -16,8 +15,7 @@ from pydantic_ai.messages import (
     ToolReturnPart,
     UserPromptPart,
 )
-from pydantic_ai.tools import ToolDefinition
-from pydantic_ai.toolsets import AbstractToolset, ToolsetTool
+from pydantic_ai.toolsets import AbstractToolset
 from pydantic_ai.usage import RunUsage
 
 from django_spec_agents.policy.guard.tool_guard import ToolGuard
@@ -27,10 +25,10 @@ from django_spec_agents.widgets.compiler.utils import (
     telling_leaves,
     telling_strings,
 )
+from django_spec_agents.widgets.offered_tools import offered_tools
 from django_spec_agents.widgets.recipe.types.recipe_call import RecipeCall
 from django_spec_agents.widgets.replay_tool_call import (
     _as_json,
-    _holding,
     _NoModel,
     _Rules,
 )
@@ -39,7 +37,6 @@ logger = logging.getLogger(__name__)
 _USER_TURNS = 3
 _MOST_CALLS = 20
 _RESULT_BYTES = 200_000
-_TOOLSET_SECONDS = 10.0
 _LONGEST_ANSWER = datetime.timedelta(hours=1)
 _UTF_8 = ("utf-8", "surrogatepass")
 
@@ -63,7 +60,7 @@ async def gather_evidence(
     places: dict[str, _Place] = {name: ("client", None) for name in names & set(client_tools)}
     rules = _Rules(consented=False, read_only_tools=frozenset(read_only_tools), guard=guard)
     ctx = RunContext(deps=deps, model=_NoModel(), usage=RunUsage(), run_step=1)
-    offers = await _offers(list(toolsets), names - places.keys(), ctx)
+    offers = await offered_tools(list(toolsets), names - places.keys(), ctx)
     for name, (toolset_id, tool_def) in offers.items():
         if rules.allow(tool_def):
             places[name] = ("client" if tool_def.kind == "external" else "server", toolset_id)
@@ -188,43 +185,6 @@ def _within_limits(made: list[_Made]) -> list[_Made]:
             kept.append(call)
             size += call.size
     return kept[:_MOST_CALLS]
-
-
-async def _offers(
-    toolsets: list[AbstractToolset[Any]], names: set[str], ctx: RunContext[Any]
-) -> dict[str, tuple[str | None, ToolDefinition]]:
-    """Each tool's place: its own name, in the first toolset that offers it. All list at once."""
-    if not names:
-        return {}
-    leaves: list[AbstractToolset[Any]] = []
-    for toolset in toolsets:
-        toolset.apply(leaves.append)
-    ids = list(dict.fromkeys(leaf.id for leaf in leaves))
-    async with asyncio.TaskGroup() as group:
-        listing = [group.create_task(_tools(toolsets, toolset_id, ctx)) for toolset_id in ids]
-    found: dict[str, tuple[str | None, ToolDefinition]] = {}
-    for toolset_id, task in zip(ids, listing, strict=True):
-        tools = task.result()
-        found |= {
-            name: (toolset_id, tools[name].tool_def) for name in names & tools.keys() - found.keys()
-        }
-    return found
-
-
-async def _tools(
-    toolsets: list[AbstractToolset[Any]], toolset_id: str | None, ctx: RunContext[Any]
-) -> dict[str, ToolsetTool[Any]]:
-    """What one leaf offers, opened as a replay opens it; none where it fails or shares its id."""
-    tools: dict[str, ToolsetTool[Any]] = {}
-    try:
-        async with asyncio.timeout(_TOOLSET_SECONDS):
-            found = _holding(toolsets, toolset_id)
-            if found is not None:
-                async with await found.for_run(ctx) as entered:
-                    tools = await (await entered.for_run_step(ctx)).get_tools(ctx)
-    except Exception:
-        logger.warning("Toolset %r could not list its tools", toolset_id, exc_info=True)
-    return tools
 
 
 __all__ = ["gather_evidence"]

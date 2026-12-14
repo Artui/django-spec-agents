@@ -6,8 +6,9 @@ run again with no model in the loop, each as the person who is looking.
 
 This package holds the abstract models a widget is stored in, the rules for saving one, and
 a compiler that writes a widget's recipe, and the steps of a refresh: making one saved call,
-computing the widget's values from what the calls answered, and putting them into its data. The routes that save, list and refresh
-widgets are the host's.
+computing the widget's values from what the calls answered, and putting them into its data.
+It also records which tool each button calls, and runs one click. The routes that save, list
+and refresh widgets, and that take the clicks, are the host's.
 
 ## Storing a widget
 
@@ -50,7 +51,7 @@ class AppWidgetPolicy(WidgetPolicy[Widget]):
 ```
 
 A widget holds the A2UI operations that draw one surface, the id of the component catalog
-they were drawn with, its recipe, its scope, its mode, a `version` that each save raises,
+they were drawn with, its recipe, the tools [its buttons](#buttons) call, its scope, its mode, a `version` that each save raises,
 and who saved it and when. A pin is one viewer's: who pinned a shared widget, and where,
 changes nothing for anyone else.
 
@@ -222,6 +223,153 @@ The result never says why. The reason is on the call's `AuditEvent`, recorded wi
 - A row the viewer's scope hides is not found rather than denied, so it is `failed`. So is
   a connector that answers a bare HTTP 401 or 403, which the MCP client does not report.
 - A denial your `exception_map` turns into a payload is an answer, so it is `ok`.
+
+## Buttons
+
+In a chat, a button names no tool. It sends a name the model made up, such as `mark_paid`, with
+a few values, and the model then picks the tool. A saved widget has no model to ask, so
+`widget.actions` records the choice, by the name the button sends:
+
+```json
+{
+  "mark_paid": {
+    "tool": "set_invoice_status",
+    "toolset": "specs",
+    "fixed": {"status": "paid"},
+    "context": {"invoice": "/invoice"}
+  }
+}
+```
+
+| Field | Holds |
+| --- | --- |
+| `tool`, `toolset` | the tool to call, and the id of the toolset that has it |
+| `fixed` | arguments with the same value at every click |
+| `context` | arguments taken from the click: each a JSON Pointer into the values the button sends |
+
+A button with no binding does nothing. A snapshot takes no bindings, and neither does a name
+that no component sends, or a key that one of the components sending it leaves out: saving
+either raises `InvalidWidgetError`.
+
+### Binding the buttons
+
+Where you know the buttons' names, because your prompt or catalog fixes them, write the bindings
+yourself:
+
+```python
+from django_spec_agents.widgets.actions.types.action_binding import ActionBinding
+
+actions = {
+    "mark_paid": ActionBinding(
+        tool="set_invoice_status",
+        toolset="specs",
+        fixed={"status": "paid"},
+        context={"invoice": "/invoice"},
+    )
+}
+```
+
+For names nobody foresaw, `bind_actions` asks a model, once, when the widget is saved. Run it
+beside `compile_recipe`, so that both fit the time a person waits:
+
+```python
+import asyncio
+
+from django_spec_agents import AgentDeps
+from django_spec_agents.widgets.actions.bind_actions import bind_actions
+
+
+async def compile_and_bind(compiling, operations, scope, *, saver, toolsets, audit_logger):
+    compiled, bound = await asyncio.gather(
+        compiling,  # the `compile_recipe` call
+        bind_actions(
+            operations,
+            action_tools=["set_invoice_status", "send_reminder"],
+            scope=scope,
+            model="anthropic:claude-sonnet-5-5",
+            toolsets=toolsets,  # built for the person who saves
+            deps=AgentDeps(user=saver),
+            audit_logger=audit_logger,
+        ),
+    )
+    return compiled.recipe, bound.actions  # `WidgetDraft` takes both
+```
+
+!!! warning "The model can pick the wrong tool"
+    Nothing can prove that the tool is the right one. The model may bind an "Archive" button to
+    `delete_invoice`, if you list both. What catches it is the consent card, which shows the tool
+    and its arguments before anything runs. So list only tools you would let any button call, and
+    have the card show everything it is given.
+
+- **`action_tools` is your list**, and only its tools can be bound. One that only reads is left
+  out, since a click shows no answer, and so is one the browser runs.
+- **The model sees the surface's components and the listed tools' schemas**, and not the chat,
+  a tool's result or the widget's data. A text the agent wrote straight into a component is part
+  of the component.
+- **The server checks each proposal.** The saver has the tool, every required argument is filled,
+  no argument is unknown, and every component that sends the name has each key. What fails stays
+  unbound, and `bound.unbound` names it, so you can tell the person.
+- **A failure never raises.** `bound.status` is `complete`, `nothing_to_bind`, `timed_out` or
+  `model_failed`. One `AuditEvent` named `widget.bind_actions` records the cost.
+
+### Sharing a widget with buttons
+
+A fixed value is the saver's, and the card shows it to every viewer. So a shared widget may fix
+only a value that the tool's schema lists: one of an enum, a constant, or true or false.
+`bind_actions` leaves any other button unbound. `run_widget_action` checks again at each click,
+which covers bindings you wrote and a widget shared later: such a button is `unavailable`. A
+personal widget may fix any value.
+
+### Taking a click
+
+```python
+from django_spec_agents import AgentDeps
+from django_spec_agents.widgets.actions.run_widget_action import run_widget_action
+
+
+async def click(widget, name, context, consent, *, viewer, toolsets, audit_logger):
+    result = await run_widget_action(
+        widget,  # one that the policy's `visible` returned
+        name,
+        context,
+        consent=consent,  # the token the browser sent back, or None
+        toolsets=toolsets,  # built for this viewer
+        deps=AgentDeps(user=viewer),
+        audit_logger=audit_logger,
+    )
+    return result.status, result.consent
+```
+
+**Every click asks.** The first call runs nothing. It answers `consent` with a card: the tool, its
+arguments, a `prompt` where there is one, and a `token`. Show the card. If the person agrees, send
+the same click with the token, and the tool runs. If anything the card showed has changed since,
+the token no longer matches, and the answer is a new card.
+
+| Status | Meaning |
+| --- | --- |
+| `ok` | the tool ran: refresh the widget |
+| `consent` | nothing ran: show `result.consent` |
+| `refused` | this viewer may not call the tool, or never connected its connector |
+| `unavailable` | the button is bound to nothing, its tool is gone or changed, or a shared widget fixes a value the schema does not list |
+| `failed` | the click lacks a value the tool needs, or the call itself failed |
+
+- **The result never holds the tool's answer.** It was written for a model, and may say more than
+  the widget shows. Refresh the widget instead.
+- **A token works more than once.** It names one exact call and is no secret. Sent twice, the tool
+  runs twice, so disable the button while a click is in flight, and keep the route's CSRF
+  protection.
+- **`prompts` holds your own question for a tool**, by the tool's name. Without one, the card has
+  the tool's `x-confirm` text. A tool that raises its own approval gets this card, not its own.
+- **Only the bound keys of `context` are read.** A tool, an argument or any other key the client
+  adds is ignored.
+- **A number typed into a text field** arrives as text. It becomes a number where the argument
+  takes a number and no text. The tool checks every other type after the person agreed, and then
+  answers `failed` with nothing run.
+- **The toolsets are opened twice for a click that runs**, once for the card and once for the
+  call. For a connector that is two sessions.
+
+To show which buttons work, compare `surface_actions(widget.operations)`, the names the buttons
+send, with `widget.actions`.
 
 ## Recipes
 

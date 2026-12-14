@@ -8,6 +8,8 @@ from django.conf import settings
 from django.db import models
 from django.utils import timezone
 
+from django_spec_agents.widgets.actions.surface_actions import surface_actions
+from django_spec_agents.widgets.actions.utils import parse_binding, unsent_keys
 from django_spec_agents.widgets.invalid_widget_error import InvalidWidgetError
 from django_spec_agents.widgets.recipe import Recipe, RecipeError, RecipePath, parse_recipe
 from django_spec_agents.widgets.types.widget_mode import WidgetMode
@@ -16,7 +18,7 @@ from django_spec_agents.widgets.types.widget_scope import WidgetScope
 from django_spec_agents.widgets.uncovered_pointers import uncovered_pointers
 from django_spec_agents.widgets.widget_data import widget_data
 
-_CHECKED = frozenset({"scope", "mode", "operations", "catalog_id", "recipe"})
+_CHECKED = frozenset({"scope", "mode", "operations", "catalog_id", "recipe", "actions"})
 _KINDS = frozenset({"createSurface", "updateComponents", "updateDataModel"})
 
 
@@ -33,6 +35,7 @@ class AbstractWidget(models.Model):
     operations = models.JSONField()
     catalog_id = models.TextField()
     recipe = models.JSONField(null=True, blank=True, default=None)
+    actions = models.JSONField(blank=True, default=dict)
     version = models.PositiveIntegerField(default=1)
     saved_by = models.ForeignKey(  # ty: ignore[deprecated]
         settings.AUTH_USER_MODEL,
@@ -96,6 +99,8 @@ class AbstractWidget(models.Model):
             self._check_live()
         elif self.recipe is not None:
             raise InvalidWidgetError("A snapshot has no recipe.", field="recipe")
+        elif self.actions:
+            raise InvalidWidgetError("A snapshot takes no actions.", field="actions")
 
     def _check_live(self) -> None:
         """A value under no pointer would reach every viewer as the saver saw it."""
@@ -118,6 +123,27 @@ class AbstractWidget(models.Model):
         if self.scope == WidgetScope.SHARED and recipe.frozen:
             raise InvalidWidgetError(
                 f"A shared live widget cannot freeze {_named(recipe.frozen)}.", field="scope"
+            )
+        _check_actions(self.actions, self.operations)
+
+
+def _check_actions(actions: Any, operations: Any) -> None:
+    """Each binding reads, and takes from the click only what every sender of its name sends."""
+    if not isinstance(actions, dict):
+        raise InvalidWidgetError("The actions are not bindings by name.", field="actions")
+    sent = surface_actions(operations)
+    for name, document in actions.items():
+        try:
+            binding = parse_binding(document)
+        except ValueError as error:
+            raise InvalidWidgetError(
+                f'The action "{name}" is not a binding.', field="actions"
+            ) from error
+        if name not in sent:
+            raise InvalidWidgetError(f'No component sends the action "{name}".', field="actions")
+        if unsent := unsent_keys(binding, sent[name]):
+            raise InvalidWidgetError(
+                f'A component sends the action "{name}" without {_named(unsent)}.', field="actions"
             )
 
 

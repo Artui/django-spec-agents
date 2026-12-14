@@ -1,6 +1,7 @@
 # Widgets
 
-Storing a widget, compiling and evaluating its recipe, and replaying its calls. See
+Storing a widget, compiling and evaluating its recipe, replaying its calls, and running its
+buttons. See
 [Saved widgets](../widgets.md) for the narrative. Each name imports from the module its
 heading gives.
 
@@ -75,6 +76,42 @@ heading gives.
 ## `widgets.apply_path_outcomes.apply_path_outcomes`
 
 ::: django_spec_agents.widgets.apply_path_outcomes.apply_path_outcomes
+
+## `widgets.actions.run_widget_action.run_widget_action`
+
+::: django_spec_agents.widgets.actions.run_widget_action.run_widget_action
+
+## `widgets.actions.bind_actions.bind_actions`
+
+::: django_spec_agents.widgets.actions.bind_actions.bind_actions
+
+## `widgets.actions.surface_actions.surface_actions`
+
+::: django_spec_agents.widgets.actions.surface_actions.surface_actions
+
+## `widgets.actions.types.action_binding.ActionBinding`
+
+::: django_spec_agents.widgets.actions.types.action_binding.ActionBinding
+
+## `widgets.actions.types.action_result.ActionResult`
+
+::: django_spec_agents.widgets.actions.types.action_result.ActionResult
+
+## `widgets.actions.types.action_status.ActionStatus`
+
+::: django_spec_agents.widgets.actions.types.action_status.ActionStatus
+
+## `widgets.actions.types.action_consent.ActionConsent`
+
+::: django_spec_agents.widgets.actions.types.action_consent.ActionConsent
+
+## `widgets.actions.types.bound_actions.BoundActions`
+
+::: django_spec_agents.widgets.actions.types.bound_actions.BoundActions
+
+## `widgets.actions.types.bind_status.BindStatus`
+
+::: django_spec_agents.widgets.actions.types.bind_status.BindStatus
 
 ## `widgets.recipe.RecipeEvaluator`
 
