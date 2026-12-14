@@ -7,6 +7,19 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- **A saved widget can use a tool that a capability brings.** `replay_tool_call`,
+  `run_widget_action`, `compile_recipe` and `bind_actions` take an optional `capabilities`. Pass
+  `[agent.root_capability]` beside `agent.toolsets`. Without it, such a tool failed in a refresh
+  and a click, and a compile and a bind did not find it. Consent and the guard apply as before.
+
+### Fixed
+
+- **A refresh, a click, a compile and a bind never run a capability given as a function.** One
+  with an `id` was run, outside any run, before the call failed. A replay or a click that needs
+  its tool is now `unavailable` instead of `failed`, and the audit line says why.
+
 ## [0.47.0] — 2026-12-14
 
 ### Added

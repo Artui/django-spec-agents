@@ -7,7 +7,8 @@ import traceback
 from collections.abc import Collection, Iterable, Mapping, Sequence
 from typing import Any
 
-from pydantic_ai import Agent, RunContext, ToolOutput
+from pydantic_ai import Agent, ToolOutput
+from pydantic_ai.capabilities import AgentCapability
 from pydantic_ai.models import Model, infer_model
 from pydantic_ai.tools import ToolDefinition
 from pydantic_ai.toolsets import AbstractToolset
@@ -28,8 +29,9 @@ from django_spec_agents.widgets.actions.utils import (
 )
 from django_spec_agents.widgets.compiler.compile_recipe import _json, _name
 from django_spec_agents.widgets.offered_tools import offered_tools
-from django_spec_agents.widgets.replay_tool_call import _STARTED_BY, _NoModel, _record, _Rules
+from django_spec_agents.widgets.replay_tool_call import _STARTED_BY, _record, _Rules
 from django_spec_agents.widgets.types.widget_scope import WidgetScope
+from django_spec_agents.widgets.unrun_context import unrun_context
 
 logger = logging.getLogger(__name__)
 _TOOL_NAME = "widget.bind_actions"
@@ -59,6 +61,7 @@ async def bind_actions(
     scope: WidgetScope,
     model: Model | str,
     toolsets: Iterable[AbstractToolset[Any]],
+    capabilities: Iterable[AgentCapability[Any]] = (),
     deps: Any,
     audit_logger: AuditLogger,
     read_only_tools: Collection[str] = (),
@@ -68,8 +71,9 @@ async def bind_actions(
     """Propose which tool each button of a widget being saved live calls.
 
     `action_tools` names the tools a button may be bound to, as the saver's `toolsets` offer
-    them. One that only reads, as its `readOnlyHint` or `read_only_tools` says, is left out,
-    and so is one the browser runs. `model` is asked once. It sees the components of
+    them; `capabilities` is the agent's, as `run_widget_action` takes it. One that only reads,
+    as its `readOnlyHint` or `read_only_tools` says, is left out, and so is one the browser
+    runs. `model` is asked once. It sees the components of
     `operations` and the listed tools' schemas, and neither the widget's data nor the chat.
 
     A proposal is kept only if the tool is listed, every required argument is filled, no
@@ -89,7 +93,7 @@ async def bind_actions(
     try:
         async with asyncio.timeout(timeout):
             tools = await _writing_tools(
-                list(toolsets), action_tools if sent else (), deps, read_only_tools
+                list(toolsets), capabilities, action_tools if sent else (), deps, read_only_tools
             )
             if tools:
                 draft = await _draft(model, _prompt(operations, tools), scope, usage)
@@ -129,13 +133,14 @@ _Offered = Mapping[str, tuple[str | None, ToolDefinition]]
 
 async def _writing_tools(
     toolsets: list[AbstractToolset[Any]],
+    capabilities: Iterable[AgentCapability[Any]],
     names: Collection[str],
     deps: Any,
     read_only_tools: Collection[str],
 ) -> _Offered:
     """The listed tools this person has that the server runs and that do more than read."""
     rules = _Rules(consented=False, read_only_tools=frozenset(read_only_tools), guard=None)
-    ctx = RunContext(deps=deps, model=_NoModel(), usage=RunUsage(), run_step=1)
+    ctx = unrun_context(toolsets, deps, capabilities)
     offers = await offered_tools(toolsets, set(names), ctx)
     return {
         name: (toolset_id, tool)

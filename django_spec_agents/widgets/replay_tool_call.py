@@ -9,9 +9,8 @@ from typing import Any
 from uuid import uuid4
 
 from pydantic_ai import ApprovalRequired, RunContext, ToolReturn
-from pydantic_ai.messages import ModelMessage, ModelResponse, tool_return_ta
-from pydantic_ai.models import Model, ModelRequestParameters
-from pydantic_ai.settings import ModelSettings
+from pydantic_ai.capabilities import AbstractCapability, AgentCapability
+from pydantic_ai.messages import tool_return_ta
 from pydantic_ai.tools import ToolDefinition
 from pydantic_ai.toolsets import (
     AbstractToolset,
@@ -20,7 +19,6 @@ from pydantic_ai.toolsets import (
     ToolsetTool,
     WrapperToolset,
 )
-from pydantic_ai.usage import RunUsage
 
 from django_spec_agents.policy.audit.types.audit_event import AuditEvent
 from django_spec_agents.policy.audit.types.audit_logger import AuditLogger
@@ -34,7 +32,8 @@ from django_spec_agents.widgets.types.replay_call import ReplayCall
 from django_spec_agents.widgets.types.replay_mode import ReplayMode
 from django_spec_agents.widgets.types.replay_result import ReplayResult
 from django_spec_agents.widgets.types.replay_status import ReplayStatus
-from django_spec_agents.widgets.utils import is_denial
+from django_spec_agents.widgets.unrun_context import unrun_context
+from django_spec_agents.widgets.utils import function_capabilities, is_denial
 
 logger = logging.getLogger(__name__)
 _STARTED_BY = "widget"
@@ -45,6 +44,7 @@ async def replay_tool_call(
     call: ReplayCall,
     deps: Any,
     *,
+    capabilities: Iterable[AgentCapability[Any]] = (),
     mode: ReplayMode,
     audit_logger: AuditLogger,
     consent: bool = False,
@@ -61,7 +61,7 @@ async def replay_tool_call(
         guard=guard,
     )
     started = time.perf_counter()
-    outcome = await _replay(list(toolsets), call, deps, rules)
+    outcome = await _replay(list(toolsets), list(capabilities), call, deps, rules)
     if outcome.status != ReplayStatus.CLIENT:
         duration_ms = (time.perf_counter() - started) * 1000
         event = _audit_event(call, outcome, deps, duration_ms, organization_id)
@@ -111,21 +111,23 @@ class _Outcome:
 
 
 async def _replay(
-    toolsets: list[AbstractToolset[Any]], call: ReplayCall, deps: Any, rules: _Rules
+    toolsets: list[AbstractToolset[Any]],
+    capabilities: list[AgentCapability[Any]],
+    call: ReplayCall,
+    deps: Any,
+    rules: _Rules,
 ) -> _Outcome:
     """Opens the call's toolset as a run would; a close that fails leaves the outcome standing."""
     outcome: _Outcome | None = None
     try:
         found = _holding(toolsets, call.toolset_id)
         if found is None:
-            return _Outcome(ReplayStatus.UNAVAILABLE, detail=f"not one toolset {call.toolset_id!r}")
-        ctx = RunContext(
-            deps=deps,
-            model=_NoModel(),
-            usage=RunUsage(),
-            tool_call_id=f"widget-{uuid4().hex}",
-            run_step=1,
-        )
+            detail = f"not one toolset {call.toolset_id!r}"
+            if _has_function(toolsets, capabilities):
+                detail += " outside a run, where a capability given as a function brings none"
+            return _Outcome(ReplayStatus.UNAVAILABLE, detail=detail)
+        call_id = f"widget-{uuid4().hex}"
+        ctx = unrun_context(toolsets, deps, capabilities, tool_call_id=call_id)
         async with await found.for_run(ctx) as entered:
             outcome = await _replay_in(await entered.for_run_step(ctx), call, ctx, rules)
     except Exception as error:
@@ -135,20 +137,29 @@ async def _replay(
     return outcome
 
 
+def _has_function(
+    toolsets: list[AbstractToolset[Any]], capabilities: list[AgentCapability[Any]]
+) -> bool:
+    """Whether a capability was given as a function, here or to the agent."""
+    given = any(not isinstance(capability, AbstractCapability) for capability in capabilities)
+    return given or bool(function_capabilities(toolsets))
+
+
 def _holding(
     toolsets: list[AbstractToolset[Any]], toolset_id: str | None
 ) -> AbstractToolset[Any] | None:
+    """The one toolset of this id in its wrappers, unless a capability's function brings it."""
     holders: list[AbstractToolset[Any]] = []
     for toolset in toolsets:
         leaves: list[AbstractToolset[Any]] = []
         toolset.apply(leaves.append)
         holders.extend(toolset for leaf in leaves if leaf.id == toolset_id)
-    # Wrappers kept, other leaves emptied; no id matches no toolset, as a call saved with none.
     if toolset_id is None or len(holders) != 1:
         return None
-    return holders[0].visit_and_replace(
+    kept = holders[0].visit_and_replace(
         lambda leaf: leaf if leaf.id == toolset_id else FunctionToolset()
     )
+    return None if function_capabilities([kept]) else kept
 
 
 async def _replay_in(
@@ -280,26 +291,6 @@ def _record(audit_logger: AuditLogger, event: AuditEvent) -> None:
             type(audit_logger).__name__,
             event.tool_name,
         )
-
-
-class _NoModel(Model):
-    """The context's required model, refusing every request: a replay runs no model."""
-
-    @property
-    def model_name(self) -> str:
-        return "none"
-
-    @property
-    def system(self) -> str:
-        return "widget-replay"
-
-    async def request(
-        self,
-        messages: list[ModelMessage],
-        model_settings: ModelSettings | None,
-        model_request_parameters: ModelRequestParameters,
-    ) -> ModelResponse:
-        raise RuntimeError("A replayed tool call has no model to ask.")
 
 
 __all__ = ["replay_tool_call"]

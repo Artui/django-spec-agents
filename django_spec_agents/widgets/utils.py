@@ -1,11 +1,25 @@
 from __future__ import annotations
 
+from collections.abc import Iterable
 from typing import Any
 
 from django.core.exceptions import PermissionDenied
+from pydantic_ai.capabilities import DynamicCapability
+from pydantic_ai.toolsets import AbstractToolset
 
 # django-spec-mcp's JSON-RPC `FORBIDDEN`; its own enum sits behind the `[mcp]` extra.
 _FORBIDDEN = -32006
+
+
+def function_capabilities(
+    toolsets: Iterable[AbstractToolset[Any]],
+) -> list[DynamicCapability[Any]]:
+    """The capabilities given as functions that bring one of these toolsets."""
+    leaves: list[AbstractToolset[Any]] = []
+    for toolset in toolsets:
+        toolset.apply(leaves.append)
+    owners = [getattr(getattr(leaf, "toolset_func", None), "__self__", None) for leaf in leaves]
+    return [owner for owner in owners if isinstance(owner, DynamicCapability)]
 
 
 def is_denial(error: BaseException) -> bool:
