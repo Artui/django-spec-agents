@@ -11,14 +11,16 @@ from pydantic_ai.tools import ToolDefinition
 from pydantic_ai.toolsets import ExternalToolset, FunctionToolset, WrapperToolset
 
 from django_spec_agents import AgentDeps
+from django_spec_agents.types.connector_metadata_key import CONNECTOR_METADATA_KEY
 from django_spec_agents.types.x_confirm_key import X_CONFIRM_KEY
 from django_spec_agents.widgets.actions.run_widget_action import run_widget_action
 from django_spec_agents.widgets.actions.types.action_binding import ActionBinding
+from django_spec_agents.widgets.actions.types.action_consent import ActionConsent
 from django_spec_agents.widgets.actions.types.action_result import ActionResult
 from django_spec_agents.widgets.actions.types.action_status import ActionStatus
 from django_spec_agents.widgets.types.widget_scope import WidgetScope
 from tests.policy.audit.capturing_audit_logger import CapturingAuditLogger
-from tests.widgets.actions.utils import CLICK, PAY, Ledger, widget
+from tests.widgets.actions.utils import BROKEN_SCHEMAS, CLICK, PAY, Ledger, widget, with_schema
 
 ASKS = ActionStatus.CONSENT
 
@@ -75,6 +77,20 @@ async def test_a_tool_that_only_reads_asks_too() -> None:
 
     assert (await _click(ledger.toolset)).status == ASKS
     assert ledger.calls == []
+
+
+@pytest.mark.parametrize("metadata", [None, {"annotations": {"readOnlyHint": True}}])
+async def test_a_tool_that_needs_no_argument_waits_for_the_yes_too(metadata: Any) -> None:
+    ran: list[str] = []
+    toolset: FunctionToolset[Any] = FunctionToolset(id="tools")
+    toolset.add_function(lambda: ran.append("ran"), name="close_month", metadata=metadata)
+    on = widget(ActionBinding(tool="close_month", toolset="tools"))
+
+    token = await _token(toolset, on)
+    assert ran == []
+
+    assert (await _click(toolset, on, consent=token)).status == ActionStatus.OK
+    assert ran == ["ran"]
 
 
 async def test_a_tool_that_asks_for_itself_runs_once_agreed_to() -> None:
@@ -267,5 +283,77 @@ async def test_a_tool_that_leaves_between_the_two_openings_is_unavailable() -> N
 
 
 def test_a_result_holds_a_card_exactly_when_it_asks() -> None:
+    card = ActionConsent(token="t", tool="set_status", arguments={})
+
     with pytest.raises(ValueError, match="exactly when"):
         ActionResult(ActionStatus.CONSENT)
+    with pytest.raises(ValueError, match="exactly when"):
+        ActionResult(ActionStatus.OK, card)
+
+
+async def test_a_yes_for_one_model_is_none_for_another_with_the_same_key() -> None:
+    class Other:
+        _meta = SimpleNamespace(label="other.Widget")
+        pk, version, scope = 1, 1, WidgetScope.PERSONAL
+        actions = widget(PAY).actions
+
+    ledger = Ledger()
+    token = await _token(ledger.toolset)
+
+    assert (await _click(ledger.toolset, Other(), consent=token)).status == ASKS
+
+
+async def test_each_audit_line_names_the_tenant() -> None:
+    ledger, audit = Ledger(), CapturingAuditLogger()
+    token = await _token(ledger.toolset)
+
+    await _click(ledger.toolset, consent=token, audit=audit, organization_id="acme")
+    await _click(ledger.toolset, context={}, audit=audit, organization_id="acme")
+
+    assert [event.organization_id for event in audit.events] == ["acme", "acme"]
+
+
+async def test_toolsets_given_once_serve_both_openings() -> None:
+    ledger = Ledger()
+    token = await _token(ledger.toolset)
+
+    result = await run_widget_action(
+        widget(PAY),
+        "mark_paid",
+        CLICK,
+        toolsets=(toolset for toolset in [ledger.toolset]),
+        deps=AgentDeps(user=SimpleNamespace(pk=1)),
+        audit_logger=CapturingAuditLogger(),
+        consent=token,
+    )
+
+    assert (result.status, len(ledger.calls)) == (ActionStatus.OK, 1)
+
+
+@pytest.mark.parametrize("scope", list(WidgetScope))
+@pytest.mark.parametrize("broken", BROKEN_SCHEMAS)
+async def test_a_schema_that_is_not_one_ends_the_click(broken: Any, scope: WidgetScope) -> None:
+    ledger = Ledger()
+
+    result = await _click(with_schema(ledger.toolset, broken), widget(PAY, scope=scope))
+
+    assert (result.status in (ASKS, ActionStatus.UNAVAILABLE), ledger.calls) == (True, [])
+    if "required" in broken:
+        assert result.status == ActionStatus.UNAVAILABLE
+
+
+@pytest.mark.parametrize("context", [None, [1], 5, "invoice"])
+async def test_a_context_that_is_no_object_fails(context: Any) -> None:
+    assert (await _click(Ledger().toolset, context=context)).status == ActionStatus.FAILED
+
+
+async def test_the_hosts_question_outlives_a_connectors_new_prefix() -> None:
+    renamed = Ledger(
+        name="new__set_status", metadata={CONNECTOR_METADATA_KEY: {"prefix": "new"}}
+    ).toolset
+    on = widget(replace(PAY, tool="old__set_status"))
+
+    asked = await _click(renamed, on, prompts={"old__set_status": "Mark as paid?"})
+
+    assert asked.consent is not None
+    assert (asked.consent.tool, asked.consent.prompt) == ("new__set_status", "Mark as paid?")

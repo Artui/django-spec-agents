@@ -94,3 +94,15 @@ def test_a_plain_save_of_unreadable_actions_is_refused(
     assert "Blue Harbour" not in str(refused.value)
     saved.title = "Renamed"
     saved.save(update_fields=["title"])
+
+
+@pytest.mark.parametrize("components", [5, True, None])
+def test_a_surface_with_odd_components_is_still_saved(
+    member: AbstractBaseUser, components: Any
+) -> None:
+    operations = surface(button())
+    operations[1]["updateComponents"]["components"] = components
+
+    saved = save_widget(TeamPolicy(), request_as(member), _draft({}, operations=operations))
+
+    assert saved.operations == operations

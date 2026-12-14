@@ -28,11 +28,16 @@ def parse_binding(document: Any) -> ActionBinding:
 def surface_components(operations: Iterable[dict[str, Any]]) -> list[Any]:
     """Every component the operations draw, and none of their data."""
     bodies = [
-        operation.get(kind, {})
+        operation.get(kind)
         for operation in operations
         for kind in ("createSurface", "updateComponents")
     ]
-    return [component for body in bodies for component in body.get("components") or []]
+    return [
+        component
+        for body in bodies
+        if isinstance(body, dict)
+        for component in _list(body, "components")
+    ]
 
 
 def unsent_keys(binding: ActionBinding, contexts: Iterable[Mapping[str, Any]]) -> list[str]:
@@ -45,7 +50,11 @@ def unsent_keys(binding: ActionBinding, contexts: Iterable[Mapping[str, Any]]) -
 def binding_fault(binding: ActionBinding, tool: ToolDefinition, *, shared: bool) -> str | None:
     """Why this binding cannot call the tool as it is now; it names arguments, never values."""
     schema = tool.parameters_json_schema
-    known, required = schema.get("properties") or {}, schema.get("required") or []
+    known, required = schema.get("properties"), schema.get("required", [])
+    if not isinstance(known, dict):
+        known = {}
+    if not isinstance(required, list):
+        return "the tool's schema does not list what it requires"
     filled = [*binding.fixed, *binding.context]
     if unknown := [name for name in filled if name not in known]:
         return f"the tool has no argument {unknown}"
@@ -77,7 +86,7 @@ def typed_argument(value: Any, name: str, tool: ToolDefinition) -> Any:
 def _is_listed(value: Any, options: list[dict[str, Any]]) -> bool:
     """Whether the schema itself names the value: an enum, a constant, or true and false."""
     return any(
-        any(same_value(value, one) for one in option.get("enum") or [])
+        any(same_value(value, one) for one in _list(option, "enum"))
         or ("const" in option and same_value(value, option["const"]))
         or (isinstance(value, bool) and "boolean" in _t(option))
         for option in options
@@ -86,8 +95,18 @@ def _is_listed(value: Any, options: list[dict[str, Any]]) -> bool:
 
 def _t(option: dict[str, Any]) -> list[str]:
     """The types a subschema names."""
-    named = option.get("type", [])
-    return [named] if isinstance(named, str) else named
+    named = option.get("type")
+    return (
+        [named]
+        if isinstance(named, str)
+        else [t for t in _list(option, "type") if isinstance(t, str)]
+    )
+
+
+def _list(document: dict[str, Any], key: str) -> list[Any]:
+    """The list at `key`, empty where a server or a model wrote something else."""
+    value = document.get(key)
+    return value if isinstance(value, list) else []
 
 
 def _options(schema: Any, root: dict[str, Any]) -> list[dict[str, Any]]:
@@ -101,7 +120,7 @@ def _options(schema: Any, root: dict[str, Any]) -> list[dict[str, Any]]:
             continue
         options.append(option)
         for kind in ("anyOf", "oneOf", "allOf"):
-            pending.extend(option.get(kind) or [])
+            pending.extend(_list(option, kind))
         ref = option.get("$ref")
         if isinstance(ref, str) and ref.startswith("#/") and ref not in followed:
             followed.add(ref)

@@ -1,9 +1,10 @@
 from __future__ import annotations
 
 from collections.abc import Callable
+from dataclasses import replace
 from typing import Any, Literal
 
-from pydantic_ai.toolsets import FunctionToolset
+from pydantic_ai.toolsets import AbstractToolset, FunctionToolset
 
 from django_spec_agents.widgets.actions.types.action_binding import ActionBinding
 from django_spec_agents.widgets.actions.utils import dump_binding
@@ -39,6 +40,27 @@ def widget(
     actions = {} if binding is None else {"mark_paid": dump_binding(binding)}
     return TeamWidget(
         **{"pk": 1, "scope": scope, "mode": WidgetMode.LIVE, "actions": actions, **fields}
+    )
+
+
+BROKEN_SCHEMAS: list[dict[str, Any]] = [
+    *({"properties": value} for value in (["status"], "status", 5, None)),
+    *({"required": value} for value in (5, True, None)),
+    *({"properties": {"invoice": {"type": value}, "status": {}}} for value in (None, [{}], 5)),
+    *(
+        {"properties": {"invoice": {key: 5}, "status": {key: 5}}}
+        for key in ("enum", "anyOf", "oneOf", "allOf", "$ref", "type")
+    ),
+]
+
+
+def with_schema(toolset: AbstractToolset[Any], changed: dict[str, Any]) -> AbstractToolset[Any]:
+    """The toolset as a server that writes these parts of its tools' schemas would offer it."""
+    return toolset.prepared(
+        lambda ctx, tools: [
+            replace(tool, parameters_json_schema={**tool.parameters_json_schema, **changed})
+            for tool in tools
+        ]
     )
 
 

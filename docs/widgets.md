@@ -358,8 +358,8 @@ the token no longer matches, and the answer is a new card.
 - **A token works more than once.** It names one exact call and is no secret. Sent twice, the tool
   runs twice, so disable the button while a click is in flight, and keep the route's CSRF
   protection.
-- **`prompts` holds your own question for a tool**, by the tool's name. Without one, the card has
-  the tool's `x-confirm` text. A tool that raises its own approval gets this card, not its own.
+- **`prompts` holds your own question for a tool**, by the tool's name, the one it has now or
+  the one it was bound under. Without one, the card has the tool's `x-confirm` text. A tool that raises its own approval gets this card, not its own.
 - **Only the bound keys of `context` are read.** A tool, an argument or any other key the client
   adds is ignored.
 - **A number typed into a text field** arrives as text. It becomes a number where the argument

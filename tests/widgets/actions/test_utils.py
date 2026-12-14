@@ -77,6 +77,7 @@ def test_a_binding_that_breaks_a_rule_is_not_read(broken: dict[str, Any]) -> Non
         ({"$ref": "https://example.test/status"}, "paid", False),
         ({"not": {"enum": ["paid"]}}, "paid", False),
         (True, "paid", False),
+        ({"type": "string"}, None, False),
     ],
 )
 def test_a_shared_widget_fixes_only_what_the_schema_lists(

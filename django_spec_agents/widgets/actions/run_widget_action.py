@@ -59,8 +59,8 @@ async def run_widget_action(
     widget and its version, the viewer, the tool, its arguments and the prompt, so if any of
     them changed, it asks again. It works more than once: sent twice, the tool runs twice.
 
-    `prompts` gives the host's own question for a tool, by the tool's name. Where it has none,
-    the tool's `x-confirm` text is used.
+    `prompts` gives the host's own question for a tool, by the tool's name, as offered now or as
+    it was bound. Where it has none, the tool's `x-confirm` text is used.
     """
     binding = _binding(widget, name)
     if binding is None:
@@ -120,9 +120,10 @@ def _planned(
     if fault := binding_fault(binding, tool, shared=shared):
         return _Outcome(ReplayStatus.UNAVAILABLE, detail=fault, tool_def=tool)
     arguments = dict(binding.fixed)
+    sent = dict(context) if isinstance(context, Mapping) else {}
     for argument, pointer in binding.context.items():
         try:
-            container, key = find_pointer(dict(context), pointer)
+            container, key = find_pointer(sent, pointer)
         except ValueError:
             detail = f"the click sent nothing for {argument!r}"
             return _Outcome(ReplayStatus.FAILED, detail=detail, tool_def=tool)
@@ -140,7 +141,8 @@ def _card(
 ) -> ActionConsent:
     """What the person is shown, under a token that changes with anything they would be told."""
     own = tool.parameters_json_schema.get(X_CONFIRM_KEY)
-    prompt = prompts.get(tool.name, own if isinstance(own, str) else None)
+    fallback = prompts.get(binding.tool, own if isinstance(own, str) else None)
+    prompt = prompts.get(tool.name, fallback)
     call = [
         widget._meta.label,
         str(widget.pk),
