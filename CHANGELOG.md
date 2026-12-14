@@ -7,6 +7,28 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.47.0] — 2026-12-14
+
+### Added
+
+- **A saved widget's buttons work.** `AbstractWidget.actions` records which tool each button
+  calls and where its arguments come from, and `WidgetDraft.actions` saves it.
+  `run_widget_action` takes one click. It first answers `consent` with a card, the tool and its
+  arguments, and runs the tool as the viewer only when the click comes back with that card's
+  token. A tool name that a client sends is never read.
+- **`bind_actions` proposes the bindings when a widget is saved.** A model picks for each button
+  among the tools you list in `action_tools`, and sees neither the chat nor the widget's data.
+  Code can write an `ActionBinding` instead. The model can pick the wrong one of your tools, and
+  the consent card is what catches that. See
+  [Buttons](https://artui.github.io/django-spec-agents/widgets/#buttons).
+- **`surface_actions`** lists the actions a surface's buttons send.
+
+### Changed
+
+- **Your widget model needs a migration.** `AbstractWidget` has a new `actions` column, empty
+  by default, so run `makemigrations` and `migrate`. Widgets already saved keep working, and
+  their buttons are bound to nothing until they are saved again.
+
 ## [0.46.0] — 2026-12-13
 
 ### Added
@@ -2332,7 +2354,8 @@ starts at [Moving from the old packages](https://artui.github.io/django-spec-age
   and `UrlKwarg` from `rest_framework_services`; the `spec_tools.types` modules for
   them are gone.
 
-[Unreleased]: https://github.com/Artui/django-spec-agents/compare/v0.46.0...HEAD
+[Unreleased]: https://github.com/Artui/django-spec-agents/compare/v0.47.0...HEAD
+[0.47.0]: https://github.com/Artui/django-spec-agents/compare/v0.46.0...v0.47.0
 [0.46.0]: https://github.com/Artui/django-spec-agents/compare/v0.45.0...v0.46.0
 [0.45.0]: https://github.com/Artui/django-spec-agents/compare/v0.44.0...v0.45.0
 [0.44.0]: https://github.com/Artui/django-spec-agents/compare/v0.43.0...v0.44.0
