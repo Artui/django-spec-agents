@@ -96,8 +96,8 @@ async def bind_actions(
                 status = BindStatus.MODEL_FAILED if draft is None else BindStatus.COMPLETE
                 drafted = [] if draft is None else draft.actions
                 actions = _kept(drafted, sent, tools, shared=scope != WidgetScope.PERSONAL)
-        failed = status == BindStatus.MODEL_FAILED
-        error = str(status) if failed else None
+            failed = status == BindStatus.MODEL_FAILED
+            error = str(status) if failed else None
     except TimeoutError:
         status = BindStatus.TIMED_OUT
         error = str(status)
