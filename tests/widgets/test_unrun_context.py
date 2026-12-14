@@ -6,10 +6,11 @@ from typing import Any
 
 import pytest
 from pydantic_ai import Agent
-from pydantic_ai.capabilities import Capability, DynamicCapability, PrefixTools
+from pydantic_ai.capabilities import AbstractCapability, Capability, DynamicCapability, PrefixTools
 from pydantic_ai.messages import ModelResponse, ToolCallPart
 from pydantic_ai.models.function import AgentInfo, FunctionModel
-from pydantic_ai.toolsets import FunctionToolset
+from pydantic_ai.tools import ToolDefinition
+from pydantic_ai.toolsets import DynamicToolset, FunctionToolset
 
 from django_spec_agents import AgentDeps, ToolGuard, ToolGuardConfig, ToolRegistry
 from django_spec_agents.types.x_destructive_key import X_DESTRUCTIVE_KEY
@@ -66,6 +67,9 @@ class _Books:
     def function(self, ctx: Any) -> Any:
         self.ran.append("function")
         return Capability(toolsets=[self.toolset("made")])
+
+    def own(self, ctx: Any) -> FunctionToolset[Any]:
+        return self.toolset("inside")
 
     async def replay(
         self, name: str = "total", toolset: str | None = "books", **options: Any
@@ -149,6 +153,13 @@ class _Books:
         return dict(bound.actions)
 
 
+class _HidesEveryTool(AbstractCapability[Any]):
+    """Offers a run's model no tool."""
+
+    async def prepare_tools(self, ctx: Any, tool_defs: list[ToolDefinition]) -> Any:
+        return []
+
+
 @every_kind
 async def test_a_replay_reaches_a_tool_that_a_capability_brings(kind: str) -> None:
     books = _Books(kind)
@@ -215,7 +226,9 @@ async def test_the_root_and_its_parts_serve_alike(passed: _Passed) -> None:
     books = _Books("unnamed")
 
     assert (await books.replay(capabilities=passed(books)))[0].status == ReplayStatus.OK
-    assert (await books.click(capabilities=passed(books)))[0].status == ActionStatus.CONSENT
+    asked, _ = await books.click(capabilities=passed(books))
+    ran, _ = await books.click(capabilities=passed(books), consent=asked.consent.token)
+    assert (ran.status, books.ran) == (ActionStatus.OK, ["total", "close"])
 
 
 def test_each_capability_is_known_once_and_under_a_text() -> None:
@@ -257,7 +270,8 @@ async def test_a_caller_that_names_no_capability_still_reaches_its_own_tools() -
     assert (await books.replay(toolset="plain", capabilities=()))[0].status == ReplayStatus.OK
 
 
-_NO_FUNCTION = "outside a run, where a capability given as a function brings none"
+_FROM_A_FUNCTION = "a capability given as a function brings 'made', and only a run calls it"
+_PERHAPS = "; a capability given as a function, which only a run calls, may bring it"
 
 
 @pytest.mark.parametrize("named", [True, False], ids=["given", "left out"])
@@ -272,7 +286,7 @@ async def test_a_capabilitys_function_never_runs(named: bool, wrapped: bool) -> 
     clicked, [event] = await books.click("made", **options)
 
     assert (result, clicked.status) == (ReplayResult(ReplayStatus.UNAVAILABLE), "unavailable")
-    assert error == event.error == f"unavailable: not one toolset 'made' {_NO_FUNCTION}"
+    assert error == event.error == f"unavailable: {_FROM_A_FUNCTION}"
     assert await books.compile("total", **options) == []
     assert await books.bind(**options) == {}
     assert books.ran == []
@@ -284,8 +298,56 @@ async def test_a_function_passed_as_it_is_never_runs_and_is_named_as_the_reason(
     result, error = await books.replay(toolset="made", capabilities=[books.function])
 
     assert result == ReplayResult(ReplayStatus.UNAVAILABLE)
-    assert error == f"unavailable: not one toolset 'made' {_NO_FUNCTION}"
+    assert error == f"unavailable: not one toolset 'made'{_PERHAPS}"
     assert books.ran == []
+
+
+@pytest.mark.parametrize(
+    ("toolset", "reason"), [("gone", _PERHAPS), ("twice", ""), (None, "")], ids=str
+)
+async def test_a_function_is_blamed_only_for_what_it_may_bring(
+    toolset: str | None, reason: str
+) -> None:
+    books = _Books()
+    twice = [books.toolset("twice"), books.toolset("twice")]
+    books.agent = Agent(capabilities=[books.function], toolsets=twice)
+
+    _, error = await books.replay(toolset=toolset)
+
+    assert error == f"unavailable: not one toolset {toolset!r}{reason}"
+    assert books.ran == []
+
+
+async def test_a_call_saved_with_no_toolset_blames_no_function() -> None:
+    books = _Books()
+    books.agent = Agent(toolsets=[books.toolset("plain")])
+
+    _, error = await books.replay(toolset=None, capabilities=[books.function])
+
+    assert error == "unavailable: not one toolset None"
+
+
+async def test_a_toolset_function_of_ones_own_is_no_capability_and_runs() -> None:
+    books = _Books()
+    own: DynamicToolset[Any] = DynamicToolset(books.own, id="own")
+    books.agent = Agent(toolsets=[own])
+
+    assert (await books.replay(toolset="own"))[0] == ReplayResult(ReplayStatus.OK, 41)
+
+
+async def test_a_capability_left_out_fails_the_tools_of_the_others() -> None:
+    books = _Books(beside=[Capability(toolsets=[FunctionToolset(id="other")])])
+
+    result, error = await books.replay(capabilities=[books.capability])
+
+    assert (result.status, books.ran) == (ReplayStatus.FAILED, [])
+    assert "is not registered in this run" in (error or "")
+
+
+async def test_a_capabilitys_hooks_do_not_run() -> None:
+    books = _Books(beside=[_HidesEveryTool()])
+
+    assert (await books.replay())[0].status == ReplayStatus.OK
 
 
 async def test_a_toolset_that_is_gone_blames_no_function_where_there_is_none() -> None:

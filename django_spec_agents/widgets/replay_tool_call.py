@@ -122,9 +122,7 @@ async def _replay(
     try:
         found = _holding(toolsets, call.toolset_id)
         if found is None:
-            detail = f"not one toolset {call.toolset_id!r}"
-            if _has_function(toolsets, capabilities):
-                detail += " outside a run, where a capability given as a function brings none"
+            detail = _unheld(toolsets, capabilities, call.toolset_id)
             return _Outcome(ReplayStatus.UNAVAILABLE, detail=detail)
         call_id = f"widget-{uuid4().hex}"
         ctx = unrun_context(toolsets, deps, capabilities, tool_call_id=call_id)
@@ -137,12 +135,25 @@ async def _replay(
     return outcome
 
 
-def _has_function(
-    toolsets: list[AbstractToolset[Any]], capabilities: list[AgentCapability[Any]]
-) -> bool:
-    """Whether a capability was given as a function, here or to the agent."""
+def _unheld(
+    toolsets: list[AbstractToolset[Any]],
+    capabilities: list[AgentCapability[Any]],
+    toolset_id: str | None,
+) -> str:
+    """Why `_holding` found none: it blames a function only for a toolset it did or may bring."""
+    leaves: list[AbstractToolset[Any]] = []
+    for toolset in toolsets:
+        toolset.apply(leaves.append)
+    named = [leaf for leaf in leaves if leaf.id == toolset_id]
+    detail = f"not one toolset {toolset_id!r}"
+    if toolset_id is None or len(named) > 1:
+        return detail
+    if named:
+        return f"a capability given as a function brings {toolset_id!r}, and only a run calls it"
     given = any(not isinstance(capability, AbstractCapability) for capability in capabilities)
-    return given or bool(function_capabilities(toolsets))
+    if given or function_capabilities(leaves):
+        detail += "; a capability given as a function, which only a run calls, may bring it"
+    return detail
 
 
 def _holding(

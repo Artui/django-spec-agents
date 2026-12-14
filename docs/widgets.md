@@ -249,8 +249,13 @@ async def replay(agent, call, *, viewer, guard, audit_logger):
 ```
 
 `run_widget_action`, `compile_recipe` and `bind_actions` take the same `capabilities`. It changes
-which tools are found, and not what a call may do: a write still needs a person's consent, and the
-guard still holds what it held.
+which tools are found. A write still needs a person's consent, and the guard still holds what it
+held.
+
+!!! warning "A capability's hooks do not run here"
+    A capability can hide a tool with `prepare_tools` or stop a call with `before_tool_execute`.
+    Only a run calls those hooks, so a refresh or a click reaches the tool anyway. Put a rule about
+    who may call a tool in the tool itself, its toolset or your `ToolGuardConfig`.
 
 - **Pass the root rather than a list of your own.** It holds every capability the agent has. One
   you leave out can fail the tools of the others.
