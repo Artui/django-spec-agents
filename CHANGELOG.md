@@ -13,6 +13,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   `run_widget_action`, `compile_recipe` and `bind_actions` take an optional `capabilities`. Pass
   `[agent.root_capability]` beside `agent.toolsets`. Without it, such a tool failed in a refresh
   and a click, and a compile and a bind did not find it. Consent and the guard apply as before.
+  A capability's hooks, such as `prepare_tools`, do not run here.
 
 ### Fixed
 
