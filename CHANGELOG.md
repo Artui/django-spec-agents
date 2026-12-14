@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.48.0] — 2026-12-14
+
 ### Added
 
 - **A saved widget can use a tool that a capability brings.** `replay_tool_call`,
@@ -2368,7 +2370,8 @@ starts at [Moving from the old packages](https://artui.github.io/django-spec-age
   and `UrlKwarg` from `rest_framework_services`; the `spec_tools.types` modules for
   them are gone.
 
-[Unreleased]: https://github.com/Artui/django-spec-agents/compare/v0.47.0...HEAD
+[Unreleased]: https://github.com/Artui/django-spec-agents/compare/v0.48.0...HEAD
+[0.48.0]: https://github.com/Artui/django-spec-agents/compare/v0.47.0...v0.48.0
 [0.47.0]: https://github.com/Artui/django-spec-agents/compare/v0.46.0...v0.47.0
 [0.46.0]: https://github.com/Artui/django-spec-agents/compare/v0.45.0...v0.46.0
 [0.45.0]: https://github.com/Artui/django-spec-agents/compare/v0.44.0...v0.45.0
