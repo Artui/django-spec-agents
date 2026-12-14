@@ -8,6 +8,7 @@ from collections.abc import Iterable, Mapping
 from dataclasses import replace
 from typing import Any
 
+from pydantic_ai.capabilities import AgentCapability
 from pydantic_ai.tools import ToolDefinition
 from pydantic_ai.toolsets import AbstractToolset
 
@@ -42,6 +43,7 @@ async def run_widget_action(
     context: Mapping[str, Any],
     *,
     toolsets: Iterable[AbstractToolset[Any]],
+    capabilities: Iterable[AgentCapability[Any]] = (),
     deps: Any,
     audit_logger: AuditLogger,
     consent: str | None = None,
@@ -53,6 +55,7 @@ async def run_widget_action(
     `name` and `context` are what the click sent. The tool comes from `widget.actions` alone,
     and only the context keys its binding names are read. Read `widget` through the policy's
     `visible`, and build `toolsets` and `deps` for the viewer, as for `replay_tool_call`.
+    `capabilities` is the agent's, `[agent.root_capability]`, where one brings the tool.
 
     Without a `consent` that matches, it runs nothing and answers `CONSENT` with the card to
     show. Call it again with the card's token once the person agrees. The token covers the
@@ -65,9 +68,10 @@ async def run_widget_action(
     binding = _binding(widget, name)
     if binding is None:
         return ActionResult(ActionStatus.UNAVAILABLE)
-    toolsets, started = list(toolsets), time.perf_counter()
+    toolsets, capabilities = list(toolsets), list(capabilities)
+    started = time.perf_counter()
     call = ReplayCall(binding.toolset, binding.tool)
-    found = await _replay(toolsets, call, deps, _NOTHING_RUNS)
+    found = await _replay(toolsets, capabilities, call, deps, _NOTHING_RUNS)
     shared = widget.scope != WidgetScope.PERSONAL
     plan = _planned(binding, context, found, shared=shared)
     if isinstance(plan, _Outcome):
@@ -81,6 +85,7 @@ async def run_widget_action(
         toolsets,
         replace(call, arguments=card.arguments),
         deps,
+        capabilities=capabilities,
         mode=ReplayMode.ACTION,
         consent=True,
         audit_logger=audit_logger,

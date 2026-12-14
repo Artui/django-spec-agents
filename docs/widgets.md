@@ -206,7 +206,7 @@ The `ReplayResult` holds a value only when its status is `ok`:
 | --- | --- |
 | `ok` | the tool answered |
 | `refused` | this viewer may not call it, never connected its connector, or the mode does not allow it |
-| `unavailable` | the tool or its toolset is gone, or several toolsets share the id |
+| `unavailable` | the tool or its toolset is gone, several toolsets share the id, or a capability given as a function brings the tool |
 | `failed` | the call itself failed, or its server did not answer |
 | `client` | the browser runs this tool; nothing ran here |
 
@@ -218,11 +218,52 @@ The result never says why. The reason is on the call's `AuditEvent`, recorded wi
 - **Pass the guard.** Without it, the tools your `ToolGuardConfig` and registry mark for
   approval are not held.
 - **Give a dynamic toolset an `id`**, since a call is matched by id.
+- **Pass the agent's capabilities** where one brings the tool, as described below.
 - **A connector's tool refreshes only where the viewer always allows it.** A viewer who
   cannot write a shared connector cannot always allow its tools, so a refresh is refused.
 - A row the viewer's scope hides is not found rather than denied, so it is `failed`. So is
   a connector that answers a bare HTTP 401 or 403, which the MCP client does not report.
 - A denial your `exception_map` turns into a payload is an answer, so it is `ok`.
+
+### Tools that a capability brings
+
+`agent.toolsets` includes the toolsets of the agent's capabilities. Those list their tools only
+where the call names the capability they belong to, so pass the agent's root capability with them:
+
+```python
+from django_spec_agents import AgentDeps
+from django_spec_agents.widgets.replay_tool_call import replay_tool_call
+from django_spec_agents.widgets.types.replay_mode import ReplayMode
+
+
+async def replay(agent, call, *, viewer, guard, audit_logger):
+    return await replay_tool_call(
+        agent.toolsets,
+        call,
+        AgentDeps(user=viewer),
+        capabilities=[agent.root_capability],
+        mode=ReplayMode.REFRESH,
+        guard=guard,
+        audit_logger=audit_logger,
+    )
+```
+
+`run_widget_action`, `compile_recipe` and `bind_actions` take the same `capabilities`. It changes
+which tools are found. A write still needs a person's consent, and the guard still holds what it
+held.
+
+!!! warning "A capability's hooks do not run here"
+    A capability can hide a tool with `prepare_tools` or stop a call with `before_tool_execute`.
+    Only a run calls those hooks, so a refresh or a click reaches the tool anyway. Put a rule about
+    who may call a tool in the tool itself, its toolset or your `ToolGuardConfig`.
+
+- **Pass the root rather than a list of your own.** It holds every capability the agent has. One
+  you leave out can fail the tools of the others.
+- **A deferred capability's tools are found too.** There is no model that has to load it first.
+- **A capability given as a function never runs here**, since it exists only inside a run. A
+  replay or a click that needs its tool is `unavailable`, and the audit line says why. A compile
+  freezes the paths that read it, a bind leaves the button unbound, and the agent's other tools
+  work as before.
 
 ## Buttons
 
@@ -350,7 +391,7 @@ the token no longer matches, and the answer is a new card.
 | `ok` | the tool ran: refresh the widget |
 | `consent` | nothing ran: show `result.consent` |
 | `refused` | this viewer may not call the tool, or never connected its connector |
-| `unavailable` | the button is bound to nothing, its tool is gone or changed, its schema cannot be read, or a shared widget fixes a value the schema does not list |
+| `unavailable` | the button is bound to nothing, its tool is gone or changed or comes from a capability given as a function, its schema cannot be read, or a shared widget fixes a value the schema does not list |
 | `failed` | the click lacks a value the tool needs, or the call itself failed |
 
 - **The result never holds the tool's answer.** It was written for a model, and may say more than

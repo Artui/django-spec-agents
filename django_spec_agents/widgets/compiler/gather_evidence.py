@@ -7,7 +7,7 @@ from collections.abc import Collection, Iterable, Sequence
 from dataclasses import dataclass
 from typing import Any, Literal
 
-from pydantic_ai import RunContext
+from pydantic_ai.capabilities import AgentCapability
 from pydantic_ai.messages import (
     ModelMessage,
     ModelRequest,
@@ -16,7 +16,6 @@ from pydantic_ai.messages import (
     UserPromptPart,
 )
 from pydantic_ai.toolsets import AbstractToolset
-from pydantic_ai.usage import RunUsage
 
 from django_spec_agents.policy.guard.tool_guard import ToolGuard
 from django_spec_agents.widgets.compiler.types.evidence import Evidence
@@ -29,9 +28,9 @@ from django_spec_agents.widgets.offered_tools import offered_tools
 from django_spec_agents.widgets.recipe.types.recipe_call import RecipeCall
 from django_spec_agents.widgets.replay_tool_call import (
     _as_json,
-    _NoModel,
     _Rules,
 )
+from django_spec_agents.widgets.unrun_context import unrun_context
 
 logger = logging.getLogger(__name__)
 _USER_TURNS = 3
@@ -47,6 +46,7 @@ async def gather_evidence(
     data: Any,
     *,
     toolsets: Iterable[AbstractToolset[Any]],
+    capabilities: Iterable[AgentCapability[Any]] = (),
     deps: Any,
     guard: ToolGuard | None,
     read_only_tools: Collection[str],
@@ -59,8 +59,9 @@ async def gather_evidence(
     names = {call.tool for call in made}
     places: dict[str, _Place] = {name: ("client", None) for name in names & set(client_tools)}
     rules = _Rules(consented=False, read_only_tools=frozenset(read_only_tools), guard=guard)
-    ctx = RunContext(deps=deps, model=_NoModel(), usage=RunUsage(), run_step=1)
-    offers = await offered_tools(list(toolsets), names - places.keys(), ctx)
+    toolsets = list(toolsets)
+    ctx = unrun_context(toolsets, deps, capabilities)
+    offers = await offered_tools(toolsets, names - places.keys(), ctx)
     for name, (toolset_id, tool_def) in offers.items():
         if rules.allow(tool_def):
             places[name] = ("client" if tool_def.kind == "external" else "server", toolset_id)

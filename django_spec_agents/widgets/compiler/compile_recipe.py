@@ -11,6 +11,7 @@ from typing import Any
 from zoneinfo import ZoneInfo
 
 from pydantic_ai import Agent, ToolOutput, UsageLimitExceeded
+from pydantic_ai.capabilities import AgentCapability
 from pydantic_ai.messages import ModelMessage
 from pydantic_ai.models import Model, infer_model
 from pydantic_ai.toolsets import AbstractToolset
@@ -93,6 +94,7 @@ async def compile_recipe(
     evaluator: RecipeEvaluator,
     timezone: str,
     toolsets: Iterable[AbstractToolset[Any]],
+    capabilities: Iterable[AgentCapability[Any]] = (),
     deps: Any,
     audit_logger: AuditLogger,
     guard: ToolGuard | None = None,
@@ -109,11 +111,11 @@ async def compile_recipe(
     `probe_shape`. Everything else is frozen, so each value of `data` is bound or frozen. Check
     `is_live`: a widget with nothing bound does not refresh.
 
-    `toolsets`, `deps`, `guard` and `read_only_tools` are the saver's, as `replay_tool_call`
-    takes them. A call it would refuse in a refresh is never put in a recipe. `client_tools`
-    names the tools of the browser that may run in one. `timezone` is the saver's, and
-    parameters are checked at the time of the chat, never the time of the save. Share one
-    `evaluator` per process.
+    `toolsets`, `capabilities`, `deps`, `guard` and `read_only_tools` are the saver's, as
+    `replay_tool_call` takes them. A call it would refuse in a refresh is never put in a
+    recipe. `client_tools` names the tools of the browser that may run in one. `timezone` is
+    the saver's, and parameters are checked at the time of the chat, never the time of the
+    save. Share one `evaluator` per process.
 
     The model, the tries and the probe have `timeout` seconds together. When they pass, what was
     proven is bound and the rest is frozen. One evaluation may still be running in a thread,
@@ -142,6 +144,7 @@ async def compile_recipe(
                     render_call_id,
                     data,
                     toolsets=toolsets,
+                    capabilities=capabilities,
                     deps=deps,
                     guard=guard,
                     read_only_tools=read_only_tools,
