@@ -342,6 +342,12 @@ async def test_a_schema_that_is_not_one_ends_the_click(broken: Any, scope: Widge
         assert result.status == ActionStatus.UNAVAILABLE
 
 
+async def test_a_null_list_of_required_arguments_requires_nothing() -> None:
+    toolset = with_schema(Ledger().toolset, {"required": None})
+
+    assert (await _click(toolset)).status == ASKS
+
+
 @pytest.mark.parametrize("context", [None, [1], 5, "invoice"])
 async def test_a_context_that_is_no_object_fails(context: Any) -> None:
     assert (await _click(Ledger().toolset, context=context)).status == ActionStatus.FAILED

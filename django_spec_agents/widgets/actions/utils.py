@@ -50,7 +50,9 @@ def unsent_keys(binding: ActionBinding, contexts: Iterable[Mapping[str, Any]]) -
 def binding_fault(binding: ActionBinding, tool: ToolDefinition, *, shared: bool) -> str | None:
     """Why this binding cannot call the tool as it is now; it names arguments, never values."""
     schema = tool.parameters_json_schema
-    known, required = schema.get("properties"), schema.get("required", [])
+    known, required = schema.get("properties"), schema.get("required")
+    if required is None:
+        required = []
     if not isinstance(known, dict):
         known = {}
     if not isinstance(required, list):

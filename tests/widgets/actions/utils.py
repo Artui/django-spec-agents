@@ -45,7 +45,7 @@ def widget(
 
 BROKEN_SCHEMAS: list[dict[str, Any]] = [
     *({"properties": value} for value in (["status"], "status", 5, None)),
-    *({"required": value} for value in (5, True, None)),
+    *({"required": value} for value in (5, True, "invoice")),
     *({"properties": {"invoice": {"type": value}, "status": {}}} for value in (None, [{}], 5)),
     *(
         {"properties": {"invoice": {key: 5}, "status": {key: 5}}}
