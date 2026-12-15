@@ -41,8 +41,9 @@ class AuditEvent:
 
     answered_by: str | None = None
     """Who approved a gated call in the person's place, such as ``routine:<id>`` or
-    ``reviewer:<model>``, read from the call's ``answered_by`` metadata. ``None`` for a
-    call that needed no approval or that a person approved."""
+    ``reviewer:<model>``, read from the call's ``answered_by`` metadata, or ``host`` for a
+    saved widget's button that runs on one click. ``None`` for a call that needed no
+    approval or that a person approved."""
 
     connector_id: str | None = None
     """The primary key of the connector whose remote tool ran, ``None`` for any other tool."""

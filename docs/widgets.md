@@ -381,10 +381,11 @@ async def click(widget, name, context, consent, *, viewer, toolsets, audit_logge
     return result.status, result.consent
 ```
 
-**Every click asks, unless [you say it need not](#one-click).** The first call runs nothing. It answers `consent` with a card: the tool, its
-arguments, a `prompt` where there is one, and a `token`. Show the card. If the person agrees, send
-the same click with the token, and the tool runs. If anything the card showed has changed since,
-the token no longer matches, and the answer is a new card.
+**Every click asks, unless [you say it need not](#one-click).** The first call runs nothing. It
+answers `consent` with a card: the tool, its arguments, a `prompt` where there is one, and a
+`token`. Show the card. If the person agrees, send the same click with the token, and the tool
+runs. If anything the card showed has changed since, the token no longer matches, and the answer is
+a new card.
 
 | Status | Meaning |
 | --- | --- |

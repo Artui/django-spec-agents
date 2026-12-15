@@ -283,7 +283,8 @@ and in a grant: their approval card is the grant itself.
 copies the mark onto the call's `ToolReturnPart.metadata`, merged into a tool's own dict
 metadata such as an MCP Apps record. `AuditEvent.answered_by` carries it for the call that
 ran, and `LoggingAuditLogger` writes it as `answered_by=`. A project's own answerer gets
-both by setting the same `metadata` key, `ANSWERED_BY_KEY`.
+both by setting the same `metadata` key, `ANSWERED_BY_KEY`. A saved widget's button that
+[runs on one click](widgets.md#one-click) is recorded as `host`.
 
 !!! warning "A reviewer approves destructive calls in the person's place"
     The family's rule is that a destructive call runs only once a person approves it on
