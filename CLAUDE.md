@@ -76,9 +76,10 @@ from `django_spec_agents.spec_tools`, and `AgentDeps` from the root.
   django-ag-ui patches the function as an attribute of that submodule, which a
   re-export would shadow, so the patch would stop taking effect.
 - **The `[mcp]` bridge imports nothing of DRF, drf-services or drf-mcp**, and
-  carries the wording it teaches the model itself, so `integrations/mcp.py` is
-  the one file the scan covers. django-spec-mcp needs a ready app registry to
-  import, so it stays off every host import path.
+  carries the wording it teaches the model itself, so the scan covers
+  `integrations/mcp.py` and the `integrations/utils.py` it shares with the tool
+  catalog. django-spec-mcp needs a ready app registry to import, so both stay off
+  every host import path.
 - **`headless/run_headless.py` and `routines/run_agent_spec.py` import the kernel at
   module top**, so they are `[specs]`-only and stay off every host import path, like
   `integrations/mcp.py`. The package root, `headless/__init__.py` and
@@ -314,7 +315,7 @@ Change a rule here and change the config with it, or they drift apart again.
 | Pydantic-AI | 2.69, the release `pydantic-ai-harness` 0.69 pins (the `[harness]` floor, the first with `spend_limits` and `sub_agents`; 2.68 brought `DeferredToolRequests.kind()` and `DeferredToolResults.answered_by`; `CodeMode` defaults to `dynamic_catalog=True` from 0.63); the extras share it | latest in matrix |
 | `[specs]` | django-service-specs, at the floor `pyproject.toml` declares and says the reason for | latest in matrix; the floor in the `lowest declared versions` job |
 | `[connectors]` | pydantic-ai-slim 2.69 with `[mcp]` (the per-run `auth` function) and fastmcp-slim 4.0.0, the first on httpx2; httpx2 itself, which the URL guard imports host-side, arrives undeclared through pydantic-ai-slim (`httpx2>=2.7` at 2.69) | latest in matrix; the floor in the `lowest declared versions` job |
-| `[mcp]` | django-spec-mcp 0.18.0 (the kernel at 0.39.0; `[specs]` floors it at 0.40.0); 0.14.0 was `aread_resource`; 0.9.0 was the wire the bridge reads (a list under `items`, a scalar with no `structuredContent`); it brings the kernel at the floor it requires | latest in matrix; the floor in the `lowest declared versions` job |
+| `[mcp]` | django-spec-mcp 0.20.0 (`tool_gate`, which the tool catalog follows); 0.18.0 was the kernel at 0.39.0, which `[specs]` floors higher; 0.14.0 was `aread_resource`; 0.9.0 was the wire the bridge reads (a list under `items`, a scalar with no `structuredContent`); it brings the kernel at the floor it requires | latest in matrix; the floor in the `lowest declared versions` job |
 
 ## Branching
 

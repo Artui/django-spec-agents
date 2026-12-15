@@ -14,6 +14,8 @@ def build_tool_catalog(
     *,
     mcp_server: Any = None,
     service_specs: dict[str, Any] | None = None,
+    user: Any = None,
+    request: Any = None,
 ) -> list[dict[str, Any]]:
     """The agent's server-tool catalog for the frontend to label tool-call cards.
 
@@ -32,11 +34,10 @@ def build_tool_catalog(
     ``arguments`` maps a top-level argument to what its input schema says about
     showing it, and nothing else: its ``title``, its ``format``, its choices as
     ``oneOf: [{"const", "title"?}]`` and ``x-hidden: true``. The schema is the
-    registry binding's ``input_schema``, or the kernel's
-    ``spec_caller_input_schema`` for an MCP server's tool (under the server's
-    ``pool_seeds`` and the binding's ``server_arguments``) and for a service
-    spec, each under the stamp its route lists the tool with, so a FilterSet's
-    ``filters_for_call`` keeps here what that route's listing keeps.
+    registry binding's ``input_schema``, the ``inputSchema`` an MCP server lists
+    for its tool, or the kernel's ``spec_caller_input_schema`` for a service spec
+    under the stamp the agent lists it with, so a FilterSet's ``filters_for_call``
+    keeps here what each route's listing keeps.
     A ``$ref`` and a nullable union are read through. A title that only
     prettifies the key, as pydantic's are, is left out, and so are choices
     whose titles only repeat their values. Lazy strings are rendered in the
@@ -51,12 +52,20 @@ def build_tool_catalog(
     spec with no field to describe, has no ``result`` key. It is for a display
     only: the schemas the model and an MCP client read are unchanged.
 
+    **An MCP server's tools are the ones its own listing shows ``user``**, with the
+    arguments it shows them: its ``tool_gate``, ``FILTER_LISTINGS_BY_PERMISSIONS``
+    and ``PER_CALLER_TOOL_SCHEMAS`` all apply. A tool that an ``affordances``
+    condition makes unavailable right now is kept. The agent offers no other tool
+    under a hidden tool's name, so a service spec sharing it is left out too.
+    A server with none of the three lists the same tools for everyone, and needs
+    no ``user``. Its checks may query, so call this off the event loop.
+
     **The catalog covers these sources and no others.** A tool attached through
     a transport's ``capabilities=`` / ``toolsets=`` is not listed and its card
     falls back to a prettified name — a degraded label, not a broken call.
     Enumerating those is not possible here: pydantic-ai exposes tool names only
     through ``AbstractToolset.get_tools``, which is async and needs a
-    ``RunContext``, while this runs at configuration time with no run in sight.
+    ``RunContext``, while this runs in a view with no run in sight.
     Route spec tools through a transport's ``service_specs=`` to keep labels.
 
     Args:
@@ -66,9 +75,15 @@ def build_tool_catalog(
         service_specs: A ``name -> spec`` mapping whose tools are appended, each
             described by the kernel's ``spec_description``, its service's or
             selector's docstring, for the person reading the tool card.
+        user: Whose view of the MCP server's tools to show. For a visitor who is not
+            logged in, pass an ``AnonymousUser``: ``None`` means nobody was named.
+        request: The caller's request, which a gate or a check may read.
 
     Returns:
         One entry per tool, in that source order.
+
+    Raises:
+        ValueError: The server's listing depends on the caller, and no ``user`` was given.
     """
     catalog: list[dict[str, Any]] = []
     seen: set[str] = set()
@@ -78,24 +93,18 @@ def build_tool_catalog(
         catalog.append(_with_arguments(entry, binding.input_schema))
         seen.add(spec.name)
     if mcp_server is not None:
-        from django_service_specs import build_call_context, spec_caller_input_schema
-        from django_spec_mcp import MCP_TRANSPORT
-
+        schemas = _listed_schemas(mcp_server, user, request)
         for binding in mcp_server.tools.all():
             if binding.name in seen:
                 continue
+            seen.add(binding.name)
+            if binding.name not in schemas:
+                continue
             summary = getattr(binding, "display_name", None) or getattr(binding, "title", None)
             description = getattr(binding, "display_description", None) or binding.description
-            schema = spec_caller_input_schema(
-                binding.spec,
-                pool_seeds=mcp_server.pool_seeds,
-                server_arguments=binding.server_arguments,
-                unknown_arguments=binding.unknown_arguments,
-                call_context=build_call_context(MCP_TRANSPORT, action=binding.name),
-            )
-            entry = _with_arguments(_entry(binding.name, summary, description), schema)
+            entry = _entry(binding.name, summary, description)
+            entry = _with_arguments(entry, schemas[binding.name])
             catalog.append(_with_result(entry, binding.spec, binding.audience_projection))
-            seen.add(binding.name)
     if service_specs is not None:
         from django_service_specs import (
             build_call_context,
@@ -114,6 +123,25 @@ def build_tool_catalog(
             catalog.append(_with_result(entry, spec))
             seen.add(name)
     return catalog
+
+
+def _listed_schemas(server: Any, user: Any, request: Any) -> dict[str, Mapping[str, Any]]:
+    """The ``inputSchema`` of each tool the server lists for ``user``, by the tool's name."""
+    from django.contrib.auth.models import AnonymousUser
+
+    from django_spec_agents.integrations.utils import tool_pages
+
+    schemas: dict[str, Mapping[str, Any]] = {}
+    caller = AnonymousUser() if user is None else user
+    for page in tool_pages(server, user=caller, request=request):
+        if user is None and page["cacheScope"] != "public":
+            raise ValueError(
+                "This MCP server lists its tools per caller (tool_gate, "
+                "FILTER_LISTINGS_BY_PERMISSIONS or PER_CALLER_TOOL_SCHEMAS): pass user= to "
+                "build_tool_catalog, an AnonymousUser for a visitor who is not logged in."
+            )
+        schemas.update({tool["name"]: tool["inputSchema"] for tool in page["tools"]})
+    return schemas
 
 
 def _entry(

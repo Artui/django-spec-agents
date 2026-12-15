@@ -6,10 +6,14 @@ from typing import Any
 
 import pytest
 from django.core.management import call_command
+from pydantic_ai import BinaryContent, DocumentUrl, ImageUrl
+from pydantic_ai.messages import UserPromptPart
 
 from django_spec_agents.contrib.store.default_conversation_store import DefaultConversationStore
 from django_spec_agents.contrib.store.models import StoredConversation, StoredMessage
+from django_spec_agents.contrib.store.utils import message_digest
 from django_spec_agents.persistence.types.conversation import Conversation
+from tests.contrib.store.enqueued_activities import enqueued_activities, replayed
 
 pytestmark = pytest.mark.django_db
 
@@ -112,3 +116,78 @@ def test_the_next_save_of_a_stripped_thread_keeps_its_rows() -> None:
     )
 
     assert list(StoredMessage.objects.order_by("position").values_list("pk", flat=True))[0] == kept
+
+
+_ASKED = {"id": "u1", "role": "user", "content": "send it"}
+
+
+def _sent_files() -> list[dict[str, Any]]:
+    """One activity holding every kind of inline file, a text and two files by URL."""
+    return enqueued_activities(
+        (
+            "see attached",
+            BinaryContent(b"%PDF" * 512, media_type="application/pdf"),
+            BinaryContent(b"\x89PNG" * 512, media_type="image/png"),
+            BinaryContent(b"ID3" * 512, media_type="audio/mpeg"),
+            BinaryContent(b"mp4" * 512, media_type="video/mp4"),
+            ImageUrl("https://example.test/a.png"),
+            DocumentUrl("https://example.test/a.pdf"),
+        )
+    )
+
+
+def _digests_match() -> bool:
+    return all(row.digest == message_digest(row.body) for row in StoredMessage.objects.all())
+
+
+def test_strips_the_files_an_enqueued_delivery_stored_and_keeps_the_rest() -> None:
+    [activity] = _sent_files()
+    conversation = _conversation(_ASKED, activity)
+
+    output = _run()
+
+    [_, stored] = _stored(conversation)
+    [delivered] = stored["content"]["messages"]
+    assert [part["type"] for part in delivered["content"]] == ["text", "image", "document"]
+    assert [part.get("text") or part["source"]["value"] for part in delivered["content"]] == [
+        "see attached",
+        "https://example.test/a.png",
+        "https://example.test/a.pdf",
+    ]
+    assert stored["id"] == activity["id"]
+    assert delivered["id"] == activity["content"]["messages"][0]["id"]
+    assert output.startswith("Rewrote 1 conversation(s), reclaiming ")
+    assert int(output.split("reclaiming ")[1].split(" ")[0]) > 4 * 512 * 4 // 3
+    assert _digests_match()
+    kept = replayed(_stored(conversation))[1].parts[0]
+    assert isinstance(kept, UserPromptPart)
+    assert [type(item) for item in kept.content] == [str, ImageUrl, DocumentUrl]
+    assert _run().startswith("Rewrote 0 conversation(s), reclaiming 0 byte(s).")
+
+
+def test_a_dry_run_reports_an_enqueued_files_bytes_and_writes_nothing() -> None:
+    conversation = _conversation(_ASKED, *_sent_files())
+    before = list(StoredMessage.objects.order_by("pk").values_list("body", "digest"))
+
+    output = _run("--dry-run")
+
+    assert list(StoredMessage.objects.order_by("pk").values_list("body", "digest")) == before
+    assert _stored(conversation) == [body for body, _ in before]
+    assert output.startswith("Would rewrite 1 conversation(s), reclaiming ")
+    assert int(output.split("reclaiming ")[1].split(" ")[0]) > 4 * 512 * 4 // 3
+
+
+def test_keeps_the_row_of_a_delivery_that_was_only_a_file() -> None:
+    [activity] = enqueued_activities((BinaryContent(b"%PDF" * 512, media_type="application/pdf"),))
+    conversation = _conversation(_ASKED, activity)
+
+    _run()
+
+    assert StoredMessage.objects.count() == 2
+    [_, stored] = _stored(conversation)
+    assert stored["id"] == activity["id"]
+    [delivered] = stored["content"]["messages"]
+    assert delivered["content"] == []
+    assert _digests_match()
+    assert [message.parts[0].content for message in replayed(_stored(conversation))] == ["send it"]
+    assert _run().startswith("Rewrote 0 conversation(s), reclaiming 0 byte(s).")

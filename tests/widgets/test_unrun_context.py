@@ -6,10 +6,9 @@ from typing import Any
 
 import pytest
 from pydantic_ai import Agent
-from pydantic_ai.capabilities import AbstractCapability, Capability, DynamicCapability, PrefixTools
+from pydantic_ai.capabilities import Capability, DynamicCapability, PrefixTools
 from pydantic_ai.messages import ModelResponse, ToolCallPart
 from pydantic_ai.models.function import AgentInfo, FunctionModel
-from pydantic_ai.tools import ToolDefinition
 from pydantic_ai.toolsets import DynamicToolset, FunctionToolset
 
 from django_spec_agents import AgentDeps, ToolGuard, ToolGuardConfig, ToolRegistry
@@ -153,13 +152,6 @@ class _Books:
         return dict(bound.actions)
 
 
-class _HidesEveryTool(AbstractCapability[Any]):
-    """Offers a run's model no tool."""
-
-    async def prepare_tools(self, ctx: Any, tool_defs: list[ToolDefinition]) -> Any:
-        return []
-
-
 @every_kind
 async def test_a_replay_reaches_a_tool_that_a_capability_brings(kind: str) -> None:
     books = _Books(kind)
@@ -238,6 +230,14 @@ def test_each_capability_is_known_once_and_under_a_text() -> None:
 
     assert list(ctx.capabilities.values()) == [named, unnamed]
     assert list(ctx.capabilities) == ["named", "<unrun:1>"]
+
+
+def test_a_deferred_capability_counts_as_loaded_and_no_other_does() -> None:
+    deferred = [Capability(id="late", defer_loading=True, description="Late.") for _ in range(2)]
+
+    ctx = unrun_context([], VIEWER, [Capability(id="now"), *deferred])
+
+    assert (len(ctx.capabilities), ctx.loaded_capability_ids) == (3, {"late"})
 
 
 async def test_two_capabilities_of_one_id_are_both_known() -> None:
@@ -342,12 +342,6 @@ async def test_a_capability_left_out_fails_the_tools_of_the_others() -> None:
 
     assert (result.status, books.ran) == (ReplayStatus.FAILED, [])
     assert "is not registered in this run" in (error or "")
-
-
-async def test_a_capabilitys_hooks_do_not_run() -> None:
-    books = _Books(beside=[_HidesEveryTool()])
-
-    assert (await books.replay())[0].status == ReplayStatus.OK
 
 
 async def test_a_toolset_that_is_gone_blames_no_function_where_there_is_none() -> None:

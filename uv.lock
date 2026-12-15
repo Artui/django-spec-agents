@@ -9,6 +9,18 @@ resolution-markers = [
 ]
 
 [[package]]
+name = "ag-ui-protocol"
+version = "1.0.0"
+source = { registry = "https://pypi.org/simple" }
+dependencies = [
+    { name = "pydantic" },
+]
+sdist = { url = "https://files.pythonhosted.org/packages/57/92/d88fdc7f4648dc38d3d54c595066bb3e63a4c091884ffb2f98272c33eef8/ag_ui_protocol-1.0.0.tar.gz", hash = "sha256:cfebecef2e7bc942cc8a52d908a4ea86a98f631d2ffdc6ec5812bb843eac74fb", size = 30759, upload-time = "2026-09-17T18:31:19.448Z" }
+wheels = [
+    { url = "https://files.pythonhosted.org/packages/82/b0/850be4576e6443dc575daa54188d8136ae2b2eca3f19e098e7a088fc9ebc/ag_ui_protocol-1.0.0-py3-none-any.whl", hash = "sha256:0058eaf0522201089d444e430fc35180bc8ad0222cae39e8568b313e8105d9e6", size = 36842, upload-time = "2026-09-17T18:31:18.471Z" },
+]
+
+[[package]]
 name = "aiofile"
 version = "3.12.3"
 source = { registry = "https://pypi.org/simple" }
@@ -790,6 +802,7 @@ specs = [
 
 [package.dev-dependencies]
 dev = [
+    { name = "ag-ui-protocol" },
     { name = "django-filter" },
     { name = "django-service-specs" },
     { name = "django-spec-mcp" },
@@ -818,7 +831,7 @@ requires-dist = [
     { name = "django", specifier = ">=4.2" },
     { name = "django-service-specs", marker = "extra == 'mcp'", specifier = ">=0.43.0" },
     { name = "django-service-specs", marker = "extra == 'specs'", specifier = ">=0.43.0" },
-    { name = "django-spec-mcp", marker = "extra == 'mcp'", specifier = ">=0.18.0" },
+    { name = "django-spec-mcp", marker = "extra == 'mcp'", specifier = ">=0.20.0" },
     { name = "fastmcp-slim", extras = ["client"], marker = "extra == 'connectors'", specifier = ">=4.0.0,<5" },
     { name = "jsonata-python", specifier = ">=0.7.2" },
     { name = "pydantic", specifier = ">=2.12" },
@@ -834,9 +847,10 @@ provides-extras = ["anthropic", "connectors", "google", "harness", "mcp", "opena
 
 [package.metadata.requires-dev]
 dev = [
+    { name = "ag-ui-protocol", specifier = ">=1.0" },
     { name = "django-filter", specifier = ">=23" },
     { name = "django-service-specs", specifier = ">=0.43.0" },
-    { name = "django-spec-mcp", specifier = ">=0.18.0" },
+    { name = "django-spec-mcp", specifier = ">=0.20.0" },
     { name = "django-stubs", specifier = ">=5.0" },
     { name = "flake8-tidy-imports", specifier = ">=4.12.0" },
     { name = "jsonschema", specifier = ">=4.23" },
@@ -858,16 +872,16 @@ docs = [
 
 [[package]]
 name = "django-spec-mcp"
-version = "0.19.0"
+version = "0.20.0"
 source = { registry = "https://pypi.org/simple" }
 dependencies = [
     { name = "django", version = "5.2.20", source = { registry = "https://pypi.org/simple" }, marker = "python_full_version < '3.12'" },
     { name = "django", version = "6.1.4", source = { registry = "https://pypi.org/simple" }, marker = "python_full_version >= '3.12'" },
     { name = "django-service-specs" },
 ]
-sdist = { url = "https://files.pythonhosted.org/packages/23/93/7d1f41886e66e406105408a96ee2f142996360cf0d4d295ef5d3aaafdb07/django_spec_mcp-0.19.0.tar.gz", hash = "sha256:1b559336364a6a18ad4b238765407e6bcf8ab8bcf1aa330cd3884061b8c5b7e8", size = 856794, upload-time = "2026-12-02T05:41:39.839Z" }
+sdist = { url = "https://files.pythonhosted.org/packages/f5/e9/2800de47f684132afd562caf2b8a01507a59f9bbe93257bbd6bf840de024/django_spec_mcp-0.20.0.tar.gz", hash = "sha256:1e9e18270812b2e88e57f70c61239206dd36aa47e7e0379baf29c96c09868ea1", size = 910215, upload-time = "2026-12-15T06:12:47.342Z" }
 wheels = [
-    { url = "https://files.pythonhosted.org/packages/d4/d2/b43d06701fc2bd04ac2415d02e956fd691ef1cba33773450fa2ae9735f6e/django_spec_mcp-0.19.0-py3-none-any.whl", hash = "sha256:7c3f6b475819e0aaf6233e716b091ad87eb3d37df14988e54310802b291b484b", size = 314638, upload-time = "2026-12-02T05:41:38.323Z" },
+    { url = "https://files.pythonhosted.org/packages/9d/62/c9b1c1f4c00bb45b828c5bfafd9787ad1d1dc79037cda3b04faed8299e6f/django_spec_mcp-0.20.0-py3-none-any.whl", hash = "sha256:6bfb0a738aab7bdde875487602b3fbc011d72975c09fbcd89191ed6ba7be87bf", size = 323857, upload-time = "2026-12-15T06:12:45.483Z" },
 ]
 
 [[package]]

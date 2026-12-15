@@ -13,10 +13,11 @@ from django.urls import clear_url_caches, path
 from django_service_specs import Parameter, Parameters, ServiceSpec
 from django_spec_mcp import MCPServer
 from django_spec_mcp.auth.backends.allow_any_backend import AllowAnyBackend
+from pydantic_ai.capabilities import PrepareTools
 from pydantic_ai.mcp import MCPToolset
 from pydantic_ai.toolsets import CombinedToolset, WrapperToolset
 
-from django_spec_agents import AgentDeps
+from django_spec_agents import AgentDeps, ToolGuard, ToolGuardConfig, ToolRegistry
 from django_spec_agents.connectors import connector_toolsets, list_connector_tools, snapshot_tool
 from django_spec_agents.widgets.replay_tool_call import replay_tool_call
 from django_spec_agents.widgets.types.replay_call import ReplayCall
@@ -239,3 +240,35 @@ async def test_a_connector_renamed_since_the_save_still_replays() -> None:
 
     assert (result.status, CALLS) == (ReplayStatus.OK, ["viewer"])
     assert audit.events[0].tool_name == "new_name__write"
+
+
+@pytest.mark.django_db(transaction=True)
+async def test_a_hook_sees_the_name_a_renamed_connectors_tool_has_now() -> None:
+    connector = await _connector(name="New name")
+    seen: list[str] = []
+
+    async def hide(ctx: Any, tool_defs: list[Any]) -> list[Any]:
+        seen.extend(tool_def.name for tool_def in tool_defs)
+        return [one for one in tool_defs if one.name != "new_name__write"]
+
+    options = {**_CONSENTED, "capabilities": [PrepareTools(hide)]}
+    result, audit = await _replay(connector, "old_name__write", **options)
+
+    assert (result.status, CALLS) == (ReplayStatus.REFUSED, [])
+    assert "old_name__write" not in seen
+    [event] = audit.events
+    assert (event.tool_name, event.connector_id) == ("new_name__write", str(connector.pk))
+
+
+@pytest.mark.django_db(transaction=True)
+async def test_a_guard_among_the_capabilities_leaves_a_connectors_tool_to_its_viewer() -> None:
+    connector = await _connector(always_allowed_tools=["whose"])
+    guard = ToolGuard(ToolRegistry(), config=ToolGuardConfig())
+
+    read, _ = await _replay(connector, capabilities=[guard])
+    written, _ = await _replay(
+        connector, "remote__write", "other", capabilities=[guard], **_CONSENTED
+    )
+
+    assert (read.status, written.status) == (ReplayStatus.OK, ReplayStatus.OK)
+    assert CALLS == ["viewer", "other"]

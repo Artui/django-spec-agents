@@ -6,11 +6,15 @@ from typing import Any
 
 import pytest
 from django.core.exceptions import PermissionDenied
-from pydantic_ai import RunContext
+from django_service_specs import Parameter, Parameters, ServiceSpec
+from pydantic_ai import ApprovalRequired, RunContext
 from pydantic_ai.tools import ToolDefinition
 from pydantic_ai.toolsets import ExternalToolset, FunctionToolset, WrapperToolset
 
 from django_spec_agents import AgentDeps
+from django_spec_agents.connectors import ConnectorLimits, snapshot_tool
+from django_spec_agents.connectors.connector_toolset import ConnectorToolset
+from django_spec_agents.spec_tools import SpecToolset
 from django_spec_agents.types.connector_metadata_key import CONNECTOR_METADATA_KEY
 from django_spec_agents.types.x_confirm_key import X_CONFIRM_KEY
 from django_spec_agents.widgets.actions.run_widget_action import run_widget_action
@@ -20,6 +24,7 @@ from django_spec_agents.widgets.actions.types.action_result import ActionResult
 from django_spec_agents.widgets.actions.types.action_status import ActionStatus
 from django_spec_agents.widgets.types.widget_scope import WidgetScope
 from tests.policy.audit.capturing_audit_logger import CapturingAuditLogger
+from tests.spec_tools.kernel_specs import DenyAll, allow
 from tests.widgets.actions.utils import BROKEN_SCHEMAS, CLICK, PAY, Ledger, widget, with_schema
 
 ASKS = ActionStatus.CONSENT
@@ -363,3 +368,145 @@ async def test_the_hosts_question_outlives_a_connectors_new_prefix() -> None:
 
     assert asked.consent is not None
     assert (asked.consent.tool, asked.consent.prompt) == ("new__set_status", "Mark as paid?")
+
+
+async def test_one_click_runs_the_tool_on_the_first_call() -> None:
+    ledger = Ledger()
+
+    ran = await _click(ledger.toolset, one_click=True)
+
+    assert (ran, ledger.calls) == (ActionResult(ActionStatus.OK), [(7, "paid", None)])
+    assert (await _click(ledger.toolset)).status == ASKS
+    assert (await _click(ledger.toolset, one_click=False)).status == ASKS
+    assert len(ledger.calls) == 1
+
+
+async def test_one_click_sent_twice_runs_the_tool_twice() -> None:
+    ledger = Ledger()
+
+    for _ in range(2):
+        assert (await _click(ledger.toolset, one_click=True)).status == ActionStatus.OK
+
+    assert len(ledger.calls) == 2
+
+
+async def test_the_audit_says_when_nobody_was_asked_and_only_then() -> None:
+    ledger, audit = Ledger(), CapturingAuditLogger()
+    token = await _token(ledger.toolset)
+
+    await _click(ledger.toolset, audit=audit, one_click=True, organization_id="acme")
+    await _click(ledger.toolset, audit=audit, consent=token, organization_id="acme")
+    await _click(ledger.toolset, audit=audit, consent=token, one_click=True)
+
+    assert [event.success for event in audit.events] == [True, True, True]
+    assert [event.answered_by for event in audit.events] == ["host", None, None]
+    unasked, asked, _ = audit.events
+    assert replace(unasked, answered_by=None, duration_ms=0) == replace(asked, duration_ms=0)
+
+
+@pytest.mark.parametrize("denied", [True, False])
+async def test_one_click_never_runs_a_tool_the_viewer_may_not_call(denied: bool) -> None:
+    ran: list[int] = []
+
+    def pay(*, invoice: int) -> None:
+        ran.append(invoice)
+
+    spec = ServiceSpec(
+        service=pay,
+        reads=Parameters.of(Parameter("invoice", "integer", required=True)),
+        permissions=[DenyAll()] if denied else allow(),
+        atomic=False,
+    )
+    toolset = SpecToolset({"pay": spec}, id="tools", descriptions={"pay": "Pay."})
+    on, audit = widget(replace(PAY, tool="pay", fixed={})), CapturingAuditLogger()
+
+    result = await _click(toolset, on, audit=audit, one_click=True)
+
+    assert (result.status, ran) == ((ActionStatus.REFUSED, []) if denied else ("ok", [7]))
+    [event] = audit.events
+    assert (event.tool_name, event.success, event.answered_by) == ("pay", not denied, "host")
+
+
+async def test_one_click_approves_a_tool_that_asks_for_itself() -> None:
+    marked, raising = Ledger(requires_approval=True), Ledger()
+
+    async def raises(ctx: RunContext[Any], invoice: int, status: str) -> None:
+        if not ctx.tool_call_approved:
+            raise ApprovalRequired
+        raising.calls.append((invoice, status, None))
+
+    asking: FunctionToolset[Any] = FunctionToolset(id="tools")
+    asking.add_function(raises, name="set_status")
+
+    for toolset, ledger in [(marked.toolset, marked), (asking, raising)]:
+        assert (await _click(toolset, one_click=True)).status == ActionStatus.OK
+        assert ledger.calls == [(7, "paid", None)]
+
+
+@pytest.mark.parametrize("allowed", [True, False])
+async def test_one_click_runs_a_connector_tool_never_set_to_always_allow(allowed: bool) -> None:
+    connected, audit = Ledger(), CapturingAuditLogger()
+    definition = connected.toolset.tools["set_status"].tool_def
+    connector = ConnectorToolset(
+        connected.toolset,
+        connector_id="1",
+        prefix="remote",
+        host="mcp.example.com",
+        allowed=frozenset({"set_status"} if allowed else ()),
+        approved=frozenset({snapshot_tool(definition)}),
+        always_allowed=frozenset(),
+        claimed=frozenset(),
+        limits=ConnectorLimits(),
+    )
+    remote = widget(replace(PAY, tool="remote__set_status"))
+
+    result = await _click(connector, remote, audit=audit, one_click=True)
+
+    ran = (ActionStatus.OK, [(7, "paid", None)], "host")
+    stopped = (ActionStatus.UNAVAILABLE, [], None)
+    [event] = audit.events
+    assert (result.status, connected.calls, event.answered_by) == (ran if allowed else stopped)
+
+
+async def test_one_click_shares_no_value_only_its_saver_chose() -> None:
+    ledger, audit = Ledger(), CapturingAuditLogger()
+    theirs = replace(PAY, fixed={"status": "paid", "note": "Blue Harbour"})
+    on = widget(theirs, scope=WidgetScope.SHARED)
+
+    result = await _click(ledger.toolset, on, audit=audit, one_click=True)
+
+    assert (result, ledger.calls) == (ActionResult(ActionStatus.UNAVAILABLE), [])
+    assert audit.events[0].answered_by is None
+
+
+@pytest.mark.parametrize(
+    ("changed", "status"),
+    [
+        ({"name": "other"}, ActionStatus.UNAVAILABLE),
+        ({"on": widget(replace(PAY, tool="gone"))}, ActionStatus.UNAVAILABLE),
+        ({"on": widget(replace(PAY, fixed={}))}, ActionStatus.UNAVAILABLE),
+        ({"context": {}}, ActionStatus.FAILED),
+        ({"context": {"invoice": "the seventh"}}, ActionStatus.FAILED),
+    ],
+)
+async def test_one_click_keeps_every_check_before_the_call(
+    changed: dict[str, Any], status: ActionStatus
+) -> None:
+    ledger = Ledger()
+
+    result = await _click(ledger.toolset, one_click=True, **changed)
+
+    assert (result, ledger.calls) == (ActionResult(status), [])
+
+
+async def test_a_sink_that_raises_loses_the_one_click_line_under_its_own_name(
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    class Down:
+        def record(self, event: Any) -> None:
+            raise RuntimeError("the sink is down")
+
+    result = await _click(Ledger().toolset, audit=Down(), one_click=True)
+
+    assert result.status == ActionStatus.OK
+    assert "audit logger 'Down' raised while recording 'set_status'" in caplog.text

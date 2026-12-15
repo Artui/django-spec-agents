@@ -16,6 +16,7 @@ from pydantic_ai.tools import ToolDefinition
 from pydantic_ai.toolsets import AbstractToolset, ToolsetTool
 from pydantic_core import SchemaValidator, core_schema
 
+from django_spec_agents.integrations.utils import tool_pages
 from django_spec_agents.types.destructive_metadata_key import DESTRUCTIVE_METADATA_KEY
 from django_spec_agents.types.unavailable_instruction import UNAVAILABLE_INSTRUCTION
 
@@ -296,17 +297,8 @@ class MCPToolset(AbstractToolset[Any]):
     def _load_tool_defs(self) -> list[ToolDefinition]:
         """Page through django-spec-mcp's ``tools/list``, mapping each tool to a def."""
         defs: list[ToolDefinition] = []
-        cursor: str | None = None
-        while True:
-            payload = self._server.list_tools(
-                cursor,
-                user=self._request.user,
-                request=self._request,
-                include_unavailable=True,
-            )
-            if isinstance(payload, JsonRpcError):
-                raise RuntimeError(f"MCP tools/list failed: {payload.message}")
-            for tool in payload["tools"]:
+        for page in tool_pages(self._server, user=self._request.user, request=self._request):
+            for tool in page["tools"]:
                 if tool["name"] in self._exclude_names:
                     continue
                 annotations = tool.get("annotations") or {}
@@ -332,9 +324,6 @@ class MCPToolset(AbstractToolset[Any]):
                         include_return_schema=output_schema is not None,
                     )
                 )
-            cursor = payload.get("nextCursor")
-            if cursor is None:
-                break
         return defs
 
     async def call_tool(

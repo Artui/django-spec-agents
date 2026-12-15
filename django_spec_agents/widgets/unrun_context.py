@@ -11,7 +11,7 @@ from pydantic_ai.settings import ModelSettings
 from pydantic_ai.toolsets import AbstractToolset
 from pydantic_ai.usage import RunUsage
 
-from django_spec_agents.widgets.utils import function_capabilities
+from django_spec_agents.widgets.utils import capabilities_by_key, function_capabilities
 
 
 def unrun_context(
@@ -21,33 +21,20 @@ def unrun_context(
     *,
     tool_call_id: str | None = None,
 ) -> RunContext[Any]:
-    """The context of a call no run makes, naming `capabilities` as a run's context would."""
-    found: list[AbstractCapability[Any]] = []
-    for capability in capabilities:
-        if isinstance(capability, AbstractCapability):
-            capability.apply(found.append)
-    found.extend(function_capabilities(toolsets))
+    """The context of a call no run makes, with every capability known and each deferred loaded."""
+    given = [one for one in capabilities if isinstance(one, AbstractCapability)]
+    known = capabilities_by_key([*given, *function_capabilities(toolsets)])
     return RunContext(
         deps=deps,
         model=_NoModel(),
         usage=RunUsage(),
         tool_call_id=tool_call_id,
         run_step=1,
-        capabilities=_by_key(found),
+        capabilities=known,
+        loaded_capability_ids={
+            one.id or key for key, one in known.items() if one.defer_loading is True
+        },
     )
-
-
-def _by_key(found: list[AbstractCapability[Any]]) -> dict[str, AbstractCapability[Any]]:
-    """Each once, under its id, or under a made-up key where it has none or another took it."""
-    known: dict[str, AbstractCapability[Any]] = {}
-    for capability in found:
-        if any(capability is one for one in known.values()):
-            continue
-        key = capability.id
-        if key is None or key in known:
-            key = f"<unrun:{len(known)}>"
-        known[key] = capability
-    return known
 
 
 class _NoModel(Model):

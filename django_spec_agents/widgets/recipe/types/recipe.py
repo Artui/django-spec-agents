@@ -7,7 +7,7 @@ from zoneinfo import ZoneInfo
 from pydantic import Field, model_validator
 from pydantic.dataclasses import dataclass
 
-from django_spec_agents.widgets.recipe.types.most_calls import MOST_CALLS
+from django_spec_agents.widgets.recipe.types.max_call_limit import MAX_CALL_LIMIT
 from django_spec_agents.widgets.recipe.types.most_paths import MOST_PATHS
 from django_spec_agents.widgets.recipe.types.recipe_call import RecipeCall
 from django_spec_agents.widgets.recipe.types.recipe_config import RECIPE_CONFIG
@@ -31,7 +31,7 @@ class Recipe:
     language: Literal["jsonata-2"]
     timezone: str
     parameters: dict[Annotated[str, _NAME], RecipeParameter] = field(default_factory=dict)
-    calls: Annotated[list[RecipeCall], Field(max_length=MOST_CALLS)]
+    calls: Annotated[list[RecipeCall], Field(max_length=MAX_CALL_LIMIT)]
     paths: Annotated[dict[str, RecipePath], Field(max_length=MOST_PATHS)]
     frozen: list[str] = field(default_factory=list)
 

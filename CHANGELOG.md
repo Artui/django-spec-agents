@@ -7,6 +7,77 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.49.0] — 2026-12-15
+
+### Added
+
+- **A saved widget's button can run on one click.** `run_widget_action` takes `one_click`. With
+  `True`, the first call runs the tool and answers `ok`. The default still answers `consent` with
+  a card. The binding and argument checks, the rule for a shared widget and the viewer's
+  permissions stay, and a tool that raises its own approval counts as approved. The audit line
+  says that nobody was asked, with `answered_by="host"`. Set it only for a binding your code
+  wrote, never one a model proposed, and decide it at each click rather than store it with the
+  widget. Nobody sees the arguments first, so send the amount or version the person saw and have
+  the tool refuse when it changed. A repeated post runs the tool twice.
+- **One click also runs a connector's tool**, the one exception to the rule that only a person on
+  the approval card approves one. Your code marked the button and the viewer pressed it, but nobody
+  saw the arguments first. It holds even where the viewer never chose "always allow". The viewer
+  must still have connected the connector and be allowed to call the tool.
+- **A live widget can be fed by more than 8 tool calls.** `compile_recipe` takes `call_limit`,
+  8 by default and 50 at most; any other number raises `ValueError`. Before, the data that needed
+  a ninth call stayed frozen. A limit above 20 also shows the model that many calls of the chat,
+  as far as their results fit in 200 KB. The other limits stay: 1 MB of results, 64 KB for one
+  value and 5 seconds. Before you raise it:
+  - Each refresh makes every call, one after another in django-ag-ui, for each viewer.
+  - The calls are fixed when the widget is saved, so a higher limit does not let a widget look
+    up each new row. Give the model a tool that returns the list with its details.
+  - A release before this one cannot read a recipe of more than 8 calls. Upgrade every process
+    first. A recipe saved under a higher limit is still read after you lower it.
+
+  See [How many calls a widget may make](https://artui.github.io/django-spec-agents/widgets/#how-many-calls-a-widget-may-make).
+
+### Changed
+
+- **The `[mcp]` extra needs django-spec-mcp 0.20.0**, the first with `tool_gate`.
+- **`build_tool_catalog` needs a `user` for a server that lists its tools per caller**: one with a
+  `tool_gate`, `FILTER_LISTINGS_BY_PERMISSIONS` or `PER_CALLER_TOOL_SCHEMAS`. Without one it raises
+  `ValueError`. Pass an `AnonymousUser` for a visitor who is not logged in. Any other server works
+  as before. **If you use django-ag-ui's tools endpoint with such a server, upgrade to 0.49.0 only
+  together with django-ag-ui 0.111.0.** An older django-ag-ui passes no user, and nothing stops pip
+  from installing the two together, so the endpoint fails until both are upgraded.
+- **A saved widget now runs two hooks of the capabilities you pass**, `prepare_tools` and
+  `before_tool_execute`, on a refresh, a click and a save. Before, no hook ran, so a tool that a
+  capability hides or stops on a run still ran here. If you pass no `capabilities`, nothing
+  changes. django-ag-ui already passes the agent's capabilities for its hosts
+  (`capabilities=[agent.root_capability]`, as of 0.109.0), so upgrading this package alone turns
+  the hooks on there. If you pass them, you may notice that:
+  - A tool a hook hides or stops is `refused`, and a save does not bind it. A hook cannot permit
+    a tool: one that marks a tool as read-only does not make it refresh. It can change the
+    arguments, after the person agreed to the card: the tool runs with the changed ones, and the
+    audit line shows them.
+  - A `ToolGuard` among the capabilities counts even without `guard=`. A tool it holds for approval no
+    longer refreshes, even where `read_only_tools` names it. A click a person agreed to still runs.
+  - A hook that raises, or needs a live run or the run's model, makes the call `failed`.
+  - A hook with a model of its own asks it on every refresh, and `StepPersistence` stores each
+    replayed call as started and never as completed.
+
+  No other hook runs, `get_wrapper_toolset` included, so a rule a capability adds by wrapping its
+  toolset does not hold here, and a capability given as a function still gets none. See
+  [The hooks of a capability](https://artui.github.io/django-spec-agents/widgets/#the-hooks-of-a-capability).
+
+### Fixed
+
+- **The tool catalog no longer shows a tool that the MCP server hides from the caller.**
+  `build_tool_catalog` takes `user` and `request`, and shows the tools and arguments the server's
+  own listing shows them. Before, it showed everyone the name, description and argument labels of
+  every tool. Nobody could call a hidden tool through it. See
+  [Whose tools the catalog shows](https://artui.github.io/django-spec-agents/tools/#whose-tools-the-catalog-shows).
+- **`agent_store_strip_inline_bytes` also strips a file a tool queued with `ctx.enqueue`.** Such a
+  file is stored inside an activity message, and the command did not look there, so it reported
+  nothing to reclaim and the thread kept the base64. Run the command again after upgrading to
+  reclaim what older versions left. A delivered message that was only a file stays, with an empty
+  `content`, so no row is deleted and the thread still loads.
+
 ## [0.48.0] — 2026-12-14
 
 ### Added
@@ -2370,7 +2441,8 @@ starts at [Moving from the old packages](https://artui.github.io/django-spec-age
   and `UrlKwarg` from `rest_framework_services`; the `spec_tools.types` modules for
   them are gone.
 
-[Unreleased]: https://github.com/Artui/django-spec-agents/compare/v0.48.0...HEAD
+[Unreleased]: https://github.com/Artui/django-spec-agents/compare/v0.49.0...HEAD
+[0.49.0]: https://github.com/Artui/django-spec-agents/compare/v0.48.0...v0.49.0
 [0.48.0]: https://github.com/Artui/django-spec-agents/compare/v0.47.0...v0.48.0
 [0.47.0]: https://github.com/Artui/django-spec-agents/compare/v0.46.0...v0.47.0
 [0.46.0]: https://github.com/Artui/django-spec-agents/compare/v0.45.0...v0.46.0

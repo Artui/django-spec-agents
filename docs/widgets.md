@@ -205,7 +205,7 @@ The `ReplayResult` holds a value only when its status is `ok`:
 | Status | Meaning |
 | --- | --- |
 | `ok` | the tool answered |
-| `refused` | this viewer may not call it, never connected its connector, or the mode does not allow it |
+| `refused` | this viewer may not call it, never connected its connector, the mode does not allow it, or [a capability's hook](#the-hooks-of-a-capability) hides or stops it |
 | `unavailable` | the tool or its toolset is gone, several toolsets share the id, or a capability given as a function brings the tool |
 | `failed` | the call itself failed, or its server did not answer |
 | `client` | the browser runs this tool; nothing ran here |
@@ -215,10 +215,12 @@ The result never says why. The reason is on the call's `AuditEvent`, recorded wi
 
 - **Build the toolsets for the viewer.** The `[mcp]` bridge acts as the user of the
   request it was built with, not as `deps.user`.
-- **Pass the guard.** Without it, the tools your `ToolGuardConfig` and registry mark for
-  approval are not held.
+- **Pass the guard**, or the agent's capabilities where they include it. Without either, the tools
+  your `ToolGuardConfig` and registry mark for approval are not held. With both, the stricter
+  answer counts.
 - **Give a dynamic toolset an `id`**, since a call is matched by id.
-- **Pass the agent's capabilities** where one brings the tool, as described below.
+- **Pass the agent's capabilities**, also where none of them brings the tool. Without them their
+  hooks do not run, and nothing says so.
 - **A connector's tool refreshes only where the viewer always allows it.** A viewer who
   cannot write a shared connector cannot always allow its tools, so a refresh is refused.
 - A row the viewer's scope hides is not found rather than denied, so it is `failed`. So is
@@ -248,22 +250,75 @@ async def replay(agent, call, *, viewer, guard, audit_logger):
     )
 ```
 
-`run_widget_action`, `compile_recipe` and `bind_actions` take the same `capabilities`. It changes
-which tools are found. A write still needs a person's consent, and the guard still holds what it
-held.
-
-!!! warning "A capability's hooks do not run here"
-    A capability can hide a tool with `prepare_tools` or stop a call with `before_tool_execute`.
-    Only a run calls those hooks, so a refresh or a click reaches the tool anyway. Put a rule about
-    who may call a tool in the tool itself, its toolset or your `ToolGuardConfig`.
+`run_widget_action`, `compile_recipe` and `bind_actions` take the same `capabilities`. With them
+the capabilities' tools are found and [their hooks](#the-hooks-of-a-capability) run. A write still
+needs a person's consent, and the guard still holds what it held.
 
 - **Pass the root rather than a list of your own.** It holds every capability the agent has. One
-  you leave out can fail the tools of the others.
-- **A deferred capability's tools are found too.** There is no model that has to load it first.
+  you leave out can fail the tools of the others, and its hooks do not run.
+- **A deferred capability counts as loaded**, since there is no model to load it. Its tools are
+  found and its hooks run.
 - **A capability given as a function never runs here**, since it exists only inside a run. A
   replay or a click that needs its tool is `unavailable`, and the audit line says why. A compile
   freezes the paths that read it, a bind leaves the button unbound, and the agent's other tools
   work as before.
+
+### The hooks of a capability
+
+Two hooks of the capabilities you pass run here, in the order a run uses:
+
+| Hook | Runs on | What it can do |
+| --- | --- | --- |
+| `prepare_tools` | a refresh, a click, and a save (`compile_recipe` and `bind_actions`) | hide a tool: a refresh and a click answer `refused`, the click before any card, and a save does not bind it |
+| `before_tool_execute` | a refresh, and a click once it is agreed to | stop the call, or change its arguments. A save makes no call, so it does not run there |
+
+!!! warning "No other hook runs"
+    The hooks around validation, `wrap_tool_execute`, `after_tool_execute`,
+    `on_tool_execute_error` and the hooks of a run or a model request are never called. Nor is
+    `get_wrapper_toolset`: a rule a capability adds by wrapping a toolset does not hold here. Put a
+    rule that must hold here in one of the two above, or in the tool or the toolset itself, not in
+    a wrapper a capability puts around it. A capability given as a function gets no hook at all, so
+    a rule it adds does not hold here.
+
+**A hook can refuse a tool and never permit one.** The tool's own definition and the one the hooks
+leave must both pass each check: whether it only reads, whether it asks a person, whether the
+browser runs it, and whether its schema fits the button. So a hook that marks a tool as read-only
+does not make it refresh. The tool then runs as its toolset defines it.
+
+What a call gets from `before_tool_execute`:
+
+| The hook | The call |
+| --- | --- |
+| returns changed arguments | runs with them, and the audit line shows them. The consent card showed the old ones |
+| raises `ApprovalRequired`, a denial such as `PermissionDenied`, or `SkipToolExecution` | `refused`. The result in a `SkipToolExecution` is not used: it is usually the reason for the model |
+| raises `ModelRetry`, `CallDeferred` or anything else | `failed` |
+
+The tool does not run in the last two rows. A hook that fails while the tools are listed is also
+`failed`, and a save binds none of that toolset's tools.
+
+**What a hook finds where there is no run:**
+
+- **The viewer**, in `ctx.deps`.
+- **The call**, in `before_tool_execute`: `ctx.tool_name`, `ctx.tool_call_id` and
+  `ctx.tool_call_approved`. The last is `True` where a person agreed or the button runs on one
+  click, so a hook that asks for approval should let such a call pass.
+- **A `run_id` that starts with `widget-`**, new for each call. No run has it.
+- **No run.** `ctx.messages` is empty, and `ctx.agent` and `ctx.conversation_id` are `None`. A hook
+  that fails without them fails the call.
+- **No model.** A request to `ctx.model` raises, so the call is `failed`. A hook with a model of its
+  own asks it on every refresh, for every viewer, and pays for it.
+
+How this differs from a run:
+
+- **Each call starts from fresh state**: `for_run` is called for each one. A hook that counts calls
+  starts at zero every time, so a limit for a run does not limit refreshes.
+- **`prepare_tools` sees one toolset at a time**, the one with the tool, under the names the tools
+  have now. A hook that decides on one tool because another is there may decide otherwise here.
+- **A hook that begins something is never told that it ended.** `StepPersistence` notes a replayed
+  call as started and never as completed, so its store grows with each refresh.
+- **`AuditCapability` writes nothing here.** `replay_tool_call` writes the call's one line to the
+  `audit_logger` you pass.
+- As on a run, a hook that adds or renames a tool is an error.
 
 ## Buttons
 
@@ -381,16 +436,17 @@ async def click(widget, name, context, consent, *, viewer, toolsets, audit_logge
     return result.status, result.consent
 ```
 
-**Every click asks.** The first call runs nothing. It answers `consent` with a card: the tool, its
-arguments, a `prompt` where there is one, and a `token`. Show the card. If the person agrees, send
-the same click with the token, and the tool runs. If anything the card showed has changed since,
-the token no longer matches, and the answer is a new card.
+**Every click asks, unless [you say it need not](#one-click).** The first call runs nothing. It
+answers `consent` with a card: the tool, its arguments, a `prompt` where there is one, and a
+`token`. Show the card. If the person agrees, send the same click with the token, and the tool
+runs. If anything the card showed has changed since, the token no longer matches, and the answer is
+a new card.
 
 | Status | Meaning |
 | --- | --- |
 | `ok` | the tool ran: refresh the widget |
 | `consent` | nothing ran: show `result.consent` |
-| `refused` | this viewer may not call the tool, or never connected its connector |
+| `refused` | this viewer may not call the tool, never connected its connector, or [a capability's hook](#the-hooks-of-a-capability) hides or stops it |
 | `unavailable` | the button is bound to nothing, its tool is gone or changed or comes from a capability given as a function, its schema cannot be read, or a shared widget fixes a value the schema does not list |
 | `failed` | the click lacks a value the tool needs, or the call itself failed |
 
@@ -401,7 +457,7 @@ the token no longer matches, and the answer is a new card.
   protection.
 - **`prompts` holds your own question for a tool**, by the tool's name, the one it has now or
   the one it was bound under. Without one, the card has the tool's `x-confirm` text. A tool that
-  raises its own approval gets this card, not its own.
+  raises its own approval gets this card, not its own, and with `one_click` it gets none.
 - **Only the bound keys of `context` are read.** A tool, an argument or any other key the client
   adds is ignored.
 - **A number typed into a text field** arrives as text. It becomes a number where the argument
@@ -409,6 +465,32 @@ the token no longer matches, and the answer is a new card.
   answers `failed` with nothing run.
 - **The toolsets are opened twice for a click that runs**, once for the card and once for the
   call. For a connector that is two sessions.
+
+#### One click
+
+A person who works through a queue presses twice for each item, once on the button and once on the
+card. Pass `one_click=True` to `run_widget_action`, and the first call runs the tool and answers
+`ok`. The default, `False`, still asks.
+
+!!! warning "Nobody sees the arguments before the tool runs"
+    The card is what catches a wrong tool or a changed amount. Without it, send the amount or the
+    version the person saw as an argument, and have the tool refuse when it has changed since.
+
+- **Set it only for a binding your own code wrote**, never for one a model proposed, such as
+  `bind_actions` does. Check that `widget.actions[name]` still holds your binding: a model may
+  have proposed another one under the same name.
+- **Decide it at each click, and do not store it with the widget.** Then you can withdraw it, and it
+  stops for every widget already saved.
+- **Only the question goes.** The binding, the arguments, the rule for a shared widget, the
+  viewer's own permissions and the capabilities' hooks are checked as before. The result can be
+  any status but `consent`.
+- **A tool that raises its own approval counts as approved**, by your choice. That includes a
+  connector's tool that the viewer never set to "always allow", the one case where
+  [nobody sees a connector call's arguments first](connectors.md#approval-on-every-call). The viewer must
+  still have connected the connector and be allowed to call the tool.
+- **The audit line says that nobody was asked**, with `answered_by="host"`. It is `None` where the
+  person agreed on a card, and where a check stopped the click before the call.
+- **A repeated post runs the tool twice**, so disable the button while a click is in flight.
 
 To show which buttons work, compare `surface_actions(widget.operations)`, the names the buttons
 send, with `widget.actions`.
@@ -448,7 +530,7 @@ recipe with no model.
 | --- | --- |
 | `timezone` | the zone every parameter is dated in, so each viewer sees the same window |
 | `parameters` | values computed at each refresh: `today`, `now`, `week_start`, `week_end`, `month_start`, `month_end`, or `days_ago` with `n` |
-| `calls` | at most 8 tool calls; `argumentParameters` puts a parameter at a JSON Pointer inside the arguments; `side` is `server`, or `client` for a tool the browser runs |
+| `calls` | at most 50 tool calls, and 8 unless you raised [`call_limit`](#how-many-calls-a-widget-may-make); `argumentParameters` puts a parameter at a JSON Pointer inside the arguments; `side` is `server`, or `client` for a tool the browser runs |
 | `paths` | at most 32 JSON Pointers into the widget's data, each with the calls it reads and its expression, at most 4,096 characters |
 | `frozen` | pointers that keep the value saved with the widget |
 
@@ -526,6 +608,12 @@ child therefore costs only its own path and those after it, which answer `not_ru
 The 2 s cover the whole recipe, not one path. That is ample for sums and filters. But 32
 paths that each call a function on every one of 10,000 rows can run out: do the work once,
 in a tool, and let the recipe pick from its answer.
+
+A stored recipe holds at most 50 calls (`MAX_CALL_LIMIT`), and no setting changes that. Fifty
+calls share the limits above: 1 MB for all the results together, so about 20 KB for each call,
+64 KB for one answer, and 5 s. The calls themselves are made before `evaluate`, outside its 5 s.
+How many calls a new recipe may have is the `call_limit` of
+[`compile_recipe`](#how-many-calls-a-widget-may-make).
 
 The child has an empty environment and no access to your settings. Where it cannot start,
 every path answers `unavailable`, and nothing is evaluated in your process instead.
@@ -621,10 +709,10 @@ async def save(
 It works in four steps:
 
 1. **It picks the calls.** Every call that succeeded in the turn that drew the widget, and
-   calls of the two turns before it whose results show in the data: 20 calls and 200 KB at
-   most, the nearest first. A call that a refresh would refuse is left out. Tool names must
-   match exactly, so a connector renamed since the chat is left out. `client_tools`
-   names the tools of the browser that may run in a refresh.
+   calls of the two turns before it whose results show in the data: 20 calls, or `call_limit`
+   if that is more, and 200 KB at most, the nearest first. A call to a tool that a refresh
+   would refuse is left out. Tool names must match exactly, so a connector renamed since the chat
+   is left out. `client_tools` names the tools of the browser that may run in a refresh.
 2. **The model writes a draft.** It names calls by a short id and never a tool or an
    argument, so a tool result with instructions in it cannot add a call to the recipe.
 3. **The server runs the draft** on the results the chat stored, at the time of the chat. A
@@ -677,3 +765,40 @@ the recipe is full, or the two drafts give one parameter or argument different m
   many paths are bound and frozen, not which, and holds no data.
 - **A failure of the model never raises.** The log names the error and where it was raised,
   but not its message, which may quote the chat. An unknown `timezone` raises `ValueError`.
+
+### How many calls a widget may make
+
+A recipe makes at most 8 different calls by default (`DEFAULT_CALL_LIMIT`). A path that needs a
+ninth is frozen, so a widget fed by more calls keeps part of its data as it was saved. Pass
+`call_limit` to allow more, from 1 to 50 (`MAX_CALL_LIMIT`). Any other number raises `ValueError`.
+Both names can be imported, so that a host can check its own setting at startup:
+
+```python
+from django_spec_agents.widgets.recipe.types.default_call_limit import DEFAULT_CALL_LIMIT
+from django_spec_agents.widgets.recipe.types.max_call_limit import MAX_CALL_LIMIT
+
+
+def checked_call_limit(limit: int = DEFAULT_CALL_LIMIT) -> int:
+    if not 1 <= limit <= MAX_CALL_LIMIT:
+        raise ValueError(f"The call limit must be from 1 to {MAX_CALL_LIMIT}.")
+    return limit
+```
+
+Before you raise it:
+
+- **Each refresh costs more, for each viewer.** django-ag-ui makes a widget's calls one after
+  another, on every refresh and for every person who looks at it. Fifty calls of 50 ms each take
+  over 2.5 seconds before anything is computed.
+- **It does not let a widget look up each new row.** The calls are fixed when the widget is saved.
+  A widget that made one call for each of 12 orders asks about the same 12 orders for ever, and a
+  13th order gets no call. Give the model a tool that returns the list with its details instead:
+  that is one call, and it follows the data.
+- **200 KB of results still bounds a compile.** The model sees only the calls whose results fit in
+  it together. With a limit of 50, all 50 fit only if their results average 4 KB or less. A call
+  that does not fit cannot be in the recipe, and the paths that need it are frozen.
+- **An older release cannot read the recipe.** Before 0.49.0, `parse_recipe` raises `invalid` for a
+  recipe of more than 8 calls. Upgrade every process that refreshes widgets before you raise the
+  limit, and expect those widgets to stop refreshing if you go back.
+
+Lowering the limit changes new compiles only. A recipe saved under a higher one is still read, and
+still makes all its calls, until the widget is saved again.
