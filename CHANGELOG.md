@@ -7,6 +7,59 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.50.0] — 2026-12-15
+
+### Added
+
+- **The cleanup command can also strip files a project asked to keep.** pydantic-ai's AG-UI adapter
+  stores such a file (`preserve_file_data`) as an activity of type `pydantic_ai_file`.
+  `agent_store_strip_inline_bytes` still leaves these alone, and now prints how many it left. With
+  `--include-preserved` it removes their bytes. Each activity keeps its id and place, loses its
+  `url`, and takes the type `django_spec_agents_stripped_file`, which the adapter skips, so the
+  model no longer sees the file. The bytes cannot come back. django-ag-ui hosts get the switch that
+  creates such files only in django-ag-ui 0.112.0, which is not released yet.
+- **`strip_inline_binary_parts` takes `include_preserved`**, off by default, and
+  `count_preserved_files` counts the files it would strip.
+
+### Changed
+
+- **A saved widget now follows the rules a capability adds by wrapping the agent's toolset**
+  (`get_wrapper_toolset`), on a refresh, a click and a save. Before, only `prepare_tools` and
+  `before_tool_execute` ran there, so a tool that a wrapper hides or holds in a chat still ran from
+  a widget. If you pass no `capabilities`, nothing changes. django-ag-ui passes the agent's
+  capabilities for its hosts, so upgrading this package alone turns this on there. If you pass
+  them, you may notice that:
+  - A tool a wrapper hides is `refused`, and a save does not bind it. A wrapper that asks for
+    approval, such as `approval_required`, refuses a refresh, and a click a person agreed to still
+    runs. A save cannot see a rule that holds only the call, so such a read can be saved and is then
+    refused on each refresh.
+  - A wrapper cannot permit a tool: `SetToolMetadata` adding a `readOnlyHint` does not make it
+    refresh. One that marks a tool as a write stops its refresh, and so does one that replaces
+    `annotations` without a `readOnlyHint`, unless `read_only_tools` names the tool. One that
+    replaces the toolset inside it, as `visit_and_replace` does, is `refused`.
+  - A wrapper may hand the tool another user, and the tool runs for that user, as on a run. Never
+    hand it one with more rights than the viewer.
+  - A wrapper can change the arguments and the answer. The audit line shows the arguments from
+    before. One that answers without calling the tool, from a cache for example, is `refused`.
+  - A wrapper that raises, or needs a live run or the run's model, makes the call `failed`. So
+    does one that swallows an error of the toolset's tool listing.
+  - Wrappers that only change how a model reaches a tool, or how a run carries out the call, are
+    left out and stop nothing: `ToolSearch`, the loader of deferred capabilities, `CodeMode`,
+    `IPythonCodeMode`, `ToolBridge`, `BackgroundTools`, `ReportToolErrors` and the durable engines.
+    **A code mode of your own is not on that list, so every tool it hides is `refused`.** To keep
+    those tools in saved widgets, have the wrapper pass them through where `ctx.run_id` starts with
+    `widget-`.
+
+  See [The hooks of a capability](https://artui.github.io/django-spec-agents/widgets/#the-hooks-of-a-capability).
+
+### Documentation
+
+- **The `[harness]` examples work with pydantic-ai-harness 0.81**, and the page names it as the
+  version they need. There, a compaction strategy takes no `max_messages`: pydantic-ai's
+  `CompactionThreshold` decides when to compact. The page also says that a compaction emits
+  `CompactionStartEvent` and `CompactionEndEvent`, and that `Skills` reads from a workspace and
+  needs the harness's own `skills` extra. The `[harness]` extra still accepts 0.69 and newer.
+
 ## [0.49.0] — 2026-12-15
 
 ### Added
@@ -2441,7 +2494,8 @@ starts at [Moving from the old packages](https://artui.github.io/django-spec-age
   and `UrlKwarg` from `rest_framework_services`; the `spec_tools.types` modules for
   them are gone.
 
-[Unreleased]: https://github.com/Artui/django-spec-agents/compare/v0.49.0...HEAD
+[Unreleased]: https://github.com/Artui/django-spec-agents/compare/v0.50.0...HEAD
+[0.50.0]: https://github.com/Artui/django-spec-agents/compare/v0.49.0...v0.50.0
 [0.49.0]: https://github.com/Artui/django-spec-agents/compare/v0.48.0...v0.49.0
 [0.48.0]: https://github.com/Artui/django-spec-agents/compare/v0.47.0...v0.48.0
 [0.47.0]: https://github.com/Artui/django-spec-agents/compare/v0.46.0...v0.47.0

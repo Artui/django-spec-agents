@@ -191,7 +191,8 @@ value. If you store widgets another way, `uncovered_pointers(data, pointers)` li
 
 ## Replaying one call
 
-`replay_tool_call` makes one saved call with the viewer's own permissions and no model.
+`replay_tool_call` makes one saved call with the viewer's own permissions, unless a capability's
+wrapper hands the tool another user, and no model.
 The toolset is found by its id among those you pass, with every wrapper around it, such as
 a filter, a prefix or an approval, still in force.
 
@@ -265,25 +266,35 @@ needs a person's consent, and the guard still holds what it held.
 
 ### The hooks of a capability
 
-Two hooks of the capabilities you pass run here, in the order a run uses:
+Three hooks of the capabilities you pass run here, in the order a run uses:
 
 | Hook | Runs on | What it can do |
 | --- | --- | --- |
 | `prepare_tools` | a refresh, a click, and a save (`compile_recipe` and `bind_actions`) | hide a tool: a refresh and a click answer `refused`, the click before any card, and a save does not bind it |
-| `before_tool_execute` | a refresh, and a click once it is agreed to | stop the call, or change its arguments. A save makes no call, so it does not run there |
+| `get_wrapper_toolset` | a refresh, a click and a save. A save makes no call, so only what the wrapper does to the list of tools counts there | hide a tool, as above. On a call it can also stop the call, or change its arguments or its answer |
+| `before_tool_execute` | a refresh, and a click once it is agreed to | stop the call, or change its arguments. It does not run on a save |
 
 !!! warning "No other hook runs"
     The hooks around validation, `wrap_tool_execute`, `after_tool_execute`,
-    `on_tool_execute_error` and the hooks of a run or a model request are never called. Nor is
-    `get_wrapper_toolset`: a rule a capability adds by wrapping a toolset does not hold here. Put a
-    rule that must hold here in one of the two above, or in the tool or the toolset itself, not in
-    a wrapper a capability puts around it. A capability given as a function gets no hook at all, so
-    a rule it adds does not hold here.
+    `on_tool_execute_error` and the hooks of a run or a model request are never called. Put a rule
+    that must hold here in one of the three above, or in the tool or the toolset itself. A
+    capability given as a function gets no hook at all, so a rule it adds does not hold here.
 
-**A hook can refuse a tool and never permit one.** The tool's own definition and the one the hooks
-leave must both pass each check: whether it only reads, whether it asks a person, whether the
-browser runs it, and whether its schema fits the button. So a hook that marks a tool as read-only
-does not make it refresh. The tool then runs as its toolset defines it.
+**A hook can refuse a tool and never permit one.** The tool's own definition, the one
+`prepare_tools` leaves and the one the wrappers leave must all pass each check: whether it only
+reads, whether it asks a person, whether the browser runs it, and whether its schema fits the
+button. So `SetToolMetadata` adding a `readOnlyHint` does not make a tool refresh. The tool then
+runs as its toolset defines it.
+
+What a hook or a wrapper says about a tool never permits it. Whom the tool runs for is the
+wrapper's choice, as in a chat, so a wrapper must not hand it a user with more rights than the
+viewer.
+
+These checks hold for calls that go through the toolset the wrapper was given. They cannot see a
+wrapper that takes the innermost toolset out of it, with `toolset.apply(...)`, and calls a tool on
+that directly. Such a call runs, a write on a refresh included, even where the answer is
+`refused`. Nor can they see one that edits the host's own tools in place, which changes them for
+every later call and run as well. Call the toolset you were given, and leave its tools as they are.
 
 What a call gets from `before_tool_execute`:
 
@@ -296,12 +307,52 @@ What a call gets from `before_tool_execute`:
 The tool does not run in the last two rows. A hook that fails while the tools are listed is also
 `failed`, and a save binds none of that toolset's tools.
 
+What a call gets from the toolset that `get_wrapper_toolset` returns:
+
+| The wrapper | The call |
+| --- | --- |
+| hides the tool, or never asks the toolset for its tools | `refused` |
+| asks for approval, as `approval_required` does | a refresh is `refused`, and a click a person agreed to runs |
+| approves the call itself | still `refused` where the tool's own toolset asks a person and nobody agreed |
+| changes the arguments | runs with the changed ones. The audit line and the consent card show the ones from before |
+| changes the answer | `ok`, with the changed answer |
+| answers without calling the tool | `refused`, since such an answer is usually the reason for the model |
+| calls another tool in its place | `refused`, and the other tool does not run |
+| turns the tool's error into an answer, or into another error | `refused` for a denial and `failed` for the rest, as without the wrapper |
+| raises, or needs a run or a model | as for `before_tool_execute` above |
+| replaces the toolset inside it, as `toolset.visit_and_replace(...)` does | `refused` for every tool of it, a harmless filter applied that way too. Wrap the toolset instead, as `toolset.filtered(...)` does |
+| swallows an error of the toolset's tool listing and lists nothing | `failed`, and a save binds none of its tools. A wrapper that lists again and succeeds works |
+| hands the tool another user, with `replace(ctx, deps=other)` | the tool runs for that user, and refuses one with fewer rights |
+| replaces `annotations`, as `SetToolMetadata(annotations={"title": "Total"})` does | a read that lost its `readOnlyHint` is `refused`, unless you name the tool in `read_only_tools` |
+
+#### Wrappers that stay out
+
+Some wrappers only change how a model reaches a tool, or how a run carries out the call. There is no
+model and no run here, so these are left out, and their capabilities do not stop a call:
+
+| Left out | Because its wrapper |
+| --- | --- |
+| `ToolSearch`, and the loader of deferred capabilities that pydantic-ai adds | offers tools step by step, as the model asks for them |
+| `CodeMode`, `IPythonCodeMode`, `ToolBridge` | puts the tools behind one that the model calls. No sandbox and no kernel starts here |
+| `BackgroundTools` | adds a `run_in_background` argument for the model. The tool runs within the call here |
+| `ReportToolErrors` | words an error for the model |
+| the durable engines, such as `TemporalDurability` and `DBOSDurability` | runs the call as a step of a workflow. The tool is called directly here |
+
+A subclass stays out as well, unless it has a `get_wrapper_toolset` of its own. The other hooks of
+these capabilities still run.
+
+!!! warning "Any other wrapper that hides a tool refuses it"
+    A tool hidden by a rule looks the same as one moved behind another tool, so a code mode of your
+    own refuses every tool it hides, and a save binds none of them. To keep those tools in saved
+    widgets, have the wrapper's `get_tools` return the tools as it got them where `ctx.run_id`
+    starts with `widget-`. Its `call_tool` must then pass such a call on.
+
 **What a hook finds where there is no run:**
 
 - **The viewer**, in `ctx.deps`.
-- **The call**, in `before_tool_execute`: `ctx.tool_name`, `ctx.tool_call_id` and
-  `ctx.tool_call_approved`. The last is `True` where a person agreed or the button runs on one
-  click, so a hook that asks for approval should let such a call pass.
+- **The call**, in `before_tool_execute` and in a wrapper's `call_tool`: `ctx.tool_name`,
+  `ctx.tool_call_id` and `ctx.tool_call_approved`. The last is `True` where a person agreed or the
+  button runs on one click, so a hook that asks for approval should let such a call pass.
 - **A `run_id` that starts with `widget-`**, new for each call. No run has it.
 - **No run.** `ctx.messages` is empty, and `ctx.agent` and `ctx.conversation_id` are `None`. A hook
   that fails without them fails the call.
@@ -312,13 +363,17 @@ How this differs from a run:
 
 - **Each call starts from fresh state**: `for_run` is called for each one. A hook that counts calls
   starts at zero every time, so a limit for a run does not limit refreshes.
-- **`prepare_tools` sees one toolset at a time**, the one with the tool, under the names the tools
-  have now. A hook that decides on one tool because another is there may decide otherwise here.
+- **A hook sees one toolset at a time**, the one with the tool, under the names the tools have now.
+  One that decides on a tool because another is there may decide otherwise here.
+- **A wrapper that renames a tool hides it.** A tool is found by the name its own toolset gives it.
+- **A save does not see a rule that holds only the call.** A read that a wrapper's `call_tool`
+  holds can still be saved, and each refresh then answers `refused`. Hide the tool as well to keep
+  it out of a save.
 - **A hook that begins something is never told that it ended.** `StepPersistence` notes a replayed
   call as started and never as completed, so its store grows with each refresh.
 - **`AuditCapability` writes nothing here.** `replay_tool_call` writes the call's one line to the
   `audit_logger` you pass.
-- As on a run, a hook that adds or renames a tool is an error.
+- As on a run, a `prepare_tools` that adds or renames a tool is an error.
 
 ## Buttons
 

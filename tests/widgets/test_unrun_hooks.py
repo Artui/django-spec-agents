@@ -812,14 +812,14 @@ async def test_a_hook_gets_the_definition_that_the_prepare_hooks_left() -> None:
     assert "stamped" in (error or "")
 
 
-async def test_a_rule_a_capability_adds_by_wrapping_a_toolset_does_not_hold() -> None:
+async def test_a_rule_a_capability_adds_by_wrapping_a_toolset_holds() -> None:
     class Wraps(AbstractCapability[Any]):
-        """Hides `total` by wrapping each toolset, which a run does and a replay does not."""
+        """Hides `total` by wrapping each toolset."""
 
         def get_wrapper_toolset(self, toolset: Any) -> Any:
             return toolset.filtered(lambda ctx, tool_def: tool_def.name != "total")
 
     books = _Books(beside=[Wraps()])
 
-    assert (await books.replay())[0].status == "ok"
-    assert books.ran == ["total"]
+    assert (await books.replay())[0].status == "refused"
+    assert books.ran == []

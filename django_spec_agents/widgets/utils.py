@@ -1,10 +1,13 @@
 from __future__ import annotations
 
 from collections.abc import Iterable
+from copy import copy
+from dataclasses import fields, replace
 from typing import Any
 
 from django.core.exceptions import PermissionDenied
 from pydantic_ai.capabilities import AbstractCapability, DynamicCapability
+from pydantic_ai.tools import ToolDefinition
 from pydantic_ai.toolsets import AbstractToolset
 
 # django-spec-mcp's JSON-RPC `FORBIDDEN`; its own enum sits behind the `[mcp]` extra.
@@ -38,6 +41,27 @@ def capabilities_by_key(
             key = f"<unrun:{len(known)}>"
         known[key] = capability
     return known
+
+
+def own_copy(tool_def: ToolDefinition) -> ToolDefinition:
+    """A definition whose every field is its own, so a hook's edit in place stays in it."""
+    own = {
+        field.name: copy(_containers(getattr(tool_def, field.name))) for field in fields(tool_def)
+    }
+    return replace(tool_def, **own)
+
+
+def _containers(value: Any) -> Any:
+    """The containers of a value, copied; any other object in them, a lock say, is left alone."""
+    if isinstance(value, dict):
+        return {key: _containers(item) for key, item in value.items()}
+    if isinstance(value, set):
+        return set(value)
+    if isinstance(value, list):
+        return [_containers(item) for item in value]
+    if type(value) is tuple:
+        return tuple(_containers(item) for item in value)
+    return value
 
 
 def is_denial(error: BaseException) -> bool:

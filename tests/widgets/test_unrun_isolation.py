@@ -132,8 +132,8 @@ async def test_a_tool_whose_metadata_cannot_be_copied_is_still_offered(
 
     assert (result.status, ran) == ("ok", [{}])
     assert list(offered) == ["find"]
-    declared, prepared = offered["find"][1]
-    assert prepared.metadata["lock"] is LOCKED["lock"]
+    declared, prepared, wrapped = offered["find"][1]
+    assert prepared.metadata["lock"] is wrapped.metadata["lock"] is LOCKED["lock"]
     assert (prepared is declared) is passed
 
 

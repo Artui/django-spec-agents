@@ -7,13 +7,14 @@ from typing import Any
 import pytest
 from django.core.management import call_command
 from pydantic_ai import BinaryContent, DocumentUrl, ImageUrl
-from pydantic_ai.messages import UserPromptPart
+from pydantic_ai.messages import FilePart, ModelResponse, UserPromptPart
 
 from django_spec_agents.contrib.store.default_conversation_store import DefaultConversationStore
 from django_spec_agents.contrib.store.models import StoredConversation, StoredMessage
 from django_spec_agents.contrib.store.utils import message_digest
 from django_spec_agents.persistence.types.conversation import Conversation
 from tests.contrib.store.enqueued_activities import enqueued_activities, replayed
+from tests.contrib.store.preserved_files import PNG, preserved_thread
 
 pytestmark = pytest.mark.django_db
 
@@ -191,3 +192,147 @@ def test_keeps_the_row_of_a_delivery_that_was_only_a_file() -> None:
     assert _digests_match()
     assert [message.parts[0].content for message in replayed(_stored(conversation))] == ["send it"]
     assert _run().startswith("Rewrote 0 conversation(s), reclaiming 0 byte(s).")
+
+
+_FILE = "pydantic_ai_file"
+_STRIPPED = "django_spec_agents_stripped_file"
+_KEPT = "Rewrote 0 conversation(s), reclaiming 0 byte(s).\n"
+
+
+def _file_urls(messages: list[Any]) -> list[str]:
+    return [m["content"]["url"] for m in messages if m.get("activityType") == _FILE]
+
+
+def _loaded_files(messages: list[Any]) -> list[bytes]:
+    loaded = replayed(messages, preserve_file_data=True)
+    return [
+        part.content.data
+        for message in loaded
+        if isinstance(message, ModelResponse)
+        for part in message.parts
+        if isinstance(part, FilePart)
+    ]
+
+
+def test_leaves_a_preserved_file_alone_and_counts_it() -> None:
+    thread = preserved_thread()
+    conversation = _conversation(*thread)
+
+    output = _run()
+
+    assert _stored(conversation) == thread
+    assert output.startswith(_KEPT)
+    assert output.splitlines()[1].startswith("Left 1 preserved file(s) in place")
+    assert "--include-preserved" in output
+    assert _loaded_files(_stored(conversation)) == [PNG.data]
+
+
+def test_include_preserved_strips_the_file_to_a_record_and_keeps_the_thread() -> None:
+    thread = preserved_thread()
+    conversation = _conversation(*thread)
+
+    output = _run("--include-preserved")
+
+    stored = _stored(conversation)
+    assert [m["id"] for m in stored] == [m["id"] for m in thread]
+    assert _file_urls(stored) == []
+    assert [m for i, m in enumerate(stored) if i != 2] == [
+        m for i, m in enumerate(thread) if i != 2
+    ]
+    assert {k: v for k, v in stored[2].items() if k not in ("content", "activityType")} == {
+        k: v for k, v in thread[2].items() if k not in ("content", "activityType")
+    }
+    assert stored[2]["activityType"] == _STRIPPED
+    assert stored[2]["content"] == {"media_type": "image/png"}
+    assert output.startswith("Rewrote 1 conversation(s), reclaiming ")
+    assert int(output.split("reclaiming ")[1].split(" ")[0]) > 512 * 4 * 4 // 3
+    assert output.splitlines()[1] == "Stripped 1 preserved file(s)."
+    assert _digests_match()
+    assert _loaded_files(stored) == []
+    assert [type(m).__name__ for m in replayed(stored, preserve_file_data=True)] == [
+        "ModelRequest",
+        "ModelResponse",
+    ]
+    assert _run("--include-preserved") == _KEPT
+
+
+@pytest.mark.parametrize("flags", [(), ("--include-preserved",)], ids=["without", "with"])
+def test_a_dry_run_writes_nothing_with_or_without_the_option(flags: tuple[str, ...]) -> None:
+    _conversation(*preserved_thread())
+    before = list(StoredMessage.objects.order_by("pk").values_list("body", "digest"))
+
+    output = _run("--dry-run", *flags)
+
+    assert list(StoredMessage.objects.order_by("pk").values_list("body", "digest")) == before
+    lines = output.splitlines()
+    assert lines[0].startswith("Would rewrite " + ("1" if flags else "0") + " conversation(s)")
+    assert lines[1].startswith("Would strip 1 preserved" if flags else "Left 1 preserved")
+
+
+@pytest.mark.parametrize("flags", [(), ("--include-preserved",)], ids=["without", "with"])
+def test_a_preserved_file_given_by_http_url_holds_no_bytes(flags: tuple[str, ...]) -> None:
+    thread = preserved_thread()
+    thread[2]["content"]["url"] = "https://example.test/a.png"
+    conversation = _conversation(*thread)
+
+    output = _run(*flags)
+
+    assert _stored(conversation) == thread
+    assert output == _KEPT
+
+
+def test_strips_an_inline_part_either_way_and_a_preserved_file_only_on_request() -> None:
+    thread = preserved_thread()
+    thread.insert(1, {"id": "u2", "role": "user", "content": [_inlined_pdf()]})
+    conversation = _conversation(*thread)
+
+    output = _run()
+
+    stored = _stored(conversation)
+    assert stored[1] == {"id": "u2", "role": "user", "content": []}
+    assert _file_urls(stored) == _file_urls(thread)
+    assert output.startswith("Rewrote 1 conversation(s)")
+    assert output.splitlines()[1].startswith("Left 1 preserved file(s)")
+
+    output = _run("--include-preserved")
+
+    assert _file_urls(_stored(conversation)) == []
+    assert _stored(conversation)[3]["activityType"] == _STRIPPED
+    assert output.startswith("Rewrote 1 conversation(s)")
+    assert _digests_match()
+    assert _run("--include-preserved") == _KEPT
+
+
+def _enqueued_file() -> dict[str, Any]:
+    history = ModelResponse(parts=[FilePart(PNG)])
+    [activity] = enqueued_activities((history, "then"), preserve_file_data=True)
+    return activity
+
+
+@pytest.mark.parametrize("flags", [(), ("--include-preserved",)], ids=["without", "with"])
+def test_a_preserved_file_among_the_delivered_messages_follows_the_option(
+    flags: tuple[str, ...],
+) -> None:
+    activity = _enqueued_file()
+    conversation = _conversation(_ASKED, activity)
+
+    output = _run(*flags)
+
+    [_, stored] = _stored(conversation)
+    [file, text] = stored["content"]["messages"]
+    assert text == activity["content"]["messages"][1]
+    assert stored["id"] == activity["id"]
+    assert file["id"] == activity["content"]["messages"][0]["id"]
+    if flags:
+        assert file["activityType"] == _STRIPPED
+        assert file["content"] == {"media_type": "image/png"}
+        assert output.splitlines()[1] == "Stripped 1 preserved file(s)."
+        loaded = replayed(_stored(conversation), preserve_file_data=True)
+        assert _loaded_files(_stored(conversation)) == []
+        assert [type(m).__name__ for m in loaded] == ["ModelRequest", "ModelRequest"]
+        assert len(replayed([_ASKED, activity], preserve_file_data=True)) == 3
+    else:
+        assert file == activity["content"]["messages"][0]
+        assert output.startswith(_KEPT)
+        assert output.splitlines()[1].startswith("Left 1 preserved file(s)")
+    assert _digests_match()
