@@ -232,4 +232,6 @@ management commands.
 
 ::: django_spec_agents.contrib.store.strip_inline_binary_parts.strip_inline_binary_parts
 
+::: django_spec_agents.contrib.store.strip_inline_binary_parts.count_preserved_files
+
 ::: django_spec_agents.contrib.store.types.attachment_deletion.AttachmentDeletion

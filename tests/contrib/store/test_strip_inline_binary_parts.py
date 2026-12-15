@@ -4,8 +4,14 @@ import copy
 from typing import Any
 
 import pytest
+from pydantic_ai.messages import FilePart, ModelResponse
 
-from django_spec_agents.contrib.store.strip_inline_binary_parts import strip_inline_binary_parts
+from django_spec_agents.contrib.store.strip_inline_binary_parts import (
+    count_preserved_files,
+    strip_inline_binary_parts,
+)
+from tests.contrib.store.enqueued_activities import enqueued_activities
+from tests.contrib.store.preserved_files import PNG, preserved_thread
 
 
 def _document_part(value: str = "UERGQllURVM=") -> dict[str, Any]:
@@ -203,3 +209,99 @@ def test_strips_the_deliveries_that_hold_files_beside_ones_that_are_not_records(
 
     assert changed is True
     assert stripped == [_activity({"messages": ["junk", _delivery(), {"content": "x"}]})]
+
+
+def _preserved() -> dict[str, Any]:
+    return preserved_thread()[2]
+
+
+def test_a_preserved_file_stays_unless_asked_and_the_default_result_is_unchanged() -> None:
+    thread = preserved_thread()
+
+    stripped, changed = strip_inline_binary_parts(thread)
+
+    assert (stripped, changed) == (thread, False)
+    assert count_preserved_files(thread) == 1
+
+
+def test_include_preserved_empties_the_url_and_keeps_every_other_field() -> None:
+    thread = preserved_thread()
+
+    stripped, changed = strip_inline_binary_parts(thread, include_preserved=True)
+
+    assert changed is True
+    assert stripped[2] == {
+        **thread[2],
+        "content": {"url": "data:image/png;base64,", "media_type": "image/png"},
+    }
+    assert [m for i, m in enumerate(stripped) if i != 2] == [
+        m for i, m in enumerate(thread) if i != 2
+    ]
+    assert count_preserved_files(stripped) == 0
+    assert strip_inline_binary_parts(stripped, include_preserved=True)[1] is False
+
+
+@pytest.mark.parametrize(
+    "url",
+    [
+        pytest.param("https://example.test/a.png", id="http-url"),
+        pytest.param("https://example.test/a;base64,QUJD", id="http-url-with-the-marker"),
+        pytest.param("data:image/png,QUJD", id="data-url-not-base64"),
+        pytest.param("data:image/png;base64,", id="data-url-already-empty"),
+        pytest.param("", id="empty"),
+        pytest.param(None, id="not-a-string"),
+    ],
+)
+def test_a_preserved_file_with_no_base64_payload_holds_no_bytes(url: Any) -> None:
+    activity = _preserved()
+    activity["content"]["url"] = url
+
+    stripped, changed = strip_inline_binary_parts([activity], include_preserved=True)
+
+    assert (stripped, changed) == ([activity], False)
+    assert count_preserved_files([activity]) == 0
+
+
+@pytest.mark.parametrize(
+    "activity",
+    [
+        pytest.param({"id": "a", "role": "activity", "content": {"url": "data:x;base64,QUJD"}}),
+        pytest.param({"id": "a", "activityType": "pydantic_ai_file", "content": "data:x"}),
+        pytest.param({"id": "a", "activityType": "pydantic_ai_file", "content": {}}),
+        pytest.param(
+            {
+                "id": "a",
+                "activityType": "pydantic_ai_compaction",
+                "content": {"url": "data:x;base64,QUJD"},
+            }
+        ),
+        pytest.param("a bare string"),
+    ],
+    ids=["no-type", "content-not-a-record", "no-url", "another-activity-type", "not-a-record"],
+)
+def test_only_a_file_activity_with_a_url_counts(activity: Any) -> None:
+    stripped, changed = strip_inline_binary_parts([activity], include_preserved=True)
+
+    assert (stripped, changed) == ([activity], False)
+    assert count_preserved_files([activity]) == 0
+
+
+def test_a_message_list_that_is_not_a_list_is_handed_back() -> None:
+    assert strip_inline_binary_parts("x", include_preserved=True) == ("x", False)
+    assert count_preserved_files("x") == 0
+
+
+def test_finds_a_preserved_file_among_an_enqueued_activitys_messages() -> None:
+    [activity] = enqueued_activities(
+        (ModelResponse(parts=[FilePart(PNG)]), "then"), preserve_file_data=True
+    )
+
+    stripped, changed = strip_inline_binary_parts([activity], include_preserved=True)
+    kept, kept_changed = strip_inline_binary_parts([activity])
+
+    assert count_preserved_files([activity]) == 1
+    assert changed is True
+    assert stripped[0]["content"]["messages"][0]["content"]["url"] == "data:image/png;base64,"
+    assert stripped[0]["content"]["messages"][1] == activity["content"]["messages"][1]
+    assert (kept, kept_changed) == ([activity], False)
+    assert count_preserved_files(stripped) == 0

@@ -7,7 +7,10 @@ from typing import Any
 from django.core.management.base import BaseCommand
 
 from django_spec_agents.contrib.store.models import StoredMessage
-from django_spec_agents.contrib.store.strip_inline_binary_parts import strip_inline_binary_parts
+from django_spec_agents.contrib.store.strip_inline_binary_parts import (
+    count_preserved_files,
+    strip_inline_binary_parts,
+)
 from django_spec_agents.contrib.store.utils import message_digest
 
 # Rows read at a time: each one may hold a whole file.
@@ -25,13 +28,23 @@ class Command(BaseCommand):
             action="store_true",
             help="Report what would be reclaimed, and change nothing.",
         )
+        parser.add_argument(
+            "--include-preserved",
+            action="store_true",
+            help="Also strip the files the project asked the AG-UI adapter to keep.",
+        )
 
     def handle(self, *args: Any, **options: Any) -> None:
         dry_run: bool = options["dry_run"]
+        include_preserved: bool = options["include_preserved"]
         rewritten: set[int] = set()
         reclaimed = 0
+        preserved = 0
         for row in StoredMessage.objects.order_by("pk").iterator(chunk_size=_CHUNK_SIZE):
-            (body,), changed = strip_inline_binary_parts([row.body])
+            preserved += count_preserved_files([row.body])
+            (body,), changed = strip_inline_binary_parts(
+                [row.body], include_preserved=include_preserved
+            )
             if not changed:
                 continue
             rewritten.add(row.conversation_id)
@@ -45,6 +58,17 @@ class Command(BaseCommand):
         self.stdout.write(
             f"{verb} {len(rewritten)} conversation(s), reclaiming {reclaimed} byte(s)."
         )
+        if not preserved:
+            return
+        if include_preserved:
+            self.stdout.write(
+                f"{'Would strip' if dry_run else 'Stripped'} {preserved} preserved file(s)."
+            )
+        else:
+            self.stdout.write(
+                f"Left {preserved} preserved file(s) in place, because the project asked to keep "
+                "them; --include-preserved strips them."
+            )
 
 
 def _encoded_size(message: Any) -> int:
