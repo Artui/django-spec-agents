@@ -30,7 +30,6 @@ from django_spec_agents.widgets.replay_tool_call import (
     _as_json,
     _Rules,
 )
-from django_spec_agents.widgets.unrun_context import unrun_context
 
 logger = logging.getLogger(__name__)
 _USER_TURNS = 3
@@ -60,12 +59,11 @@ async def gather_evidence(
     names = {call.tool for call in made}
     places: dict[str, _Place] = {name: ("client", None) for name in names & set(client_tools)}
     rules = _Rules(consented=False, read_only_tools=frozenset(read_only_tools), guard=guard)
-    toolsets = list(toolsets)
-    ctx = unrun_context(toolsets, deps, capabilities)
-    offers = await offered_tools(toolsets, names - places.keys(), ctx)
-    for name, (toolset_id, tool_def) in offers.items():
-        if rules.allow(tool_def):
-            places[name] = ("client" if tool_def.kind == "external" else "server", toolset_id)
+    offers = await offered_tools(list(toolsets), capabilities, names - places.keys(), deps)
+    for name, (toolset_id, definitions) in offers.items():
+        if all(rules.allow(definition) for definition in definitions):
+            client = any(definition.kind == "external" for definition in definitions)
+            places[name] = ("client" if client else "server", toolset_id)
     offered = [call for call in made if call.tool in places]
     kept = list(reversed(_within_limits(offered, max(_CANDIDATES, call_limit))))
     calls = []

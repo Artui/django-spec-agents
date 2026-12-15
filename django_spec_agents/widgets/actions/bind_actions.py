@@ -10,7 +10,6 @@ from typing import Any
 from pydantic_ai import Agent, ToolOutput
 from pydantic_ai.capabilities import AgentCapability
 from pydantic_ai.models import Model, infer_model
-from pydantic_ai.tools import ToolDefinition
 from pydantic_ai.toolsets import AbstractToolset
 from pydantic_ai.usage import RunUsage, UsageLimits
 
@@ -29,9 +28,13 @@ from django_spec_agents.widgets.actions.utils import (
 )
 from django_spec_agents.widgets.compiler.compile_recipe import _json, _name
 from django_spec_agents.widgets.offered_tools import offered_tools
-from django_spec_agents.widgets.replay_tool_call import _STARTED_BY, _record, _Rules
+from django_spec_agents.widgets.replay_tool_call import (
+    _STARTED_BY,
+    Definitions,
+    _record,
+    _Rules,
+)
 from django_spec_agents.widgets.types.widget_scope import WidgetScope
-from django_spec_agents.widgets.unrun_context import unrun_context
 
 logger = logging.getLogger(__name__)
 _TOOL_NAME = "widget.bind_actions"
@@ -128,7 +131,7 @@ async def bind_actions(
     return bound
 
 
-_Offered = Mapping[str, tuple[str | None, ToolDefinition]]
+_Offered = Mapping[str, tuple[str | None, Definitions]]
 
 
 async def _writing_tools(
@@ -140,12 +143,11 @@ async def _writing_tools(
 ) -> _Offered:
     """The listed tools this person has that the server runs and that do more than read."""
     rules = _Rules(consented=False, read_only_tools=frozenset(read_only_tools), guard=None)
-    ctx = unrun_context(toolsets, deps, capabilities)
-    offers = await offered_tools(toolsets, set(names), ctx)
+    offers = await offered_tools(toolsets, capabilities, set(names), deps)
     return {
-        name: (toolset_id, tool)
-        for name, (toolset_id, tool) in sorted(offers.items())
-        if tool.kind != "external" and not rules._reads(tool)
+        name: (toolset_id, definitions)
+        for name, (toolset_id, definitions) in sorted(offers.items())
+        if not any(tool.kind == "external" or rules._reads(tool) for tool in definitions)
     }
 
 
@@ -160,7 +162,7 @@ def _prompt(operations: Sequence[dict[str, Any]], tools: _Offered) -> str:
                 "parameters": tool.parameters_json_schema,
             }
         )
-        for name, (_, tool) in tools.items()
+        for name, (_, (_, tool)) in tools.items()
     )
     return f"The components, one a line:\n{components}\n\nThe tools, one a line:\n{listed}"
 
@@ -204,12 +206,12 @@ def _kept(
     for draft in drafted:
         if draft.action not in sent or names.count(draft.action) > 1 or draft.tool not in tools:
             continue
-        toolset_id, tool = tools[draft.tool]
+        toolset_id, definitions = tools[draft.tool]
         binding = _bound(draft, str(toolset_id))
         if (
             binding is not None
             and not unsent_keys(binding, sent[draft.action])
-            and binding_fault(binding, tool, shared=shared) is None
+            and not any(binding_fault(binding, tool, shared=shared) for tool in definitions)
         ):
             kept[draft.action] = binding
     return kept

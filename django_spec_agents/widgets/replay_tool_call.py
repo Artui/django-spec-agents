@@ -10,6 +10,7 @@ from uuid import uuid4
 
 from pydantic_ai import ApprovalRequired, RunContext, ToolReturn
 from pydantic_ai.capabilities import AbstractCapability, AgentCapability
+from pydantic_ai.exceptions import SkipToolExecution
 from pydantic_ai.messages import tool_return_ta
 from pydantic_ai.tools import ToolDefinition
 from pydantic_ai.toolsets import (
@@ -33,6 +34,7 @@ from django_spec_agents.widgets.types.replay_mode import ReplayMode
 from django_spec_agents.widgets.types.replay_result import ReplayResult
 from django_spec_agents.widgets.types.replay_status import ReplayStatus
 from django_spec_agents.widgets.unrun_context import unrun_context
+from django_spec_agents.widgets.unrun_hooks import UnrunHooks
 from django_spec_agents.widgets.utils import function_capabilities, is_denial
 
 logger = logging.getLogger(__name__)
@@ -99,15 +101,20 @@ class _Rules:
         )
 
 
+# A tool as its toolset declares it, then as the hooks leave it: a rule holds where both pass.
+Definitions = tuple[ToolDefinition, ToolDefinition]
+
+
 @dataclass(frozen=True)
 class _Outcome:
-    """A replay's end, with what only the audit line says."""
+    """A replay's end, with what the audit line says. A tool the hooks offer has `definitions`."""
 
     status: ReplayStatus
     value: Any = None
     detail: str | None = None
     tool_def: ToolDefinition | None = None
     received: Mapping[str, Any] | None = None
+    definitions: Definitions | None = None
 
 
 async def _replay(
@@ -126,8 +133,9 @@ async def _replay(
             return _Outcome(ReplayStatus.UNAVAILABLE, detail=detail)
         call_id = f"widget-{uuid4().hex}"
         ctx = unrun_context(toolsets, deps, capabilities, tool_call_id=call_id)
+        hooks = await UnrunHooks.of(capabilities, ctx)
         async with await found.for_run(ctx) as entered:
-            outcome = await _replay_in(await entered.for_run_step(ctx), call, ctx, rules)
+            outcome = await _replay_in(await entered.for_run_step(ctx), call, ctx, rules, hooks)
     except Exception as error:
         if outcome is None:
             return _failure(call.tool_name, error)
@@ -174,21 +182,33 @@ def _holding(
 
 
 async def _replay_in(
-    toolset: AbstractToolset[Any], call: ReplayCall, ctx: RunContext[Any], rules: _Rules
+    toolset: AbstractToolset[Any],
+    call: ReplayCall,
+    ctx: RunContext[Any],
+    rules: _Rules,
+    hooks: UnrunHooks,
 ) -> _Outcome:
     """Never raises, so an open session closes on an ordinary exit."""
     tool_def: ToolDefinition | None = None
     received: dict[str, Any] | None = None
     try:
-        tool = _named(await toolset.get_tools(ctx), call.tool_name)
+        tools = await toolset.get_tools(ctx)
+        tool = _named(tools, call.tool_name)
         if tool is None:
             return _absent(toolset)
         tool_def = tool.tool_def
-        if tool_def.kind == "external":
-            return _Outcome(ReplayStatus.CLIENT)
-        if not rules.allow(tool_def):
-            detail = "it is not a read that asks nobody, and no person agreed to this call"
+        prepared = (await hooks.prepared(tools, ctx)).get(tool_def.name)
+        if prepared is None:
+            detail = "a capability's `prepare_tools` hides it"
             return _Outcome(ReplayStatus.REFUSED, detail=detail, tool_def=tool_def)
+        definitions = (tool_def, prepared)
+        if any(definition.kind == "external" for definition in definitions):
+            return _Outcome(ReplayStatus.CLIENT)
+        if not all(rules.allow(definition) for definition in definitions):
+            detail = "it is not a read that asks nobody, and no person agreed to this call"
+            return _Outcome(
+                ReplayStatus.REFUSED, detail=detail, tool_def=tool_def, definitions=definitions
+            )
         ctx = replace(
             ctx,
             tool_name=tool_def.name,
@@ -196,6 +216,7 @@ async def _replay_in(
             tool_call_approved=rules.consented,
         )
         received = await _validated(tool, call.arguments, ctx)
+        received = await hooks.arguments(prepared, call.arguments, received, ctx)
         returned = await toolset.call_tool(tool_def.name, received, ctx, tool)
         value = _as_json(returned)
         return _Outcome(ReplayStatus.OK, value=value, tool_def=tool_def, received=received)
@@ -257,9 +278,9 @@ def _as_json(returned: Any) -> Any:
 
 
 def _failure(tool_name: str, error: Exception) -> _Outcome:
-    """A denial or an unanswered approval is a refusal; anything else is logged as a failure."""
+    """A denial, a hook's skip or an unanswered approval is a refusal; the rest is logged."""
     detail = f"{type(error).__name__}: {error}"
-    if isinstance(error, ApprovalRequired) or is_denial(error):
+    if isinstance(error, (ApprovalRequired, SkipToolExecution)) or is_denial(error):
         return _Outcome(ReplayStatus.REFUSED, detail=detail)
     logger.warning("Replaying tool %r failed", tool_name, exc_info=error)
     return _Outcome(ReplayStatus.FAILED, detail=detail)

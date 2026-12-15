@@ -43,6 +43,20 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   as before. **If you use django-ag-ui's tools endpoint with such a server, upgrade to 0.49.0 only
   together with django-ag-ui 0.111.0.** An older django-ag-ui passes no user, and nothing stops pip
   from installing the two together, so the endpoint fails until both are upgraded.
+- **A saved widget now runs two hooks of the capabilities you pass**, `prepare_tools` and
+  `before_tool_execute`, on a refresh, a click and a save. Before, no hook ran, so a tool that a
+  capability hides or stops on a run still ran here. If you pass no `capabilities`, nothing
+  changes. If you pass them, you may notice that:
+  - A tool a hook hides or stops is `refused`, and a save does not bind it. A hook can only refuse:
+    one that marks a tool as read-only does not make it refresh.
+  - A `ToolGuard` among the capabilities counts even without `guard=`. A tool it holds for approval no
+    longer refreshes, even where `read_only_tools` names it. A click a person agreed to still runs.
+  - A hook that raises, or needs a live run or the run's model, makes the call `failed`.
+  - A hook with a model of its own asks it on every refresh, and `StepPersistence` stores each
+    replayed call as started and never as completed.
+
+  No other hook runs, and a capability given as a function still gets none. See
+  [The hooks of a capability](https://artui.github.io/django-spec-agents/widgets/#the-hooks-of-a-capability).
 
 ### Fixed
 
