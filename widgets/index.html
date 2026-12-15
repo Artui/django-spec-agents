@@ -826,6 +826,23 @@
     </span>
   </a>
   
+    <nav class="md-nav" aria-label="The hooks of a capability">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#wrappers-that-stay-out" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Wrappers that stay out
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
 </li>
         
       </ul>
@@ -1790,6 +1807,23 @@
     </span>
   </a>
   
+    <nav class="md-nav" aria-label="The hooks of a capability">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#wrappers-that-stay-out" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Wrappers that stay out
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
 </li>
         
       </ul>
@@ -2204,7 +2238,8 @@ saved value instead: it may hold what another user could read.</p>
 every viewer as the saver saw it. <code>AbstractWidget</code> refuses to save a live widget with such a
 value. If you store widgets another way, <code>uncovered_pointers(data, pointers)</code> lists them.</p>
 <h2 id="replaying-one-call">Replaying one call<a class="headerlink" href="#replaying-one-call" title="Permanent link">&para;</a></h2>
-<p><code>replay_tool_call</code> makes one saved call with the viewer's own permissions and no model.
+<p><code>replay_tool_call</code> makes one saved call with the viewer's own permissions, unless a capability's
+wrapper hands the tool another user, and no model.
 The toolset is found by its id among those you pass, with every wrapper around it, such as
 a filter, a prefix or an approval, still in force.</p>
 <table>
@@ -2306,7 +2341,7 @@ needs a person's consent, and the guard still holds what it held.</p>
   work as before.</li>
 </ul>
 <h3 id="the-hooks-of-a-capability">The hooks of a capability<a class="headerlink" href="#the-hooks-of-a-capability" title="Permanent link">&para;</a></h3>
-<p>Two hooks of the capabilities you pass run here, in the order a run uses:</p>
+<p>Three hooks of the capabilities you pass run here, in the order a run uses:</p>
 <table>
 <thead>
 <tr>
@@ -2322,25 +2357,37 @@ needs a person's consent, and the guard still holds what it held.</p>
 <td>hide a tool: a refresh and a click answer <code>refused</code>, the click before any card, and a save does not bind it</td>
 </tr>
 <tr>
+<td><code>get_wrapper_toolset</code></td>
+<td>a refresh, a click and a save. A save makes no call, so only what the wrapper does to the list of tools counts there</td>
+<td>hide a tool, as above. On a call it can also stop the call, or change its arguments or its answer</td>
+</tr>
+<tr>
 <td><code>before_tool_execute</code></td>
 <td>a refresh, and a click once it is agreed to</td>
-<td>stop the call, or change its arguments. A save makes no call, so it does not run there</td>
+<td>stop the call, or change its arguments. It does not run on a save</td>
 </tr>
 </tbody>
 </table>
 <div class="admonition warning">
 <p class="admonition-title">No other hook runs</p>
 <p>The hooks around validation, <code>wrap_tool_execute</code>, <code>after_tool_execute</code>,
-<code>on_tool_execute_error</code> and the hooks of a run or a model request are never called. Nor is
-<code>get_wrapper_toolset</code>: a rule a capability adds by wrapping a toolset does not hold here. Put a
-rule that must hold here in one of the two above, or in the tool or the toolset itself, not in
-a wrapper a capability puts around it. A capability given as a function gets no hook at all, so
-a rule it adds does not hold here.</p>
+<code>on_tool_execute_error</code> and the hooks of a run or a model request are never called. Put a rule
+that must hold here in one of the three above, or in the tool or the toolset itself. A
+capability given as a function gets no hook at all, so a rule it adds does not hold here.</p>
 </div>
-<p><strong>A hook can refuse a tool and never permit one.</strong> The tool's own definition and the one the hooks
-leave must both pass each check: whether it only reads, whether it asks a person, whether the
-browser runs it, and whether its schema fits the button. So a hook that marks a tool as read-only
-does not make it refresh. The tool then runs as its toolset defines it.</p>
+<p><strong>A hook can refuse a tool and never permit one.</strong> The tool's own definition, the one
+<code>prepare_tools</code> leaves and the one the wrappers leave must all pass each check: whether it only
+reads, whether it asks a person, whether the browser runs it, and whether its schema fits the
+button. So <code>SetToolMetadata</code> adding a <code>readOnlyHint</code> does not make a tool refresh. The tool then
+runs as its toolset defines it.</p>
+<p>What a hook or a wrapper says about a tool never permits it. Whom the tool runs for is the
+wrapper's choice, as in a chat, so a wrapper must not hand it a user with more rights than the
+viewer.</p>
+<p>These checks hold for calls that go through the toolset the wrapper was given. They cannot see a
+wrapper that takes the innermost toolset out of it, with <code>toolset.apply(...)</code>, and calls a tool on
+that directly. Such a call runs, a write on a refresh included, even where the answer is
+<code>refused</code>. Nor can they see one that edits the host's own tools in place, which changes them for
+every later call and run as well. Call the toolset you were given, and leave its tools as they are.</p>
 <p>What a call gets from <code>before_tool_execute</code>:</p>
 <table>
 <thead>
@@ -2366,12 +2413,117 @@ does not make it refresh. The tool then runs as its toolset defines it.</p>
 </table>
 <p>The tool does not run in the last two rows. A hook that fails while the tools are listed is also
 <code>failed</code>, and a save binds none of that toolset's tools.</p>
+<p>What a call gets from the toolset that <code>get_wrapper_toolset</code> returns:</p>
+<table>
+<thead>
+<tr>
+<th>The wrapper</th>
+<th>The call</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>hides the tool, or never asks the toolset for its tools</td>
+<td><code>refused</code></td>
+</tr>
+<tr>
+<td>asks for approval, as <code>approval_required</code> does</td>
+<td>a refresh is <code>refused</code>, and a click a person agreed to runs</td>
+</tr>
+<tr>
+<td>approves the call itself</td>
+<td>still <code>refused</code> where the tool's own toolset asks a person and nobody agreed</td>
+</tr>
+<tr>
+<td>changes the arguments</td>
+<td>runs with the changed ones. The audit line and the consent card show the ones from before</td>
+</tr>
+<tr>
+<td>changes the answer</td>
+<td><code>ok</code>, with the changed answer</td>
+</tr>
+<tr>
+<td>answers without calling the tool</td>
+<td><code>refused</code>, since such an answer is usually the reason for the model</td>
+</tr>
+<tr>
+<td>calls another tool in its place</td>
+<td><code>refused</code>, and the other tool does not run</td>
+</tr>
+<tr>
+<td>turns the tool's error into an answer, or into another error</td>
+<td><code>refused</code> for a denial and <code>failed</code> for the rest, as without the wrapper</td>
+</tr>
+<tr>
+<td>raises, or needs a run or a model</td>
+<td>as for <code>before_tool_execute</code> above</td>
+</tr>
+<tr>
+<td>replaces the toolset inside it, as <code>toolset.visit_and_replace(...)</code> does</td>
+<td><code>refused</code> for every tool of it, a harmless filter applied that way too. Wrap the toolset instead, as <code>toolset.filtered(...)</code> does</td>
+</tr>
+<tr>
+<td>swallows an error of the toolset's tool listing and lists nothing</td>
+<td><code>failed</code>, and a save binds none of its tools. A wrapper that lists again and succeeds works</td>
+</tr>
+<tr>
+<td>hands the tool another user, with <code>replace(ctx, deps=other)</code></td>
+<td>the tool runs for that user, and refuses one with fewer rights</td>
+</tr>
+<tr>
+<td>replaces <code>annotations</code>, as <code>SetToolMetadata(annotations={"title": "Total"})</code> does</td>
+<td>a read that lost its <code>readOnlyHint</code> is <code>refused</code>, unless you name the tool in <code>read_only_tools</code></td>
+</tr>
+</tbody>
+</table>
+<h4 id="wrappers-that-stay-out">Wrappers that stay out<a class="headerlink" href="#wrappers-that-stay-out" title="Permanent link">&para;</a></h4>
+<p>Some wrappers only change how a model reaches a tool, or how a run carries out the call. There is no
+model and no run here, so these are left out, and their capabilities do not stop a call:</p>
+<table>
+<thead>
+<tr>
+<th>Left out</th>
+<th>Because its wrapper</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>ToolSearch</code>, and the loader of deferred capabilities that pydantic-ai adds</td>
+<td>offers tools step by step, as the model asks for them</td>
+</tr>
+<tr>
+<td><code>CodeMode</code>, <code>IPythonCodeMode</code>, <code>ToolBridge</code></td>
+<td>puts the tools behind one that the model calls. No sandbox and no kernel starts here</td>
+</tr>
+<tr>
+<td><code>BackgroundTools</code></td>
+<td>adds a <code>run_in_background</code> argument for the model. The tool runs within the call here</td>
+</tr>
+<tr>
+<td><code>ReportToolErrors</code></td>
+<td>words an error for the model</td>
+</tr>
+<tr>
+<td>the durable engines, such as <code>TemporalDurability</code> and <code>DBOSDurability</code></td>
+<td>runs the call as a step of a workflow. The tool is called directly here</td>
+</tr>
+</tbody>
+</table>
+<p>A subclass stays out as well, unless it has a <code>get_wrapper_toolset</code> of its own. The other hooks of
+these capabilities still run.</p>
+<div class="admonition warning">
+<p class="admonition-title">Any other wrapper that hides a tool refuses it</p>
+<p>A tool hidden by a rule looks the same as one moved behind another tool, so a code mode of your
+own refuses every tool it hides, and a save binds none of them. To keep those tools in saved
+widgets, have the wrapper's <code>get_tools</code> return the tools as it got them where <code>ctx.run_id</code>
+starts with <code>widget-</code>. Its <code>call_tool</code> must then pass such a call on.</p>
+</div>
 <p><strong>What a hook finds where there is no run:</strong></p>
 <ul>
 <li><strong>The viewer</strong>, in <code>ctx.deps</code>.</li>
-<li><strong>The call</strong>, in <code>before_tool_execute</code>: <code>ctx.tool_name</code>, <code>ctx.tool_call_id</code> and
-  <code>ctx.tool_call_approved</code>. The last is <code>True</code> where a person agreed or the button runs on one
-  click, so a hook that asks for approval should let such a call pass.</li>
+<li><strong>The call</strong>, in <code>before_tool_execute</code> and in a wrapper's <code>call_tool</code>: <code>ctx.tool_name</code>,
+  <code>ctx.tool_call_id</code> and <code>ctx.tool_call_approved</code>. The last is <code>True</code> where a person agreed or the
+  button runs on one click, so a hook that asks for approval should let such a call pass.</li>
 <li><strong>A <code>run_id</code> that starts with <code>widget-</code></strong>, new for each call. No run has it.</li>
 <li><strong>No run.</strong> <code>ctx.messages</code> is empty, and <code>ctx.agent</code> and <code>ctx.conversation_id</code> are <code>None</code>. A hook
   that fails without them fails the call.</li>
@@ -2382,13 +2534,17 @@ does not make it refresh. The tool then runs as its toolset defines it.</p>
 <ul>
 <li><strong>Each call starts from fresh state</strong>: <code>for_run</code> is called for each one. A hook that counts calls
   starts at zero every time, so a limit for a run does not limit refreshes.</li>
-<li><strong><code>prepare_tools</code> sees one toolset at a time</strong>, the one with the tool, under the names the tools
-  have now. A hook that decides on one tool because another is there may decide otherwise here.</li>
+<li><strong>A hook sees one toolset at a time</strong>, the one with the tool, under the names the tools have now.
+  One that decides on a tool because another is there may decide otherwise here.</li>
+<li><strong>A wrapper that renames a tool hides it.</strong> A tool is found by the name its own toolset gives it.</li>
+<li><strong>A save does not see a rule that holds only the call.</strong> A read that a wrapper's <code>call_tool</code>
+  holds can still be saved, and each refresh then answers <code>refused</code>. Hide the tool as well to keep
+  it out of a save.</li>
 <li><strong>A hook that begins something is never told that it ended.</strong> <code>StepPersistence</code> notes a replayed
   call as started and never as completed, so its store grows with each refresh.</li>
 <li><strong><code>AuditCapability</code> writes nothing here.</strong> <code>replay_tool_call</code> writes the call's one line to the
   <code>audit_logger</code> you pass.</li>
-<li>As on a run, a hook that adds or renames a tool is an error.</li>
+<li>As on a run, a <code>prepare_tools</code> that adds or renames a tool is an error.</li>
 </ul>
 <h2 id="buttons">Buttons<a class="headerlink" href="#buttons" title="Permanent link">&para;</a></h2>
 <p>In a chat, a button names no tool. It sends a name the model made up, such as <code>mark_paid</code>, with

@@ -2774,6 +2774,17 @@
 </li>
       
         <li class="md-nav__item">
+  <a href="#django_spec_agents.contrib.store.count_preserved_files.count_preserved_files" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        count_preserved_files
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
   <a href="#django_spec_agents.contrib.store.types.attachment_deletion.AttachmentDeletion" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -5137,6 +5148,17 @@
     <span class="md-ellipsis">
       
         strip_inline_binary_parts
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#django_spec_agents.contrib.store.count_preserved_files.count_preserved_files" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        count_preserved_files
       
     </span>
   </a>
@@ -9196,7 +9218,9 @@ inside a conversation save, where an exception would lose the user's message.</p
 
 
 <a href="#django_spec_agents.contrib.store.strip_inline_binary_parts.strip_inline_binary_parts" class="headerlink" title="Permanent link">&para;</a></h2>
-<div class="language-python doc-signature highlight"><pre><span></span><code><span id="__span-0-1"><a id="__codelineno-0-1" name="__codelineno-0-1" href="#__codelineno-0-1"></a><span class="nf">strip_inline_binary_parts</span><span class="p">(</span><span class="n">messages</span><span class="p">:</span> <span class="n">Any</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">tuple</span><span class="p">[</span><span class="n">Any</span><span class="p">,</span> <span class="nb">bool</span><span class="p">]</span>
+<div class="language-python doc-signature highlight"><pre><span></span><code><span id="__span-0-1"><a id="__codelineno-0-1" name="__codelineno-0-1" href="#__codelineno-0-1"></a><span class="nf">strip_inline_binary_parts</span><span class="p">(</span>
+</span><span id="__span-0-2"><a id="__codelineno-0-2" name="__codelineno-0-2" href="#__codelineno-0-2"></a>    <span class="n">messages</span><span class="p">:</span> <span class="n">Any</span><span class="p">,</span> <span class="o">*</span><span class="p">,</span> <span class="n">include_preserved</span><span class="p">:</span> <span class="nb">bool</span> <span class="o">=</span> <span class="kc">False</span>
+</span><span id="__span-0-3"><a id="__codelineno-0-3" name="__codelineno-0-3" href="#__codelineno-0-3"></a><span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">tuple</span><span class="p">[</span><span class="n">Any</span><span class="p">,</span> <span class="nb">bool</span><span class="p">]</span>
 </span></code></pre></div>
 
     <div class="doc doc-contents first">
@@ -9221,6 +9245,63 @@ message that was only a file is kept with an empty <code>content</code> list, so
 activity survives with what is left and still loads and replays. <code>django-ag-ui</code>
 drops such a message, and the activity when nothing is left, from the rows it
 writes; this never deletes a row.</p>
+<p>A file the project asked pydantic-ai's AG-UI adapter to keep (<code>preserve_file_data</code>) is
+stored as an activity message of type <code>pydantic_ai_file</code>, at the top level or among
+the delivered messages above, whose <code>content["url"]</code> is a base64 <code>data:</code> URL. It is
+left alone unless <code>include_preserved</code> is true, because the project asked to keep it.
+With it, the activity stays with its <code>id</code> and its place as a record. Its type becomes
+<code>django_spec_agents_stripped_file</code> and its content loses the <code>url</code> and keeps every
+other field. The adapter does not know that type, so it loads nothing of the file and the
+model never sees it; a frontend that draws <code>pydantic_ai_file</code> stops drawing it. A URL
+that is not a base64 <code>data:</code> URL holds nothing and is never touched. There is no way
+back: the bytes are gone from the row.</p>
+
+
+<p><span class="doc-section-title">Parameters:</span></p>
+    <table>
+      <thead>
+        <tr>
+          <th>Name</th>
+          <th>Type</th>
+          <th>Description</th>
+          <th>Default</th>
+        </tr>
+      </thead>
+      <tbody>
+          <tr class="doc-section-item">
+            <td>
+                <code>messages</code>
+            </td>
+            <td>
+                  <code><span title="typing.Any">Any</span></code>
+            </td>
+            <td>
+              <div class="doc-md-description">
+                <p>The stored messages, as plain JSON.</p>
+              </div>
+            </td>
+            <td>
+                <em>required</em>
+            </td>
+          </tr>
+          <tr class="doc-section-item">
+            <td>
+                <code>include_preserved</code>
+            </td>
+            <td>
+                  <code><span title="bool">bool</span></code>
+            </td>
+            <td>
+              <div class="doc-md-description">
+                <p>Also empty the bytes of the <code>pydantic_ai_file</code> activities.</p>
+              </div>
+            </td>
+            <td>
+                  <code>False</code>
+            </td>
+          </tr>
+      </tbody>
+    </table>
 
 
     <p><span class="doc-section-title">Returns:</span></p>
@@ -9274,6 +9355,26 @@ writes; this never deletes a row.</p>
           </tr>
       </tbody>
     </table>
+
+
+    </div>
+
+</div>
+
+<div class="doc doc-object doc-function">
+
+
+<h2 id="django_spec_agents.contrib.store.count_preserved_files.count_preserved_files" class="doc doc-heading">
+            <span class="doc doc-object-name doc-function-name">count_preserved_files</span>
+
+
+<a href="#django_spec_agents.contrib.store.count_preserved_files.count_preserved_files" class="headerlink" title="Permanent link">&para;</a></h2>
+<div class="language-python doc-signature highlight"><pre><span></span><code><span id="__span-0-1"><a id="__codelineno-0-1" name="__codelineno-0-1" href="#__codelineno-0-1"></a><span class="nf">count_preserved_files</span><span class="p">(</span><span class="n">messages</span><span class="p">:</span> <span class="n">Any</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">int</span>
+</span></code></pre></div>
+
+    <div class="doc doc-contents first">
+
+        <p>How many <code>pydantic_ai_file</code> activities in <code>messages</code> hold bytes, nested ones too.</p>
 
 
     </div>

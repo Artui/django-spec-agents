@@ -2062,14 +2062,22 @@ pulls in <a href="https://github.com/pydantic/pydantic-ai-harness"><code>pydanti
 a library of ready-made <strong>capabilities</strong> — the same seam this package's own audit
 and tool-guard capabilities use. Nothing here wraps or re-implements them; you
 construct one and hand it to <code>AgentConfig</code>:</p>
-<div class="language-python highlight"><pre><span></span><code><span id="__span-8-1"><a id="__codelineno-8-1" name="__codelineno-8-1" href="#__codelineno-8-1"></a><span class="kn">from</span><span class="w"> </span><span class="nn">pydantic_ai_harness.compaction</span><span class="w"> </span><span class="kn">import</span> <span class="n">SlidingWindow</span>
-</span><span id="__span-8-2"><a id="__codelineno-8-2" name="__codelineno-8-2" href="#__codelineno-8-2"></a>
-</span><span id="__span-8-3"><a id="__codelineno-8-3" name="__codelineno-8-3" href="#__codelineno-8-3"></a><span class="n">config</span> <span class="o">=</span> <span class="n">AgentConfig</span><span class="p">(</span><span class="n">model</span><span class="o">=...</span><span class="p">,</span> <span class="n">capabilities</span><span class="o">=</span><span class="p">[</span><span class="n">SlidingWindow</span><span class="p">(</span><span class="n">max_messages</span><span class="o">=</span><span class="mi">80</span><span class="p">)])</span>
-</span><span id="__span-8-4"><a id="__codelineno-8-4" name="__codelineno-8-4" href="#__codelineno-8-4"></a><span class="n">agent</span> <span class="o">=</span> <span class="n">build_agent</span><span class="p">(</span><span class="n">registry</span><span class="p">,</span> <span class="n">config</span><span class="p">)</span>
+<div class="language-python highlight"><pre><span></span><code><span id="__span-8-1"><a id="__codelineno-8-1" name="__codelineno-8-1" href="#__codelineno-8-1"></a><span class="kn">from</span><span class="w"> </span><span class="nn">pydantic_ai.capabilities</span><span class="w"> </span><span class="kn">import</span> <span class="n">CompactionThreshold</span>
+</span><span id="__span-8-2"><a id="__codelineno-8-2" name="__codelineno-8-2" href="#__codelineno-8-2"></a><span class="kn">from</span><span class="w"> </span><span class="nn">pydantic_ai_harness.compaction</span><span class="w"> </span><span class="kn">import</span> <span class="n">SlidingWindowCompaction</span>
+</span><span id="__span-8-3"><a id="__codelineno-8-3" name="__codelineno-8-3" href="#__codelineno-8-3"></a>
+</span><span id="__span-8-4"><a id="__codelineno-8-4" name="__codelineno-8-4" href="#__codelineno-8-4"></a><span class="n">config</span> <span class="o">=</span> <span class="n">AgentConfig</span><span class="p">(</span>
+</span><span id="__span-8-5"><a id="__codelineno-8-5" name="__codelineno-8-5" href="#__codelineno-8-5"></a>    <span class="n">model</span><span class="o">=...</span><span class="p">,</span>
+</span><span id="__span-8-6"><a id="__codelineno-8-6" name="__codelineno-8-6" href="#__codelineno-8-6"></a>    <span class="n">capabilities</span><span class="o">=</span><span class="p">[</span><span class="n">CompactionThreshold</span><span class="p">(</span><span class="n">fraction</span><span class="o">=</span><span class="mf">0.8</span><span class="p">),</span> <span class="n">SlidingWindowCompaction</span><span class="p">(</span><span class="n">keep_messages</span><span class="o">=</span><span class="mi">40</span><span class="p">)],</span>
+</span><span id="__span-8-7"><a id="__codelineno-8-7" name="__codelineno-8-7" href="#__codelineno-8-7"></a><span class="p">)</span>
+</span><span id="__span-8-8"><a id="__codelineno-8-8" name="__codelineno-8-8" href="#__codelineno-8-8"></a><span class="n">agent</span> <span class="o">=</span> <span class="n">build_agent</span><span class="p">(</span><span class="n">registry</span><span class="p">,</span> <span class="n">config</span><span class="p">)</span>
 </span></code></pre></div>
 <p>That is the whole integration. <code>capabilities</code> takes live instances (never dotted
 paths), so a harness capability, a first-party one, and your own all compose the
 same way, and pydantic-ai orders them by their own <code>get_ordering()</code>.</p>
+<p>The examples in this section need <code>pydantic-ai-harness</code> <strong>0.81 or newer</strong>, the first
+release whose compaction strategies leave the trigger to <code>CompactionThreshold</code>. On
+0.80 or older, a strategy takes its own trigger (<code>max_messages</code>, <code>max_tokens</code> or
+<code>max_fraction</code>) and there is no threshold to add.</p>
 <div class="admonition warning">
 <p class="admonition-title">Version-sensitive</p>
 <p><code>pydantic-ai-harness</code> is 0.x and its minors may break, the <code>StepStore</code>
@@ -2094,7 +2102,16 @@ your pydantic-ai version.</p>
 </div>
 <h3 id="long-runs-compaction">Long runs: compaction<a class="headerlink" href="#long-runs-compaction" title="Permanent link">&para;</a></h3>
 <p>A tool-heavy run grows its message history until it crowds the context window.
-The <code>compaction</code> module trims it, and the choice is mostly about cost:</p>
+The <code>compaction</code> module trims it. Two capabilities share the work, since a strategy
+alone compacts only after a request has overflowed the window:</p>
+<ul>
+<li><strong><code>CompactionThreshold</code></strong> (from <code>pydantic_ai.capabilities</code>) decides <em>when</em>. It asks
+  for a compaction once the history passes a share of the model's context window
+  (<code>fraction=</code>) or a number of tokens (<code>tokens=</code>). With neither, the fraction is
+  <code>0.85</code>. Pydantic AI has no message-count trigger, so there is no <code>max_messages</code>.</li>
+<li><strong>A strategy</strong> from <code>pydantic_ai_harness.compaction</code> decides <em>how</em>. The choice is
+  mostly about cost:</li>
+</ul>
 <table>
 <thead>
 <tr>
@@ -2105,71 +2122,121 @@ The <code>compaction</code> module trims it, and the choice is mostly about cost
 </thead>
 <tbody>
 <tr>
-<td><code>SlidingWindow(max_messages=80, keep_messages=40)</code></td>
+<td><code>SlidingWindowCompaction(keep_messages=40)</code></td>
 <td>free</td>
-<td>Drops the oldest messages once a threshold is crossed, preserving tool-call / tool-return pairs. No model calls.</td>
+<td>Leaves out the oldest messages and keeps the newest 40, with the first user message. A tool-call and its tool-return stay together. A note says how many were left out. No model calls.</td>
 </tr>
 <tr>
-<td><code>ClearToolResults(max_messages=60, keep_pairs=3)</code></td>
+<td><code>ClearToolResults(keep_pairs=3)</code></td>
 <td>free</td>
-<td>Keeps the conversation shape but blanks old tool <em>results</em>, which are usually the bulk of the tokens.</td>
+<td>Keeps the conversation shape but blanks the results of all but the newest three tool calls. Old tool <em>results</em> are usually the bulk of the tokens.</td>
 </tr>
 <tr>
-<td><code>SummarizingCompaction(max_messages=60, keep_messages=20)</code></td>
+<td><code>SummarizingCompaction(keep_messages=20)</code></td>
 <td><strong>a model call</strong></td>
-<td>Replaces the trimmed span with an LLM-written summary, so older context survives in compressed form.</td>
+<td>Replaces the older messages with an LLM-written summary and keeps the newest 20. It summarizes with the agent's own model unless <code>model=</code> names another.</td>
 </tr>
 <tr>
-<td><code>TieredCompaction(tiers=[...], target_tokens=…)</code></td>
+<td><code>TieredCompaction(tiers=[...], target_fraction=0.5)</code></td>
 <td>varies</td>
-<td>Applies cheaper strategies first, escalating only if still over target.</td>
+<td>Runs its <code>tiers</code> in order, cheapest first, and stops once the history fits <code>target_fraction</code> of the window (or <code>target_tokens</code>).</td>
 </tr>
 </tbody>
 </table>
-<p>Start with <code>SlidingWindow</code> — it is free and transparent. Reach for
+<p>Start with <code>SlidingWindowCompaction</code>: it is free and transparent. Reach for
 <code>SummarizingCompaction</code> only when losing the old turns outright actually hurts,
-since it spends a model call on every compaction.</p>
-<p>Trimming happens inside <code>before_model_request</code> and is deliberately invisible to
-the rest of the run: <strong>nothing is emitted when a compaction fires</strong>. A transport
-that wants to tell the user "earlier turns were condensed" has to observe it
-itself — <code>CompactionStrategy</code> is a one-method protocol
-(<code>compact(messages, ctx) -&gt; messages</code>), so a thin wrapper that compares its input
-to its output is the seam for that.</p>
+since it spends a model call on every compaction. To escalate, order the tiers
+cheap to expensive:</p>
+<div class="language-python highlight"><pre><span></span><code><span id="__span-9-1"><a id="__codelineno-9-1" name="__codelineno-9-1" href="#__codelineno-9-1"></a><span class="kn">from</span><span class="w"> </span><span class="nn">pydantic_ai.capabilities</span><span class="w"> </span><span class="kn">import</span> <span class="n">CompactionThreshold</span>
+</span><span id="__span-9-2"><a id="__codelineno-9-2" name="__codelineno-9-2" href="#__codelineno-9-2"></a><span class="kn">from</span><span class="w"> </span><span class="nn">pydantic_ai_harness.compaction</span><span class="w"> </span><span class="kn">import</span> <span class="n">ClearToolResults</span><span class="p">,</span> <span class="n">SummarizingCompaction</span><span class="p">,</span> <span class="n">TieredCompaction</span>
+</span><span id="__span-9-3"><a id="__codelineno-9-3" name="__codelineno-9-3" href="#__codelineno-9-3"></a>
+</span><span id="__span-9-4"><a id="__codelineno-9-4" name="__codelineno-9-4" href="#__codelineno-9-4"></a><span class="n">config</span> <span class="o">=</span> <span class="n">AgentConfig</span><span class="p">(</span>
+</span><span id="__span-9-5"><a id="__codelineno-9-5" name="__codelineno-9-5" href="#__codelineno-9-5"></a>    <span class="n">model</span><span class="o">=...</span><span class="p">,</span>
+</span><span id="__span-9-6"><a id="__codelineno-9-6" name="__codelineno-9-6" href="#__codelineno-9-6"></a>    <span class="n">capabilities</span><span class="o">=</span><span class="p">[</span>
+</span><span id="__span-9-7"><a id="__codelineno-9-7" name="__codelineno-9-7" href="#__codelineno-9-7"></a>        <span class="n">CompactionThreshold</span><span class="p">(</span><span class="n">fraction</span><span class="o">=</span><span class="mf">0.8</span><span class="p">),</span>
+</span><span id="__span-9-8"><a id="__codelineno-9-8" name="__codelineno-9-8" href="#__codelineno-9-8"></a>        <span class="n">TieredCompaction</span><span class="p">(</span>
+</span><span id="__span-9-9"><a id="__codelineno-9-9" name="__codelineno-9-9" href="#__codelineno-9-9"></a>            <span class="n">tiers</span><span class="o">=</span><span class="p">[</span><span class="n">ClearToolResults</span><span class="p">(),</span> <span class="n">SummarizingCompaction</span><span class="p">(</span><span class="n">keep_messages</span><span class="o">=</span><span class="mi">20</span><span class="p">)],</span>
+</span><span id="__span-9-10"><a id="__codelineno-9-10" name="__codelineno-9-10" href="#__codelineno-9-10"></a>            <span class="n">target_fraction</span><span class="o">=</span><span class="mf">0.5</span><span class="p">,</span>
+</span><span id="__span-9-11"><a id="__codelineno-9-11" name="__codelineno-9-11" href="#__codelineno-9-11"></a>        <span class="p">),</span>
+</span><span id="__span-9-12"><a id="__codelineno-9-12" name="__codelineno-9-12" href="#__codelineno-9-12"></a>    <span class="p">],</span>
+</span><span id="__span-9-13"><a id="__codelineno-9-13" name="__codelineno-9-13" href="#__codelineno-9-13"></a><span class="p">)</span>
+</span><span id="__span-9-14"><a id="__codelineno-9-14" name="__codelineno-9-14" href="#__codelineno-9-14"></a><span class="n">agent</span> <span class="o">=</span> <span class="n">build_agent</span><span class="p">(</span><span class="n">registry</span><span class="p">,</span> <span class="n">config</span><span class="p">)</span>
+</span></code></pre></div>
+<p>A fraction needs a known context window. When the model's profile has none, the
+threshold does not compact and warns once. Set <code>context_window=</code> on the
+threshold, or use <code>tokens=</code>.</p>
+<p>A threshold with <code>capability=</code> asks only that strategy. This clears old tool
+results at 70% and leaves the summary for 90%:</p>
+<div class="language-python highlight"><pre><span></span><code><span id="__span-10-1"><a id="__codelineno-10-1" name="__codelineno-10-1" href="#__codelineno-10-1"></a><span class="kn">from</span><span class="w"> </span><span class="nn">pydantic_ai.capabilities</span><span class="w"> </span><span class="kn">import</span> <span class="n">CompactionThreshold</span>
+</span><span id="__span-10-2"><a id="__codelineno-10-2" name="__codelineno-10-2" href="#__codelineno-10-2"></a><span class="kn">from</span><span class="w"> </span><span class="nn">pydantic_ai_harness.compaction</span><span class="w"> </span><span class="kn">import</span> <span class="n">ClearToolResults</span><span class="p">,</span> <span class="n">SummarizingCompaction</span>
+</span><span id="__span-10-3"><a id="__codelineno-10-3" name="__codelineno-10-3" href="#__codelineno-10-3"></a>
+</span><span id="__span-10-4"><a id="__codelineno-10-4" name="__codelineno-10-4" href="#__codelineno-10-4"></a><span class="n">clear</span> <span class="o">=</span> <span class="n">ClearToolResults</span><span class="p">()</span>
+</span><span id="__span-10-5"><a id="__codelineno-10-5" name="__codelineno-10-5" href="#__codelineno-10-5"></a><span class="n">config</span> <span class="o">=</span> <span class="n">AgentConfig</span><span class="p">(</span>
+</span><span id="__span-10-6"><a id="__codelineno-10-6" name="__codelineno-10-6" href="#__codelineno-10-6"></a>    <span class="n">model</span><span class="o">=...</span><span class="p">,</span>
+</span><span id="__span-10-7"><a id="__codelineno-10-7" name="__codelineno-10-7" href="#__codelineno-10-7"></a>    <span class="n">capabilities</span><span class="o">=</span><span class="p">[</span>
+</span><span id="__span-10-8"><a id="__codelineno-10-8" name="__codelineno-10-8" href="#__codelineno-10-8"></a>        <span class="n">CompactionThreshold</span><span class="p">(</span><span class="n">fraction</span><span class="o">=</span><span class="mf">0.7</span><span class="p">,</span> <span class="n">capability</span><span class="o">=</span><span class="n">clear</span><span class="p">),</span>
+</span><span id="__span-10-9"><a id="__codelineno-10-9" name="__codelineno-10-9" href="#__codelineno-10-9"></a>        <span class="n">CompactionThreshold</span><span class="p">(</span><span class="n">fraction</span><span class="o">=</span><span class="mf">0.9</span><span class="p">),</span>
+</span><span id="__span-10-10"><a id="__codelineno-10-10" name="__codelineno-10-10" href="#__codelineno-10-10"></a>        <span class="n">clear</span><span class="p">,</span>
+</span><span id="__span-10-11"><a id="__codelineno-10-11" name="__codelineno-10-11" href="#__codelineno-10-11"></a>        <span class="n">SummarizingCompaction</span><span class="p">(</span><span class="n">keep_messages</span><span class="o">=</span><span class="mi">20</span><span class="p">),</span>
+</span><span id="__span-10-12"><a id="__codelineno-10-12" name="__codelineno-10-12" href="#__codelineno-10-12"></a>    <span class="p">],</span>
+</span><span id="__span-10-13"><a id="__codelineno-10-13" name="__codelineno-10-13" href="#__codelineno-10-13"></a><span class="p">)</span>
+</span><span id="__span-10-14"><a id="__codelineno-10-14" name="__codelineno-10-14" href="#__codelineno-10-14"></a><span class="n">agent</span> <span class="o">=</span> <span class="n">build_agent</span><span class="p">(</span><span class="n">registry</span><span class="p">,</span> <span class="n">config</span><span class="p">)</span>
+</span></code></pre></div>
+<p>A compaction is not silent. Before a strategy runs, pydantic-ai emits a
+<code>CompactionStartEvent</code>, and after it a <code>CompactionEndEvent</code>, both from
+<code>pydantic_ai.messages</code>. Each kept compaction is also on <code>AgentRunResult.compactions</code>,
+and the history carries the strategy's note as a <code>CompactionPart</code>. A transport
+that wants to tell the user "earlier turns were condensed" reads those events.
+A custom strategy is a capability with a <code>compact_history(ctx, request)</code> hook.
+The old <code>CompactionStrategy</code> protocol is gone.</p>
 <h3 id="progressive-disclosure-agent-skills">Progressive disclosure: agent skills<a class="headerlink" href="#progressive-disclosure-agent-skills" title="Permanent link">&para;</a></h3>
 <p>A <em>skill</em> is a folder with a <code>SKILL.md</code> — a name, a description, and a body of
 instructions. <code>Skills</code> discovers them and exposes each as a <strong>deferred</strong>
 capability: the model sees only the name and description up front, and the body
 loads into context if it selects that skill. A dozen skills therefore cost a
 dozen one-line descriptions, not a dozen instruction blocks.</p>
-<div class="language-python highlight"><pre><span></span><code><span id="__span-9-1"><a id="__codelineno-9-1" name="__codelineno-9-1" href="#__codelineno-9-1"></a><span class="kn">from</span><span class="w"> </span><span class="nn">pydantic_ai_harness.skills</span><span class="w"> </span><span class="kn">import</span> <span class="n">Skills</span>
-</span><span id="__span-9-2"><a id="__codelineno-9-2" name="__codelineno-9-2" href="#__codelineno-9-2"></a>
-</span><span id="__span-9-3"><a id="__codelineno-9-3" name="__codelineno-9-3" href="#__codelineno-9-3"></a><span class="n">config</span> <span class="o">=</span> <span class="n">AgentConfig</span><span class="p">(</span>
-</span><span id="__span-9-4"><a id="__codelineno-9-4" name="__codelineno-9-4" href="#__codelineno-9-4"></a>    <span class="n">model</span><span class="o">=...</span><span class="p">,</span>
-</span><span id="__span-9-5"><a id="__codelineno-9-5" name="__codelineno-9-5" href="#__codelineno-9-5"></a>    <span class="n">capabilities</span><span class="o">=</span><span class="p">[</span><span class="n">Skills</span><span class="p">(</span><span class="s2">"/srv/app/skills"</span><span class="p">)],</span>
-</span><span id="__span-9-6"><a id="__codelineno-9-6" name="__codelineno-9-6" href="#__codelineno-9-6"></a><span class="p">)</span>
+<p><code>Skills</code> reads <code>SKILL.md</code> front matter with PyYAML, which the <code>[harness]</code> extra
+does not install. Add <code>pip install "pydantic-ai-harness[skills]"</code>.</p>
+<div class="language-python highlight"><pre><span></span><code><span id="__span-11-1"><a id="__codelineno-11-1" name="__codelineno-11-1" href="#__codelineno-11-1"></a><span class="kn">from</span><span class="w"> </span><span class="nn">pydantic_ai.workspaces</span><span class="w"> </span><span class="kn">import</span> <span class="n">LocalWorkspaceBackend</span>
+</span><span id="__span-11-2"><a id="__codelineno-11-2" name="__codelineno-11-2" href="#__codelineno-11-2"></a><span class="kn">from</span><span class="w"> </span><span class="nn">pydantic_ai_harness.skills</span><span class="w"> </span><span class="kn">import</span> <span class="n">Skills</span>
+</span><span id="__span-11-3"><a id="__codelineno-11-3" name="__codelineno-11-3" href="#__codelineno-11-3"></a>
+</span><span id="__span-11-4"><a id="__codelineno-11-4" name="__codelineno-11-4" href="#__codelineno-11-4"></a><span class="n">config</span> <span class="o">=</span> <span class="n">AgentConfig</span><span class="p">(</span>
+</span><span id="__span-11-5"><a id="__codelineno-11-5" name="__codelineno-11-5" href="#__codelineno-11-5"></a>    <span class="n">model</span><span class="o">=...</span><span class="p">,</span>
+</span><span id="__span-11-6"><a id="__codelineno-11-6" name="__codelineno-11-6" href="#__codelineno-11-6"></a>    <span class="n">capabilities</span><span class="o">=</span><span class="p">[</span><span class="n">Skills</span><span class="p">(</span><span class="s2">"skills"</span><span class="p">,</span> <span class="n">workspace</span><span class="o">=</span><span class="n">LocalWorkspaceBackend</span><span class="p">(</span><span class="s2">"/srv/app"</span><span class="p">))],</span>
+</span><span id="__span-11-7"><a id="__codelineno-11-7" name="__codelineno-11-7" href="#__codelineno-11-7"></a><span class="p">)</span>
+</span><span id="__span-11-8"><a id="__codelineno-11-8" name="__codelineno-11-8" href="#__codelineno-11-8"></a><span class="n">agent</span> <span class="o">=</span> <span class="n">build_agent</span><span class="p">(</span><span class="n">registry</span><span class="p">,</span> <span class="n">config</span><span class="p">)</span>
 </span></code></pre></div>
-<p><code>directories</code> takes one path or several. Discovery scans <em>immediate</em> child
-directories for a <code>SKILL.md</code>, so <code>/srv/app/skills/summarise/SKILL.md</code> registers a
-skill named <code>summarise</code> (the frontmatter <code>name</code> wins over the directory name when
-both are present).</p>
+<p><code>Skills</code> reads its libraries from a workspace at the start of every run. Here
+<code>workspace=</code> names the application's own files, so <code>"skills"</code> is
+<code>/srv/app/skills</code> and the agent needs no workspace of its own. Without
+<code>workspace=</code>, the run's workspace is read, and a run that has none fails at its
+start. <code>directories</code> takes one path or several. Discovery scans <em>immediate</em>
+child directories for a <code>SKILL.md</code>, so <code>/srv/app/skills/summarise/SKILL.md</code>
+registers a skill named <code>summarise</code>. A frontmatter <code>name</code> is optional. When
+present it has to match the directory name, or the run skips that skill with a
+warning.</p>
 <p><code>include</code> / <code>exclude</code> select by exact skill name — and are <strong>validated against
-what was actually discovered</strong>, so <code>exclude={"draft-only"}</code> raises <code>ValueError</code>
-when no such skill exists rather than silently excluding nothing. That is the
-behaviour you want (a typo'd name fails loudly), but it does mean a selection
-list and a skills directory have to be kept in step.</p>
+what was actually discovered</strong>: <code>exclude={"draft-only"}</code> fails the run when no
+such skill exists, rather than silently excluding nothing. That is the behaviour
+you want (a typo'd name fails loudly), but it does mean a selection list and a
+skills directory have to be kept in step. Pass <code>unknown_names="skip"</code> to ignore a
+name no library has.</p>
 <div class="admonition note">
-<p class="admonition-title">Instructions only, in v1</p>
-<p>Upstream loads the <code>SKILL.md</code> body and nothing else — bundled scripts and
-resources are deferred to a future sandbox integration. A skill that assumes
-it can execute its own files will not work yet.</p>
+<p class="admonition-title">Instructions only</p>
+<p><code>Skills</code> loads the <code>SKILL.md</code> body and nothing else, and it never runs a
+bundled script. With <code>read_files=True</code> the model also gets a tool that reads
+the text files in a skill it has loaded.</p>
 </div>
 <p>Each skill becomes one capability whose <code>id</code> is the skill name, which is what a
-client needs to show "using skill X". Enumerate them with <code>skills.apply(visitor)</code>.</p>
+client needs to show "using skill X". To list a library outside a run, call
+<code>await skills.load(backend)</code>: it returns a catalog of the skills found and the
+ones skipped.</p>
 <h3 id="also-available">Also available<a class="headerlink" href="#also-available" title="Permanent link">&para;</a></h3>
-<p><code>step_persistence</code> (used by <a href="../storage/"><code>DefaultStepStore</code></a>), <code>subagents</code>,
-<code>code_mode</code>, <code>overflowing_tool_output</code>, <code>guardrails</code>, <code>filesystem</code>, <code>shell</code> and
-<code>ManagedPrompt</code> all compose the same way. None of them need support from this
-package — if it is a pydantic-ai capability, <code>capabilities=[...]</code> takes it.</p>
+<p><code>step_persistence</code> (used by <a href="../storage/"><code>DefaultStepStore</code></a>), <code>sub_agents</code>,
+<code>code_mode</code>, <code>tool_output_limits</code>, <code>guardrails</code>, <code>file_system</code>, <code>shell</code> and
+<code>ManagedPrompt</code> (the <code>logfire</code> extra) all compose the same way. None of them need
+support from this package — if it is a pydantic-ai capability, <code>capabilities=[...]</code>
+takes it.</p>
 <h2 id="name-collisions">Name collisions<a class="headerlink" href="#name-collisions" title="Permanent link">&para;</a></h2>
 <p>Both bridges take <code>exclude_names</code>, and precedence is fixed: the <code>@tool</code> registry
 wins, then the MCP server's, then spec tools. A duplicate that slipped through would make
