@@ -7,6 +7,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Documentation
+
+- **The `[harness]` examples work with pydantic-ai-harness 0.81**, and the page names it as the
+  version they need. There, a compaction strategy takes no `max_messages`: pydantic-ai's
+  `CompactionThreshold` decides when to compact. The page also says that a compaction emits
+  `CompactionStartEvent` and `CompactionEndEvent`, and that `Skills` reads from a workspace and
+  needs the harness's own `skills` extra. The `[harness]` extra still accepts 0.69 and newer.
+
 ## [0.49.0] — 2026-12-15
 
 ### Added

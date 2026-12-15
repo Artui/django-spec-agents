@@ -304,7 +304,7 @@ That is the whole integration. `capabilities` takes live instances (never dotted
 paths), so a harness capability, a first-party one, and your own all compose the
 same way, and pydantic-ai orders them by their own `get_ordering()`.
 
-The examples on this page need `pydantic-ai-harness` **0.81 or newer**, the first
+The examples in this section need `pydantic-ai-harness` **0.81 or newer**, the first
 release whose compaction strategies leave the trigger to `CompactionThreshold`. On
 0.80 or older, a strategy takes its own trigger (`max_messages`, `max_tokens` or
 `max_fraction`) and there is no threshold to add.
@@ -333,8 +333,8 @@ release whose compaction strategies leave the trigger to `CompactionThreshold`. 
 ### Long runs: compaction
 
 A tool-heavy run grows its message history until it crowds the context window.
-The `compaction` module trims it. Two capabilities share the work. A strategy
-alone compacts only when a request overflows the window, then retries:
+The `compaction` module trims it. Two capabilities share the work, since a strategy
+alone compacts only after a request has overflowed the window:
 
 - **`CompactionThreshold`** (from `pydantic_ai.capabilities`) decides *when*. It asks
   for a compaction once the history passes a share of the model's context window
