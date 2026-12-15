@@ -28,7 +28,8 @@ from django_spec_agents.widgets.compiler.types.compiled_recipe import CompiledRe
 from django_spec_agents.widgets.compiler.types.evidence import Evidence
 from django_spec_agents.widgets.recipe.recipe_evaluator import RecipeEvaluator
 from django_spec_agents.widgets.recipe.resolve_parameters import resolve_parameters
-from django_spec_agents.widgets.recipe.types.most_calls import MOST_CALLS
+from django_spec_agents.widgets.recipe.types.default_call_limit import DEFAULT_CALL_LIMIT
+from django_spec_agents.widgets.recipe.types.max_call_limit import MAX_CALL_LIMIT
 from django_spec_agents.widgets.recipe.types.most_paths import MOST_PATHS
 from django_spec_agents.widgets.recipe.types.parameter_kind import ParameterKind
 from django_spec_agents.widgets.recipe.types.recipe import Recipe
@@ -42,7 +43,10 @@ _DRAFTS = 3
 _ASK_CHARS = 2_000
 # Out of the way of the request limit: one answer with several wrong drafts spends several.
 _RETRIES = 100
-_INSTRUCTIONS = f"""\
+
+
+def _instructions(call_limit: int) -> str:
+    return f"""\
 A chat showed a person a widget. Its data was written from the results of tool calls. Write a \
 recipe that computes the same data from those results with no model, so that the widget can be \
 refreshed when the calls are made again and answer something else. Call try_recipe with it. The \
@@ -56,7 +60,7 @@ Paths
 the calls it reads and an expression. Bind a whole list, not its items.
 - Leave out what only the writer could say, such as a title. It keeps its saved value.
 - No pointer may be inside another, and none may be the whole of the data.
-- At most {MOST_PATHS} paths, {MOST_CALLS} different calls and 4,096 characters an expression.
+- At most {MOST_PATHS} paths, {call_limit} different calls and 4,096 characters an expression.
 
 Expressions are JSONata 2
 - A call's result is calls.<id> and a parameter is $params.<name>.
@@ -101,6 +105,7 @@ async def compile_recipe(
     read_only_tools: Collection[str] = (),
     client_tools: Collection[str] = (),
     organization_id: str | None = None,
+    call_limit: int = DEFAULT_CALL_LIMIT,
     timeout: float = 60.0,
 ) -> CompiledRecipe:
     """Writes the recipe of a widget being saved live, proven against the chat that drew it.
@@ -123,8 +128,13 @@ async def compile_recipe(
     paths are frozen. One `AuditEvent` named `widget.compile` records the cost and how many
     paths are bound and frozen, never a pointer, since a key of the data is data.
 
-    Raises `ValueError` for a timezone that does not exist.
+    `call_limit` is how many different calls the recipe may make, from 1 to `MAX_CALL_LIMIT`. A
+    path that would need one more is frozen. Every refresh makes each of the recipe's calls.
+
+    Raises `ValueError` for a timezone that does not exist, or a `call_limit` out of range.
     """
+    if not 1 <= call_limit <= MAX_CALL_LIMIT:
+        raise ValueError(f"call_limit must be from 1 to {MAX_CALL_LIMIT}, not {call_limit}")
     blank = Recipe(
         format="widget-recipe",
         version=1,
@@ -149,12 +159,20 @@ async def compile_recipe(
                     guard=guard,
                     read_only_tools=read_only_tools,
                     client_tools=client_tools,
+                    call_limit=call_limit,
                 )
                 if evidence.calls:
                     trials = DraftTrials(
-                        evaluator, evidence, data, blank=blank, deadline=deadline, allowed=_DRAFTS
+                        evaluator,
+                        evidence,
+                        data,
+                        blank=blank,
+                        deadline=deadline,
+                        allowed=_DRAFTS,
+                        call_limit=call_limit,
                     )
-                    status = await _draft(model, trials, _prompt(evidence, data, blank), usage)
+                    prompt = _prompt(evidence, data, blank)
+                    status = await _draft(model, trials, _instructions(call_limit), prompt, usage)
             error = None if status is CompileStatus.COMPLETE else str(status)
     except TimeoutError:
         status = CompileStatus.TIMED_OUT
@@ -235,7 +253,7 @@ def _json(value: Any) -> str:
 
 
 async def _draft(
-    model: Model | str, trials: DraftTrials, prompt: str, usage: RunUsage
+    model: Model | str, trials: DraftTrials, instructions: str, prompt: str, usage: RunUsage
 ) -> CompileStatus:
     """Runs the model until it ends. Its error may quote the chat, so the log omits the message."""
     try:
@@ -248,7 +266,7 @@ async def _draft(
         output_type=ToolOutput(
             trials.try_recipe, name="try_recipe", description="Try a draft of the recipe."
         ),
-        instructions=_INSTRUCTIONS,
+        instructions=instructions,
         retries={"output": _RETRIES},
     )
     try:

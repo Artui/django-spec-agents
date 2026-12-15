@@ -181,6 +181,16 @@ heading gives.
 
 ::: django_spec_agents.widgets.recipe.ParameterKind
 
+## Call limits
+
+How many calls a recipe may have: `DEFAULT_CALL_LIMIT` (8) is the `call_limit` of
+`compile_recipe` unless you pass one, and `MAX_CALL_LIMIT` (50) is the most it takes and the most
+a stored recipe holds.
+
+::: django_spec_agents.widgets.recipe.types.default_call_limit.DEFAULT_CALL_LIMIT
+
+::: django_spec_agents.widgets.recipe.types.max_call_limit.MAX_CALL_LIMIT
+
 ## `widgets.compiler.compile_recipe`
 
 ::: django_spec_agents.widgets.compiler.compile_recipe

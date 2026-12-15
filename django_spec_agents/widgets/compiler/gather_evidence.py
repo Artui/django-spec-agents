@@ -34,7 +34,7 @@ from django_spec_agents.widgets.unrun_context import unrun_context
 
 logger = logging.getLogger(__name__)
 _USER_TURNS = 3
-_MOST_CALLS = 20
+_CANDIDATES = 20
 _RESULT_BYTES = 200_000
 _LONGEST_ANSWER = datetime.timedelta(hours=1)
 _UTF_8 = ("utf-8", "surrogatepass")
@@ -51,6 +51,7 @@ async def gather_evidence(
     guard: ToolGuard | None,
     read_only_tools: Collection[str],
     client_tools: Collection[str],
+    call_limit: int,
 ) -> Evidence:
     """The calls before the render that its data may come from and a refresh may make again."""
     chat = _read(messages, render_call_id)
@@ -65,7 +66,8 @@ async def gather_evidence(
     for name, (toolset_id, tool_def) in offers.items():
         if rules.allow(tool_def):
             places[name] = ("client" if tool_def.kind == "external" else "server", toolset_id)
-    kept = list(reversed(_within_limits([call for call in made if call.tool in places])))
+    offered = [call for call in made if call.tool in places]
+    kept = list(reversed(_within_limits(offered, max(_CANDIDATES, call_limit))))
     calls = []
     for number, call in enumerate(kept, 1):
         side, toolset_id = places[call.tool]
@@ -178,14 +180,14 @@ def _made(call: ToolCallPart, returned: ToolReturnPart | None, turns_back: int) 
     return _Made(call.tool_name, arguments, result, size, turns_back)
 
 
-def _within_limits(made: list[_Made]) -> list[_Made]:
+def _within_limits(made: list[_Made], most: int) -> list[_Made]:
     """The nearest calls that fit; one too large leaves its room to those before it."""
     kept, size = [], 0
     for call in made:
         if size + call.size <= _RESULT_BYTES:
             kept.append(call)
             size += call.size
-    return kept[:_MOST_CALLS]
+    return kept[:most]
 
 
 __all__ = ["gather_evidence"]

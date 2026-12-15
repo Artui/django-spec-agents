@@ -121,7 +121,7 @@ def test_a_document_of_nothing_is_unsupported() -> None:
             {"/filter": "since", "/filter/since": "since"},
             "repeats or is inside",
         ),
-        ("/calls", [DOCUMENT["calls"][1] | {"id": f"c{n}"} for n in range(9)], "at most 8"),
+        ("/calls", [DOCUMENT["calls"][1] | {"id": f"c{n}"} for n in range(51)], "at most 50"),
         ("/paths/~1rows/calls", ["rows", "gone"], "reads unknown calls ['gone']"),
         ("/paths/~1rows/expr", "", "at least 1"),
         ("/paths/~1rows/expr", "1" * 4097, "at most 4096"),
@@ -138,6 +138,15 @@ def test_an_invalid_recipe_says_what_is_wrong(pointer: str, value: Any, words: s
 
     assert caught.value.code == "invalid"
     assert words in str(caught.value)
+
+
+@pytest.mark.parametrize("count", [9, 12, 50])
+def test_a_recipe_holds_fifty_calls_whatever_limit_a_host_compiles_under(count: int) -> None:
+    document = _with("/calls", [DOCUMENT["calls"][0] | {"id": f"c{n}"} for n in range(count)])
+    document["paths"] = {"/rows": {"calls": [f"c{count - 1}"], "expr": "calls"}}
+
+    assert len(parse_recipe(document).calls) == count
+    assert jsonschema.Draft202012Validator(recipe_schema()).is_valid(document)
 
 
 def test_pointers_that_only_share_a_prefix_of_text_are_apart() -> None:

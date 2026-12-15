@@ -37,6 +37,7 @@ async def _gather(messages: Any, data: Any = None, **options: Any) -> Evidence:
             "guard": None,
             "read_only_tools": (),
             "client_tools": (),
+            "call_limit": 8,
             **options,
         },
     )
@@ -171,6 +172,15 @@ async def test_the_twenty_nearest_calls_are_kept() -> None:
     made = [called("a", number, {"n": number}) for number in range(22)]
 
     assert [value for _, value in _kept(await _gather(chat(user("now"), *made)))] == [*range(2, 22)]
+
+
+async def test_a_higher_limit_keeps_more_calls_but_no_more_than_two_hundred_kilobytes() -> None:
+    small = [called("a", number, {"n": number}) for number in range(60)]
+    large = [called("a", "x" * 9_998, {"n": number}) for number in range(60)]
+
+    assert len((await _gather(chat(user("now"), *small), call_limit=50)).calls) == 50
+    assert len((await _gather(chat(user("now"), *large), call_limit=50)).calls) == 20
+    assert len((await _gather(chat(user("now"), *small), call_limit=21)).calls) == 21
 
 
 @pytest.mark.parametrize(

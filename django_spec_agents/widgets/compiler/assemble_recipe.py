@@ -7,7 +7,6 @@ from django_spec_agents.widgets.compiler.types.evidence import Evidence
 from django_spec_agents.widgets.compiler.types.recipe_draft import RecipeDraft
 from django_spec_agents.widgets.compiler.utils import holds_text, is_field_name, narrow_recipe
 from django_spec_agents.widgets.recipe.resolve_parameters import resolve_parameters
-from django_spec_agents.widgets.recipe.types.most_calls import MOST_CALLS
 from django_spec_agents.widgets.recipe.types.recipe import Recipe
 from django_spec_agents.widgets.recipe.types.recipe_parameter import RecipeParameter
 from django_spec_agents.widgets.recipe.types.recipe_path import RecipePath
@@ -15,13 +14,13 @@ from django_spec_agents.widgets.recipe.utils import check_disjoint, find_pointer
 
 
 def assemble_recipe(
-    draft: RecipeDraft, blank: Recipe, evidence: Evidence, data: Any
+    draft: RecipeDraft, blank: Recipe, evidence: Evidence, data: Any, *, call_limit: int
 ) -> tuple[Recipe, list[str]]:
     """The draft's usable part over the chat's own calls, and one line for each fault in it."""
     faults: list[str] = []
     recipe = replace(blank, parameters=_parameters(draft, evidence, faults))
     lifted = _lifted(draft, evidence, recipe, faults)
-    paths = _paths(draft, evidence, data, faults)
+    paths = _paths(draft, evidence, data, faults, call_limit)
     read = {call for path in paths.values() for call in path.calls}
     calls = [
         replace(call, argument_parameters=lifted[call.id])
@@ -77,7 +76,7 @@ def _lifted(
 
 
 def _paths(
-    draft: RecipeDraft, evidence: Evidence, data: Any, faults: list[str]
+    draft: RecipeDraft, evidence: Evidence, data: Any, faults: list[str], call_limit: int
 ) -> dict[str, RecipePath]:
     known = {call.id for call in evidence.calls}
     paths: dict[str, RecipePath] = {}
@@ -97,8 +96,8 @@ def _paths(
             faults.append(f"{item.pointer}: there are no calls {unknown}.")
         elif not item.calls or "calls" not in item.expr:
             faults.append(f"{item.pointer}: it reads no call, so a refresh could not change it.")
-        elif len(read | set(item.calls)) > MOST_CALLS:
-            faults.append(f"{item.pointer}: the draft reads over {MOST_CALLS} calls with it.")
+        elif len(read | set(item.calls)) > call_limit:
+            faults.append(f"{item.pointer}: the draft reads over {call_limit} calls with it.")
         else:
             read |= set(item.calls)
             paths[item.pointer] = RecipePath(calls=item.calls, expr=item.expr)

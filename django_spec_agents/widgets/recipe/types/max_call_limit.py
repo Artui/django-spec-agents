@@ -1,3 +1,3 @@
 from __future__ import annotations
 
-MOST_CALLS = 8
+MAX_CALL_LIMIT = 50

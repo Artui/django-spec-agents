@@ -7,6 +7,21 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- **A live widget can be fed by more than 8 tool calls.** `compile_recipe` takes `call_limit`,
+  8 by default and 50 at most; any other number raises `ValueError`. Before, the data that needed
+  a ninth call stayed frozen. A limit above 20 also shows the model that many calls of the chat,
+  as far as their results fit in 200 KB. The other limits stay: 1 MB of results, 64 KB for one
+  value and 5 seconds. Before you raise it:
+  - Each refresh makes every call, one after another in django-ag-ui, for each viewer.
+  - The calls are fixed when the widget is saved, so a higher limit does not let a widget look
+    up each new row. Give the model a tool that returns the list with its details.
+  - A release before this one cannot read a recipe of more than 8 calls. Upgrade every process
+    first. A recipe saved under a higher limit is still read after you lower it.
+
+  See [How many calls a widget may make](https://artui.github.io/django-spec-agents/widgets/#how-many-calls-a-widget-may-make).
+
 ### Changed
 
 - **The `[mcp]` extra needs django-spec-mcp 0.20.0**, the first with `tool_gate`.
