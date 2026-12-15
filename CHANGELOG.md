@@ -7,6 +7,18 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.50.1] — 2026-12-15
+
+### Fixed
+
+- **A saved widget's call always closes the toolset it opened.** If a capability's wrapper
+  (`get_wrapper_toolset`) swapped the toolset for another one partway through a call, the call was
+  refused or failed, but your toolset stayed open. An MCP toolset then kept its session. The same
+  happened when a wrapper failed while the toolset was being opened, or failed to close. Your
+  toolset is now closed once for each time it was opened, on a refresh, a click and a save. A
+  toolset that fails to close, or whose close swallows errors, no longer hides a cancelled request,
+  a timeout or the reason a call was refused.
+
 ## [0.50.0] — 2026-12-15
 
 ### Added
@@ -2494,7 +2506,8 @@ starts at [Moving from the old packages](https://artui.github.io/django-spec-age
   and `UrlKwarg` from `rest_framework_services`; the `spec_tools.types` modules for
   them are gone.
 
-[Unreleased]: https://github.com/Artui/django-spec-agents/compare/v0.50.0...HEAD
+[Unreleased]: https://github.com/Artui/django-spec-agents/compare/v0.50.1...HEAD
+[0.50.1]: https://github.com/Artui/django-spec-agents/compare/v0.50.0...v0.50.1
 [0.50.0]: https://github.com/Artui/django-spec-agents/compare/v0.49.0...v0.50.0
 [0.49.0]: https://github.com/Artui/django-spec-agents/compare/v0.48.0...v0.49.0
 [0.48.0]: https://github.com/Artui/django-spec-agents/compare/v0.47.0...v0.48.0

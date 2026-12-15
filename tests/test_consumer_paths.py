@@ -40,7 +40,10 @@ LEAF_PATHS_OF_ROOT_NAMES = [
     ("django_spec_agents.persistence.types.attachment_ref", ["AttachmentRef"]),
     ("django_spec_agents.persistence.types.attachment_store", ["AttachmentStore"]),
     ("django_spec_agents.persistence.types.conversation", ["Conversation"]),
-    ("django_spec_agents.persistence.types.conversation_meta", ["ConversationMeta"]),
+    (
+        "django_spec_agents.persistence.types.conversation_meta",
+        ["ConversationMeta", "ConversationMetaList"],
+    ),
     ("django_spec_agents.persistence.types.conversation_store", ["ConversationStore"]),
     ("django_spec_agents.persistence.types.opened_attachment", ["OpenedAttachment"]),
     ("django_spec_agents.policy.audit.logging_audit_logger", ["LoggingAuditLogger"]),
@@ -116,7 +119,200 @@ WIDGETS_PATHS = [
     ("django_spec_agents.widgets.widget_write_refused_error", ["WidgetWriteRefusedError"]),
 ]
 
-PATHS = NOT_AT_THE_ROOT + LEAF_PATHS_OF_ROOT_NAMES + WIDGETS_PATHS
+# Names django-ag-ui imports from this package itself.
+ROOT_PATHS = [
+    (
+        "django_spec_agents",
+        [
+            "AgentConfig",
+            "AgentFactoryFn",
+            "ApprovalReviewerConfig",
+            "AttachmentInlineConfig",
+            "AttachmentRef",
+            "AttachmentStore",
+            "AuditCapability",
+            "AuditEvent",
+            "AuditLogger",
+            "Conversation",
+            "ConversationMeta",
+            "ConversationStore",
+            "DESTRUCTIVE_METADATA_KEY",
+            "DjangoSessionConversationStore",
+            "GrantedApprovals",
+            "IdentifierTooLongError",
+            "LoggingAuditLogger",
+            "LoopDetectionConfig",
+            "ModelAttachmentStore",
+            "ModelConversationStore",
+            "NullAttachmentStore",
+            "NullAuditLogger",
+            "NullConversationStore",
+            "OpenedAttachment",
+            "ResumableRunStore",
+            "ReviewedApprovals",
+            "RunNotParkedError",
+            "ScopedConversationStore",
+            "ToolBinding",
+            "ToolCategory",
+            "ToolFailureConfig",
+            "ToolFailurePolicy",
+            "ToolGuard",
+            "ToolGuardConfig",
+            "ToolRegistry",
+            "ToolSpec",
+            "X_CATEGORY_KEY",
+            "X_CONFIRM_KEY",
+            "X_DESTRUCTIVE_KEY",
+            "X_SUMMARY_KEY",
+            "build_agent",
+            "build_input_schema",
+            "build_run_waiting",
+            "build_tool_catalog",
+            "preflight_identifiers",
+            "tool",
+        ],
+    ),
+]
+
+# Names django-ag-ui imports from the root of a package that re-exports them.
+PACKAGE_ROOT_PATHS = [
+    (
+        "django_spec_agents.connectors",
+        [
+            "AbstractConnector",
+            "ApprovedTool",
+            "AuthorizationFlow",
+            "ConnectorLimits",
+            "ConnectorNotConnectedError",
+            "ConnectorPolicy",
+            "ConnectorToolset",
+            "ConnectorUrlRefusedError",
+            "ConnectorViewRefusedError",
+            "Credential",
+            "CredentialStore",
+            "TokenPair",
+            "UrlPolicy",
+            "connector_credential",
+            "connector_http_client",
+            "connector_server_toolset",
+            "connector_toolsets",
+            "connector_view_toolset",
+            "credential_user",
+            "delete_connector",
+            "list_connector_tools",
+            "snapshot_tool",
+        ],
+    ),
+    (
+        "django_spec_agents.guides",
+        ["DEFAULT_GUIDE_BUDGET", "Guide", "Guides", "WithheldReason", "check_guides"],
+    ),
+    (
+        "django_spec_agents.routines",
+        [
+            "AbstractRoutine",
+            "InvalidRoutineError",
+            "MAX_ROUTINES_PER_USER",
+            "PreapprovedTool",
+            "ROUTINE_AUTHORING_TOOLS",
+            "RoutineDraft",
+            "RoutinePolicy",
+            "RoutineSweep",
+            "create_routine",
+            "list_routines",
+            "parse_schedule",
+            "pause_routine",
+            "pin_preapproved_tools",
+            "update_routine",
+        ],
+    ),
+    (
+        "django_spec_agents.skills",
+        [
+            "AbstractSkill",
+            "InvalidSkillError",
+            "ReservedSkillNames",
+            "SkillDraft",
+            "SkillLimitError",
+            "SkillPolicy",
+            "SkillWriteRefusedError",
+            "StoredSkills",
+            "create_skill",
+            "disable_skill",
+            "enable_skill",
+            "list_visible_skills",
+            "update_skill",
+        ],
+    ),
+    ("django_spec_agents.spec_tools", ["AgentConventions", "SpecCapability", "SpecToolset"]),
+]
+
+# Every other public path django-ag-ui imports; private names (a leading underscore) are left out.
+LEAF_PATHS_OF_SUBPACKAGES = [
+    ("django_spec_agents.child_sessions.child_lineage_for", ["child_lineage_for"]),
+    ("django_spec_agents.child_sessions.child_sessions_toolset", ["ChildSessionsToolset"]),
+    ("django_spec_agents.child_sessions.report_frame", ["report_frame"]),
+    ("django_spec_agents.child_sessions.types.child_session", ["ChildSession"]),
+    ("django_spec_agents.child_sessions.types.child_session_index", ["ChildSessionIndex"]),
+    ("django_spec_agents.child_sessions.types.child_session_limits", ["ChildSessionLimits"]),
+    ("django_spec_agents.child_sessions.types.child_session_spend", ["ChildSessionSpend"]),
+    ("django_spec_agents.child_sessions.types.inbound_kind", ["InboundKind"]),
+    ("django_spec_agents.child_sessions.types.inbound_queue", ["InboundQueue"]),
+    ("django_spec_agents.child_sessions.types.message_origin", ["MessageOrigin"]),
+    ("django_spec_agents.child_sessions.types.message_origin_key", ["MESSAGE_ORIGIN_KEY"]),
+    ("django_spec_agents.child_sessions.types.message_task_key", ["MESSAGE_TASK_KEY"]),
+    ("django_spec_agents.child_sessions.wake_thread", ["wake_thread"]),
+    ("django_spec_agents.child_sessions.waking_inbound_queue", ["WakingInboundQueue"]),
+    ("django_spec_agents.contrib.store.default_child_session_index", ["DefaultChildSessionIndex"]),
+    ("django_spec_agents.contrib.store.default_inbound_queue", ["DefaultInboundQueue"]),
+    ("django_spec_agents.contrib.store.default_run_store", ["DefaultRunStore"]),
+    (
+        "django_spec_agents.contrib.store.models",
+        ["StoredRunEvent", "StoredRunLog", "StoredThreadRun"],
+    ),
+    ("django_spec_agents.headless.types.firing_queue", ["FiringQueue"]),
+    ("django_spec_agents.headless.types.firing_state", ["FiringState"]),
+    ("django_spec_agents.headless.types.headless_firing", ["HeadlessFiring"]),
+    ("django_spec_agents.headless.types.headless_runner", ["HeadlessRunner"]),
+    ("django_spec_agents.headless.types.headless_start", ["HeadlessStart"]),
+    ("django_spec_agents.headless.types.run_stop", ["RunStop"]),
+    ("django_spec_agents.persistence.run_id_reused_error", ["RunIdReusedError"]),
+    ("django_spec_agents.persistence.scoped_conversation_store", ["ScopedConversationStore"]),
+    ("django_spec_agents.persistence.types.child_lineage_record", ["ChildLineageRecord"]),
+    ("django_spec_agents.persistence.types.run_claim", ["RunClaim"]),
+    ("django_spec_agents.persistence.types.run_log_entry", ["RunLogEntry"]),
+    ("django_spec_agents.persistence.types.run_outcome", ["RunOutcome"]),
+    ("django_spec_agents.persistence.types.run_store", ["RunStore"]),
+    ("django_spec_agents.persistence.types.run_waiting", ["RunWaiting"]),
+    ("django_spec_agents.persistence.types.thread_ref", ["ThreadRef"]),
+    ("django_spec_agents.persistence.types.thread_run_state", ["ThreadRunState"]),
+    ("django_spec_agents.persistence.types.thread_run_status", ["ThreadRunStatus"]),
+    (
+        "django_spec_agents.persistence.types.unlinkable_conversation_store",
+        ["UnlinkableConversationStore"],
+    ),
+    ("django_spec_agents.persistence.types.watchable_run_store", ["WatchableRunStore"]),
+    ("django_spec_agents.skills.types.create_skill_name", ["CREATE_SKILL_NAME"]),
+    ("django_spec_agents.spec_tools.spec_toolset", ["UndescribedToolWarning"]),
+    ("django_spec_agents.types.connector_metadata_key", ["CONNECTOR_METADATA_KEY"]),
+]
+
+# Modules and names django-ag-ui reaches by string: import_module and monkeypatch targets.
+PATCH_TARGETS = [
+    ("django_spec_agents.connectors.connector_toolsets", ["server_toolset_and_client"]),
+    ("django_spec_agents.connectors.utils", ["connector_http_client"]),
+    ("django_spec_agents.skills.utils", ["MAX_VISIBLE_SKILLS"]),
+]
+
+PATHS = (
+    NOT_AT_THE_ROOT
+    + LEAF_PATHS_OF_ROOT_NAMES
+    + WIDGETS_PATHS
+    + ROOT_PATHS
+    + PACKAGE_ROOT_PATHS
+    + LEAF_PATHS_OF_SUBPACKAGES
+    + PATCH_TARGETS
+)
 
 
 @pytest.mark.parametrize(
