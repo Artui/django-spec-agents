@@ -290,15 +290,24 @@ and tool-guard capabilities use. Nothing here wraps or re-implements them; you
 construct one and hand it to `AgentConfig`:
 
 ```python
-from pydantic_ai_harness.compaction import SlidingWindow
+from pydantic_ai.capabilities import CompactionThreshold
+from pydantic_ai_harness.compaction import SlidingWindowCompaction
 
-config = AgentConfig(model=..., capabilities=[SlidingWindow(max_messages=80)])
+config = AgentConfig(
+    model=...,
+    capabilities=[CompactionThreshold(fraction=0.8), SlidingWindowCompaction(keep_messages=40)],
+)
 agent = build_agent(registry, config)
 ```
 
 That is the whole integration. `capabilities` takes live instances (never dotted
 paths), so a harness capability, a first-party one, and your own all compose the
 same way, and pydantic-ai orders them by their own `get_ordering()`.
+
+The examples on this page need `pydantic-ai-harness` **0.81 or newer**, the first
+release whose compaction strategies leave the trigger to `CompactionThreshold`. On
+0.80 or older, a strategy takes its own trigger (`max_messages`, `max_tokens` or
+`max_fraction`) and there is no threshold to add.
 
 !!! warning "Version-sensitive"
     `pydantic-ai-harness` is 0.x and its minors may break, the `StepStore`
@@ -324,25 +333,76 @@ same way, and pydantic-ai orders them by their own `get_ordering()`.
 ### Long runs: compaction
 
 A tool-heavy run grows its message history until it crowds the context window.
-The `compaction` module trims it, and the choice is mostly about cost:
+The `compaction` module trims it. Two capabilities share the work. A strategy
+alone compacts only when a request overflows the window, then retries:
+
+- **`CompactionThreshold`** (from `pydantic_ai.capabilities`) decides *when*. It asks
+  for a compaction once the history passes a share of the model's context window
+  (`fraction=`) or a number of tokens (`tokens=`). With neither, the fraction is
+  `0.85`. Pydantic AI has no message-count trigger, so there is no `max_messages`.
+- **A strategy** from `pydantic_ai_harness.compaction` decides *how*. The choice is
+  mostly about cost:
 
 | Strategy | Cost | What it does |
 | --- | --- | --- |
-| `SlidingWindow(max_messages=80, keep_messages=40)` | free | Drops the oldest messages once a threshold is crossed, preserving tool-call / tool-return pairs. No model calls. |
-| `ClearToolResults(max_messages=60, keep_pairs=3)` | free | Keeps the conversation shape but blanks old tool *results*, which are usually the bulk of the tokens. |
-| `SummarizingCompaction(max_messages=60, keep_messages=20)` | **a model call** | Replaces the trimmed span with an LLM-written summary, so older context survives in compressed form. |
-| `TieredCompaction(tiers=[...], target_tokens=…)` | varies | Applies cheaper strategies first, escalating only if still over target. |
+| `SlidingWindowCompaction(keep_messages=40)` | free | Leaves out the oldest messages and keeps the newest 40, with the first user message. A tool-call and its tool-return stay together. A note says how many were left out. No model calls. |
+| `ClearToolResults(keep_pairs=3)` | free | Keeps the conversation shape but blanks the results of all but the newest three tool calls. Old tool *results* are usually the bulk of the tokens. |
+| `SummarizingCompaction(keep_messages=20)` | **a model call** | Replaces the older messages with an LLM-written summary and keeps the newest 20. It summarizes with the agent's own model unless `model=` names another. |
+| `TieredCompaction(tiers=[...], target_fraction=0.5)` | varies | Runs its `tiers` in order, cheapest first, and stops once the history fits `target_fraction` of the window (or `target_tokens`). |
 
-Start with `SlidingWindow` — it is free and transparent. Reach for
+Start with `SlidingWindowCompaction`: it is free and transparent. Reach for
 `SummarizingCompaction` only when losing the old turns outright actually hurts,
-since it spends a model call on every compaction.
+since it spends a model call on every compaction. To escalate, order the tiers
+cheap to expensive:
 
-Trimming happens inside `before_model_request` and is deliberately invisible to
-the rest of the run: **nothing is emitted when a compaction fires**. A transport
-that wants to tell the user "earlier turns were condensed" has to observe it
-itself — `CompactionStrategy` is a one-method protocol
-(`compact(messages, ctx) -> messages`), so a thin wrapper that compares its input
-to its output is the seam for that.
+```python
+from pydantic_ai.capabilities import CompactionThreshold
+from pydantic_ai_harness.compaction import ClearToolResults, SummarizingCompaction, TieredCompaction
+
+config = AgentConfig(
+    model=...,
+    capabilities=[
+        CompactionThreshold(fraction=0.8),
+        TieredCompaction(
+            tiers=[ClearToolResults(), SummarizingCompaction(keep_messages=20)],
+            target_fraction=0.5,
+        ),
+    ],
+)
+agent = build_agent(registry, config)
+```
+
+A fraction needs a known context window. When the model's profile has none, the
+threshold does not compact and warns once. Set `context_window=` on the
+threshold, or use `tokens=`.
+
+A threshold with `capability=` asks only that strategy. This clears old tool
+results at 70% and leaves the summary for 90%:
+
+```python
+from pydantic_ai.capabilities import CompactionThreshold
+from pydantic_ai_harness.compaction import ClearToolResults, SummarizingCompaction
+
+clear = ClearToolResults()
+config = AgentConfig(
+    model=...,
+    capabilities=[
+        CompactionThreshold(fraction=0.7, capability=clear),
+        CompactionThreshold(fraction=0.9),
+        clear,
+        SummarizingCompaction(keep_messages=20),
+    ],
+)
+agent = build_agent(registry, config)
+```
+
+A compaction is not silent. Before a strategy runs, pydantic-ai emits a
+`CompactionStartEvent`, and after it a `CompactionEndEvent`, both from
+`pydantic_ai.messages`. Each kept compaction is also on `AgentRunResult.compactions`,
+and the history carries the strategy's note as a `CompactionPart`. A transport
+that wants to tell the user "earlier turns were condensed" reads those events.
+A custom strategy is a capability with a `compact_history(ctx, request)` hook.
+The old `CompactionStrategy` protocol is gone.
 
 ### Progressive disclosure: agent skills
 
@@ -352,40 +412,54 @@ capability: the model sees only the name and description up front, and the body
 loads into context if it selects that skill. A dozen skills therefore cost a
 dozen one-line descriptions, not a dozen instruction blocks.
 
+`Skills` reads `SKILL.md` front matter with PyYAML, which the `[harness]` extra
+does not install. Add `pip install "pydantic-ai-harness[skills]"`.
+
 ```python
+from pydantic_ai.workspaces import LocalWorkspaceBackend
 from pydantic_ai_harness.skills import Skills
 
 config = AgentConfig(
     model=...,
-    capabilities=[Skills("/srv/app/skills")],
+    capabilities=[Skills("skills", workspace=LocalWorkspaceBackend("/srv/app"))],
 )
+agent = build_agent(registry, config)
 ```
 
-`directories` takes one path or several. Discovery scans *immediate* child
-directories for a `SKILL.md`, so `/srv/app/skills/summarise/SKILL.md` registers a
-skill named `summarise` (the frontmatter `name` wins over the directory name when
-both are present).
+`Skills` reads its libraries from a workspace at the start of every run. Here
+`workspace=` names the application's own files, so `"skills"` is
+`/srv/app/skills` and the agent needs no workspace of its own. Without
+`workspace=`, the run's workspace is read, and a run that has none fails at its
+start. `directories` takes one path or several. Discovery scans *immediate*
+child directories for a `SKILL.md`, so `/srv/app/skills/summarise/SKILL.md`
+registers a skill named `summarise`. A frontmatter `name` is optional. When
+present it has to match the directory name, or the run skips that skill with a
+warning.
 
 `include` / `exclude` select by exact skill name — and are **validated against
-what was actually discovered**, so `exclude={"draft-only"}` raises `ValueError`
-when no such skill exists rather than silently excluding nothing. That is the
-behaviour you want (a typo'd name fails loudly), but it does mean a selection
-list and a skills directory have to be kept in step.
+what was actually discovered**: `exclude={"draft-only"}` fails the run when no
+such skill exists, rather than silently excluding nothing. That is the behaviour
+you want (a typo'd name fails loudly), but it does mean a selection list and a
+skills directory have to be kept in step. Pass `unknown_names="skip"` to ignore a
+name no library has.
 
-!!! note "Instructions only, in v1"
-    Upstream loads the `SKILL.md` body and nothing else — bundled scripts and
-    resources are deferred to a future sandbox integration. A skill that assumes
-    it can execute its own files will not work yet.
+!!! note "Instructions only"
+    `Skills` loads the `SKILL.md` body and nothing else, and it never runs a
+    bundled script. With `read_files=True` the model also gets a tool that reads
+    the text files in a skill it has loaded.
 
 Each skill becomes one capability whose `id` is the skill name, which is what a
-client needs to show "using skill X". Enumerate them with `skills.apply(visitor)`.
+client needs to show "using skill X". To list a library outside a run, call
+`await skills.load(backend)`: it returns a catalog of the skills found and the
+ones skipped.
 
 ### Also available
 
-`step_persistence` (used by [`DefaultStepStore`](storage.md)), `subagents`,
-`code_mode`, `overflowing_tool_output`, `guardrails`, `filesystem`, `shell` and
-`ManagedPrompt` all compose the same way. None of them need support from this
-package — if it is a pydantic-ai capability, `capabilities=[...]` takes it.
+`step_persistence` (used by [`DefaultStepStore`](storage.md)), `sub_agents`,
+`code_mode`, `tool_output_limits`, `guardrails`, `file_system`, `shell` and
+`ManagedPrompt` (the `logfire` extra) all compose the same way. None of them need
+support from this package — if it is a pydantic-ai capability, `capabilities=[...]`
+takes it.
 
 ## Name collisions
 
