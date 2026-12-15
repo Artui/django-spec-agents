@@ -119,6 +119,61 @@ WIDGETS_PATHS = [
     ("django_spec_agents.widgets.widget_write_refused_error", ["WidgetWriteRefusedError"]),
 ]
 
+# Names django-ag-ui imports from this package itself.
+ROOT_PATHS = [
+    (
+        "django_spec_agents",
+        [
+            "AgentConfig",
+            "AgentFactoryFn",
+            "ApprovalReviewerConfig",
+            "AttachmentInlineConfig",
+            "AttachmentRef",
+            "AttachmentStore",
+            "AuditCapability",
+            "AuditEvent",
+            "AuditLogger",
+            "Conversation",
+            "ConversationMeta",
+            "ConversationStore",
+            "DESTRUCTIVE_METADATA_KEY",
+            "DjangoSessionConversationStore",
+            "GrantedApprovals",
+            "IdentifierTooLongError",
+            "LoggingAuditLogger",
+            "LoopDetectionConfig",
+            "ModelAttachmentStore",
+            "ModelConversationStore",
+            "NullAttachmentStore",
+            "NullAuditLogger",
+            "NullConversationStore",
+            "OpenedAttachment",
+            "ResumableRunStore",
+            "ReviewedApprovals",
+            "RunNotParkedError",
+            "ScopedConversationStore",
+            "ToolBinding",
+            "ToolCategory",
+            "ToolFailureConfig",
+            "ToolFailurePolicy",
+            "ToolGuard",
+            "ToolGuardConfig",
+            "ToolRegistry",
+            "ToolSpec",
+            "X_CATEGORY_KEY",
+            "X_CONFIRM_KEY",
+            "X_DESTRUCTIVE_KEY",
+            "X_SUMMARY_KEY",
+            "build_agent",
+            "build_input_schema",
+            "build_run_waiting",
+            "build_tool_catalog",
+            "preflight_identifiers",
+            "tool",
+        ],
+    ),
+]
+
 # Names django-ag-ui imports from the root of a package that re-exports them.
 PACKAGE_ROOT_PATHS = [
     (
@@ -253,6 +308,7 @@ PATHS = (
     NOT_AT_THE_ROOT
     + LEAF_PATHS_OF_ROOT_NAMES
     + WIDGETS_PATHS
+    + ROOT_PATHS
     + PACKAGE_ROOT_PATHS
     + LEAF_PATHS_OF_SUBPACKAGES
     + PATCH_TARGETS
