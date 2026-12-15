@@ -12,17 +12,23 @@ from pydantic_ai.models.function import AgentInfo, DeltaToolCall, FunctionModel
 from pydantic_ai.ui.ag_ui import AGUIAdapter
 
 
-def enqueued_activities(*deliveries: Sequence[Any]) -> list[dict[str, Any]]:
+def enqueued_activities(
+    *deliveries: Sequence[Any], preserve_file_data: bool = False
+) -> list[dict[str, Any]]:
     """The stored form of what the AG-UI adapter emits for each ``ctx.enqueue(*delivery)``."""
-    return asyncio.run(_emit(deliveries))
+    return asyncio.run(_emit(deliveries, preserve_file_data))
 
 
-def replayed(messages: list[Any]) -> list[ModelMessage]:
+def replayed(messages: list[Any], *, preserve_file_data: bool = False) -> list[ModelMessage]:
     """What pydantic-ai's AG-UI adapter loads back from stored ``messages``."""
-    return AGUIAdapter.load_messages(TypeAdapter(list[Message]).validate_python(messages))
+    return AGUIAdapter.load_messages(
+        TypeAdapter(list[Message]).validate_python(messages), preserve_file_data=preserve_file_data
+    )
 
 
-async def _emit(deliveries: Sequence[Sequence[Any]]) -> list[dict[str, Any]]:
+async def _emit(
+    deliveries: Sequence[Sequence[Any]], preserve_file_data: bool
+) -> list[dict[str, Any]]:
     calls = 0
 
     async def stream(_: list[ModelMessage], __: AgentInfo) -> Any:
@@ -51,7 +57,9 @@ async def _emit(deliveries: Sequence[Sequence[Any]]) -> list[dict[str, Any]]:
         forwarded_props={},
     )
     activities: list[dict[str, Any]] = []
-    async for event in AGUIAdapter(agent=agent, run_input=run_input).run_stream():
+    async for event in AGUIAdapter(
+        agent=agent, run_input=run_input, preserve_file_data=preserve_file_data
+    ).run_stream():
         if event.type == EventType.ACTIVITY_SNAPSHOT:
             activity = ActivityMessage(
                 id=event.message_id, activity_type=event.activity_type, content=event.content

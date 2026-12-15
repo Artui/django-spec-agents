@@ -497,7 +497,7 @@ scheduled for you:
 | --- | --- |
 | `agent_store_backfill_hashes` | Hash attachments stored before the `sha256` column existed, so they can take part in deduplication. A missing blob is a reported skip, not a failure. |
 | `agent_store_prune_attachments` | Delete unreferenced attachments older than `--older-than` (default `24h`). |
-| `agent_store_strip_inline_bytes` | Rewrite stored conversations to drop inlined base64 file content. |
+| `agent_store_strip_inline_bytes` | Rewrite stored conversations to drop inlined base64 file content. `--include-preserved` also strips the files the AG-UI adapter was asked to keep; see [Files the project asked to keep](#files-the-project-asked-to-keep). |
 | `agent_store_purge_memory` | Erase every stored memory file for one owner. |
 | `agent_store_prune_snapshots` | Delete the step snapshots no resume or fork can read any more; see [Only the newest snapshot is kept](#only-the-newest-snapshot-is-kept). |
 | `agent_store_prune_run_logs` | Delete the event logs of runs that ended over `--older-than` ago (default `24h`), never a live run's; see [Run status and event logs](#run-status-and-event-logs). |
@@ -542,6 +542,40 @@ every other activity type. A delivered message that was only a file stays with a
 `content`, as a top-level message does, so the activity is never deleted and the thread still
 loads and replays. After upgrading from a version that did not look there, run the command again
 to reclaim what it left.
+
+#### Files the project asked to keep
+
+pydantic-ai's AG-UI adapter can keep the files a thread holds (`preserve_file_data`). It writes
+each one as its own activity message, of type `pydantic_ai_file`, whose `url` is a base64
+`data:` URL. By default the command leaves those alone, because the project asked to keep
+them. It prints how many it left:
+
+```text
+Rewrote 0 conversation(s), reclaiming 0 byte(s).
+Left 2 preserved file(s) in place, because the project asked to keep them; --include-preserved strips them.
+```
+
+The second line appears only when there are such files. To strip them as well, add the option.
+Run it with `--dry-run` first, as above:
+
+```bash
+python manage.py agent_store_strip_inline_bytes --include-preserved --dry-run
+python manage.py agent_store_strip_inline_bytes --include-preserved
+```
+
+The activity stays in its place, as a record. It keeps its `id` and its fields, except that its
+type changes from `pydantic_ai_file` to `django_spec_agents_stripped_file` and its `url` key is
+removed, so the bytes are gone. The adapter does not know the new type, so it loads nothing
+of the file. The model no longer sees it, and the thread opens and replays without it. A
+frontend that draws `pydantic_ai_file` stops drawing it. The row is never deleted. A file
+given by an `http(s)` URL holds no bytes and is never touched, and a second run finds
+nothing. The option reaches a preserved file inside a `ctx.enqueue` activity too.
+
+Stripped bytes cannot come back from the thread. Keep a backup if you may need the files.
+
+A host built on `django-ag-ui` gets the switch that creates these files only in
+`django-ag-ui` 0.112.0, which is not released yet. Until then a project that builds its own
+adapter with `preserve_file_data` is the only one with such rows.
 
 ## Step persistence
 
