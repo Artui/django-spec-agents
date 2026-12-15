@@ -191,7 +191,8 @@ value. If you store widgets another way, `uncovered_pointers(data, pointers)` li
 
 ## Replaying one call
 
-`replay_tool_call` makes one saved call with the viewer's own permissions and no model.
+`replay_tool_call` makes one saved call with the viewer's own permissions, unless a capability's
+wrapper hands the tool another user, and no model.
 The toolset is found by its id among those you pass, with every wrapper around it, such as
 a filter, a prefix or an approval, still in force.
 
@@ -292,7 +293,8 @@ viewer.
 These checks hold for calls that go through the toolset the wrapper was given. They cannot see a
 wrapper that takes the innermost toolset out of it, with `toolset.apply(...)`, and calls a tool on
 that directly. Such a call runs, a write on a refresh included, even where the answer is
-`refused`. Call the toolset you were given.
+`refused`. Nor can they see one that edits the host's own tools in place, which changes them for
+every later call and run as well. Call the toolset you were given, and leave its tools as they are.
 
 What a call gets from `before_tool_execute`:
 
