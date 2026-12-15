@@ -12,6 +12,7 @@ from pydantic_ai.toolsets import AbstractToolset
 from django_spec_agents.widgets.replay_tool_call import Definitions, _holding
 from django_spec_agents.widgets.unrun_context import unrun_context
 from django_spec_agents.widgets.unrun_hooks import UnrunHooks
+from django_spec_agents.widgets.unrun_toolset import UnrunToolset
 
 logger = logging.getLogger(__name__)
 _TOOLSET_SECONDS = 10.0
@@ -58,13 +59,9 @@ async def _listed(
             found = _holding(toolsets, toolset_id)
             if found is not None:
                 hooks = await UnrunHooks.of(capabilities, ctx)
-                async with await found.for_run(ctx) as entered:
-                    tools = await (await entered.for_run_step(ctx)).get_tools(ctx)
-                    prepared = await hooks.prepared(tools, ctx)
-                    listed = {
-                        name: (tools[name].tool_def, prepared[name]) if name in prepared else None
-                        for name in names & tools.keys()
-                    }
+                async with UnrunToolset(found, hooks, ctx) as toolset:
+                    own = await toolset.listed()
+                    listed = {name: toolset.definitions(name) for name in names & own.keys()}
     except Exception:
         logger.warning("Toolset %r could not list its tools", toolset_id, exc_info=True)
     return listed

@@ -162,7 +162,7 @@ def _prompt(operations: Sequence[dict[str, Any]], tools: _Offered) -> str:
                 "parameters": tool.parameters_json_schema,
             }
         )
-        for name, (_, (_, tool)) in tools.items()
+        for name, (_, (*_, tool)) in tools.items()
     )
     return f"The components, one a line:\n{components}\n\nThe tools, one a line:\n{listed}"
 

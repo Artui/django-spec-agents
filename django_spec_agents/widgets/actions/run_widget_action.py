@@ -143,7 +143,7 @@ def _planned(
     """The tool and this click's arguments, or why there is no call to ask about."""
     if found.definitions is None:
         return found
-    declared, tool = found.definitions
+    declared, *_, tool = found.definitions
     for definition in found.definitions:
         if fault := binding_fault(binding, definition, shared=shared):
             return _Outcome(ReplayStatus.UNAVAILABLE, detail=fault, tool_def=declared)
