@@ -38,7 +38,7 @@ class UnrunToolset:
             try:
                 await self._met.close(type(error), error, error.__traceback__)
             except Exception:
-                logger.warning("Closing a toolset after it failed to open failed", exc_info=True)
+                logger.warning("Could not close a toolset after it failed to open", exc_info=True)
             raise
         return self
 
@@ -52,7 +52,7 @@ class UnrunToolset:
         except Exception:
             if error[0] is None:
                 raise
-            logger.warning("Closing a toolset after the call failed failed", exc_info=True)
+            logger.warning("Could not close a toolset after the call failed", exc_info=True)
 
     @property
     def source(self) -> AbstractToolset[Any] | None:
