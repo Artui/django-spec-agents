@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import logging
 from collections.abc import Callable, Mapping
 from dataclasses import dataclass, field, replace
 from typing import Any, Self, cast
@@ -11,6 +12,8 @@ from pydantic_ai.toolsets import AbstractToolset, ToolsetTool, WrapperToolset
 
 from django_spec_agents.widgets.unrun_hooks import UnrunHooks
 from django_spec_agents.widgets.utils import own_copy
+
+logger = logging.getLogger(__name__)
 
 
 class UnrunToolset:
@@ -32,15 +35,24 @@ class UnrunToolset:
         try:
             await self._outer.__aenter__()
         except BaseException as error:
-            await self._met.close(type(error), error, error.__traceback__)
+            try:
+                await self._met.close(type(error), error, error.__traceback__)
+            except Exception:
+                logger.warning("Closing a toolset after it failed to open failed", exc_info=True)
             raise
         return self
 
-    async def __aexit__(self, *error: Any) -> bool | None:
+    async def __aexit__(self, *error: Any) -> None:
+        """Exits every toolset; one that fails never hides the error that ended the call."""
         try:
-            return await self._outer.__aexit__(*error)
-        finally:
-            await self._met.close(*error)
+            try:
+                await self._outer.__aexit__(*error)
+            finally:
+                await self._met.close(*error)
+        except Exception:
+            if error[0] is None:
+                raise
+            logger.warning("Closing a toolset after the call failed failed", exc_info=True)
 
     @property
     def source(self) -> AbstractToolset[Any] | None:

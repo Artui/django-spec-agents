@@ -38,7 +38,7 @@ class _Counted(WrapperToolset[Any]):
         self.log.append((self.name, "exit", error[0]))
         if self.fails == "exit":
             raise RuntimeError(self.name)
-        return None
+        return True if self.fails == "swallow" else None
 
 
 @dataclass
@@ -249,3 +249,127 @@ async def test_a_wrapper_that_enters_or_exits_twice_leaves_the_count_even(
     entered, exited = HOST
     times = 2 if again == "enter" else 1
     assert (result.status, scene.log) == ("ok", [entered] * times + [exited] * times)
+
+
+class _Silent(WrapperToolset[Any]):
+    """Enters what it wraps twice and never exits it."""
+
+    async def __aenter__(self) -> Any:
+        await super().__aenter__()
+        return await super().__aenter__()
+
+    async def __aexit__(self, *error: Any) -> bool | None:
+        return None
+
+
+class _Swallows(WrapperToolset[Any]):
+    """Exits what it wraps and answers that it handled the error."""
+
+    async def __aexit__(self, *error: Any) -> bool | None:
+        await super().__aexit__(*error)
+        return True
+
+
+def _raises(error: BaseException) -> Callable[[Any], None]:
+    def act(wrapper: Any) -> None:
+        raise error
+
+    return act
+
+
+@pytest.mark.parametrize("fails", ["", "exit"])
+@pytest.mark.parametrize("error", [PermissionDenied("no"), asyncio.CancelledError()])
+async def test_the_error_that_ended_the_opening_survives_a_close_that_fails(
+    error: BaseException, fails: str, caplog: pytest.LogCaptureFixture
+) -> None:
+    scene = _Scene()
+    act = _raises(error)
+
+    def wrap(toolset: Any) -> Any:
+        return _Acts(toolset, "entered", act)
+
+    if isinstance(error, PermissionDenied):
+        result, detail = await scene.replay(wrap, fails=fails)
+        assert (result.status, detail) == (ReplayStatus.REFUSED, "refused: PermissionDenied: no")
+    else:
+        with pytest.raises(asyncio.CancelledError):
+            await scene.replay(wrap, fails=fails)
+
+    assert scene.log == [("host", "enter", None), ("host", "exit", type(error))]
+    assert ("after it failed to open" in caplog.text) == (fails == "exit")
+
+
+@pytest.mark.parametrize("how", ["", "given", "inside"])
+async def test_a_cancelled_call_stays_cancelled_when_the_hosts_exit_fails(
+    how: str, caplog: pytest.LogCaptureFixture
+) -> None:
+    scene = _Scene()
+
+    def act(wrapper: Any) -> None:
+        if how:
+            _swap(how, FunctionToolset())(wrapper)
+        raise asyncio.CancelledError
+
+    with pytest.raises(asyncio.CancelledError):
+        await scene.replay(lambda toolset: _Acts(toolset, "call_tool", act), fails="exit")
+
+    assert scene.log == [("host", "enter", None), ("host", "exit", asyncio.CancelledError)]
+    assert "after the call failed" in caplog.text
+
+
+@pytest.mark.parametrize("swallows", ["host", "wrapper"])
+async def test_an_exit_that_answers_true_does_not_suppress_a_cancelled_call(swallows: str) -> None:
+    scene = _Scene()
+
+    def act(wrapper: Any) -> None:
+        raise asyncio.CancelledError
+
+    def wrap(toolset: Any) -> Any:
+        wrapped = _Acts(toolset, "call_tool", act)
+        return _Swallows(wrapped) if swallows == "wrapper" else wrapped
+
+    with pytest.raises(BaseException) as raised:  # noqa: B017, PT011
+        await scene.replay(wrap, fails="swallow" if swallows == "host" else "")
+
+    assert raised.type is asyncio.CancelledError
+
+
+async def test_both_entries_of_a_toolset_a_wrapper_never_exits_are_exited_though_one_fails() -> (
+    None
+):
+    scene = _Scene()
+
+    result, _ = await scene.replay(_Silent, fails="exit")
+
+    assert (result.status, scene.log) == ("ok", [*HOST[:1] * 2, *HOST[1:] * 2])
+
+
+async def test_a_wrapper_that_exits_twice_over_a_toolset_that_closes_fine_logs_nothing(
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    scene = _Scene()
+
+    def wrap(toolset: Any) -> Any:
+        wrapper = _Twice(toolset)
+        wrapper.again = "exit"
+        return wrapper
+
+    result, _ = await scene.replay(wrap)
+
+    assert (result.status, scene.log, caplog.text) == ("ok", HOST, "")
+
+
+async def test_the_wrappers_are_told_what_the_hosts_exit_answered() -> None:
+    scene = _Scene()
+    answers: list[Any] = []
+
+    class Asks(WrapperToolset[Any]):
+        """Notes what exiting what it wraps answered."""
+
+        async def __aexit__(self, *error: Any) -> bool | None:
+            answers.append(await super().__aexit__(*error))
+            return None
+
+    await scene.replay(Asks, fails="swallow")
+
+    assert answers == [True]
