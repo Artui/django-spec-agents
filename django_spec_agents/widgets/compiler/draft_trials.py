@@ -50,6 +50,7 @@ class DraftTrials:
         blank: Recipe,
         deadline: float,
         allowed: int,
+        call_limit: int,
     ) -> None:
         self.best = blank
         self.status = CompileStatus.DRAFTS_SPENT
@@ -59,6 +60,7 @@ class DraftTrials:
         self._blank = blank
         self._deadline = deadline
         self._allowed = allowed
+        self._call_limit = call_limit
         self._at = evidence.rendered_at or datetime.datetime.now(datetime.UTC)
         self._tried_at_step = 0
 
@@ -67,7 +69,9 @@ class DraftTrials:
         if ctx.run_step == self._tried_at_step:
             raise ModelRetry("Send one draft at a time. Only your first was tried.")
         self._tried_at_step = ctx.run_step
-        recipe, faults = assemble_recipe(draft, self._blank, self._evidence, self._data)
+        recipe, faults = assemble_recipe(
+            draft, self._blank, self._evidence, self._data, call_limit=self._call_limit
+        )
         thread = ThreadPoolExecutor(1)
         try:
             judging = asyncio.get_running_loop().run_in_executor(thread, self._judge, recipe)
@@ -87,9 +91,10 @@ class DraftTrials:
     def _merged(self, proven: Recipe) -> Recipe:
         """What this draft proved with the earlier paths it does not overlap; the larger leads."""
         order = [call.id for call in self._evidence.calls]
+        kept, other = proven, self.best
         if self._covered(proven) < self._covered(self.best):
-            return merge_recipes(self.best, proven, order)
-        return merge_recipes(proven, self.best, order)
+            kept, other = self.best, proven
+        return merge_recipes(kept, other, order, call_limit=self._call_limit)
 
     def _covered(self, recipe: Recipe) -> int:
         """How many of the data's values the recipe's paths fill."""

@@ -474,7 +474,7 @@ recipe with no model.
 | --- | --- |
 | `timezone` | the zone every parameter is dated in, so each viewer sees the same window |
 | `parameters` | values computed at each refresh: `today`, `now`, `week_start`, `week_end`, `month_start`, `month_end`, or `days_ago` with `n` |
-| `calls` | at most 8 tool calls; `argumentParameters` puts a parameter at a JSON Pointer inside the arguments; `side` is `server`, or `client` for a tool the browser runs |
+| `calls` | at most 50 tool calls, and 8 unless you raised [`call_limit`](#how-many-calls-a-widget-may-make); `argumentParameters` puts a parameter at a JSON Pointer inside the arguments; `side` is `server`, or `client` for a tool the browser runs |
 | `paths` | at most 32 JSON Pointers into the widget's data, each with the calls it reads and its expression, at most 4,096 characters |
 | `frozen` | pointers that keep the value saved with the widget |
 
@@ -552,6 +552,12 @@ child therefore costs only its own path and those after it, which answer `not_ru
 The 2 s cover the whole recipe, not one path. That is ample for sums and filters. But 32
 paths that each call a function on every one of 10,000 rows can run out: do the work once,
 in a tool, and let the recipe pick from its answer.
+
+A stored recipe holds at most 50 calls (`MAX_CALL_LIMIT`), and no setting changes that. Fifty
+calls share the limits above: 1 MB for all the results together, so about 20 KB for each call,
+64 KB for one answer, and 5 s. The calls themselves are made before `evaluate`, outside its 5 s.
+How many calls a new recipe may have is the `call_limit` of
+[`compile_recipe`](#how-many-calls-a-widget-may-make).
 
 The child has an empty environment and no access to your settings. Where it cannot start,
 every path answers `unavailable`, and nothing is evaluated in your process instead.
@@ -647,10 +653,10 @@ async def save(
 It works in four steps:
 
 1. **It picks the calls.** Every call that succeeded in the turn that drew the widget, and
-   calls of the two turns before it whose results show in the data: 20 calls and 200 KB at
-   most, the nearest first. A call that a refresh would refuse is left out. Tool names must
-   match exactly, so a connector renamed since the chat is left out. `client_tools`
-   names the tools of the browser that may run in a refresh.
+   calls of the two turns before it whose results show in the data: 20 calls, or `call_limit`
+   if that is more, and 200 KB at most, the nearest first. A call that a refresh would
+   refuse is left out. Tool names must match exactly, so a connector renamed since the chat
+   is left out. `client_tools` names the tools of the browser that may run in a refresh.
 2. **The model writes a draft.** It names calls by a short id and never a tool or an
    argument, so a tool result with instructions in it cannot add a call to the recipe.
 3. **The server runs the draft** on the results the chat stored, at the time of the chat. A
@@ -703,3 +709,40 @@ the recipe is full, or the two drafts give one parameter or argument different m
   many paths are bound and frozen, not which, and holds no data.
 - **A failure of the model never raises.** The log names the error and where it was raised,
   but not its message, which may quote the chat. An unknown `timezone` raises `ValueError`.
+
+### How many calls a widget may make
+
+A recipe makes at most 8 different calls by default (`DEFAULT_CALL_LIMIT`). A path that needs a
+ninth is frozen, so a widget fed by more calls keeps part of its data as it was saved. Pass
+`call_limit` to allow more, from 1 to 50 (`MAX_CALL_LIMIT`). Any other number raises `ValueError`.
+Both names can be imported, so that a host can check its own setting at startup:
+
+```python
+from django_spec_agents.widgets.recipe.types.default_call_limit import DEFAULT_CALL_LIMIT
+from django_spec_agents.widgets.recipe.types.max_call_limit import MAX_CALL_LIMIT
+
+
+def checked_call_limit(limit: int = DEFAULT_CALL_LIMIT) -> int:
+    if not 1 <= limit <= MAX_CALL_LIMIT:
+        raise ValueError(f"The call limit must be from 1 to {MAX_CALL_LIMIT}.")
+    return limit
+```
+
+Before you raise it:
+
+- **Each refresh costs more, for each viewer.** django-ag-ui makes a widget's calls one after
+  another, on every refresh and for every person who looks at it. Fifty calls of 50 ms each take
+  over 2.5 seconds before anything is computed.
+- **It does not let a widget look up each new row.** The calls are fixed when the widget is saved.
+  A widget that made one call for each of 12 orders asks about the same 12 orders for ever, and a
+  13th order gets no call. Give the model a tool that returns the list with its details instead:
+  that is one call, and it follows the data.
+- **200 KB of results still bounds a compile.** The model sees only the calls whose results fit in
+  it together. With a limit of 50, all 50 fit only if their results average 4 KB or less. A call
+  that does not fit cannot be in the recipe, and the paths that need it are frozen.
+- **An older release cannot read the recipe.** Before 0.49.0, `parse_recipe` raises `invalid` for a
+  recipe of more than 8 calls. Upgrade every process that refreshes widgets before you raise the
+  limit, and expect those widgets to stop refreshing if you go back.
+
+Lowering the limit changes new compiles only. A recipe saved under a higher one is still read, and
+still makes all its calls, until the widget is saved again.

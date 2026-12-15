@@ -9,7 +9,7 @@ from typing import Any
 
 import pytest
 from pydantic_ai.exceptions import ModelHTTPError, UnexpectedModelBehavior
-from pydantic_ai.messages import ModelMessagesTypeAdapter
+from pydantic_ai.messages import ModelMessage, ModelMessagesTypeAdapter
 
 from django_spec_agents import AgentDeps
 from django_spec_agents.widgets.compiler import CompiledRecipe, CompileStatus, compile_recipe
@@ -310,6 +310,79 @@ async def test_a_list_is_bound_through_its_items() -> None:
 async def test_an_unknown_timezone_is_the_callers_mistake() -> None:
     with pytest.raises(ValueError, match="unknown timezone"):
         await _compile(Writer(), timezone="Mars/Olympus")
+
+
+def _many(count: int) -> tuple[list[ModelMessage], dict[str, Any], dict[str, Any]]:
+    """A chat of `count` calls, data with one value of each, and a draft that binds them all."""
+    ids = range(1, count + 1)
+    made = [called("list_orders", [{"total": 1000 + n}], {"shop": n}) for n in ids]
+    paths = {f"/t{n}": (f"$sum([calls.c{n}.total])", [f"c{n}"]) for n in ids}
+    return chat(user("Every shop?"), *made), {f"t{n}": 1000 + n for n in ids}, draft(paths)
+
+
+async def test_a_higher_limit_binds_a_widget_fed_by_twelve_calls() -> None:
+    messages, data, whole = _many(12)
+    writer = Writer(whole)
+
+    compiled = await _compile(writer, data, messages, call_limit=12)
+
+    assert (compiled.status, compiled.frozen) == (CompileStatus.COMPLETE, [])
+    assert compiled.bound == [f"/t{n}" for n in range(1, 13)]
+    assert len(compiled.recipe.calls) == 12
+    assert writer.info is not None
+    assert "12 different calls" in (writer.info.instructions or "")
+
+
+async def test_by_default_a_widget_fed_by_twelve_calls_binds_eight() -> None:
+    messages, data, whole = _many(12)
+    writer = Writer(whole, whole, whole)
+
+    compiled = await _compile(writer, data, messages)
+
+    assert [call.id for call in compiled.recipe.calls] == [f"c{n}" for n in range(1, 9)]
+    assert sorted(compiled.frozen) == ["/t10", "/t11", "/t12", "/t9"]
+    assert "/t9: the draft reads over 8 calls with it" in writer.told(1)
+    assert writer.info is not None
+    assert " 8 different calls" in (writer.info.instructions or "")
+
+
+async def test_a_recipe_of_twelve_calls_is_read_whatever_the_limit_is_now() -> None:
+    messages, data, whole = _many(12)
+    compiled = await _compile(Writer(whole), data, messages, call_limit=12)
+
+    stored = parse_recipe(json.loads(json.dumps(dump_recipe(compiled.recipe))))
+
+    results = {f"c{n}": [{"total": n}] for n in range(1, 13)}
+    answers = EVALUATOR.evaluate(stored, results, at=RENDERED)
+    assert [outcome.value for outcome in answers.values()] == [*range(1, 13)]
+
+
+@pytest.mark.parametrize(("limit", "shown"), [(8, 20), (20, 20), (21, 21), (50, 25)])
+async def test_a_limit_above_twenty_shows_the_model_as_many_calls(limit: int, shown: int) -> None:
+    messages, data, _ = _many(25)
+    writer = Writer(draft({}))
+
+    await _compile(writer, data, messages, call_limit=limit)
+
+    assert writer.told(0).count('"tool":"list_orders"') == shown
+
+
+@pytest.mark.parametrize("limit", [-1, 0, 51])
+async def test_a_limit_no_recipe_can_have_is_the_callers_mistake(limit: int) -> None:
+    audit = CapturingAuditLogger()
+
+    with pytest.raises(ValueError, match=f"call_limit must be from 1 to 50, not {limit}"):
+        await _compile(Writer(), call_limit=limit, audit_logger=audit)
+
+    assert audit.events == []
+
+
+async def test_a_limit_of_one_is_the_least() -> None:
+    messages, data, whole = _many(2)
+
+    compiled = await _compile(Writer(whole, whole, whole), data, messages, call_limit=1)
+
+    assert (compiled.bound, compiled.frozen) == (["/t1"], ["/t2"])
 
 
 async def test_where_no_child_can_start_the_compile_stops_at_once() -> None:

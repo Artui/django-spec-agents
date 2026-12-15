@@ -53,7 +53,13 @@ class _Trials(DraftTrials):
             evaluator or RecipeEvaluator(),
             evidence,
             options.pop("data", DATA),
-            **{"blank": recipe_of({}, []), "deadline": float("inf"), "allowed": 3, **options},
+            **{
+                "blank": recipe_of({}, []),
+                "deadline": float("inf"),
+                "allowed": 3,
+                "call_limit": 8,
+                **options,
+            },
         )
         self.step = 0
 
@@ -588,11 +594,13 @@ async def test_a_path_whose_lift_of_an_argument_names_another_parameter_is_left_
     assert (call.argument_parameters, list(trials.best.parameters)) == ({"/since": "b"}, ["b"])
 
 
-@pytest.mark.parametrize(("last", "bound"), [(8, True), (9, False)])
-async def test_a_path_that_would_take_the_calls_over_eight_is_left_out(
-    last: int, bound: bool
+@pytest.mark.parametrize(
+    ("limit", "last", "bound"), [(8, 8, True), (8, 9, False), (9, 9, True), (7, 8, False)]
+)
+async def test_a_path_that_would_take_the_calls_over_the_limit_is_left_out(
+    limit: int, last: int, bound: bool
 ) -> None:
-    trials = _Trials()
+    trials = _Trials(call_limit=limit)
     read = [f"c{number}" for number in range(5, last + 1)]
     rows = (ROWS_EXPR, ["c1", "c2", "c3", "c4", "c5"])
 
