@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.50.0] — 2026-12-15
+
 ### Added
 
 - **The cleanup command can also strip files a project asked to keep.** pydantic-ai's AG-UI adapter
@@ -2492,7 +2494,8 @@ starts at [Moving from the old packages](https://artui.github.io/django-spec-age
   and `UrlKwarg` from `rest_framework_services`; the `spec_tools.types` modules for
   them are gone.
 
-[Unreleased]: https://github.com/Artui/django-spec-agents/compare/v0.49.0...HEAD
+[Unreleased]: https://github.com/Artui/django-spec-agents/compare/v0.50.0...HEAD
+[0.50.0]: https://github.com/Artui/django-spec-agents/compare/v0.49.0...v0.50.0
 [0.49.0]: https://github.com/Artui/django-spec-agents/compare/v0.48.0...v0.49.0
 [0.48.0]: https://github.com/Artui/django-spec-agents/compare/v0.47.0...v0.48.0
 [0.47.0]: https://github.com/Artui/django-spec-agents/compare/v0.46.0...v0.47.0
