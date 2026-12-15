@@ -29,11 +29,18 @@ class UnrunToolset:
 
     async def __aenter__(self) -> Self:
         self._outer = await self._outer.for_run(self._ctx)
-        await self._outer.__aenter__()
+        try:
+            await self._outer.__aenter__()
+        except BaseException as error:
+            await self._met.close(type(error), error, error.__traceback__)
+            raise
         return self
 
     async def __aexit__(self, *error: Any) -> bool | None:
-        return await self._outer.__aexit__(*error)
+        try:
+            return await self._outer.__aexit__(*error)
+        finally:
+            await self._met.close(*error)
 
     @property
     def source(self) -> AbstractToolset[Any] | None:
@@ -96,6 +103,15 @@ class _Met:
     failure: Exception | None = None
     listing_error: Exception | None = None
     known: list[AbstractToolset[Any]] = field(default_factory=list)
+    entered: list[AbstractToolset[Any]] = field(default_factory=list)
+
+    async def close(self, *error: Any) -> None:
+        """Exits what is still entered: a wrapper that swaps the toolset out exits another."""
+        if self.entered:
+            try:
+                await self.entered.pop().__aexit__(*error)
+            finally:
+                await self.close(*error)
 
 
 _REPLACED = "a capability's wrapper replaces the toolset itself"
@@ -116,6 +132,17 @@ class _Innermost(WrapperToolset[Any]):
     async def for_run_step(self, ctx: RunContext[Any]) -> AbstractToolset[Any]:
         self._held()
         return self._kept(await super().for_run_step(self._own(ctx)))
+
+    async def __aenter__(self) -> Self:
+        self._held()
+        entered = self.wrapped
+        await entered.__aenter__()
+        self.met.entered.append(entered)
+        return self
+
+    async def __aexit__(self, *error: Any) -> bool | None:
+        """Exits what was entered, whatever took its place since, and never twice."""
+        return await self.met.entered.pop().__aexit__(*error) if self.met.entered else None
 
     def visit_and_replace(
         self, visitor: Callable[[AbstractToolset[Any]], AbstractToolset[Any]]

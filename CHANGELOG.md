@@ -7,6 +7,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Fixed
+
+- **A saved widget's call always closes the toolset it opened.** If a capability's wrapper
+  (`get_wrapper_toolset`) swapped the toolset for another one partway through a call, the call was
+  refused, but your toolset stayed open. An MCP toolset then kept its session. The same happened
+  when a wrapper failed while the toolset was being opened, or failed to close. Your toolset is now
+  closed once for each time it was opened, on a refresh, a click and a save.
+
 ## [0.50.0] — 2026-12-15
 
 ### Added
