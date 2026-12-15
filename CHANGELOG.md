@@ -7,6 +7,18 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- **The cleanup command can also strip files a project asked to keep.** pydantic-ai's AG-UI adapter
+  stores such a file (`preserve_file_data`) as an activity of type `pydantic_ai_file`.
+  `agent_store_strip_inline_bytes` still leaves these alone, and now prints how many it left. With
+  `--include-preserved` it removes their bytes. Each activity keeps its id and place, loses its
+  `url`, and takes the type `django_spec_agents_stripped_file`, which the adapter skips, so the
+  model no longer sees the file. The bytes cannot come back. django-ag-ui hosts get the switch that
+  creates such files only in django-ag-ui 0.112.0, which is not released yet.
+- **`strip_inline_binary_parts` takes `include_preserved`**, off by default, and
+  `count_preserved_files` counts the files it would strip.
+
 ### Documentation
 
 - **The `[harness]` examples work with pydantic-ai-harness 0.81**, and the page names it as the
