@@ -195,6 +195,7 @@ def test_keeps_the_row_of_a_delivery_that_was_only_a_file() -> None:
 
 
 _FILE = "pydantic_ai_file"
+_STRIPPED = "django_spec_agents_stripped_file"
 _KEPT = "Rewrote 0 conversation(s), reclaiming 0 byte(s).\n"
 
 
@@ -226,7 +227,7 @@ def test_leaves_a_preserved_file_alone_and_counts_it() -> None:
     assert _loaded_files(_stored(conversation)) == [PNG.data]
 
 
-def test_include_preserved_empties_the_files_bytes_and_keeps_the_thread() -> None:
+def test_include_preserved_strips_the_file_to_a_record_and_keeps_the_thread() -> None:
     thread = preserved_thread()
     conversation = _conversation(*thread)
 
@@ -234,19 +235,20 @@ def test_include_preserved_empties_the_files_bytes_and_keeps_the_thread() -> Non
 
     stored = _stored(conversation)
     assert [m["id"] for m in stored] == [m["id"] for m in thread]
-    assert _file_urls(stored) == ["data:image/png;base64,"]
-    assert [m for m in stored if m.get("activityType") != _FILE] == [
-        m for m in thread if m.get("activityType") != _FILE
+    assert _file_urls(stored) == []
+    assert [m for i, m in enumerate(stored) if i != 2] == [
+        m for i, m in enumerate(thread) if i != 2
     ]
-    assert {k: v for k, v in stored[2].items() if k != "content"} == {
-        k: v for k, v in thread[2].items() if k != "content"
+    assert {k: v for k, v in stored[2].items() if k not in ("content", "activityType")} == {
+        k: v for k, v in thread[2].items() if k not in ("content", "activityType")
     }
-    assert stored[2]["content"]["media_type"] == "image/png"
+    assert stored[2]["activityType"] == _STRIPPED
+    assert stored[2]["content"] == {"media_type": "image/png"}
     assert output.startswith("Rewrote 1 conversation(s), reclaiming ")
     assert int(output.split("reclaiming ")[1].split(" ")[0]) > 512 * 4 * 4 // 3
     assert output.splitlines()[1] == "Stripped 1 preserved file(s)."
     assert _digests_match()
-    assert _loaded_files(stored) == [b""]
+    assert _loaded_files(stored) == []
     assert [type(m).__name__ for m in replayed(stored, preserve_file_data=True)] == [
         "ModelRequest",
         "ModelResponse",
@@ -294,7 +296,8 @@ def test_strips_an_inline_part_either_way_and_a_preserved_file_only_on_request()
 
     output = _run("--include-preserved")
 
-    assert _file_urls(_stored(conversation)) == ["data:image/png;base64,"]
+    assert _file_urls(_stored(conversation)) == []
+    assert _stored(conversation)[3]["activityType"] == _STRIPPED
     assert output.startswith("Rewrote 1 conversation(s)")
     assert _digests_match()
     assert _run("--include-preserved") == _KEPT
@@ -321,13 +324,13 @@ def test_a_preserved_file_among_the_delivered_messages_follows_the_option(
     assert stored["id"] == activity["id"]
     assert file["id"] == activity["content"]["messages"][0]["id"]
     if flags:
-        assert file["content"]["url"] == "data:image/png;base64,"
+        assert file["activityType"] == _STRIPPED
+        assert file["content"] == {"media_type": "image/png"}
         assert output.splitlines()[1] == "Stripped 1 preserved file(s)."
         loaded = replayed(_stored(conversation), preserve_file_data=True)
-        assert _loaded_files(_stored(conversation)) == [b""]
-        assert [type(m) for m in loaded] == [
-            type(m) for m in replayed([_ASKED, activity], preserve_file_data=True)
-        ]
+        assert _loaded_files(_stored(conversation)) == []
+        assert [type(m).__name__ for m in loaded] == ["ModelRequest", "ModelRequest"]
+        assert len(replayed([_ASKED, activity], preserve_file_data=True)) == 3
     else:
         assert file == activity["content"]["messages"][0]
         assert output.startswith(_KEPT)

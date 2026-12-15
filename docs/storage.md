@@ -547,7 +547,7 @@ to reclaim what it left.
 
 pydantic-ai's AG-UI adapter can keep the files a thread holds (`preserve_file_data`). It writes
 each one as its own activity message, of type `pydantic_ai_file`, whose `url` is a base64
-`data:` URL. At first the command leaves those alone, because the project asked to keep
+`data:` URL. By default the command leaves those alone, because the project asked to keep
 them. It prints how many it left:
 
 ```text
@@ -563,12 +563,13 @@ python manage.py agent_store_strip_inline_bytes --include-preserved --dry-run
 python manage.py agent_store_strip_inline_bytes --include-preserved
 ```
 
-The activity stays, with its `id`, its place in the thread and its other fields. Only the
-bytes in its `url` go, so `data:image/png;base64,iVBOR...` becomes `data:image/png;base64,`.
-The adapter still loads that, as a file with no content, so the thread opens and replays.
-The row is never deleted. A file given by an `http(s)` URL holds no bytes and is never
-touched, and a second run finds nothing. The option reaches a preserved file inside a
-`ctx.enqueue` activity too.
+The activity stays in its place, as a record. It keeps its `id` and its fields, except that its
+type changes from `pydantic_ai_file` to `django_spec_agents_stripped_file` and its `url` key is
+removed, so the bytes are gone. The adapter does not know the new type, so it loads nothing
+of the file. The model no longer sees it, and the thread opens and replays without it. A
+frontend that draws `pydantic_ai_file` stops drawing it. The row is never deleted. A file
+given by an `http(s)` URL holds no bytes and is never touched, and a second run finds
+nothing. The option reaches a preserved file inside a `ctx.enqueue` activity too.
 
 Stripped bytes cannot come back from the thread. Keep a backup if you may need the files.
 

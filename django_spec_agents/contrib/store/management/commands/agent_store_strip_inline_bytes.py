@@ -6,11 +6,9 @@ from typing import Any
 
 from django.core.management.base import BaseCommand
 
+from django_spec_agents.contrib.store.count_preserved_files import count_preserved_files
 from django_spec_agents.contrib.store.models import StoredMessage
-from django_spec_agents.contrib.store.strip_inline_binary_parts import (
-    count_preserved_files,
-    strip_inline_binary_parts,
-)
+from django_spec_agents.contrib.store.strip_inline_binary_parts import strip_inline_binary_parts
 from django_spec_agents.contrib.store.utils import message_digest
 
 # Rows read at a time: each one may hold a whole file.

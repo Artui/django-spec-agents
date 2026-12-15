@@ -1,19 +1,17 @@
 from __future__ import annotations
 
-from collections.abc import Iterator, Mapping
+from collections.abc import Mapping
 from typing import Any
 
-from django_spec_agents.contrib.store.types.enqueued_messages_activity_type import (
-    ENQUEUED_MESSAGES_ACTIVITY_TYPE,
-)
-from django_spec_agents.contrib.store.types.preserved_file_activity_type import (
-    PRESERVED_FILE_ACTIVITY_TYPE,
+from django_spec_agents.contrib.store.enqueued_deliveries import enqueued_deliveries
+from django_spec_agents.contrib.store.holds_preserved_bytes import holds_preserved_bytes
+from django_spec_agents.contrib.store.types.stripped_file_activity_type import (
+    STRIPPED_FILE_ACTIVITY_TYPE,
 )
 
 # Content-part types that can carry a file. One of these holds bytes only when
 # its source is inline data; a source pointing at a URL costs the row nothing.
 _FILE_PART_TYPES = frozenset({"audio", "document", "image", "video"})
-_BASE64_MARKER = ";base64,"
 
 
 def strip_inline_binary_parts(
@@ -48,9 +46,12 @@ def strip_inline_binary_parts(
     stored as an activity message of type ``pydantic_ai_file``, at the top level or among
     the delivered messages above, whose ``content["url"]`` is a base64 ``data:`` URL. It is
     left alone unless ``include_preserved`` is true, because the project asked to keep it.
-    With it, the activity stays with its ``id`` and its place and its URL loses the bytes,
-    ``data:<media type>;base64,``, which the adapter still loads, as an empty file. A URL that
-    is not a base64 ``data:`` URL holds nothing and is never touched.
+    With it, the activity stays with its ``id`` and its place as a record. Its type becomes
+    ``django_spec_agents_stripped_file`` and its content loses the ``url`` and keeps every
+    other field. The adapter does not know that type, so it loads nothing of the file and the
+    model never sees it; a frontend that draws ``pydantic_ai_file`` stops drawing it. A URL
+    that is not a base64 ``data:`` URL holds nothing and is never touched. There is no way
+    back: the bytes are gone from the row.
 
     Args:
         messages: The stored messages, as plain JSON.
@@ -69,16 +70,9 @@ def strip_inline_binary_parts(
     return rebuilt, changed
 
 
-def count_preserved_files(messages: Any) -> int:
-    """How many ``pydantic_ai_file`` activities in ``messages`` hold bytes, nested ones too."""
-    if not isinstance(messages, list):
-        return 0
-    return sum(1 for message in _every_message(messages) if _holds_preserved_bytes(message))
-
-
 def _without_inline_files(message: Any, include_preserved: bool) -> Any:
     """``message`` itself when nothing in it holds bytes, else a copy without them."""
-    deliveries = _deliveries(message)
+    deliveries = enqueued_deliveries(message)
     if deliveries is None:
         return _without_inline_bytes(message, include_preserved)
     kept = [_without_inline_bytes(delivery, include_preserved) for delivery in deliveries]
@@ -87,46 +81,12 @@ def _without_inline_files(message: Any, include_preserved: bool) -> Any:
     return {**message, "content": {**message["content"], "messages": kept}}
 
 
-def _deliveries(message: Any) -> list[Any] | None:
-    """The messages an enqueued-messages activity delivers, or None for any other message."""
-    if (
-        isinstance(message, Mapping)
-        and message.get("activityType") == ENQUEUED_MESSAGES_ACTIVITY_TYPE
-        and isinstance(message.get("content"), Mapping)
-        and isinstance(message["content"].get("messages"), list)
-    ):
-        return message["content"]["messages"]
-    return None
-
-
-def _every_message(messages: list[Any]) -> Iterator[Any]:
-    """Each message, with an enqueued activity's delivered messages in its place."""
-    for message in messages:
-        deliveries = _deliveries(message)
-        yield from (message,) if deliveries is None else deliveries
-
-
 def _without_inline_bytes(message: Any, include_preserved: bool) -> Any:
-    """``message``, or a copy without its inline bytes: parts, or a preserved file's URL payload."""
-    if include_preserved and _holds_preserved_bytes(message):
-        content = message["content"]
-        url = content["url"].partition(_BASE64_MARKER)[0] + _BASE64_MARKER
-        return {**message, "content": {**content, "url": url}}
+    """``message``, or a copy without its inline parts, or a preserved file's URL."""
+    if include_preserved and holds_preserved_bytes(message):
+        content = {key: value for key, value in message["content"].items() if key != "url"}
+        return {**message, "activityType": STRIPPED_FILE_ACTIVITY_TYPE, "content": content}
     return _without_inline_parts(message)
-
-
-def _holds_preserved_bytes(message: Any) -> bool:
-    """True for a ``pydantic_ai_file`` activity whose URL is a base64 data URL with a payload."""
-    if (
-        not isinstance(message, Mapping)
-        or message.get("activityType") != PRESERVED_FILE_ACTIVITY_TYPE
-    ):
-        return False
-    content = message.get("content")
-    url = content.get("url") if isinstance(content, Mapping) else None
-    return (
-        isinstance(url, str) and url.startswith("data:") and bool(url.partition(_BASE64_MARKER)[2])
-    )
 
 
 def _without_inline_parts(message: Any) -> Any:
@@ -146,4 +106,4 @@ def _is_inline_binary(part: Any) -> bool:
     return isinstance(source, Mapping) and source.get("type") == "data"
 
 
-__all__ = ["count_preserved_files", "strip_inline_binary_parts"]
+__all__ = ["strip_inline_binary_parts"]
