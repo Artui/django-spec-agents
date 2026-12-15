@@ -7,6 +7,17 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- **A saved widget's button can run on one click.** `run_widget_action` takes `one_click`. With
+  `True`, the first call runs the tool and answers `ok`. The default still answers `consent` with
+  a card. The binding and argument checks, the rule for a shared widget and the viewer's
+  permissions stay, and a tool that raises its own approval counts as approved. The audit line
+  says that nobody was asked, with `answered_by="host"`. Set it only for a binding your code
+  wrote, never one a model proposed, and decide it at each click rather than store it with the
+  widget. Nobody sees the arguments first, so send the amount or version the person saw and have
+  the tool refuse when it changed. A repeated post runs the tool twice.
+
 ### Changed
 
 - **The `[mcp]` extra needs django-spec-mcp 0.20.0**, the first with `tool_gate`.
