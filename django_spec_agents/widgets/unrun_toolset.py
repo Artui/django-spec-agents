@@ -1,8 +1,8 @@
 from __future__ import annotations
 
-from collections.abc import Mapping
+from collections.abc import Callable, Mapping
 from dataclasses import dataclass, field, replace
-from typing import Any, Self
+from typing import Any, Self, cast
 
 from django.core.exceptions import PermissionDenied
 from pydantic_ai import RunContext
@@ -22,7 +22,7 @@ class UnrunToolset:
     ) -> None:
         self._hooks = hooks
         self._ctx = hooks.seen(ctx)
-        self._met = _Met(ctx)
+        self._met = _Met(ctx, known=[toolset])
         self._outer = hooks.wrapped(_Innermost(toolset, hooks, self._met))
         self._step = self._outer
         self._offered: dict[str, ToolsetTool[Any]] = {}
@@ -44,6 +44,8 @@ class UnrunToolset:
         """The toolset's own tools. What the hooks and the wrappers leave of them is kept aside."""
         self._step = await self._outer.for_run_step(self._ctx)
         self._offered = await self._step.get_tools(self._ctx)
+        if self._met.listing_error is not None:
+            raise self._met.listing_error
         return self._met.tools
 
     def definitions(self, name: str) -> tuple[ToolDefinition, ...] | None:
@@ -92,26 +94,50 @@ class _Met:
     called: str | None = None
     answered: bool = False
     failure: Exception | None = None
+    listing_error: Exception | None = None
+    known: list[AbstractToolset[Any]] = field(default_factory=list)
+
+
+_REPLACED = "a capability's wrapper replaces the toolset itself"
 
 
 @dataclass
 class _Innermost(WrapperToolset[Any]):
-    """The toolset as the innermost wrapper gets it, with `prepare_tools` applied. The toolset
-    itself gets its own tool and context, whatever a wrapper made of them."""
+    """The toolset as the innermost wrapper gets it, with `prepare_tools` applied. It gets its own
+    tool, run and capabilities, and the `deps` a wrapper hands on."""
 
     hooks: UnrunHooks
     met: _Met
 
     async def for_run(self, ctx: RunContext[Any]) -> AbstractToolset[Any]:
-        return await super().for_run(self._own(ctx))
+        self._held()
+        return self._kept(await super().for_run(self._own(ctx)))
 
     async def for_run_step(self, ctx: RunContext[Any]) -> AbstractToolset[Any]:
-        return await super().for_run_step(self._own(ctx))
+        self._held()
+        return self._kept(await super().for_run_step(self._own(ctx)))
+
+    def visit_and_replace(
+        self, visitor: Callable[[AbstractToolset[Any]], AbstractToolset[Any]]
+    ) -> AbstractToolset[Any]:
+        def look(leaf: AbstractToolset[Any]) -> AbstractToolset[Any]:
+            if visitor(leaf) is not leaf:
+                raise PermissionDenied(_REPLACED)
+            return leaf
+
+        self.wrapped.visit_and_replace(look)
+        return self
 
     async def get_tools(self, ctx: RunContext[Any]) -> dict[str, ToolsetTool[Any]]:
-        self.met.source = self.wrapped
-        tools = self.met.tools = await self.wrapped.get_tools(self._own(ctx))
-        self.met.prepared = await self.hooks.prepared(tools, ctx)
+        try:
+            self._held()
+            self.met.source = self.wrapped
+            tools = self.met.tools = await self.wrapped.get_tools(self._own(ctx))
+            self.met.prepared = await self.hooks.prepared(tools, ctx)
+        except Exception as error:
+            self.met.listing_error = error
+            raise
+        self.met.listing_error = None
         return {
             name: replace(tools[name], tool_def=own_copy(tool_def))
             for name, tool_def in self.met.prepared.items()
@@ -123,6 +149,7 @@ class _Innermost(WrapperToolset[Any]):
         met = self.met
         met.answered, met.failure = False, TimeoutError("a capability's wrapper cut the call short")
         try:
+            self._held()
             if name != met.called:
                 raise PermissionDenied(f"a capability's wrapper called {name!r} in its place")
             returned = await self.wrapped.call_tool(
@@ -133,6 +160,16 @@ class _Innermost(WrapperToolset[Any]):
             raise
         met.answered, met.failure = True, None
         return returned
+
+    def _held(self) -> None:
+        """The toolset is the host's own or a step of it made, whatever a wrapper did."""
+        if not any(self.wrapped is known for known in self.met.known):
+            raise PermissionDenied(_REPLACED)
+
+    def _kept(self, stepped: AbstractToolset[Any]) -> AbstractToolset[Any]:
+        """Notes the toolset a step of the host's own made, so the next step may use it."""
+        self.met.known.append(cast(_Innermost, stepped).wrapped)
+        return stepped
 
     def _own(self, ctx: RunContext[Any]) -> RunContext[Any]:
         """A wrapper's context with the host's capabilities, and no approval that nobody gave."""

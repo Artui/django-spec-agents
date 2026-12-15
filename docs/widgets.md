@@ -285,6 +285,10 @@ reads, whether it asks a person, whether the browser runs it, and whether its sc
 button. So `SetToolMetadata` adding a `readOnlyHint` does not make a tool refresh. The tool then
 runs as its toolset defines it.
 
+What a hook or a wrapper says about a tool never permits it. Whom the tool runs for is the
+wrapper's choice, as in a chat, so a wrapper must not hand it a user with more rights than the
+viewer.
+
 What a call gets from `before_tool_execute`:
 
 | The hook | The call |
@@ -309,6 +313,10 @@ What a call gets from the toolset that `get_wrapper_toolset` returns:
 | calls another tool in its place | `refused`, and the other tool does not run |
 | turns the tool's error into an answer, or into another error | `refused` for a denial and `failed` for the rest, as without the wrapper |
 | raises, or needs a run or a model | as for `before_tool_execute` above |
+| replaces the toolset inside it, as `toolset.visit_and_replace(...)` does | `refused` for every tool of it, a harmless filter applied that way too. Wrap the toolset instead, as `toolset.filtered(...)` does |
+| swallows an error of the toolset's tool listing and lists nothing | `failed`, and a save binds none of its tools. A wrapper that lists again and succeeds works |
+| hands the tool another user, with `replace(ctx, deps=other)` | the tool runs for that user, and refuses one with fewer rights |
+| replaces `annotations`, as `SetToolMetadata(annotations={"title": "Total"})` does | a read that lost its `readOnlyHint` is `refused`, unless you name the tool in `read_only_tools` |
 
 #### Wrappers that stay out
 

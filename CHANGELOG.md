@@ -32,10 +32,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
     runs. A save cannot see a rule that holds only the call, so such a read can be saved and is then
     refused on each refresh.
   - A wrapper cannot permit a tool: `SetToolMetadata` adding a `readOnlyHint` does not make it
-    refresh. One that marks a tool as a write stops its refresh.
+    refresh. One that marks a tool as a write stops its refresh, and so does one that replaces
+    `annotations` without a `readOnlyHint`, unless `read_only_tools` names the tool. One that
+    replaces the toolset inside it, as `visit_and_replace` does, is `refused`.
+  - A wrapper may hand the tool another user, and the tool runs for that user, as on a run. Never
+    hand it one with more rights than the viewer.
   - A wrapper can change the arguments and the answer. The audit line shows the arguments from
     before. One that answers without calling the tool, from a cache for example, is `refused`.
-  - A wrapper that raises, or needs a live run or the run's model, makes the call `failed`.
+  - A wrapper that raises, or needs a live run or the run's model, makes the call `failed`. So
+    does one that swallows an error of the toolset's tool listing.
   - Wrappers that only change how a model reaches a tool, or how a run carries out the call, are
     left out and stop nothing: `ToolSearch`, the loader of deferred capabilities, `CodeMode`,
     `IPythonCodeMode`, `ToolBridge`, `BackgroundTools`, `ReportToolErrors` and the durable engines.

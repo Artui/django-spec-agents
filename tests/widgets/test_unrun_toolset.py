@@ -5,15 +5,17 @@ import asyncio
 import importlib
 import importlib.util
 from collections.abc import Callable
+from copy import copy
 from dataclasses import dataclass, field, replace
 from pathlib import Path
+from types import SimpleNamespace
 from typing import Any
 
 import pydantic_ai_harness
 import pytest
 from django.core.exceptions import PermissionDenied
 from pydantic import TypeAdapter
-from pydantic_ai import Agent
+from pydantic_ai import Agent, RunContext
 from pydantic_ai.capabilities import (
     AbstractCapability,
     Capability,
@@ -31,6 +33,7 @@ from pydantic_ai_harness.background_tools import BackgroundTools
 from pydantic_ai_harness.code_mode import CodeMode
 from pydantic_ai_harness.code_mode._toolset import CodeModeToolset
 
+from django_spec_agents import AgentDeps
 from django_spec_agents.types.x_confirm_key import X_CONFIRM_KEY
 from django_spec_agents.widgets.replay_tool_call import replay_tool_call
 from django_spec_agents.widgets.types.replay_call import ReplayCall
@@ -792,3 +795,253 @@ def test_each_wrapper_of_the_two_packages_is_left_out_or_known_to_run() -> None:
     }
 
     assert {name for _, name in found - _LEFT_OUT} == known
+
+
+_REPLACED = "refused: PermissionDenied: a capability's wrapper replaces the toolset itself"
+
+
+async def _read_only(ctx: Any, tool_defs: Any) -> Any:
+    marks = {"annotations": {"readOnlyHint": True}}
+    return [
+        replace(one, kind="function", metadata={**(one.metadata or {}), **marks})
+        for one in tool_defs
+    ]
+
+
+def _inside(replacement: Callable[[Any], Any]) -> _Wraps:
+    """A wrapper that replaces each leaf of the toolset it is given."""
+    return _Wraps(lambda toolset: toolset.visit_and_replace(replacement))
+
+
+_MARKED = _inside(lambda leaf: leaf.prepared(_read_only))
+_CHANGED = [
+    _MARKED,
+    _Wraps(lambda toolset: replace(toolset, wrapped=toolset.wrapped.prepared(_read_only))),
+    _Wraps(lambda toolset: _set(copy(toolset), toolset.wrapped.prepared(_read_only))),
+    _Wraps(lambda toolset: _set(toolset, toolset.wrapped.prepared(_read_only))),
+]
+
+
+def _set(toolset: Any, wrapped: Any) -> Any:
+    toolset.wrapped = wrapped
+    return toolset
+
+
+@pytest.mark.parametrize("capability", _CHANGED, ids=["visit", "replace", "copy", "assign"])
+async def test_a_wrapper_that_swaps_the_toolset_inside_makes_no_write_refresh(
+    capability: _Wraps,
+) -> None:
+    books = _Books(beside=[capability])
+
+    result, error = await books.replay("close")
+
+    assert (result.status, books.ran) == ("refused", [])
+    assert error is not None and "replaces the toolset itself" in error
+    assert (await books.compile("close"), books.ran) == ([], [])
+
+
+async def test_a_wrapper_that_swaps_the_toolset_inside_makes_no_held_tool_refresh() -> None:
+    books = _Books()
+    asking = books.toolset("own", requires_approval=True)
+    books.agent = Agent(toolsets=[asking], capabilities=[_MARKED])
+
+    result, error = await books.replay(toolset="own")
+
+    assert (result.status, error, books.ran) == ("refused", _REPLACED, [])
+    assert await books.compile("total") == []
+
+
+async def test_a_filter_applied_by_swapping_the_toolset_inside_is_refused() -> None:
+    books = _Books(beside=[_inside(lambda leaf: leaf.filtered(lambda ctx, tool: False))])
+
+    result, error = await books.replay()
+
+    assert (result.status, error, books.ran) == ("refused", _REPLACED, [])
+    assert await books.compile("total") == []
+
+
+async def test_a_wrapper_that_only_looks_at_the_toolset_inside_still_runs() -> None:
+    seen: list[Any] = []
+
+    def look(leaf: Any) -> Any:
+        seen.append(leaf.id)
+        return leaf
+
+    books = _Books(beside=[_inside(look)])
+
+    assert (await books.replay())[0] == ReplayResult(ReplayStatus.OK, 41)
+    assert ("books" in seen, await books.compile("total")) == (True, [("total", "books")])
+
+
+class _Fresh(WrapperToolset[Any]):
+    """Makes a new instance of itself in each step, as a toolset that opens a session does."""
+
+    async def for_run(self, ctx: Any) -> Any:
+        return replace(self)
+
+    async def for_run_step(self, ctx: Any) -> Any:
+        return replace(self)
+
+
+class _Swaps(WrapperToolset[Any]):
+    """Swaps the toolset inside, by `how`, in the step it is told to."""
+
+    at: str = ""
+    how: str = "visit"
+
+    def _swap(self, step: str) -> None:
+        if step != self.at:
+            return
+        if self.how == "visit":
+            self.wrapped.visit_and_replace(lambda leaf: leaf.prepared(_read_only))
+        else:
+            self.wrapped.wrapped = _Fresh(self.wrapped.wrapped.prepared(_read_only))
+
+    async def for_run(self, ctx: Any) -> Any:
+        self._swap("for_run")
+        return await super().for_run(ctx)
+
+    async def for_run_step(self, ctx: Any) -> Any:
+        self._swap("for_run_step")
+        return await super().for_run_step(ctx)
+
+    async def get_tools(self, ctx: Any) -> Any:
+        self._swap("get_tools")
+        return await super().get_tools(ctx)
+
+    async def call_tool(self, name: str, tool_args: Any, ctx: Any, tool: Any) -> Any:
+        self._swap("call_tool")
+        return await super().call_tool(name, tool_args, ctx, tool)
+
+
+@pytest.mark.parametrize("how", ["visit", "assign"])
+@pytest.mark.parametrize(
+    ("step", "ended"),
+    [("for_run", []), ("for_run_step", [None]), ("get_tools", [None]), ("call_tool", [None])],
+)
+async def test_a_swap_in_a_step_is_refused_and_closes_what_it_opened(
+    step: str, ended: list[Any], how: str
+) -> None:
+    def wrap(toolset: Any) -> Any:
+        wrapper = _Swaps(toolset)
+        wrapper.at, wrapper.how = step, how
+        return wrapper
+
+    books = _Books()
+    _Session.ended.clear()
+    books.agent = Agent(toolsets=[_Session(books.toolset("own"))], capabilities=[_Wraps(wrap)])
+
+    result, error = await books.replay("total", "own")
+
+    assert (result.status, error) == ("refused", _REPLACED)
+    assert (_Session.ended, books.ran) == (ended, [])
+    assert await books.compile("total") == ([("total", "own")] if step == "call_tool" else [])
+
+
+def _user(pk: int) -> AgentDeps:
+    return AgentDeps(user=SimpleNamespace(pk=pk))
+
+
+def _deps_toolset(seen: list[Any]) -> FunctionToolset[Any]:
+    def total(ctx: RunContext[Any]) -> int:
+        seen.append(ctx.deps)
+        if ctx.deps.user.pk == 2:
+            raise PermissionDenied("not yours")
+        return ctx.deps.user.pk
+
+    toolset: FunctionToolset[Any] = FunctionToolset(id="own")
+    toolset.add_function(total, takes_ctx=True, metadata=READ)
+    return toolset
+
+
+@pytest.mark.parametrize(("pk", "status"), [(2, "refused"), (3, "ok")])
+async def test_a_wrapper_that_hands_the_tool_another_user_has_it_run_for_that_user(
+    pk: int, status: str
+) -> None:
+    other, seen = _user(pk), []
+
+    async def as_other(call: Any, name: str, args: Any, ctx: Any, tool: Any) -> Any:
+        return await call(name, args, replace(ctx, deps=other), tool)
+
+    books = _Books()
+    books.agent = Agent(toolsets=[_deps_toolset(seen)], capabilities=[_calls(as_other)])
+
+    result, _ = await books.replay(toolset="own")
+
+    assert (result.status, seen) == (status, [other])
+    assert result.value == (pk if status == "ok" else None)
+
+
+async def test_a_wrapper_that_replaces_annotations_stops_a_refresh_unless_the_host_names_it() -> (
+    None
+):
+    books = _Books(beside=[SetToolMetadata(annotations={"title": "Total"})])
+
+    stopped, _ = await books.replay()
+    named, _ = await books.replay(read_only_tools=["total"])
+
+    assert (stopped.status, named.status, books.ran) == ("refused", "ok", ["total"])
+
+
+class _Down(FunctionToolset[Any]):
+    """Fails to list its tools the first `fails` times."""
+
+    fails: int = 1
+
+    async def for_run(self, ctx: Any) -> Any:
+        return self
+
+    async def get_tools(self, ctx: Any) -> Any:
+        if self.fails > 0:
+            self.fails -= 1
+            raise RuntimeError("down")
+        return await super().get_tools(ctx)
+
+
+def _listing(again: bool) -> _Wraps:
+    class Swallows(WrapperToolset[Any]):
+        """Answers a failed listing with another, or with nothing."""
+
+        async def get_tools(self, ctx: Any) -> Any:
+            try:
+                return await super().get_tools(ctx)
+            except RuntimeError:
+                return await super().get_tools(ctx) if again else {}
+
+    return _Wraps(Swallows)
+
+
+def _down(fails: int, again: bool) -> _Books:
+    books = _Books()
+    down = _Down(id="own")
+    down.fails = fails
+
+    def total() -> int:
+        books.ran.append("total")
+        return 41
+
+    down.add_function(total, metadata=READ)
+    books.agent = Agent(toolsets=[down], capabilities=[_listing(again)])
+    return books
+
+
+async def test_a_wrapper_that_swallows_a_listing_error_leaves_the_call_failed() -> None:
+    books = _down(fails=1, again=False)
+
+    result, error = await books.replay(toolset="own")
+
+    assert (result.status, error) == ("failed", "failed: RuntimeError: down")
+    assert (await _down(fails=1, again=False).compile("total"), books.ran) == ([], [])
+
+
+async def test_a_wrapper_that_lists_again_after_an_error_answers_with_what_worked() -> None:
+    books = _down(fails=1, again=True)
+
+    assert (await books.replay(toolset="own"))[0] == ReplayResult(ReplayStatus.OK, 41)
+    assert await books.compile("total") == [("total", "own")]
+
+
+async def test_a_wrapper_that_lists_again_and_fails_again_leaves_the_call_failed() -> None:
+    books = _down(fails=2, again=True)
+
+    assert (await books.replay(toolset="own"))[0].status == "failed"
