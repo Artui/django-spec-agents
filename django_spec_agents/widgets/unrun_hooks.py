@@ -1,8 +1,8 @@
 from __future__ import annotations
 
-from collections.abc import Iterable, Mapping
+from collections.abc import Callable, Iterable, Mapping
 from copy import copy
-from dataclasses import fields, replace
+from dataclasses import replace
 from typing import Any, cast
 from uuid import uuid4
 
@@ -17,15 +17,15 @@ from pydantic_ai.capabilities import (
 )
 from pydantic_ai.messages import ToolCallPart
 from pydantic_ai.tools import ToolDefinition
-from pydantic_ai.toolsets import ToolsetTool
+from pydantic_ai.toolsets import AbstractToolset, ToolsetTool
 
 from django_spec_agents.policy.audit.audit_capability import AuditCapability, _Execution
-from django_spec_agents.widgets.utils import capabilities_by_key
+from django_spec_agents.widgets.utils import capabilities_by_key, own_copy
 
 
 class UnrunHooks:
-    """The two hooks a call with no run gets, `prepare_tools` and `before_tool_execute`, in a
-    run's order. `for_run` gives each call its own instances, so no state passes between two."""
+    """What a call with no run gets of the capabilities, in a run's order: `prepare_tools`,
+    `before_tool_execute` and `get_wrapper_toolset`. `for_run` makes each call's own instances."""
 
     def __init__(
         self, capability: AbstractCapability[Any], run_id: str, *, given: bool = True
@@ -54,12 +54,16 @@ class UnrunHooks:
         """What the hooks leave of copies of one toolset's tools. As on a run, they add no name."""
         if not self._given:
             return {name: tool.tool_def for name, tool in tools.items()}
-        given = [_copied(tool.tool_def) for tool in tools.values()]
-        left = await self._capability.prepare_tools(self._seen(ctx), given)
+        given = [own_copy(tool.tool_def) for tool in tools.values()]
+        left = await self._capability.prepare_tools(self.seen(ctx), given)
         prepared = {tool_def.name: tool_def for tool_def in left}
         if new := sorted(prepared.keys() - tools.keys()):
             raise ValueError(f"a capability's `prepare_tools` added or renamed {new}")
         return prepared
+
+    def wrapped(self, toolset: AbstractToolset[Any]) -> AbstractToolset[Any]:
+        """The toolset in the capabilities' wrappers, the first outermost."""
+        return self._capability.get_wrapper_toolset(toolset) or toolset
 
     async def arguments(
         self,
@@ -72,36 +76,15 @@ class UnrunHooks:
         call = ToolCallPart(tool_def.name, dict(sent), tool_call_id=str(ctx.tool_call_id))
         return dict(
             await self._capability.before_tool_execute(
-                self._seen(ctx), call=call, tool_def=tool_def, args=validated
+                self.seen(ctx), call=call, tool_def=tool_def, args=validated
             )
         )
 
-    def _seen(self, ctx: RunContext[Any]) -> RunContext[Any]:
+    def seen(self, ctx: RunContext[Any]) -> RunContext[Any]:
         """The context a hook gets: this call's own instances, under a run id no run has."""
         return replace(
             ctx, run_id=self._run_id, capabilities=self._known, root_capability=self._capability
         )
-
-
-def _copied(tool_def: ToolDefinition) -> ToolDefinition:
-    """A definition whose every field is its own, so a hook's edit in place stays in it."""
-    own = {
-        field.name: copy(_containers(getattr(tool_def, field.name))) for field in fields(tool_def)
-    }
-    return replace(tool_def, **own)
-
-
-def _containers(value: Any) -> Any:
-    """The containers of a value, copied; any other object in them, a lock say, is left alone."""
-    if isinstance(value, dict):
-        return {key: _containers(item) for key, item in value.items()}
-    if isinstance(value, set):
-        return set(value)
-    if isinstance(value, list):
-        return [_containers(item) for item in value]
-    if type(value) is tuple:
-        return tuple(_containers(item) for item in value)
-    return value
 
 
 class _Unrecorded(WrapperCapability[Any]):
@@ -123,12 +106,47 @@ class _Unrecorded(WrapperCapability[Any]):
             audit._execution.reset(token)
 
 
+class _Unwrapped(WrapperCapability[Any]):
+    """A capability without its toolset wrapper, known and sorted as the one inside."""
+
+    def apply(self, visitor: Callable[[AbstractCapability[Any]], None]) -> None:
+        self.wrapped.apply(visitor)
+
+    def get_wrapper_toolset(self, toolset: AbstractToolset[Any]) -> None:
+        return None
+
+
+# Their wrappers change how a model reaches a tool or how a workflow runs it, never who may call it.
+_LEFT_OUT = frozenset(
+    {
+        ("pydantic_ai", "ToolSearch"),
+        ("pydantic_ai", "DeferredCapabilityLoader"),
+        ("pydantic_ai", "BaseDurabilityCapability"),
+        ("pydantic_ai", "DBOSDurability"),
+        ("pydantic_ai", "_WrapperToolsetLeafRecorder"),
+        ("pydantic_ai_harness", "CodeMode"),
+        ("pydantic_ai_harness", "IPythonCodeMode"),
+        ("pydantic_ai_harness", "ToolBridge"),
+        ("pydantic_ai_harness", "BackgroundTools"),
+        ("pydantic_ai_harness", "ReportToolErrors"),
+    }
+)
+
+
+def _is_left_out(capability: AbstractCapability[Any]) -> bool:
+    """By the class that wraps, named and not imported: a subclass with its own wrapper counts."""
+    wraps = next(one for one in type(capability).__mro__ if "get_wrapper_toolset" in vars(one))
+    return (wraps.__module__.partition(".")[0], wraps.__name__) in _LEFT_OUT
+
+
 def _stand_in(capability: AbstractCapability[Any]) -> AbstractCapability[Any]:
     """What runs in its place: nothing for a function, also for one inside a wrapper."""
     if isinstance(capability, DynamicCapability):
         return Capability()
     if isinstance(capability, AuditCapability):
         return _Unrecorded(capability)
+    if _is_left_out(capability):
+        return _Unwrapped(capability)
     if isinstance(capability, WrapperCapability):
         wrapped = capability.wrapped.visit_and_replace(_stand_in)
         assert wrapped is not None

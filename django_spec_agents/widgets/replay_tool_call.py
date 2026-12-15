@@ -36,6 +36,7 @@ from django_spec_agents.widgets.types.replay_result import ReplayResult
 from django_spec_agents.widgets.types.replay_status import ReplayStatus
 from django_spec_agents.widgets.unrun_context import unrun_context
 from django_spec_agents.widgets.unrun_hooks import UnrunHooks
+from django_spec_agents.widgets.unrun_toolset import UnrunToolset
 from django_spec_agents.widgets.utils import function_capabilities, is_denial
 
 logger = logging.getLogger(__name__)
@@ -102,8 +103,8 @@ class _Rules:
         )
 
 
-# A tool as its toolset declares it, then as the hooks leave it: a rule holds where both pass.
-Definitions = tuple[ToolDefinition, ToolDefinition]
+# A tool as its toolset declares it, then as each step leaves it: a rule holds where all pass.
+Definitions = tuple[ToolDefinition, ...]
 
 
 @dataclass(frozen=True)
@@ -135,8 +136,8 @@ async def _replay(
         call_id = f"widget-{uuid4().hex}"
         ctx = unrun_context(toolsets, deps, capabilities, tool_call_id=call_id)
         hooks = await UnrunHooks.of(capabilities, ctx)
-        async with await found.for_run(ctx) as entered:
-            outcome = await _replay_in(await entered.for_run_step(ctx), call, ctx, rules, hooks)
+        async with UnrunToolset(found, hooks, ctx) as toolset:
+            outcome = await _replay_in(toolset, call, ctx, rules, hooks)
     except Exception as error:
         if outcome is None:
             return _failure(call.tool_name, error)
@@ -183,7 +184,7 @@ def _holding(
 
 
 async def _replay_in(
-    toolset: AbstractToolset[Any],
+    toolset: UnrunToolset,
     call: ReplayCall,
     ctx: RunContext[Any],
     rules: _Rules,
@@ -194,16 +195,14 @@ async def _replay_in(
     received: dict[str, Any] | None = None
     try:
         call = replace(call, arguments=deepcopy(dict(call.arguments)))
-        tools = await toolset.get_tools(ctx)
-        tool = _named(tools, call.tool_name)
-        if tool is None:
-            return _absent(toolset)
-        tool_def = tool.tool_def
-        prepared = (await hooks.prepared(tools, ctx)).get(tool_def.name)
-        if prepared is None:
-            detail = "a capability's `prepare_tools` hides it"
+        own = _named(await toolset.listed(), call.tool_name)
+        if own is None:
+            return _absent(toolset.source)
+        tool_def = own.tool_def
+        definitions = toolset.definitions(tool_def.name)
+        if definitions is None:
+            detail = f"a capability's `{toolset.hidden_by(tool_def.name)}` hides it"
             return _Outcome(ReplayStatus.REFUSED, detail=detail, tool_def=tool_def)
-        definitions = (tool_def, prepared)
         if any(definition.kind == "external" for definition in definitions):
             return _Outcome(ReplayStatus.CLIENT)
         if not all(rules.allow(definition) for definition in definitions):
@@ -211,6 +210,7 @@ async def _replay_in(
             return _Outcome(
                 ReplayStatus.REFUSED, detail=detail, tool_def=tool_def, definitions=definitions
             )
+        tool = toolset.offered(tool_def.name)
         ctx = replace(
             ctx,
             tool_name=tool_def.name,
@@ -218,9 +218,8 @@ async def _replay_in(
             tool_call_approved=rules.consented,
         )
         received = await _validated(tool, call.arguments, ctx)
-        received = await hooks.arguments(prepared, call.arguments, received, ctx)
-        returned = await toolset.call_tool(tool_def.name, received, ctx, tool)
-        value = _as_json(returned)
+        received = await hooks.arguments(tool.tool_def, call.arguments, received, ctx)
+        value = _as_json(await toolset.call(tool_def.name, received, ctx))
         return _Outcome(ReplayStatus.OK, value=value, tool_def=tool_def, received=received)
     except Exception as error:
         return replace(_failure(call.tool_name, error), tool_def=tool_def, received=received)
@@ -238,8 +237,11 @@ def _named(tools: dict[str, ToolsetTool[Any]], name: str) -> ToolsetTool[Any] | 
     return None
 
 
-def _absent(toolset: AbstractToolset[Any]) -> _Outcome:
-    """Why the tool is not offered: the viewer never connected, no answer, or simply gone."""
+def _absent(toolset: AbstractToolset[Any] | None) -> _Outcome:
+    """Why its toolset does not offer the tool; `None` is a toolset that a wrapper never asked."""
+    if toolset is None:
+        detail = "a capability's `get_wrapper_toolset` hides its toolset"
+        return _Outcome(ReplayStatus.REFUSED, detail=detail)
     left = _left(toolset)
     if left == "not_connected":
         return _Outcome(ReplayStatus.REFUSED, detail="its connector is not connected")
