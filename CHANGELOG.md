@@ -51,6 +51,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   own listing shows them. Before, it showed everyone the name, description and argument labels of
   every tool. Nobody could call a hidden tool through it. See
   [Whose tools the catalog shows](https://artui.github.io/django-spec-agents/tools/#whose-tools-the-catalog-shows).
+- **`agent_store_strip_inline_bytes` also strips a file a tool queued with `ctx.enqueue`.** Such a
+  file is stored inside an activity message, and the command did not look there, so it reported
+  nothing to reclaim and the thread kept the base64. Run the command again after upgrading to
+  reclaim what older versions left. A delivered message that was only a file stays, with an empty
+  `content`, so no row is deleted and the thread still loads.
 
 ## [0.48.0] — 2026-12-14
 

@@ -534,6 +534,15 @@ the attachment relation is reconciled from. The bytes themselves are not lost:
 the attachment is untouched in the attachment store, and the model reaches it the
 way it always does, by id.
 
+It also strips a file a tool queued with `ctx.enqueue`, which is stored one level down: in an
+activity message of type `pydantic_ai_enqueued_messages`, whose `content` holds the delivered
+messages under `messages`. The inline `image`, `audio`, `video` and `document` parts of those
+messages go; their text and the files given by URL stay, and so does every other field and
+every other activity type. A delivered message that was only a file stays with an empty
+`content`, as a top-level message does, so the activity is never deleted and the thread still
+loads and replays. After upgrading from a version that did not look there, run the command again
+to reclaim what it left.
+
 ## Step persistence
 
 `DefaultStepStore` is the durable, owner-scoped equivalent of
