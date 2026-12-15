@@ -2,7 +2,7 @@ from __future__ import annotations
 
 from collections.abc import Iterable, Mapping
 from copy import copy
-from dataclasses import replace
+from dataclasses import fields, replace
 from typing import Any, cast
 from uuid import uuid4
 
@@ -84,20 +84,23 @@ class UnrunHooks:
 
 
 def _copied(tool_def: ToolDefinition) -> ToolDefinition:
-    """A definition whose dicts and lists are its own, so a hook's edit in place stays in it."""
-    return replace(
-        tool_def,
-        parameters_json_schema=_containers(tool_def.parameters_json_schema),
-        metadata=_containers(tool_def.metadata),
-    )
+    """A definition whose every field is its own, so a hook's edit in place stays in it."""
+    own = {
+        field.name: copy(_containers(getattr(tool_def, field.name))) for field in fields(tool_def)
+    }
+    return replace(tool_def, **own)
 
 
 def _containers(value: Any) -> Any:
-    """The dicts and lists of a value, copied; any other object in them is left alone."""
+    """The containers of a value, copied; any other object in them, a lock say, is left alone."""
     if isinstance(value, dict):
         return {key: _containers(item) for key, item in value.items()}
+    if isinstance(value, set):
+        return set(value)
     if isinstance(value, list):
         return [_containers(item) for item in value]
+    if type(value) is tuple:
+        return tuple(_containers(item) for item in value)
     return value
 
 

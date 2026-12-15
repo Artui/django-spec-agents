@@ -1,13 +1,16 @@
 from __future__ import annotations
 
 import threading
+from collections.abc import Callable
 from copy import deepcopy
+from dataclasses import dataclass, fields, replace
 from types import SimpleNamespace
 from typing import Any
 
 import pytest
-from pydantic_ai import Tool
-from pydantic_ai.toolsets import FunctionToolset
+from pydantic_ai import RunContext, Tool
+from pydantic_ai.tools import ToolDefinition
+from pydantic_ai.toolsets import FunctionToolset, ToolsetTool, WrapperToolset
 
 from django_spec_agents import AgentDeps
 from django_spec_agents.widgets.actions.run_widget_action import run_widget_action
@@ -132,3 +135,64 @@ async def test_a_tool_whose_metadata_cannot_be_copied_is_still_offered(
     declared, prepared = offered["find"][1]
     assert prepared.metadata["lock"] is LOCKED["lock"]
     assert (prepared is declared) is passed
+
+
+@dataclass
+class _Declares(WrapperToolset[Any]):
+    """Lists `find` under one definition that every call shares, as a server's registry does."""
+
+    declared: ToolDefinition
+
+    async def get_tools(self, ctx: RunContext[Any]) -> dict[str, ToolsetTool[Any]]:
+        tools = await super().get_tools(ctx)
+        return {name: replace(tool, tool_def=self.declared) for name, tool in tools.items()}
+
+
+def _annotated() -> dict[str, Any]:
+    """`annotations`, which the lowest pydantic-ai this package allows does not have."""
+    if "annotations" not in {field.name for field in fields(ToolDefinition)}:
+        pytest.skip("this pydantic-ai has no annotations on a tool")
+    from pydantic_ai.tools import ToolAnnotations
+
+    return {"annotations": ToolAnnotations(read_only=True)}
+
+
+@pytest.mark.parametrize(
+    ("declares", "edit"),
+    [
+        (lambda: {}, lambda tool: tool.parameters_json_schema["properties"].clear()),
+        (lambda: {}, lambda tool: tool.metadata["annotations"].clear()),
+        (
+            lambda: {"return_schema": {"type": "object", "properties": {"rows": {}}}},
+            lambda tool: tool.return_schema["properties"].clear(),
+        ),
+        (
+            lambda: {"metadata": {**READ, "teams": {"books"}}},
+            lambda tool: tool.metadata["teams"].clear(),
+        ),
+        (
+            lambda: {"metadata": {**READ, "rules": (["books"],)}},
+            lambda tool: tool.metadata["rules"][0].clear(),
+        ),
+        (_annotated, lambda tool: setattr(tool.annotations, "read_only", False)),
+    ],
+    ids=["parameters", "metadata", "return schema", "a set", "a list in a tuple", "annotations"],
+)
+async def test_a_hook_that_edits_a_definition_in_place_leaves_the_toolsets_own_as_it_was(
+    declares: Callable[[], dict[str, Any]], edit: Callable[[Any], None]
+) -> None:
+    edited: list[str] = []
+    own = {"parameters_json_schema": deepcopy(ANY_OBJECT), "metadata": deepcopy(READ)}
+    declared = ToolDefinition(name="find", **{**own, **declares()})
+    before = deepcopy(declared)
+
+    def prepare(tool: ToolDefinition) -> ToolDefinition:
+        edit(tool)
+        edited.append(tool.name)
+        return tool
+
+    toolset = _Declares(_finder([]), declared)
+    await offered_tools([toolset], [_Hook(prepare)], {"find"}, VIEWER)
+
+    assert edited == ["find"]
+    assert declared == before
