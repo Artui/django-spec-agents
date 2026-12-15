@@ -428,21 +428,7 @@ async def test_one_click_never_runs_a_tool_the_viewer_may_not_call(denied: bool)
 
 
 async def test_one_click_approves_a_tool_that_asks_for_itself() -> None:
-    marked = Ledger(requires_approval=True)
-    connected = Ledger()
-    definition = connected.toolset.tools["set_status"].tool_def
-    connector = ConnectorToolset(
-        connected.toolset,
-        connector_id="1",
-        prefix="remote",
-        host="mcp.example.com",
-        allowed=frozenset({"set_status"}),
-        approved=frozenset({snapshot_tool(definition)}),
-        always_allowed=frozenset(),
-        claimed=frozenset(),
-        limits=ConnectorLimits(),
-    )
-    raising = Ledger()
+    marked, raising = Ledger(requires_approval=True), Ledger()
 
     async def raises(ctx: RunContext[Any], invoice: int, status: str) -> None:
         if not ctx.tool_call_approved:
@@ -451,15 +437,35 @@ async def test_one_click_approves_a_tool_that_asks_for_itself() -> None:
 
     asking: FunctionToolset[Any] = FunctionToolset(id="tools")
     asking.add_function(raises, name="set_status")
+
+    for toolset, ledger in [(marked.toolset, marked), (asking, raising)]:
+        assert (await _click(toolset, one_click=True)).status == ActionStatus.OK
+        assert ledger.calls == [(7, "paid", None)]
+
+
+@pytest.mark.parametrize("allowed", [True, False])
+async def test_one_click_runs_a_connector_tool_never_set_to_always_allow(allowed: bool) -> None:
+    connected, audit = Ledger(), CapturingAuditLogger()
+    definition = connected.toolset.tools["set_status"].tool_def
+    connector = ConnectorToolset(
+        connected.toolset,
+        connector_id="1",
+        prefix="remote",
+        host="mcp.example.com",
+        allowed=frozenset({"set_status"} if allowed else ()),
+        approved=frozenset({snapshot_tool(definition)}),
+        always_allowed=frozenset(),
+        claimed=frozenset(),
+        limits=ConnectorLimits(),
+    )
     remote = widget(replace(PAY, tool="remote__set_status"))
 
-    for toolset, on, ledger in [
-        (marked.toolset, None, marked),
-        (connector, remote, connected),
-        (asking, None, raising),
-    ]:
-        assert (await _click(toolset, on, one_click=True)).status == ActionStatus.OK
-        assert ledger.calls == [(7, "paid", None)]
+    result = await _click(connector, remote, audit=audit, one_click=True)
+
+    ran = (ActionStatus.OK, [(7, "paid", None)], "host")
+    stopped = (ActionStatus.UNAVAILABLE, [], None)
+    [event] = audit.events
+    assert (result.status, connected.calls, event.answered_by) == (ran if allowed else stopped)
 
 
 async def test_one_click_shares_no_value_only_its_saver_chose() -> None:

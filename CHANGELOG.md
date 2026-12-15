@@ -17,6 +17,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   wrote, never one a model proposed, and decide it at each click rather than store it with the
   widget. Nobody sees the arguments first, so send the amount or version the person saw and have
   the tool refuse when it changed. A repeated post runs the tool twice.
+- **One click also runs a connector's tool**, the one exception to the rule that only a person on
+  the approval card approves one. Your code marked the button and the viewer pressed it, but nobody
+  saw the arguments first. It holds even where the viewer never chose "always allow". The viewer
+  must still have connected the connector and be allowed to call the tool.
 
 ### Changed
 
@@ -24,8 +28,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **`build_tool_catalog` needs a `user` for a server that lists its tools per caller**: one with a
   `tool_gate`, `FILTER_LISTINGS_BY_PERMISSIONS` or `PER_CALLER_TOOL_SCHEMAS`. Without one it raises
   `ValueError`. Pass an `AnonymousUser` for a visitor who is not logged in. Any other server works
-  as before. **If such a server is mounted through django-ag-ui**, upgrade django-ag-ui to 0.111.0
-  together with this release: an older one passes no user, so its tools endpoint fails.
+  as before. **If you use django-ag-ui's tools endpoint with such a server, upgrade to 0.49.0 only
+  together with django-ag-ui 0.111.0.** An older django-ag-ui passes no user, and nothing stops pip
+  from installing the two together, so the endpoint fails until both are upgraded.
 
 ### Fixed
 

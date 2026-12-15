@@ -429,7 +429,9 @@ card. Pass `one_click=True` to `run_widget_action`, and the first call runs the 
 - **Only the question goes.** The binding, the arguments, the rule for a shared widget and the
   viewer's own permissions are checked as before. The result can be any status but `consent`.
 - **A tool that raises its own approval counts as approved**, by your choice. That includes a
-  connector's tool that the viewer did not set to "always allow".
+  connector's tool that the viewer never set to "always allow", the one case where
+  [nobody sees a connector call's arguments first](connectors.md#approval-on-every-call). The viewer must
+  still have connected the connector and be allowed to call the tool.
 - **The audit line says that nobody was asked**, with `answered_by="host"`. It is `None` where the
   person agreed on a card, and where a check stopped the click before the call.
 - **A repeated post runs the tool twice**, so disable the button while a click is in flight.

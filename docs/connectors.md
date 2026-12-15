@@ -361,6 +361,12 @@ the routine is written), an approval reviewer configured for the tool by its nam
 steer a model, so no model answers for the person. A host whose reviewer answers `"all"`
 sees connector tools ask the person regardless.
 
+**The one exception is a saved widget's button that your code runs [on one
+click](widgets.md#one-click)** (owner decision). Your code marked the button and the viewer
+pressed it, but nobody saw the arguments first. It holds even where the viewer never chose
+"always allow". The viewer must still have connected the connector and be allowed to call the
+tool.
+
 **Children.** `start_session` gives a child none of the parent's connector tools unless
 its `connectors` argument names the connector, by its prefix; a passed connector's
 tools ask for approval in the child too.
