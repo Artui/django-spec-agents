@@ -58,7 +58,7 @@ async def run_widget_action(
     `name` and `context` are what the click sent. The tool comes from `widget.actions` alone,
     and only the context keys its binding names are read. Read `widget` through the policy's
     `visible`, and build `toolsets` and `deps` for the viewer, as for `replay_tool_call`.
-    `capabilities` is the agent's, `[agent.root_capability]`, where one brings the tool.
+    `capabilities` is the agent's, `[agent.root_capability]`: their tools and their hooks count.
 
     Without a `consent` that matches, it runs nothing and answers `CONSENT` with the card to
     show. Call it again with the card's token once the person agrees. The token covers the
@@ -140,11 +140,12 @@ def _planned(
     binding: ActionBinding, context: Mapping[str, Any], found: _Outcome, *, shared: bool
 ) -> tuple[ToolDefinition, dict[str, Any]] | _Outcome:
     """The tool and this click's arguments, or why there is no call to ask about."""
-    tool = found.tool_def
-    if tool is None:
+    if found.definitions is None:
         return found
-    if fault := binding_fault(binding, tool, shared=shared):
-        return _Outcome(ReplayStatus.UNAVAILABLE, detail=fault, tool_def=tool)
+    declared, tool = found.definitions
+    for definition in found.definitions:
+        if fault := binding_fault(binding, definition, shared=shared):
+            return _Outcome(ReplayStatus.UNAVAILABLE, detail=fault, tool_def=declared)
     arguments = dict(binding.fixed)
     sent = dict(context) if isinstance(context, Mapping) else {}
     for argument, pointer in binding.context.items():
@@ -152,7 +153,7 @@ def _planned(
             container, key = find_pointer(sent, pointer)
         except ValueError:
             detail = f"the click sent nothing for {argument!r}"
-            return _Outcome(ReplayStatus.FAILED, detail=detail, tool_def=tool)
+            return _Outcome(ReplayStatus.FAILED, detail=detail, tool_def=declared)
         arguments[argument] = typed_argument(container[key], argument, tool)
     return tool, arguments
 

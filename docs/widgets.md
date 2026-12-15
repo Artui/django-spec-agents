@@ -205,7 +205,7 @@ The `ReplayResult` holds a value only when its status is `ok`:
 | Status | Meaning |
 | --- | --- |
 | `ok` | the tool answered |
-| `refused` | this viewer may not call it, never connected its connector, or the mode does not allow it |
+| `refused` | this viewer may not call it, never connected its connector, the mode does not allow it, or [a capability's hook](#the-hooks-of-a-capability) hides or stops it |
 | `unavailable` | the tool or its toolset is gone, several toolsets share the id, or a capability given as a function brings the tool |
 | `failed` | the call itself failed, or its server did not answer |
 | `client` | the browser runs this tool; nothing ran here |
@@ -215,10 +215,12 @@ The result never says why. The reason is on the call's `AuditEvent`, recorded wi
 
 - **Build the toolsets for the viewer.** The `[mcp]` bridge acts as the user of the
   request it was built with, not as `deps.user`.
-- **Pass the guard.** Without it, the tools your `ToolGuardConfig` and registry mark for
-  approval are not held.
+- **Pass the guard**, or the agent's capabilities where they include it. Without either, the tools
+  your `ToolGuardConfig` and registry mark for approval are not held. With both, the stricter
+  answer counts.
 - **Give a dynamic toolset an `id`**, since a call is matched by id.
-- **Pass the agent's capabilities** where one brings the tool, as described below.
+- **Pass the agent's capabilities**, also where none of them brings the tool. Without them their
+  hooks do not run, and nothing says so.
 - **A connector's tool refreshes only where the viewer always allows it.** A viewer who
   cannot write a shared connector cannot always allow its tools, so a refresh is refused.
 - A row the viewer's scope hides is not found rather than denied, so it is `failed`. So is
@@ -248,22 +250,73 @@ async def replay(agent, call, *, viewer, guard, audit_logger):
     )
 ```
 
-`run_widget_action`, `compile_recipe` and `bind_actions` take the same `capabilities`. It changes
-which tools are found. A write still needs a person's consent, and the guard still holds what it
-held.
-
-!!! warning "A capability's hooks do not run here"
-    A capability can hide a tool with `prepare_tools` or stop a call with `before_tool_execute`.
-    Only a run calls those hooks, so a refresh or a click reaches the tool anyway. Put a rule about
-    who may call a tool in the tool itself, its toolset or your `ToolGuardConfig`.
+`run_widget_action`, `compile_recipe` and `bind_actions` take the same `capabilities`. With them
+the capabilities' tools are found and [their hooks](#the-hooks-of-a-capability) run. A write still
+needs a person's consent, and the guard still holds what it held.
 
 - **Pass the root rather than a list of your own.** It holds every capability the agent has. One
-  you leave out can fail the tools of the others.
-- **A deferred capability's tools are found too.** There is no model that has to load it first.
+  you leave out can fail the tools of the others, and its hooks do not run.
+- **A deferred capability counts as loaded**, since there is no model to load it. Its tools are
+  found and its hooks run.
 - **A capability given as a function never runs here**, since it exists only inside a run. A
   replay or a click that needs its tool is `unavailable`, and the audit line says why. A compile
   freezes the paths that read it, a bind leaves the button unbound, and the agent's other tools
   work as before.
+
+### The hooks of a capability
+
+Two hooks of the capabilities you pass run here, in the order a run uses:
+
+| Hook | Runs on | What it can do |
+| --- | --- | --- |
+| `prepare_tools` | a refresh, a click, and a save (`compile_recipe` and `bind_actions`) | hide a tool: a refresh and a click answer `refused`, the click before any card, and a save does not bind it |
+| `before_tool_execute` | a refresh, and a click once it is agreed to | stop the call, or change its arguments. A save makes no call, so it does not run there |
+
+!!! warning "No other hook runs"
+    The hooks around validation, `wrap_tool_execute`, `after_tool_execute`,
+    `on_tool_execute_error` and the hooks of a run or a model request are never called. Put a rule
+    that must hold here in one of the two above, in the tool or in its toolset. A capability given
+    as a function gets no hook at all, so a rule it adds does not hold here.
+
+**A hook can refuse a tool and never permit one.** The tool's own definition and the one the hooks
+leave must both pass each check: whether it only reads, whether it asks a person, whether the
+browser runs it, and whether its schema fits the button. So a hook that marks a tool as read-only
+does not make it refresh. The tool then runs as its toolset defines it.
+
+What a call gets from `before_tool_execute`:
+
+| The hook | The call |
+| --- | --- |
+| returns changed arguments | runs with them, and the audit line shows them. The consent card showed the old ones |
+| raises `ApprovalRequired`, a denial such as `PermissionDenied`, or `SkipToolExecution` | `refused`. The result in a `SkipToolExecution` is not used: it is usually the reason for the model |
+| raises `ModelRetry`, `CallDeferred` or anything else | `failed` |
+
+The tool does not run in the last two rows. A hook that fails while the tools are listed is also
+`failed`, and a save binds none of that toolset's tools.
+
+**What a hook finds where there is no run:**
+
+- **The viewer**, in `ctx.deps`.
+- **The call**, in `before_tool_execute`: `ctx.tool_name`, `ctx.tool_call_id` and
+  `ctx.tool_call_approved`. The last is `True` where a person agreed or the button runs on one
+  click, so a hook that asks for approval should let such a call pass.
+- **A `run_id` that starts with `widget-`**, new for each call. No run has it.
+- **No run.** `ctx.messages` is empty, and `ctx.agent` and `ctx.conversation_id` are `None`. A hook
+  that fails without them fails the call.
+- **No model.** A request to `ctx.model` raises, so the call is `failed`. A hook with a model of its
+  own asks it on every refresh, for every viewer, and pays for it.
+
+How this differs from a run:
+
+- **Each call starts from fresh state**: `for_run` is called for each one. A hook that counts calls
+  starts at zero every time, so a limit for a run does not limit refreshes.
+- **`prepare_tools` sees one toolset at a time**, the one with the tool, under the names the tools
+  have now. A hook that decides on one tool because another is there may decide otherwise here.
+- **A hook that begins something is never told that it ended.** `StepPersistence` notes a replayed
+  call as started and never as completed, so its store grows with each refresh.
+- **`AuditCapability` writes nothing here.** `replay_tool_call` writes the call's one line to the
+  `audit_logger` you pass.
+- As on a run, a hook that adds or renames a tool is an error.
 
 ## Buttons
 
@@ -391,7 +444,7 @@ a new card.
 | --- | --- |
 | `ok` | the tool ran: refresh the widget |
 | `consent` | nothing ran: show `result.consent` |
-| `refused` | this viewer may not call the tool, or never connected its connector |
+| `refused` | this viewer may not call the tool, never connected its connector, or [a capability's hook](#the-hooks-of-a-capability) hides or stops it |
 | `unavailable` | the button is bound to nothing, its tool is gone or changed or comes from a capability given as a function, its schema cannot be read, or a shared widget fixes a value the schema does not list |
 | `failed` | the click lacks a value the tool needs, or the call itself failed |
 
@@ -426,8 +479,9 @@ card. Pass `one_click=True` to `run_widget_action`, and the first call runs the 
   have proposed another one under the same name.
 - **Decide it at each click, and do not store it with the widget.** Then you can withdraw it, and it
   stops for every widget already saved.
-- **Only the question goes.** The binding, the arguments, the rule for a shared widget and the
-  viewer's own permissions are checked as before. The result can be any status but `consent`.
+- **Only the question goes.** The binding, the arguments, the rule for a shared widget, the
+  viewer's own permissions and the capabilities' hooks are checked as before. The result can be
+  any status but `consent`.
 - **A tool that raises its own approval counts as approved**, by your choice. That includes a
   connector's tool that the viewer never set to "always allow", the one case where
   [nobody sees a connector call's arguments first](connectors.md#approval-on-every-call). The viewer must
@@ -654,8 +708,8 @@ It works in four steps:
 
 1. **It picks the calls.** Every call that succeeded in the turn that drew the widget, and
    calls of the two turns before it whose results show in the data: 20 calls, or `call_limit`
-   if that is more, and 200 KB at most, the nearest first. A call that a refresh would
-   refuse is left out. Tool names must match exactly, so a connector renamed since the chat
+   if that is more, and 200 KB at most, the nearest first. A call to a tool that a refresh
+   would refuse is left out. Tool names must match exactly, so a connector renamed since the chat
    is left out. `client_tools` names the tools of the browser that may run in a refresh.
 2. **The model writes a draft.** It names calls by a short id and never a tool or an
    argument, so a tool result with instructions in it cannot add a call to the recipe.
