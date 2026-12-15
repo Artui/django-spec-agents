@@ -4,6 +4,7 @@ import inspect
 import logging
 import time
 from collections.abc import Collection, Iterable, Mapping
+from copy import deepcopy
 from dataclasses import dataclass, replace
 from typing import Any
 from uuid import uuid4
@@ -192,6 +193,7 @@ async def _replay_in(
     tool_def: ToolDefinition | None = None
     received: dict[str, Any] | None = None
     try:
+        call = replace(call, arguments=deepcopy(dict(call.arguments)))
         tools = await toolset.get_tools(ctx)
         tool = _named(tools, call.tool_name)
         if tool is None:

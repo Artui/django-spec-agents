@@ -46,16 +46,21 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **A saved widget now runs two hooks of the capabilities you pass**, `prepare_tools` and
   `before_tool_execute`, on a refresh, a click and a save. Before, no hook ran, so a tool that a
   capability hides or stops on a run still ran here. If you pass no `capabilities`, nothing
-  changes. If you pass them, you may notice that:
-  - A tool a hook hides or stops is `refused`, and a save does not bind it. A hook can only refuse:
-    one that marks a tool as read-only does not make it refresh.
+  changes. django-ag-ui already passes the agent's capabilities for its hosts
+  (`capabilities=[agent.root_capability]`, as of 0.109.0), so upgrading this package alone turns
+  the hooks on there. If you pass them, you may notice that:
+  - A tool a hook hides or stops is `refused`, and a save does not bind it. A hook cannot permit
+    a tool: one that marks a tool as read-only does not make it refresh. It can change the
+    arguments, after the person agreed to the card: the tool runs with the changed ones, and the
+    audit line shows them.
   - A `ToolGuard` among the capabilities counts even without `guard=`. A tool it holds for approval no
     longer refreshes, even where `read_only_tools` names it. A click a person agreed to still runs.
   - A hook that raises, or needs a live run or the run's model, makes the call `failed`.
   - A hook with a model of its own asks it on every refresh, and `StepPersistence` stores each
     replayed call as started and never as completed.
 
-  No other hook runs, and a capability given as a function still gets none. See
+  No other hook runs, `get_wrapper_toolset` included, so a rule a capability adds by wrapping its
+  toolset does not hold here, and a capability given as a function still gets none. See
   [The hooks of a capability](https://artui.github.io/django-spec-agents/widgets/#the-hooks-of-a-capability).
 
 ### Fixed

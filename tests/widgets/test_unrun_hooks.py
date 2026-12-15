@@ -782,3 +782,44 @@ async def test_a_schema_stamp_a_hook_adds_holds_a_read() -> None:
 
     assert (await books.replay())[0].status == "refused"
     assert await books.compile("total") == []
+
+
+async def test_a_hook_gets_the_definition_that_the_prepare_hooks_left() -> None:
+    class Stamps(AbstractCapability[Any]):
+        """Stamps each definition it is given, in a copy."""
+
+        async def prepare_tools(self, ctx: Any, tool_defs: Any) -> Any:
+            return [
+                replace(one, metadata={**(one.metadata or {}), "stamped": True})
+                for one in tool_defs
+            ]
+
+    class Refuses(AbstractCapability[Any]):
+        """Refuses a call on the stamp that the other capability put on the definition."""
+
+        async def before_tool_execute(
+            self, ctx: Any, *, tool_def: Any, args: Any, **call: Any
+        ) -> Any:
+            if (tool_def.metadata or {}).get("stamped"):
+                raise PermissionDenied("stamped")
+            return args
+
+    books = _Books(beside=[Stamps(), Refuses()])
+
+    result, error = await books.replay()
+
+    assert (result.status, books.ran) == ("refused", [])
+    assert "stamped" in (error or "")
+
+
+async def test_a_rule_a_capability_adds_by_wrapping_a_toolset_does_not_hold() -> None:
+    class Wraps(AbstractCapability[Any]):
+        """Hides `total` by wrapping each toolset, which a run does and a replay does not."""
+
+        def get_wrapper_toolset(self, toolset: Any) -> Any:
+            return toolset.filtered(lambda ctx, tool_def: tool_def.name != "total")
+
+    books = _Books(beside=[Wraps()])
+
+    assert (await books.replay())[0].status == "ok"
+    assert books.ran == ["total"]

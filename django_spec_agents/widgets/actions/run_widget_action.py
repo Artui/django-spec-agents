@@ -63,7 +63,8 @@ async def run_widget_action(
     Without a `consent` that matches, it runs nothing and answers `CONSENT` with the card to
     show. Call it again with the card's token once the person agrees. The token covers the
     widget and its version, the viewer, the tool, its arguments and the prompt, so if any of
-    them changed, it asks again. It works more than once: sent twice, the tool runs twice.
+    them changed, it asks again. A hook that changes the arguments after the click is the
+    exception: the tool runs with them. It works more than once: sent twice, the tool runs twice.
 
     `one_click=True` runs the tool on the first call and shows no card. Only the question goes:
     the checks, the viewer's permissions and the audit line stay. A tool that raises its own

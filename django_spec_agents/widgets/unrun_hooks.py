@@ -1,7 +1,7 @@
 from __future__ import annotations
 
 from collections.abc import Iterable, Mapping
-from copy import copy, deepcopy
+from copy import copy
 from dataclasses import replace
 from typing import Any, cast
 from uuid import uuid4
@@ -27,9 +27,12 @@ class UnrunHooks:
     """The two hooks a call with no run gets, `prepare_tools` and `before_tool_execute`, in a
     run's order. `for_run` gives each call its own instances, so no state passes between two."""
 
-    def __init__(self, capability: AbstractCapability[Any], run_id: str) -> None:
+    def __init__(
+        self, capability: AbstractCapability[Any], run_id: str, *, given: bool = True
+    ) -> None:
         self._capability = capability
         self._run_id = run_id
+        self._given = given
         self._known = capabilities_by_key([capability])
 
     @classmethod
@@ -42,13 +45,16 @@ class UnrunHooks:
         combined = CombinedCapability(list(parts.values())).visit_and_replace(_stand_in)
         assert combined is not None
         run_id = f"widget-{uuid4().hex}"
-        return cls(await combined.for_run(replace(ctx, run_id=run_id)), run_id)
+        hooks = await combined.for_run(replace(ctx, run_id=run_id))
+        return cls(hooks, run_id, given=bool(parts))
 
     async def prepared(
         self, tools: Mapping[str, ToolsetTool[Any]], ctx: RunContext[Any]
     ) -> dict[str, ToolDefinition]:
         """What the hooks leave of copies of one toolset's tools. As on a run, they add no name."""
-        given = [deepcopy(tool.tool_def) for tool in tools.values()]
+        if not self._given:
+            return {name: tool.tool_def for name, tool in tools.items()}
+        given = [_copied(tool.tool_def) for tool in tools.values()]
         left = await self._capability.prepare_tools(self._seen(ctx), given)
         prepared = {tool_def.name: tool_def for tool_def in left}
         if new := sorted(prepared.keys() - tools.keys()):
@@ -75,6 +81,24 @@ class UnrunHooks:
         return replace(
             ctx, run_id=self._run_id, capabilities=self._known, root_capability=self._capability
         )
+
+
+def _copied(tool_def: ToolDefinition) -> ToolDefinition:
+    """A definition whose dicts and lists are its own, so a hook's edit in place stays in it."""
+    return replace(
+        tool_def,
+        parameters_json_schema=_containers(tool_def.parameters_json_schema),
+        metadata=_containers(tool_def.metadata),
+    )
+
+
+def _containers(value: Any) -> Any:
+    """The dicts and lists of a value, copied; any other object in them is left alone."""
+    if isinstance(value, dict):
+        return {key: _containers(item) for key, item in value.items()}
+    if isinstance(value, list):
+        return [_containers(item) for item in value]
+    return value
 
 
 class _Unrecorded(WrapperCapability[Any]):

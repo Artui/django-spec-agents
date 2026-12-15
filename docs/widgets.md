@@ -274,9 +274,11 @@ Two hooks of the capabilities you pass run here, in the order a run uses:
 
 !!! warning "No other hook runs"
     The hooks around validation, `wrap_tool_execute`, `after_tool_execute`,
-    `on_tool_execute_error` and the hooks of a run or a model request are never called. Put a rule
-    that must hold here in one of the two above, in the tool or in its toolset. A capability given
-    as a function gets no hook at all, so a rule it adds does not hold here.
+    `on_tool_execute_error` and the hooks of a run or a model request are never called. Nor is
+    `get_wrapper_toolset`: a rule a capability adds by wrapping a toolset does not hold here. Put a
+    rule that must hold here in one of the two above, or in the tool or the toolset itself, not in
+    a wrapper a capability puts around it. A capability given as a function gets no hook at all, so
+    a rule it adds does not hold here.
 
 **A hook can refuse a tool and never permit one.** The tool's own definition and the one the hooks
 leave must both pass each check: whether it only reads, whether it asks a person, whether the
