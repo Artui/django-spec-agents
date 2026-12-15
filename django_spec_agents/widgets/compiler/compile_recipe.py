@@ -133,6 +133,7 @@ async def compile_recipe(
 
     Raises `ValueError` for a timezone that does not exist, or a `call_limit` out of range.
     """
+    # Each bound is held by test_a_limit_no_recipe_can_have_is_the_callers_mistake.
     if not 1 <= call_limit <= MAX_CALL_LIMIT:
         raise ValueError(f"call_limit must be from 1 to {MAX_CALL_LIMIT}, not {call_limit}")
     blank = Recipe(
