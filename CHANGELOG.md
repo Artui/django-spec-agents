@@ -19,6 +19,32 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **`strip_inline_binary_parts` takes `include_preserved`**, off by default, and
   `count_preserved_files` counts the files it would strip.
 
+### Changed
+
+- **A saved widget now follows the rules a capability adds by wrapping the agent's toolset**
+  (`get_wrapper_toolset`), on a refresh, a click and a save. Before, only `prepare_tools` and
+  `before_tool_execute` ran there, so a tool that a wrapper hides or holds in a chat still ran from
+  a widget. If you pass no `capabilities`, nothing changes. django-ag-ui passes the agent's
+  capabilities for its hosts, so upgrading this package alone turns this on there. If you pass
+  them, you may notice that:
+  - A tool a wrapper hides is `refused`, and a save does not bind it. A wrapper that asks for
+    approval, such as `approval_required`, refuses a refresh, and a click a person agreed to still
+    runs. A save cannot see a rule that holds only the call, so such a read can be saved and is then
+    refused on each refresh.
+  - A wrapper cannot permit a tool: `SetToolMetadata` adding a `readOnlyHint` does not make it
+    refresh. One that marks a tool as a write stops its refresh.
+  - A wrapper can change the arguments and the answer. The audit line shows the arguments from
+    before. One that answers without calling the tool, from a cache for example, is `refused`.
+  - A wrapper that raises, or needs a live run or the run's model, makes the call `failed`.
+  - Wrappers that only change how a model reaches a tool, or how a run carries out the call, are
+    left out and stop nothing: `ToolSearch`, the loader of deferred capabilities, `CodeMode`,
+    `IPythonCodeMode`, `ToolBridge`, `BackgroundTools`, `ReportToolErrors` and the durable engines.
+    **A code mode of your own is not on that list, so every tool it hides is `refused`.** To keep
+    those tools in saved widgets, have the wrapper pass them through where `ctx.run_id` starts with
+    `widget-`.
+
+  See [The hooks of a capability](https://artui.github.io/django-spec-agents/widgets/#the-hooks-of-a-capability).
+
 ### Documentation
 
 - **The `[harness]` examples work with pydantic-ai-harness 0.81**, and the page names it as the
