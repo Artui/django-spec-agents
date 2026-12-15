@@ -10,6 +10,19 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Changed
 
 - **The `[mcp]` extra needs django-spec-mcp 0.20.0**, the first with `tool_gate`.
+- **`build_tool_catalog` needs a `user` for a server that lists its tools per caller**: one with a
+  `tool_gate`, `FILTER_LISTINGS_BY_PERMISSIONS` or `PER_CALLER_TOOL_SCHEMAS`. Without one it raises
+  `ValueError`. Pass an `AnonymousUser` for a visitor who is not logged in. Any other server works
+  as before. **If such a server is mounted through django-ag-ui**, upgrade django-ag-ui to 0.111.0
+  together with this release: an older one passes no user, so its tools endpoint fails.
+
+### Fixed
+
+- **The tool catalog no longer shows a tool that the MCP server hides from the caller.**
+  `build_tool_catalog` takes `user` and `request`, and shows the tools and arguments the server's
+  own listing shows them. Before, it showed everyone the name, description and argument labels of
+  every tool. Nobody could call a hidden tool through it. See
+  [Whose tools the catalog shows](https://artui.github.io/django-spec-agents/tools/#whose-tools-the-catalog-shows).
 
 ## [0.48.0] — 2026-12-14
 

@@ -90,8 +90,34 @@ passed as `mcp_server=`, `display_name` then `title` then a prettified name.
 ```python
 from django_spec_agents import build_tool_catalog
 
-catalog = build_tool_catalog(registry, mcp_server=server, service_specs=specs)
+catalog = build_tool_catalog(
+    registry,
+    mcp_server=server,
+    service_specs=specs,
+    user=request.user,
+    request=request,
+)
 ```
+
+### Whose tools the catalog shows
+
+**An MCP server's tools are shown as the server lists them to `user`.** The catalog asks the
+server's own listing, so it leaves out what that listing hides from them, by the server's
+`tool_gate` or under `FILTER_LISTINGS_BY_PERMISSIONS`. Under `PER_CALLER_TOOL_SCHEMAS`, a tool's
+`arguments` are the ones declared to them. A tool that an `affordances` condition makes unavailable
+right now stays in, since it may be called later in the conversation.
+
+- **A server that uses any of the three needs a `user`.** Without one, `build_tool_catalog` raises
+  `ValueError` rather than show everything. For a visitor who is not logged in, pass Django's
+  `AnonymousUser()`. A server that uses none of them lists the same tools for everyone, and needs
+  no `user`.
+- **Pass the `request` too**, if your gate or a permission check reads it.
+- **A service spec under a hidden tool's name is left out too.** The server's tools claim their
+  names for everyone.
+- **Registry tools and service specs are the same for everyone.** Only the MCP server's tools
+  depend on `user`.
+- **Build it outside the event loop**, in a sync view or through `sync_to_async`, since the server's
+  checks may query the database.
 
 ### Argument display
 
@@ -134,10 +160,10 @@ values. A kernel parameter has no title of its own and no hidden flag, so a spec
 arguments carry neither. An MCP tool's argument the server fills, from a pool seed or
 `server_arguments`, is never listed. A service spec's arguments are read as declared,
 under the default pool seeds: a transport's own seeds or server arguments do not
-narrow them. Each is asked under the stamp its route lists the tool with, transport
-`"mcp"` for an MCP server's tool and `"agent"` (`AGENT_TRANSPORT`) for a service spec,
-each with the tool's name as `action` and no request, so a filter a FilterSet's
-`filters_for_call` drops from that route's listing is not listed here either.
+narrow them. An MCP tool's arguments are the ones its server lists, and a service
+spec's are asked under the stamp the agent lists it with: transport `"agent"`
+(`AGENT_TRANSPORT`), the tool's name as `action` and no request. So a filter a
+FilterSet's `filters_for_call` drops from either listing is not listed here either.
 
 ### Result display
 
@@ -187,8 +213,7 @@ the model and an MCP client read are unchanged: `result` is for a display only.
 
 **This is a stated boundary, not a gap waiting to be filled.** Pydantic-AI's
 enumeration is `AbstractToolset.get_tools`, which is `async` and takes a
-`RunContext`; the catalog is built at configuration time, from a view, with no
-run in sight. Enumerating "the toolsets we recognise" and skipping the rest
+`RunContext`; the catalog is built from a view, with no run in sight. Enumerating "the toolsets we recognise" and skipping the rest
 would produce a catalog that *looks* complete and is not — the failure this
 stack spends its time removing, traded for cosmetics.
 

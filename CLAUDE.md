@@ -76,9 +76,10 @@ from `django_spec_agents.spec_tools`, and `AgentDeps` from the root.
   django-ag-ui patches the function as an attribute of that submodule, which a
   re-export would shadow, so the patch would stop taking effect.
 - **The `[mcp]` bridge imports nothing of DRF, drf-services or drf-mcp**, and
-  carries the wording it teaches the model itself, so `integrations/mcp.py` is
-  the one file the scan covers. django-spec-mcp needs a ready app registry to
-  import, so it stays off every host import path.
+  carries the wording it teaches the model itself, so the scan covers
+  `integrations/mcp.py` and the `integrations/utils.py` it shares with the tool
+  catalog. django-spec-mcp needs a ready app registry to import, so both stay off
+  every host import path.
 - **`headless/run_headless.py` and `routines/run_agent_spec.py` import the kernel at
   module top**, so they are `[specs]`-only and stay off every host import path, like
   `integrations/mcp.py`. The package root, `headless/__init__.py` and
