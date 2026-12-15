@@ -4,32 +4,25 @@ import asyncio
 from collections.abc import Sequence
 from typing import Any
 
-import pytest
+from ag_ui.core import ActivityMessage, EventType, Message, RunAgentInput, UserMessage
+from pydantic import TypeAdapter
 from pydantic_ai import Agent, RunContext
 from pydantic_ai.messages import ModelMessage
 from pydantic_ai.models.function import AgentInfo, DeltaToolCall, FunctionModel
+from pydantic_ai.ui.ag_ui import AGUIAdapter
 
 
 def enqueued_activities(*deliveries: Sequence[Any]) -> list[dict[str, Any]]:
     """The stored form of what the AG-UI adapter emits for each ``ctx.enqueue(*delivery)``."""
-    pytest.importorskip("ag_ui.core")
     return asyncio.run(_emit(deliveries))
 
 
 def replayed(messages: list[Any]) -> list[ModelMessage]:
     """What pydantic-ai's AG-UI adapter loads back from stored ``messages``."""
-    pytest.importorskip("ag_ui.core")
-    from ag_ui.core import Message
-    from pydantic import TypeAdapter
-    from pydantic_ai.ui.ag_ui import AGUIAdapter
-
     return AGUIAdapter.load_messages(TypeAdapter(list[Message]).validate_python(messages))
 
 
 async def _emit(deliveries: Sequence[Sequence[Any]]) -> list[dict[str, Any]]:
-    from ag_ui.core import ActivityMessage, EventType, RunAgentInput, UserMessage
-    from pydantic_ai.ui.ag_ui import AGUIAdapter
-
     calls = 0
 
     async def stream(_: list[ModelMessage], __: AgentInfo) -> Any:

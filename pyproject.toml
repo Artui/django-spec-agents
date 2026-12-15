@@ -199,6 +199,9 @@ dev = [
     # pydantic-ai's ``MCPToolset``, which the end-to-end ToolGuard test drives a
     # django-spec-mcp server through.
     "pydantic-ai-slim[anthropic,openai,google,mcp]>=2.69",
+    # Backs pydantic-ai's AG-UI adapter, which builds the stored activities in the
+    # ``agent_store_strip_inline_bytes`` tests. Not slim's ``[ag-ui]``, which can cap it.
+    "ag-ui-protocol>=1.0",
 ]
 docs = [
     "mkdocs>=1.6",
