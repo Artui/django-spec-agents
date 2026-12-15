@@ -9213,6 +9213,14 @@ this must not lose — every message's <code>id</code>, and the non-standard
 reconciliation.</p>
 <p>A message whose parts were all bytes keeps its place with an empty
 <code>content</code> list, since dropping it would take its id too.</p>
+<p>A file a tool queued with <code>ctx.enqueue</code> is stored one level down, in an
+activity message of type <code>pydantic_ai_enqueued_messages</code> whose <code>content</code>
+mapping holds the delivered messages under <code>messages</code>. Those are stripped the
+same way, and the messages of no other activity type are touched. A delivered
+message that was only a file is kept with an empty <code>content</code> list, so the
+activity survives with what is left and still loads and replays. <code>django-ag-ui</code>
+drops such a message, and the activity when nothing is left, from the rows it
+writes; this never deletes a row.</p>
 
 
     <p><span class="doc-section-title">Returns:</span></p>

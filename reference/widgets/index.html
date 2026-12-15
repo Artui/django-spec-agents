@@ -2407,6 +2407,39 @@
 </li>
       
         <li class="md-nav__item">
+  <a href="#call-limits" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Call limits
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#django_spec_agents.widgets.recipe.types.default_call_limit.DEFAULT_CALL_LIMIT" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        DEFAULT_CALL_LIMIT
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#django_spec_agents.widgets.recipe.types.max_call_limit.MAX_CALL_LIMIT" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        MAX_CALL_LIMIT
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
   <a href="#widgetscompilercompile_recipe" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -4073,6 +4106,39 @@
 </li>
       
         <li class="md-nav__item">
+  <a href="#call-limits" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Call limits
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#django_spec_agents.widgets.recipe.types.default_call_limit.DEFAULT_CALL_LIMIT" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        DEFAULT_CALL_LIMIT
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#django_spec_agents.widgets.recipe.types.max_call_limit.MAX_CALL_LIMIT" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        MAX_CALL_LIMIT
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
   <a href="#widgetscompilercompile_recipe" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -5189,9 +5255,10 @@ and the root becomes <code>{}</code>.</p>
 </span><span id="__span-0-8"><a id="__codelineno-0-8" name="__codelineno-0-8" href="#__codelineno-0-8"></a>    <span class="n">deps</span><span class="p">:</span> <span class="n">Any</span><span class="p">,</span>
 </span><span id="__span-0-9"><a id="__codelineno-0-9" name="__codelineno-0-9" href="#__codelineno-0-9"></a>    <span class="n">audit_logger</span><span class="p">:</span> <span class="n">AuditLogger</span><span class="p">,</span>
 </span><span id="__span-0-10"><a id="__codelineno-0-10" name="__codelineno-0-10" href="#__codelineno-0-10"></a>    <span class="n">consent</span><span class="p">:</span> <span class="nb">str</span> <span class="o">|</span> <span class="kc">None</span> <span class="o">=</span> <span class="kc">None</span><span class="p">,</span>
-</span><span id="__span-0-11"><a id="__codelineno-0-11" name="__codelineno-0-11" href="#__codelineno-0-11"></a>    <span class="n">prompts</span><span class="p">:</span> <span class="n">Mapping</span><span class="p">[</span><span class="nb">str</span><span class="p">,</span> <span class="nb">str</span><span class="p">]</span> <span class="o">|</span> <span class="kc">None</span> <span class="o">=</span> <span class="kc">None</span><span class="p">,</span>
-</span><span id="__span-0-12"><a id="__codelineno-0-12" name="__codelineno-0-12" href="#__codelineno-0-12"></a>    <span class="n">organization_id</span><span class="p">:</span> <span class="nb">str</span> <span class="o">|</span> <span class="kc">None</span> <span class="o">=</span> <span class="kc">None</span><span class="p">,</span>
-</span><span id="__span-0-13"><a id="__codelineno-0-13" name="__codelineno-0-13" href="#__codelineno-0-13"></a><span class="p">)</span> <span class="o">-&gt;</span> <span class="n">ActionResult</span>
+</span><span id="__span-0-11"><a id="__codelineno-0-11" name="__codelineno-0-11" href="#__codelineno-0-11"></a>    <span class="n">one_click</span><span class="p">:</span> <span class="nb">bool</span> <span class="o">=</span> <span class="kc">False</span><span class="p">,</span>
+</span><span id="__span-0-12"><a id="__codelineno-0-12" name="__codelineno-0-12" href="#__codelineno-0-12"></a>    <span class="n">prompts</span><span class="p">:</span> <span class="n">Mapping</span><span class="p">[</span><span class="nb">str</span><span class="p">,</span> <span class="nb">str</span><span class="p">]</span> <span class="o">|</span> <span class="kc">None</span> <span class="o">=</span> <span class="kc">None</span><span class="p">,</span>
+</span><span id="__span-0-13"><a id="__codelineno-0-13" name="__codelineno-0-13" href="#__codelineno-0-13"></a>    <span class="n">organization_id</span><span class="p">:</span> <span class="nb">str</span> <span class="o">|</span> <span class="kc">None</span> <span class="o">=</span> <span class="kc">None</span><span class="p">,</span>
+</span><span id="__span-0-14"><a id="__codelineno-0-14" name="__codelineno-0-14" href="#__codelineno-0-14"></a><span class="p">)</span> <span class="o">-&gt;</span> <span class="n">ActionResult</span>
 </span></code></pre></div>
 
     <div class="doc doc-contents first">
@@ -5200,11 +5267,17 @@ and the root becomes <code>{}</code>.</p>
 <p><code>name</code> and <code>context</code> are what the click sent. The tool comes from <code>widget.actions</code> alone,
 and only the context keys its binding names are read. Read <code>widget</code> through the policy's
 <code>visible</code>, and build <code>toolsets</code> and <code>deps</code> for the viewer, as for <code>replay_tool_call</code>.
-<code>capabilities</code> is the agent's, <code>[agent.root_capability]</code>, where one brings the tool.</p>
+<code>capabilities</code> is the agent's, <code>[agent.root_capability]</code>: their tools and their hooks count.</p>
 <p>Without a <code>consent</code> that matches, it runs nothing and answers <code>CONSENT</code> with the card to
 show. Call it again with the card's token once the person agrees. The token covers the
 widget and its version, the viewer, the tool, its arguments and the prompt, so if any of
-them changed, it asks again. It works more than once: sent twice, the tool runs twice.</p>
+them changed, it asks again. A hook that changes the arguments after the click is the
+exception: the tool runs with them. It works more than once: sent twice, the tool runs twice.</p>
+<p><code>one_click=True</code> runs the tool on the first call and shows no card. Only the question goes:
+the checks, the viewer's permissions and the audit line stay. A tool that raises its own
+approval counts as approved. The line says <code>answered_by="host"</code>, since your code agreed and
+nobody was asked. Set it at each click, only for a binding your code wrote, never one a model
+proposed, and do not store it with the widget: nobody sees the arguments before they are used.</p>
 <p><code>prompts</code> gives the host's own question for a tool, by the tool's name, as offered now or as
 it was bound. Where it has none, the tool's <code>x-confirm</code> text is used.</p>
 
@@ -6643,6 +6716,54 @@ runs Monday to Sunday, and each <code>_end</code> is the last day inside its per
 
     </div>
 
+</div><h2 id="call-limits">Call limits<a class="headerlink" href="#call-limits" title="Permanent link">&para;</a></h2>
+<p>How many calls a recipe may have: <code>DEFAULT_CALL_LIMIT</code> (8) is the <code>call_limit</code> of
+<code>compile_recipe</code> unless you pass one, and <code>MAX_CALL_LIMIT</code> (50) is the most it takes and the most
+a stored recipe holds.</p>
+
+
+<div class="doc doc-object doc-attribute">
+
+
+
+<h2 id="django_spec_agents.widgets.recipe.types.default_call_limit.DEFAULT_CALL_LIMIT" class="doc doc-heading">
+            <span class="doc doc-object-name doc-attribute-name">DEFAULT_CALL_LIMIT</span>
+
+
+  <span class="doc doc-labels">
+      <small class="doc doc-label doc-label-module-attribute"><code>module-attribute</code></small>
+  </span>
+
+<a href="#django_spec_agents.widgets.recipe.types.default_call_limit.DEFAULT_CALL_LIMIT" class="headerlink" title="Permanent link">&para;</a></h2>
+<div class="language-python doc-signature highlight"><pre><span></span><code><span id="__span-0-1"><a id="__codelineno-0-1" name="__codelineno-0-1" href="#__codelineno-0-1"></a><span class="n">DEFAULT_CALL_LIMIT</span> <span class="o">=</span> <span class="mi">8</span>
+</span></code></pre></div>
+
+    <div class="doc doc-contents first">
+
+    </div>
+
+</div>
+
+<div class="doc doc-object doc-attribute">
+
+
+
+<h2 id="django_spec_agents.widgets.recipe.types.max_call_limit.MAX_CALL_LIMIT" class="doc doc-heading">
+            <span class="doc doc-object-name doc-attribute-name">MAX_CALL_LIMIT</span>
+
+
+  <span class="doc doc-labels">
+      <small class="doc doc-label doc-label-module-attribute"><code>module-attribute</code></small>
+  </span>
+
+<a href="#django_spec_agents.widgets.recipe.types.max_call_limit.MAX_CALL_LIMIT" class="headerlink" title="Permanent link">&para;</a></h2>
+<div class="language-python doc-signature highlight"><pre><span></span><code><span id="__span-0-1"><a id="__codelineno-0-1" name="__codelineno-0-1" href="#__codelineno-0-1"></a><span class="n">MAX_CALL_LIMIT</span> <span class="o">=</span> <span class="mi">50</span>
+</span></code></pre></div>
+
+    <div class="doc doc-contents first">
+
+    </div>
+
 </div><h2 id="widgetscompilercompile_recipe"><code>widgets.compiler.compile_recipe</code><a class="headerlink" href="#widgetscompilercompile_recipe" title="Permanent link">&para;</a></h2>
 
 
@@ -6706,8 +6827,9 @@ runs Monday to Sunday, and each <code>_end</code> is the last day inside its per
 </span><span id="__span-0-14"><a id="__codelineno-0-14" name="__codelineno-0-14" href="#__codelineno-0-14"></a>    <span class="n">read_only_tools</span><span class="p">:</span> <span class="n">Collection</span><span class="p">[</span><span class="nb">str</span><span class="p">]</span> <span class="o">=</span> <span class="p">(),</span>
 </span><span id="__span-0-15"><a id="__codelineno-0-15" name="__codelineno-0-15" href="#__codelineno-0-15"></a>    <span class="n">client_tools</span><span class="p">:</span> <span class="n">Collection</span><span class="p">[</span><span class="nb">str</span><span class="p">]</span> <span class="o">=</span> <span class="p">(),</span>
 </span><span id="__span-0-16"><a id="__codelineno-0-16" name="__codelineno-0-16" href="#__codelineno-0-16"></a>    <span class="n">organization_id</span><span class="p">:</span> <span class="nb">str</span> <span class="o">|</span> <span class="kc">None</span> <span class="o">=</span> <span class="kc">None</span><span class="p">,</span>
-</span><span id="__span-0-17"><a id="__codelineno-0-17" name="__codelineno-0-17" href="#__codelineno-0-17"></a>    <span class="n">timeout</span><span class="p">:</span> <span class="nb">float</span> <span class="o">=</span> <span class="mf">60.0</span><span class="p">,</span>
-</span><span id="__span-0-18"><a id="__codelineno-0-18" name="__codelineno-0-18" href="#__codelineno-0-18"></a><span class="p">)</span> <span class="o">-&gt;</span> <span class="n">CompiledRecipe</span>
+</span><span id="__span-0-17"><a id="__codelineno-0-17" name="__codelineno-0-17" href="#__codelineno-0-17"></a>    <span class="n">call_limit</span><span class="p">:</span> <span class="nb">int</span> <span class="o">=</span> <span class="n">DEFAULT_CALL_LIMIT</span><span class="p">,</span>
+</span><span id="__span-0-18"><a id="__codelineno-0-18" name="__codelineno-0-18" href="#__codelineno-0-18"></a>    <span class="n">timeout</span><span class="p">:</span> <span class="nb">float</span> <span class="o">=</span> <span class="mf">60.0</span><span class="p">,</span>
+</span><span id="__span-0-19"><a id="__codelineno-0-19" name="__codelineno-0-19" href="#__codelineno-0-19"></a><span class="p">)</span> <span class="o">-&gt;</span> <span class="n">CompiledRecipe</span>
 </span></code></pre></div>
 
     <div class="doc doc-contents ">
@@ -6728,7 +6850,9 @@ proven is bound and the rest is frozen. One evaluation may still be running in a
 for at most the evaluator's own timeout. A model that fails never raises: <code>status</code> says why
 paths are frozen. One <code>AuditEvent</code> named <code>widget.compile</code> records the cost and how many
 paths are bound and frozen, never a pointer, since a key of the data is data.</p>
-<p>Raises <code>ValueError</code> for a timezone that does not exist.</p>
+<p><code>call_limit</code> is how many different calls the recipe may make, from 1 to <code>MAX_CALL_LIMIT</code>. A
+path that would need one more is frozen. Every refresh makes each of the recipe's calls.</p>
+<p>Raises <code>ValueError</code> for a timezone that does not exist, or a <code>call_limit</code> out of range.</p>
 
 
     </div>

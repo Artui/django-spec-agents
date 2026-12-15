@@ -538,6 +538,17 @@
       <ul class="md-nav__list">
         
           <li class="md-nav__item">
+  <a href="#whose-tools-the-catalog-shows" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Whose tools the catalog shows
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
   <a href="#argument-display" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -1642,6 +1653,17 @@
       <ul class="md-nav__list">
         
           <li class="md-nav__item">
+  <a href="#whose-tools-the-catalog-shows" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Whose tools the catalog shows
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
   <a href="#argument-display" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -1843,8 +1865,33 @@ tools, <code>@tool(summary=…)</code> then a prettified name; for the tools of 
 passed as <code>mcp_server=</code>, <code>display_name</code> then <code>title</code> then a prettified name.</p>
 <div class="language-python highlight"><pre><span></span><code><span id="__span-1-1"><a id="__codelineno-1-1" name="__codelineno-1-1" href="#__codelineno-1-1"></a><span class="kn">from</span><span class="w"> </span><span class="nn">django_spec_agents</span><span class="w"> </span><span class="kn">import</span> <span class="n">build_tool_catalog</span>
 </span><span id="__span-1-2"><a id="__codelineno-1-2" name="__codelineno-1-2" href="#__codelineno-1-2"></a>
-</span><span id="__span-1-3"><a id="__codelineno-1-3" name="__codelineno-1-3" href="#__codelineno-1-3"></a><span class="n">catalog</span> <span class="o">=</span> <span class="n">build_tool_catalog</span><span class="p">(</span><span class="n">registry</span><span class="p">,</span> <span class="n">mcp_server</span><span class="o">=</span><span class="n">server</span><span class="p">,</span> <span class="n">service_specs</span><span class="o">=</span><span class="n">specs</span><span class="p">)</span>
+</span><span id="__span-1-3"><a id="__codelineno-1-3" name="__codelineno-1-3" href="#__codelineno-1-3"></a><span class="n">catalog</span> <span class="o">=</span> <span class="n">build_tool_catalog</span><span class="p">(</span>
+</span><span id="__span-1-4"><a id="__codelineno-1-4" name="__codelineno-1-4" href="#__codelineno-1-4"></a>    <span class="n">registry</span><span class="p">,</span>
+</span><span id="__span-1-5"><a id="__codelineno-1-5" name="__codelineno-1-5" href="#__codelineno-1-5"></a>    <span class="n">mcp_server</span><span class="o">=</span><span class="n">server</span><span class="p">,</span>
+</span><span id="__span-1-6"><a id="__codelineno-1-6" name="__codelineno-1-6" href="#__codelineno-1-6"></a>    <span class="n">service_specs</span><span class="o">=</span><span class="n">specs</span><span class="p">,</span>
+</span><span id="__span-1-7"><a id="__codelineno-1-7" name="__codelineno-1-7" href="#__codelineno-1-7"></a>    <span class="n">user</span><span class="o">=</span><span class="n">request</span><span class="o">.</span><span class="n">user</span><span class="p">,</span>
+</span><span id="__span-1-8"><a id="__codelineno-1-8" name="__codelineno-1-8" href="#__codelineno-1-8"></a>    <span class="n">request</span><span class="o">=</span><span class="n">request</span><span class="p">,</span>
+</span><span id="__span-1-9"><a id="__codelineno-1-9" name="__codelineno-1-9" href="#__codelineno-1-9"></a><span class="p">)</span>
 </span></code></pre></div>
+<h3 id="whose-tools-the-catalog-shows">Whose tools the catalog shows<a class="headerlink" href="#whose-tools-the-catalog-shows" title="Permanent link">&para;</a></h3>
+<p><strong>An MCP server's tools are shown as the server lists them to <code>user</code>.</strong> The catalog asks the
+server's own listing, so it leaves out what that listing hides from them, by the server's
+<code>tool_gate</code> or under <code>FILTER_LISTINGS_BY_PERMISSIONS</code>. Under <code>PER_CALLER_TOOL_SCHEMAS</code>, a tool's
+<code>arguments</code> are the ones declared to them. A tool that an <code>affordances</code> condition makes unavailable
+right now stays in, since it may be called later in the conversation.</p>
+<ul>
+<li><strong>A server that uses any of the three needs a <code>user</code>.</strong> Without one, <code>build_tool_catalog</code> raises
+  <code>ValueError</code> rather than show everything. For a visitor who is not logged in, pass Django's
+  <code>AnonymousUser()</code>. A server that uses none of them lists the same tools for everyone, and needs
+  no <code>user</code>.</li>
+<li><strong>Pass the <code>request</code> too</strong>, if your gate or a permission check reads it.</li>
+<li><strong>A service spec under a hidden tool's name is left out too.</strong> The server's tools claim their
+  names for everyone.</li>
+<li><strong>Registry tools and service specs are the same for everyone.</strong> Only the MCP server's tools
+  depend on <code>user</code>.</li>
+<li><strong>Build it outside the event loop</strong>, in a sync view or through <code>sync_to_async</code>, since the server's
+  checks may query the database.</li>
+</ul>
 <h3 id="argument-display">Argument display<a class="headerlink" href="#argument-display" title="Permanent link">&para;</a></h3>
 <p>An entry may also carry <code>arguments</code>, which says how to show each top-level argument
 of a call: its <code>title</code>, its <code>format</code>, the labels of its choices and whether to hide
@@ -1908,10 +1955,10 @@ values. A kernel parameter has no title of its own and no hidden flag, so a spec
 arguments carry neither. An MCP tool's argument the server fills, from a pool seed or
 <code>server_arguments</code>, is never listed. A service spec's arguments are read as declared,
 under the default pool seeds: a transport's own seeds or server arguments do not
-narrow them. Each is asked under the stamp its route lists the tool with, transport
-<code>"mcp"</code> for an MCP server's tool and <code>"agent"</code> (<code>AGENT_TRANSPORT</code>) for a service spec,
-each with the tool's name as <code>action</code> and no request, so a filter a FilterSet's
-<code>filters_for_call</code> drops from that route's listing is not listed here either.</p>
+narrow them. An MCP tool's arguments are the ones its server lists, and a service
+spec's are asked under the stamp the agent lists it with: transport <code>"agent"</code>
+(<code>AGENT_TRANSPORT</code>), the tool's name as <code>action</code> and no request. So a filter a
+FilterSet's <code>filters_for_call</code> drops from either listing is not listed here either.</p>
 <h3 id="result-display">Result display<a class="headerlink" href="#result-display" title="Permanent link">&para;</a></h3>
 <p>A spec tool's entry, from <code>service_specs=</code> or <code>mcp_server=</code>, may also carry <code>result</code>,
 which says what each field of a result row is for, so a client can lay a list out as
@@ -1952,8 +1999,7 @@ the model and an MCP client read are unchanged: <code>result</code> is for a dis
 — is not listed, and its card falls back to a prettified tool name.</p>
 <p><strong>This is a stated boundary, not a gap waiting to be filled.</strong> Pydantic-AI's
 enumeration is <code>AbstractToolset.get_tools</code>, which is <code>async</code> and takes a
-<code>RunContext</code>; the catalog is built at configuration time, from a view, with no
-run in sight. Enumerating "the toolsets we recognise" and skipping the rest
+<code>RunContext</code>; the catalog is built from a view, with no run in sight. Enumerating "the toolsets we recognise" and skipping the rest
 would produce a catalog that <em>looks</em> complete and is not — the failure this
 stack spends its time removing, traded for cosmetics.</p>
 <p><strong>Route spec tools through a covered source instead.</strong> A <code>SpecToolset</code> or

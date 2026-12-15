@@ -2756,6 +2756,14 @@ the non-standard <code>attachments</code> array — the array that renders the c
 the attachment relation is reconciled from. The bytes themselves are not lost:
 the attachment is untouched in the attachment store, and the model reaches it the
 way it always does, by id.</p>
+<p>It also strips a file a tool queued with <code>ctx.enqueue</code>, which is stored one level down: in an
+activity message of type <code>pydantic_ai_enqueued_messages</code>, whose <code>content</code> holds the delivered
+messages under <code>messages</code>. The inline <code>image</code>, <code>audio</code>, <code>video</code> and <code>document</code> parts of those
+messages go; their text and the files given by URL stay, and so does every other field and
+every other activity type. A delivered message that was only a file stays with an empty
+<code>content</code>, as a top-level message does, so the activity is never deleted and the thread still
+loads and replays. After upgrading from a version that did not look there, run the command again
+to reclaim what it left.</p>
 <h2 id="step-persistence">Step persistence<a class="headerlink" href="#step-persistence" title="Permanent link">&para;</a></h2>
 <p><code>DefaultStepStore</code> is the durable, owner-scoped equivalent of
 <code>pydantic-ai-harness</code>'s own <code>SqliteStepStore</code> / <code>FileStepStore</code>. Note the

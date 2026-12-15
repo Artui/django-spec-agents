@@ -2194,6 +2194,11 @@ the routine is written), an approval reviewer configured for the tool by its nam
 <code>"all"</code>, or any other capability that grants approvals. A remote server's output can
 steer a model, so no model answers for the person. A host whose reviewer answers <code>"all"</code>
 sees connector tools ask the person regardless.</p>
+<p><strong>The one exception is a saved widget's button that your code runs <a href="../widgets/#one-click">on one
+click</a></strong> (owner decision). Your code marked the button and the viewer
+pressed it, but nobody saw the arguments first. It holds even where the viewer never chose
+"always allow". The viewer must still have connected the connector and be allowed to call the
+tool.</p>
 <p><strong>Children.</strong> <code>start_session</code> gives a child none of the parent's connector tools unless
 its <code>connectors</code> argument names the connector, by its prefix; a passed connector's
 tools ask for approval in the child too.</p>

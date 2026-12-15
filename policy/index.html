@@ -2125,7 +2125,8 @@ and in a grant: their approval card is the grant itself.</p>
 copies the mark onto the call's <code>ToolReturnPart.metadata</code>, merged into a tool's own dict
 metadata such as an MCP Apps record. <code>AuditEvent.answered_by</code> carries it for the call that
 ran, and <code>LoggingAuditLogger</code> writes it as <code>answered_by=</code>. A project's own answerer gets
-both by setting the same <code>metadata</code> key, <code>ANSWERED_BY_KEY</code>.</p>
+both by setting the same <code>metadata</code> key, <code>ANSWERED_BY_KEY</code>. A saved widget's button that
+<a href="../widgets/#one-click">runs on one click</a> is recorded as <code>host</code>.</p>
 <div class="admonition warning">
 <p class="admonition-title">A reviewer approves destructive calls in the person's place</p>
 <p>The family's rule is that a destructive call runs only once a person approves it on

@@ -3181,7 +3181,9 @@ on the model that answered, across later runs continuing the stored history.</p>
 </span><span id="__span-0-3"><a id="__codelineno-0-3" name="__codelineno-0-3" href="#__codelineno-0-3"></a>    <span class="o">*</span><span class="p">,</span>
 </span><span id="__span-0-4"><a id="__codelineno-0-4" name="__codelineno-0-4" href="#__codelineno-0-4"></a>    <span class="n">mcp_server</span><span class="p">:</span> <span class="n">Any</span> <span class="o">=</span> <span class="kc">None</span><span class="p">,</span>
 </span><span id="__span-0-5"><a id="__codelineno-0-5" name="__codelineno-0-5" href="#__codelineno-0-5"></a>    <span class="n">service_specs</span><span class="p">:</span> <span class="nb">dict</span><span class="p">[</span><span class="nb">str</span><span class="p">,</span> <span class="n">Any</span><span class="p">]</span> <span class="o">|</span> <span class="kc">None</span> <span class="o">=</span> <span class="kc">None</span><span class="p">,</span>
-</span><span id="__span-0-6"><a id="__codelineno-0-6" name="__codelineno-0-6" href="#__codelineno-0-6"></a><span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">list</span><span class="p">[</span><span class="nb">dict</span><span class="p">[</span><span class="nb">str</span><span class="p">,</span> <span class="n">Any</span><span class="p">]]</span>
+</span><span id="__span-0-6"><a id="__codelineno-0-6" name="__codelineno-0-6" href="#__codelineno-0-6"></a>    <span class="n">user</span><span class="p">:</span> <span class="n">Any</span> <span class="o">=</span> <span class="kc">None</span><span class="p">,</span>
+</span><span id="__span-0-7"><a id="__codelineno-0-7" name="__codelineno-0-7" href="#__codelineno-0-7"></a>    <span class="n">request</span><span class="p">:</span> <span class="n">Any</span> <span class="o">=</span> <span class="kc">None</span><span class="p">,</span>
+</span><span id="__span-0-8"><a id="__codelineno-0-8" name="__codelineno-0-8" href="#__codelineno-0-8"></a><span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">list</span><span class="p">[</span><span class="nb">dict</span><span class="p">[</span><span class="nb">str</span><span class="p">,</span> <span class="n">Any</span><span class="p">]]</span>
 </span></code></pre></div>
 
     <div class="doc doc-contents first">
@@ -3200,11 +3202,10 @@ carried through when the source has one.</p>
 <p><code>arguments</code> maps a top-level argument to what its input schema says about
 showing it, and nothing else: its <code>title</code>, its <code>format</code>, its choices as
 <code>oneOf: [{"const", "title"?}]</code> and <code>x-hidden: true</code>. The schema is the
-registry binding's <code>input_schema</code>, or the kernel's
-<code>spec_caller_input_schema</code> for an MCP server's tool (under the server's
-<code>pool_seeds</code> and the binding's <code>server_arguments</code>) and for a service
-spec, each under the stamp its route lists the tool with, so a FilterSet's
-<code>filters_for_call</code> keeps here what that route's listing keeps.
+registry binding's <code>input_schema</code>, the <code>inputSchema</code> an MCP server lists
+for its tool, or the kernel's <code>spec_caller_input_schema</code> for a service spec
+under the stamp the agent lists it with, so a FilterSet's <code>filters_for_call</code>
+keeps here what each route's listing keeps.
 A <code>$ref</code> and a nullable union are read through. A title that only
 prettifies the key, as pydantic's are, is left out, and so are choices
 whose titles only repeat their values. Lazy strings are rendered in the
@@ -3217,12 +3218,19 @@ entry with no such argument has no <code>arguments</code> key.</p>
 or a page's rows and is absent for a single row. A registry tool, and a
 spec with no field to describe, has no <code>result</code> key. It is for a display
 only: the schemas the model and an MCP client read are unchanged.</p>
+<p><strong>An MCP server's tools are the ones its own listing shows <code>user</code></strong>, with the
+arguments it shows them: its <code>tool_gate</code>, <code>FILTER_LISTINGS_BY_PERMISSIONS</code>
+and <code>PER_CALLER_TOOL_SCHEMAS</code> all apply. A tool that an <code>affordances</code>
+condition makes unavailable right now is kept. The agent offers no other tool
+under a hidden tool's name, so a service spec sharing it is left out too.
+A server with none of the three lists the same tools for everyone, and needs
+no <code>user</code>. Its checks may query, so call this off the event loop.</p>
 <p><strong>The catalog covers these sources and no others.</strong> A tool attached through
 a transport's <code>capabilities=</code> / <code>toolsets=</code> is not listed and its card
 falls back to a prettified name — a degraded label, not a broken call.
 Enumerating those is not possible here: pydantic-ai exposes tool names only
 through <code>AbstractToolset.get_tools</code>, which is async and needs a
-<code>RunContext</code>, while this runs at configuration time with no run in sight.
+<code>RunContext</code>, while this runs in a view with no run in sight.
 Route spec tools through a transport's <code>service_specs=</code> to keep labels.</p>
 
 
@@ -3288,6 +3296,39 @@ selector's docstring, for the person reading the tool card.</p>
                   <code>None</code>
             </td>
           </tr>
+          <tr class="doc-section-item">
+            <td>
+                <code>user</code>
+            </td>
+            <td>
+                  <code><span title="typing.Any">Any</span></code>
+            </td>
+            <td>
+              <div class="doc-md-description">
+                <p>Whose view of the MCP server's tools to show. For a visitor who is not
+logged in, pass an <code>AnonymousUser</code>: <code>None</code> means nobody was named.</p>
+              </div>
+            </td>
+            <td>
+                  <code>None</code>
+            </td>
+          </tr>
+          <tr class="doc-section-item">
+            <td>
+                <code>request</code>
+            </td>
+            <td>
+                  <code><span title="typing.Any">Any</span></code>
+            </td>
+            <td>
+              <div class="doc-md-description">
+                <p>The caller's request, which a gate or a check may read.</p>
+              </div>
+            </td>
+            <td>
+                  <code>None</code>
+            </td>
+          </tr>
       </tbody>
     </table>
 
@@ -3308,6 +3349,29 @@ selector's docstring, for the person reading the tool card.</p>
             <td>
               <div class="doc-md-description">
                 <p>One entry per tool, in that source order.</p>
+              </div>
+            </td>
+          </tr>
+      </tbody>
+    </table>
+
+
+<p><span class="doc-section-title">Raises:</span></p>
+    <table>
+      <thead>
+        <tr>
+          <th>Type</th>
+          <th>Description</th>
+        </tr>
+      </thead>
+      <tbody>
+          <tr class="doc-section-item">
+            <td>
+                  <code><span title="ValueError">ValueError</span></code>
+            </td>
+            <td>
+              <div class="doc-md-description">
+                <p>The server's listing depends on the caller, and no <code>user</code> was given.</p>
               </div>
             </td>
           </tr>

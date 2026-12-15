@@ -817,6 +817,17 @@
   
 </li>
         
+          <li class="md-nav__item">
+  <a href="#the-hooks-of-a-capability" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        The hooks of a capability
+      
+    </span>
+  </a>
+  
+</li>
+        
       </ul>
     </nav>
   
@@ -864,6 +875,23 @@
       
     </span>
   </a>
+  
+    <nav class="md-nav" aria-label="Taking a click">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#one-click" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        One click
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
   
 </li>
         
@@ -930,6 +958,23 @@
       
     </span>
   </a>
+  
+    <nav class="md-nav" aria-label="Compiling a recipe">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#how-many-calls-a-widget-may-make" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        How many calls a widget may make
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
   
 </li>
       
@@ -1736,6 +1781,17 @@
   
 </li>
         
+          <li class="md-nav__item">
+  <a href="#the-hooks-of-a-capability" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        The hooks of a capability
+      
+    </span>
+  </a>
+  
+</li>
+        
       </ul>
     </nav>
   
@@ -1783,6 +1839,23 @@
       
     </span>
   </a>
+  
+    <nav class="md-nav" aria-label="Taking a click">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#one-click" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        One click
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
   
 </li>
         
@@ -1849,6 +1922,23 @@
       
     </span>
   </a>
+  
+    <nav class="md-nav" aria-label="Compiling a recipe">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#how-many-calls-a-widget-may-make" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        How many calls a widget may make
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
   
 </li>
       
@@ -2150,7 +2240,7 @@ a filter, a prefix or an approval, still in force.</p>
 </tr>
 <tr>
 <td><code>refused</code></td>
-<td>this viewer may not call it, never connected its connector, or the mode does not allow it</td>
+<td>this viewer may not call it, never connected its connector, the mode does not allow it, or <a href="#the-hooks-of-a-capability">a capability's hook</a> hides or stops it</td>
 </tr>
 <tr>
 <td><code>unavailable</code></td>
@@ -2171,10 +2261,12 @@ a filter, a prefix or an approval, still in force.</p>
 <ul>
 <li><strong>Build the toolsets for the viewer.</strong> The <code>[mcp]</code> bridge acts as the user of the
   request it was built with, not as <code>deps.user</code>.</li>
-<li><strong>Pass the guard.</strong> Without it, the tools your <code>ToolGuardConfig</code> and registry mark for
-  approval are not held.</li>
+<li><strong>Pass the guard</strong>, or the agent's capabilities where they include it. Without either, the tools
+  your <code>ToolGuardConfig</code> and registry mark for approval are not held. With both, the stricter
+  answer counts.</li>
 <li><strong>Give a dynamic toolset an <code>id</code></strong>, since a call is matched by id.</li>
-<li><strong>Pass the agent's capabilities</strong> where one brings the tool, as described below.</li>
+<li><strong>Pass the agent's capabilities</strong>, also where none of them brings the tool. Without them their
+  hooks do not run, and nothing says so.</li>
 <li><strong>A connector's tool refreshes only where the viewer always allows it.</strong> A viewer who
   cannot write a shared connector cannot always allow its tools, so a refresh is refused.</li>
 <li>A row the viewer's scope hides is not found rather than denied, so it is <code>failed</code>. So is
@@ -2200,23 +2292,103 @@ where the call names the capability they belong to, so pass the agent's root cap
 </span><span id="__span-3-14"><a id="__codelineno-3-14" name="__codelineno-3-14" href="#__codelineno-3-14"></a>        <span class="n">audit_logger</span><span class="o">=</span><span class="n">audit_logger</span><span class="p">,</span>
 </span><span id="__span-3-15"><a id="__codelineno-3-15" name="__codelineno-3-15" href="#__codelineno-3-15"></a>    <span class="p">)</span>
 </span></code></pre></div>
-<p><code>run_widget_action</code>, <code>compile_recipe</code> and <code>bind_actions</code> take the same <code>capabilities</code>. It changes
-which tools are found. A write still needs a person's consent, and the guard still holds what it
-held.</p>
-<div class="admonition warning">
-<p class="admonition-title">A capability's hooks do not run here</p>
-<p>A capability can hide a tool with <code>prepare_tools</code> or stop a call with <code>before_tool_execute</code>.
-Only a run calls those hooks, so a refresh or a click reaches the tool anyway. Put a rule about
-who may call a tool in the tool itself, its toolset or your <code>ToolGuardConfig</code>.</p>
-</div>
+<p><code>run_widget_action</code>, <code>compile_recipe</code> and <code>bind_actions</code> take the same <code>capabilities</code>. With them
+the capabilities' tools are found and <a href="#the-hooks-of-a-capability">their hooks</a> run. A write still
+needs a person's consent, and the guard still holds what it held.</p>
 <ul>
 <li><strong>Pass the root rather than a list of your own.</strong> It holds every capability the agent has. One
-  you leave out can fail the tools of the others.</li>
-<li><strong>A deferred capability's tools are found too.</strong> There is no model that has to load it first.</li>
+  you leave out can fail the tools of the others, and its hooks do not run.</li>
+<li><strong>A deferred capability counts as loaded</strong>, since there is no model to load it. Its tools are
+  found and its hooks run.</li>
 <li><strong>A capability given as a function never runs here</strong>, since it exists only inside a run. A
   replay or a click that needs its tool is <code>unavailable</code>, and the audit line says why. A compile
   freezes the paths that read it, a bind leaves the button unbound, and the agent's other tools
   work as before.</li>
+</ul>
+<h3 id="the-hooks-of-a-capability">The hooks of a capability<a class="headerlink" href="#the-hooks-of-a-capability" title="Permanent link">&para;</a></h3>
+<p>Two hooks of the capabilities you pass run here, in the order a run uses:</p>
+<table>
+<thead>
+<tr>
+<th>Hook</th>
+<th>Runs on</th>
+<th>What it can do</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>prepare_tools</code></td>
+<td>a refresh, a click, and a save (<code>compile_recipe</code> and <code>bind_actions</code>)</td>
+<td>hide a tool: a refresh and a click answer <code>refused</code>, the click before any card, and a save does not bind it</td>
+</tr>
+<tr>
+<td><code>before_tool_execute</code></td>
+<td>a refresh, and a click once it is agreed to</td>
+<td>stop the call, or change its arguments. A save makes no call, so it does not run there</td>
+</tr>
+</tbody>
+</table>
+<div class="admonition warning">
+<p class="admonition-title">No other hook runs</p>
+<p>The hooks around validation, <code>wrap_tool_execute</code>, <code>after_tool_execute</code>,
+<code>on_tool_execute_error</code> and the hooks of a run or a model request are never called. Nor is
+<code>get_wrapper_toolset</code>: a rule a capability adds by wrapping a toolset does not hold here. Put a
+rule that must hold here in one of the two above, or in the tool or the toolset itself, not in
+a wrapper a capability puts around it. A capability given as a function gets no hook at all, so
+a rule it adds does not hold here.</p>
+</div>
+<p><strong>A hook can refuse a tool and never permit one.</strong> The tool's own definition and the one the hooks
+leave must both pass each check: whether it only reads, whether it asks a person, whether the
+browser runs it, and whether its schema fits the button. So a hook that marks a tool as read-only
+does not make it refresh. The tool then runs as its toolset defines it.</p>
+<p>What a call gets from <code>before_tool_execute</code>:</p>
+<table>
+<thead>
+<tr>
+<th>The hook</th>
+<th>The call</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>returns changed arguments</td>
+<td>runs with them, and the audit line shows them. The consent card showed the old ones</td>
+</tr>
+<tr>
+<td>raises <code>ApprovalRequired</code>, a denial such as <code>PermissionDenied</code>, or <code>SkipToolExecution</code></td>
+<td><code>refused</code>. The result in a <code>SkipToolExecution</code> is not used: it is usually the reason for the model</td>
+</tr>
+<tr>
+<td>raises <code>ModelRetry</code>, <code>CallDeferred</code> or anything else</td>
+<td><code>failed</code></td>
+</tr>
+</tbody>
+</table>
+<p>The tool does not run in the last two rows. A hook that fails while the tools are listed is also
+<code>failed</code>, and a save binds none of that toolset's tools.</p>
+<p><strong>What a hook finds where there is no run:</strong></p>
+<ul>
+<li><strong>The viewer</strong>, in <code>ctx.deps</code>.</li>
+<li><strong>The call</strong>, in <code>before_tool_execute</code>: <code>ctx.tool_name</code>, <code>ctx.tool_call_id</code> and
+  <code>ctx.tool_call_approved</code>. The last is <code>True</code> where a person agreed or the button runs on one
+  click, so a hook that asks for approval should let such a call pass.</li>
+<li><strong>A <code>run_id</code> that starts with <code>widget-</code></strong>, new for each call. No run has it.</li>
+<li><strong>No run.</strong> <code>ctx.messages</code> is empty, and <code>ctx.agent</code> and <code>ctx.conversation_id</code> are <code>None</code>. A hook
+  that fails without them fails the call.</li>
+<li><strong>No model.</strong> A request to <code>ctx.model</code> raises, so the call is <code>failed</code>. A hook with a model of its
+  own asks it on every refresh, for every viewer, and pays for it.</li>
+</ul>
+<p>How this differs from a run:</p>
+<ul>
+<li><strong>Each call starts from fresh state</strong>: <code>for_run</code> is called for each one. A hook that counts calls
+  starts at zero every time, so a limit for a run does not limit refreshes.</li>
+<li><strong><code>prepare_tools</code> sees one toolset at a time</strong>, the one with the tool, under the names the tools
+  have now. A hook that decides on one tool because another is there may decide otherwise here.</li>
+<li><strong>A hook that begins something is never told that it ended.</strong> <code>StepPersistence</code> notes a replayed
+  call as started and never as completed, so its store grows with each refresh.</li>
+<li><strong><code>AuditCapability</code> writes nothing here.</strong> <code>replay_tool_call</code> writes the call's one line to the
+  <code>audit_logger</code> you pass.</li>
+<li>As on a run, a hook that adds or renames a tool is an error.</li>
 </ul>
 <h2 id="buttons">Buttons<a class="headerlink" href="#buttons" title="Permanent link">&para;</a></h2>
 <p>In a chat, a button names no tool. It sends a name the model made up, such as <code>mark_paid</code>, with
@@ -2335,10 +2507,11 @@ personal widget may fix any value.</p>
 </span><span id="__span-7-14"><a id="__codelineno-7-14" name="__codelineno-7-14" href="#__codelineno-7-14"></a>    <span class="p">)</span>
 </span><span id="__span-7-15"><a id="__codelineno-7-15" name="__codelineno-7-15" href="#__codelineno-7-15"></a>    <span class="k">return</span> <span class="n">result</span><span class="o">.</span><span class="n">status</span><span class="p">,</span> <span class="n">result</span><span class="o">.</span><span class="n">consent</span>
 </span></code></pre></div>
-<p><strong>Every click asks.</strong> The first call runs nothing. It answers <code>consent</code> with a card: the tool, its
-arguments, a <code>prompt</code> where there is one, and a <code>token</code>. Show the card. If the person agrees, send
-the same click with the token, and the tool runs. If anything the card showed has changed since,
-the token no longer matches, and the answer is a new card.</p>
+<p><strong>Every click asks, unless <a href="#one-click">you say it need not</a>.</strong> The first call runs nothing. It
+answers <code>consent</code> with a card: the tool, its arguments, a <code>prompt</code> where there is one, and a
+<code>token</code>. Show the card. If the person agrees, send the same click with the token, and the tool
+runs. If anything the card showed has changed since, the token no longer matches, and the answer is
+a new card.</p>
 <table>
 <thead>
 <tr>
@@ -2357,7 +2530,7 @@ the token no longer matches, and the answer is a new card.</p>
 </tr>
 <tr>
 <td><code>refused</code></td>
-<td>this viewer may not call the tool, or never connected its connector</td>
+<td>this viewer may not call the tool, never connected its connector, or <a href="#the-hooks-of-a-capability">a capability's hook</a> hides or stops it</td>
 </tr>
 <tr>
 <td><code>unavailable</code></td>
@@ -2377,7 +2550,7 @@ the token no longer matches, and the answer is a new card.</p>
   protection.</li>
 <li><strong><code>prompts</code> holds your own question for a tool</strong>, by the tool's name, the one it has now or
   the one it was bound under. Without one, the card has the tool's <code>x-confirm</code> text. A tool that
-  raises its own approval gets this card, not its own.</li>
+  raises its own approval gets this card, not its own, and with <code>one_click</code> it gets none.</li>
 <li><strong>Only the bound keys of <code>context</code> are read.</strong> A tool, an argument or any other key the client
   adds is ignored.</li>
 <li><strong>A number typed into a text field</strong> arrives as text. It becomes a number where the argument
@@ -2385,6 +2558,32 @@ the token no longer matches, and the answer is a new card.</p>
   answers <code>failed</code> with nothing run.</li>
 <li><strong>The toolsets are opened twice for a click that runs</strong>, once for the card and once for the
   call. For a connector that is two sessions.</li>
+</ul>
+<h4 id="one-click">One click<a class="headerlink" href="#one-click" title="Permanent link">&para;</a></h4>
+<p>A person who works through a queue presses twice for each item, once on the button and once on the
+card. Pass <code>one_click=True</code> to <code>run_widget_action</code>, and the first call runs the tool and answers
+<code>ok</code>. The default, <code>False</code>, still asks.</p>
+<div class="admonition warning">
+<p class="admonition-title">Nobody sees the arguments before the tool runs</p>
+<p>The card is what catches a wrong tool or a changed amount. Without it, send the amount or the
+version the person saw as an argument, and have the tool refuse when it has changed since.</p>
+</div>
+<ul>
+<li><strong>Set it only for a binding your own code wrote</strong>, never for one a model proposed, such as
+  <code>bind_actions</code> does. Check that <code>widget.actions[name]</code> still holds your binding: a model may
+  have proposed another one under the same name.</li>
+<li><strong>Decide it at each click, and do not store it with the widget.</strong> Then you can withdraw it, and it
+  stops for every widget already saved.</li>
+<li><strong>Only the question goes.</strong> The binding, the arguments, the rule for a shared widget, the
+  viewer's own permissions and the capabilities' hooks are checked as before. The result can be
+  any status but <code>consent</code>.</li>
+<li><strong>A tool that raises its own approval counts as approved</strong>, by your choice. That includes a
+  connector's tool that the viewer never set to "always allow", the one case where
+  <a href="../connectors/#approval-on-every-call">nobody sees a connector call's arguments first</a>. The viewer must
+  still have connected the connector and be allowed to call the tool.</li>
+<li><strong>The audit line says that nobody was asked</strong>, with <code>answered_by="host"</code>. It is <code>None</code> where the
+  person agreed on a card, and where a check stopped the click before the call.</li>
+<li><strong>A repeated post runs the tool twice</strong>, so disable the button while a click is in flight.</li>
 </ul>
 <p>To show which buttons work, compare <code>surface_actions(widget.operations)</code>, the names the buttons
 send, with <code>widget.actions</code>.</p>
@@ -2433,7 +2632,7 @@ recipe with no model.</p>
 </tr>
 <tr>
 <td><code>calls</code></td>
-<td>at most 8 tool calls; <code>argumentParameters</code> puts a parameter at a JSON Pointer inside the arguments; <code>side</code> is <code>server</code>, or <code>client</code> for a tool the browser runs</td>
+<td>at most 50 tool calls, and 8 unless you raised <a href="#how-many-calls-a-widget-may-make"><code>call_limit</code></a>; <code>argumentParameters</code> puts a parameter at a JSON Pointer inside the arguments; <code>side</code> is <code>server</code>, or <code>client</code> for a tool the browser runs</td>
 </tr>
 <tr>
 <td><code>paths</code></td>
@@ -2544,6 +2743,11 @@ child therefore costs only its own path and those after it, which answer <code>n
 <p>The 2 s cover the whole recipe, not one path. That is ample for sums and filters. But 32
 paths that each call a function on every one of 10,000 rows can run out: do the work once,
 in a tool, and let the recipe pick from its answer.</p>
+<p>A stored recipe holds at most 50 calls (<code>MAX_CALL_LIMIT</code>), and no setting changes that. Fifty
+calls share the limits above: 1 MB for all the results together, so about 20 KB for each call,
+64 KB for one answer, and 5 s. The calls themselves are made before <code>evaluate</code>, outside its 5 s.
+How many calls a new recipe may have is the <code>call_limit</code> of
+<a href="#how-many-calls-a-widget-may-make"><code>compile_recipe</code></a>.</p>
 <p>The child has an empty environment and no access to your settings. Where it cannot start,
 every path answers <code>unavailable</code>, and nothing is evaluated in your process instead.</p>
 <ul>
@@ -2653,10 +2857,10 @@ asks a model for the expressions and proves each one before it counts.</p>
 <p>It works in four steps:</p>
 <ol>
 <li><strong>It picks the calls.</strong> Every call that succeeded in the turn that drew the widget, and
-   calls of the two turns before it whose results show in the data: 20 calls and 200 KB at
-   most, the nearest first. A call that a refresh would refuse is left out. Tool names must
-   match exactly, so a connector renamed since the chat is left out. <code>client_tools</code>
-   names the tools of the browser that may run in a refresh.</li>
+   calls of the two turns before it whose results show in the data: 20 calls, or <code>call_limit</code>
+   if that is more, and 200 KB at most, the nearest first. A call to a tool that a refresh
+   would refuse is left out. Tool names must match exactly, so a connector renamed since the chat
+   is left out. <code>client_tools</code> names the tools of the browser that may run in a refresh.</li>
 <li><strong>The model writes a draft.</strong> It names calls by a short id and never a tool or an
    argument, so a tool result with instructions in it cannot add a call to the recipe.</li>
 <li><strong>The server runs the draft</strong> on the results the chat stored, at the time of the chat. A
@@ -2734,6 +2938,38 @@ the recipe is full, or the two drafts give one parameter or argument different m
 <li><strong>A failure of the model never raises.</strong> The log names the error and where it was raised,
   but not its message, which may quote the chat. An unknown <code>timezone</code> raises <code>ValueError</code>.</li>
 </ul>
+<h3 id="how-many-calls-a-widget-may-make">How many calls a widget may make<a class="headerlink" href="#how-many-calls-a-widget-may-make" title="Permanent link">&para;</a></h3>
+<p>A recipe makes at most 8 different calls by default (<code>DEFAULT_CALL_LIMIT</code>). A path that needs a
+ninth is frozen, so a widget fed by more calls keeps part of its data as it was saved. Pass
+<code>call_limit</code> to allow more, from 1 to 50 (<code>MAX_CALL_LIMIT</code>). Any other number raises <code>ValueError</code>.
+Both names can be imported, so that a host can check its own setting at startup:</p>
+<div class="language-python highlight"><pre><span></span><code><span id="__span-12-1"><a id="__codelineno-12-1" name="__codelineno-12-1" href="#__codelineno-12-1"></a><span class="kn">from</span><span class="w"> </span><span class="nn">django_spec_agents.widgets.recipe.types.default_call_limit</span><span class="w"> </span><span class="kn">import</span> <span class="n">DEFAULT_CALL_LIMIT</span>
+</span><span id="__span-12-2"><a id="__codelineno-12-2" name="__codelineno-12-2" href="#__codelineno-12-2"></a><span class="kn">from</span><span class="w"> </span><span class="nn">django_spec_agents.widgets.recipe.types.max_call_limit</span><span class="w"> </span><span class="kn">import</span> <span class="n">MAX_CALL_LIMIT</span>
+</span><span id="__span-12-3"><a id="__codelineno-12-3" name="__codelineno-12-3" href="#__codelineno-12-3"></a>
+</span><span id="__span-12-4"><a id="__codelineno-12-4" name="__codelineno-12-4" href="#__codelineno-12-4"></a>
+</span><span id="__span-12-5"><a id="__codelineno-12-5" name="__codelineno-12-5" href="#__codelineno-12-5"></a><span class="k">def</span><span class="w"> </span><span class="nf">checked_call_limit</span><span class="p">(</span><span class="n">limit</span><span class="p">:</span> <span class="nb">int</span> <span class="o">=</span> <span class="n">DEFAULT_CALL_LIMIT</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">int</span><span class="p">:</span>
+</span><span id="__span-12-6"><a id="__codelineno-12-6" name="__codelineno-12-6" href="#__codelineno-12-6"></a>    <span class="k">if</span> <span class="ow">not</span> <span class="mi">1</span> <span class="o">&lt;=</span> <span class="n">limit</span> <span class="o">&lt;=</span> <span class="n">MAX_CALL_LIMIT</span><span class="p">:</span>
+</span><span id="__span-12-7"><a id="__codelineno-12-7" name="__codelineno-12-7" href="#__codelineno-12-7"></a>        <span class="k">raise</span> <span class="ne">ValueError</span><span class="p">(</span><span class="sa">f</span><span class="s2">"The call limit must be from 1 to </span><span class="si">{</span><span class="n">MAX_CALL_LIMIT</span><span class="si">}</span><span class="s2">."</span><span class="p">)</span>
+</span><span id="__span-12-8"><a id="__codelineno-12-8" name="__codelineno-12-8" href="#__codelineno-12-8"></a>    <span class="k">return</span> <span class="n">limit</span>
+</span></code></pre></div>
+<p>Before you raise it:</p>
+<ul>
+<li><strong>Each refresh costs more, for each viewer.</strong> django-ag-ui makes a widget's calls one after
+  another, on every refresh and for every person who looks at it. Fifty calls of 50 ms each take
+  over 2.5 seconds before anything is computed.</li>
+<li><strong>It does not let a widget look up each new row.</strong> The calls are fixed when the widget is saved.
+  A widget that made one call for each of 12 orders asks about the same 12 orders for ever, and a
+  13th order gets no call. Give the model a tool that returns the list with its details instead:
+  that is one call, and it follows the data.</li>
+<li><strong>200 KB of results still bounds a compile.</strong> The model sees only the calls whose results fit in
+  it together. With a limit of 50, all 50 fit only if their results average 4 KB or less. A call
+  that does not fit cannot be in the recipe, and the paths that need it are frozen.</li>
+<li><strong>An older release cannot read the recipe.</strong> Before 0.49.0, <code>parse_recipe</code> raises <code>invalid</code> for a
+  recipe of more than 8 calls. Upgrade every process that refreshes widgets before you raise the
+  limit, and expect those widgets to stop refreshing if you go back.</li>
+</ul>
+<p>Lowering the limit changes new compiles only. A recipe saved under a higher one is still read, and
+still makes all its calls, until the widget is saved again.</p>
 
 
 
