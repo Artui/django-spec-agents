@@ -381,7 +381,7 @@ async def click(widget, name, context, consent, *, viewer, toolsets, audit_logge
     return result.status, result.consent
 ```
 
-**Every click asks.** The first call runs nothing. It answers `consent` with a card: the tool, its
+**Every click asks, unless [you say it need not](#one-click).** The first call runs nothing. It answers `consent` with a card: the tool, its
 arguments, a `prompt` where there is one, and a `token`. Show the card. If the person agrees, send
 the same click with the token, and the tool runs. If anything the card showed has changed since,
 the token no longer matches, and the answer is a new card.
@@ -401,7 +401,7 @@ the token no longer matches, and the answer is a new card.
   protection.
 - **`prompts` holds your own question for a tool**, by the tool's name, the one it has now or
   the one it was bound under. Without one, the card has the tool's `x-confirm` text. A tool that
-  raises its own approval gets this card, not its own.
+  raises its own approval gets this card, not its own, and with `one_click` it gets none.
 - **Only the bound keys of `context` are read.** A tool, an argument or any other key the client
   adds is ignored.
 - **A number typed into a text field** arrives as text. It becomes a number where the argument
@@ -409,6 +409,29 @@ the token no longer matches, and the answer is a new card.
   answers `failed` with nothing run.
 - **The toolsets are opened twice for a click that runs**, once for the card and once for the
   call. For a connector that is two sessions.
+
+#### One click
+
+A person who works through a queue presses twice for each item, once on the button and once on the
+card. Pass `one_click=True` to `run_widget_action`, and the first call runs the tool and answers
+`ok`. The default, `False`, still asks.
+
+!!! warning "Nobody sees the arguments before the tool runs"
+    The card is what catches a wrong tool or a changed amount. Without it, send the amount or the
+    version the person saw as an argument, and have the tool refuse when it has changed since.
+
+- **Set it only for a binding your own code wrote**, never for one a model proposed, such as
+  `bind_actions` does. Check that `widget.actions[name]` still holds your binding: a model may
+  have proposed another one under the same name.
+- **Decide it at each click, and do not store it with the widget.** Then you can withdraw it, and it
+  stops for every widget already saved.
+- **Only the question goes.** The binding, the arguments, the rule for a shared widget and the
+  viewer's own permissions are checked as before. The result can be any status but `consent`.
+- **A tool that raises its own approval counts as approved**, by your choice. That includes a
+  connector's tool that the viewer did not set to "always allow".
+- **The audit line says that nobody was asked**, with `answered_by="host"`. It is `None` where the
+  person agreed on a card, and where a check stopped the click before the call.
+- **A repeated post runs the tool twice**, so disable the button while a click is in flight.
 
 To show which buttons work, compare `surface_actions(widget.operations)`, the names the buttons
 send, with `widget.actions`.

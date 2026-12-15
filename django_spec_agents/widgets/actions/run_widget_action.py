@@ -12,6 +12,7 @@ from pydantic_ai.capabilities import AgentCapability
 from pydantic_ai.tools import ToolDefinition
 from pydantic_ai.toolsets import AbstractToolset
 
+from django_spec_agents.policy.audit.types.audit_event import AuditEvent
 from django_spec_agents.policy.audit.types.audit_logger import AuditLogger
 from django_spec_agents.types.x_confirm_key import X_CONFIRM_KEY
 from django_spec_agents.widgets.abstract_widget import AbstractWidget
@@ -35,6 +36,7 @@ from django_spec_agents.widgets.types.replay_status import ReplayStatus
 from django_spec_agents.widgets.types.widget_scope import WidgetScope
 
 logger = logging.getLogger(__name__)
+_ANSWERED_BY_HOST = "host"
 
 
 async def run_widget_action(
@@ -47,6 +49,7 @@ async def run_widget_action(
     deps: Any,
     audit_logger: AuditLogger,
     consent: str | None = None,
+    one_click: bool = False,
     prompts: Mapping[str, str] | None = None,
     organization_id: str | None = None,
 ) -> ActionResult:
@@ -61,6 +64,12 @@ async def run_widget_action(
     show. Call it again with the card's token once the person agrees. The token covers the
     widget and its version, the viewer, the tool, its arguments and the prompt, so if any of
     them changed, it asks again. It works more than once: sent twice, the tool runs twice.
+
+    `one_click=True` runs the tool on the first call and shows no card. Only the question goes:
+    the checks, the viewer's permissions and the audit line stay. A tool that raises its own
+    approval counts as approved. The line says `answered_by="host"`, since your code agreed and
+    nobody was asked. Set it at each click, only for a binding your code wrote, never one a model
+    proposed, and do not store it with the widget: nobody sees the arguments before they are used.
 
     `prompts` gives the host's own question for a tool, by the tool's name, as offered now or as
     it was bound. Where it has none, the tool's `x-confirm` text is used.
@@ -79,7 +88,9 @@ async def run_widget_action(
         _record(audit_logger, _audit_event(call, plan, deps, duration_ms, organization_id))
         return ActionResult(_status(plan.status))
     card = _card(widget, binding, *plan, deps, prompts or {})
-    if consent != card.token:
+    agreed = consent == card.token
+    # `test_a_click_asks_first...` needs `agreed`, `test_one_click_runs...` needs `one_click`.
+    if not (agreed or one_click):
         return ActionResult(ActionStatus.CONSENT, card)
     result = await replay_tool_call(
         toolsets,
@@ -88,10 +99,20 @@ async def run_widget_action(
         capabilities=capabilities,
         mode=ReplayMode.ACTION,
         consent=True,
-        audit_logger=audit_logger,
+        audit_logger=audit_logger if agreed else _Unasked(audit_logger),
         organization_id=organization_id,
     )
     return ActionResult(_status(result.status))
+
+
+class _Unasked:
+    """Marks each line as approved by the host in the person's place, then hands it on."""
+
+    def __init__(self, audit_logger: AuditLogger) -> None:
+        self._audit_logger = audit_logger
+
+    def record(self, event: AuditEvent) -> None:
+        _record(self._audit_logger, replace(event, answered_by=_ANSWERED_BY_HOST))
 
 
 class _Nothing(_Rules):
