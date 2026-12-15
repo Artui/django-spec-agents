@@ -289,6 +289,10 @@ What a hook or a wrapper says about a tool never permits it. Whom the tool runs 
 wrapper's choice, as in a chat, so a wrapper must not hand it a user with more rights than the
 viewer.
 
+These checks hold for calls that go through the toolset the wrapper was given. They cannot see a
+wrapper that takes the innermost toolset out of it, with `toolset.apply(...)`, and calls a tool on
+that directly: such a call runs, a write on a refresh included. Call the toolset you were given.
+
 What a call gets from `before_tool_execute`:
 
 | The hook | The call |
