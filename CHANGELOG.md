@@ -19,6 +19,23 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   in that tool's `tool_server_arguments`, or a list tool's `page`, `limit` or `ordering`. A `view`
   returned by a `call_seeds` override still wins over the built one. The quickstart shows
   [the whole pattern](https://artui.github.io/django-spec-agents/spec-tools/quickstart/#a-scope-the-spec-reads-from-its-view).
+- **An agent can ask a tool for raw values, so a saved widget adds and sorts correctly.** A
+  formatter sends an amount as `$12,345.67` and a date as `01 Feb 2026`. A widget cannot add the
+  first, and sorts the second in the wrong order with no error. A tool whose output has a formatter
+  with `raw_on_request=True` (the kernel's `ValueFormatter`) now takes an optional `raw_values`.
+  With `true`, the call returns those fields without formatting, and a live widget's refresh asks
+  for the same. Each formatter opts in itself: a mask that did not still masks, a hidden field stays
+  absent and a handle is unchanged. A value that is not a boolean is an argument error, and the
+  service has not run. The output schema describes both calls. A tool with no such formatter keeps
+  its schemas, and a call that does not ask gets the same payload as before. The toolset refuses,
+  when it is built, a spec with a `raw_values` of its own on a tool that offers this one. The
+  quickstart shows
+  [the whole pattern](https://artui.github.io/django-spec-agents/spec-tools/quickstart/#raw-values-to-compute-from).
+- **`SpecToolset.raw_values_requested()`** says whether the call in progress asked for raw values,
+  for an override that adds a figure of its own, such as a formatted total in `shape_page`. If you
+  override `render_output`, pass on the projection you were given: `None` gives the formatted one.
+- **`AgentConventions.raw_values`** is the line of the instructions that says when to ask. It is
+  said only when a tool offers the argument.
 
 ### Changed
 
@@ -27,6 +44,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **A thread that starts with a command is titled in words.** When the first message is one command
   and nothing else, such as `/weekly-recap`, the title is now `Weekly recap`. A message with more
   words is kept as written, and threads that already have a title keep it.
+- **The model that writes a widget's recipe is told how to compute amounts**: put `$number` around
+  an amount sent as text, and never cut a number or a date out of formatted text. Such a path stays
+  frozen.
 
 ### Fixed
 

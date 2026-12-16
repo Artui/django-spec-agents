@@ -10,18 +10,21 @@ from django_service_specs import (
     DEFAULT_PAGE_SIZE,
     Affordance,
     DataclassValidator,
+    FieldMarking,
+    OutputField,
     Parameter,
     Parameters,
     SelectorKind,
     SelectorSpec,
     ServiceSpec,
+    ValueFormatter,
 )
 from pydantic_ai import Agent, ModelRetry
 
 from django_spec_agents import AgentDeps
 from django_spec_agents.spec_tools import AgentConventions, SpecCapability, SpecToolset
 from django_spec_agents.testing import instruction_capturing_model
-from tests.spec_tools.kernel_specs import allow, shaping
+from tests.spec_tools.kernel_specs import RowPresenter, allow, shaping
 from tests.spec_tools.wording_specs import (
     approve,
     handled_widget,
@@ -33,7 +36,15 @@ from tests.spec_tools.wording_specs import (
 
 _DEFAULTS = AgentConventions()
 _FIELDS = [field.name for field in fields(AgentConventions)]
-_BLOCK = ["base", "pagination", "ordering", "handles", "read_shaping", "read_shaping_on_pages"]
+_BLOCK = [
+    "base",
+    "pagination",
+    "ordering",
+    "handles",
+    "read_shaping",
+    "read_shaping_on_pages",
+    "raw_values",
+]
 _ALLOWED_WITH_INSTRUCTIONS = [
     "unavailable_heading",
     "handle_field_description",
@@ -56,6 +67,9 @@ _SHAPE_WITH_TOTAL = (
 )
 _KEYS = "`items`, `page`, `totalPages`, `hasNext`"
 _KEYS_WITH_TOTAL = "`items`, `page`, `totalPages`, `hasNext`, `total`"
+
+
+_PRICE = FieldMarking(formatter=ValueFormatter(str, "string", raw_on_request=True))
 
 
 @dataclass
@@ -97,6 +111,13 @@ def _every_line() -> dict[str, Any]:
             service=_make,
             validator=DataclassValidator(_WidgetInput),
             atomic=False,
+            permissions=allow(),
+        ),
+        "priced_widget": SelectorSpec(
+            kind=SelectorKind.RETRIEVE,
+            selector=one,
+            reads=Parameters.of(Parameter("pk", "integer", required=True)),
+            presenter=RowPresenter(OutputField("price", "string", marking=_PRICE)),
             permissions=allow(),
         ),
         "approve": _conditioned(lambda: False),
@@ -216,6 +237,7 @@ async def test_a_field_changed_under_instructions_lands_in_the_same_places():
             f"{_DEFAULTS.read_shaping_on_pages}",
         ),
         ("read_shaping_on_pages", f" {_DEFAULTS.read_shaping_on_pages}"),
+        ("raw_values", f"\n{_DEFAULTS.raw_values}"),
         ("unavailable_heading", f"\n{_DEFAULTS.unavailable_heading}{_UNAVAILABLE_ITEM}"),
     ],
     ids=[*_BLOCK, "unavailable_heading"],

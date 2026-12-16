@@ -193,7 +193,9 @@ audience projection the payload goes through, an MCP tool's binding's for an MCP
 server's tool, so it names only fields the row declares and leaves out what the
 projection hides. A row may carry fewer: a spec's `shapes` can narrow it, and a field
 that is not always present can be missing. Only a row's top level is described;
-hidden fields, and plain content with no kind, are left out. A spec that presents
+hidden fields, and plain content with no kind, are left out. A field keeps its `kind` on a
+call that sent [`raw_values`](spec-tools/quickstart.md#raw-values-to-compute-from), where
+its value arrives without formatting. A spec that presents
 affordances adds an `affordances` object to each row, and `fields` names it a handle,
 `"affordances": {"role": "handle"}`: it says what may be called on the row, so a
 display leaves it out with the other handles.

@@ -291,6 +291,9 @@ states them in the tool's `metadata["json_schema"]["output"]`
 `properties` and `required` whole: restate the envelope's keys, `items` with its
 row schema, beside `total` and the aggregates, or the schema loses them.
 
+An aggregate written as formatted text has to follow
+[the call that asks for raw values](#a-total-of-your-own).
+
 ## The output schema
 
 Each tool definition carries a `return_schema` derived from the spec's presenter
@@ -443,6 +446,61 @@ to make it:
 
 Neither changes what a tool sends. The value stays the value so that a model can send a choice
 it read in one tool on to another.
+
+## Raw values, to compute from
+
+A formatter makes an amount or a date easy to read: `$12,345.67`, `01 Feb 2026`. Neither can be
+added, averaged or sorted. A formatter that declares `raw_on_request` lets a call ask for the value
+without it:
+
+<!-- fmt: off -->
+```python
+--8<-- "docs/examples/raw_values.py:spec"
+```
+<!-- fmt: on -->
+
+The tool then takes an optional `raw_values`, a boolean. A row as the model reads it, and as it
+gets it with `raw_values: true`:
+
+```python
+{"customer": "Blue Harbour", "amount": "$12,345.67", "due": "01 Feb 2026", "account": "...3456"}
+{"customer": "Blue Harbour", "amount": "12345.67", "due": "2026-02-01", "account": "...3456"}
+```
+
+- **Each formatter opts in itself, and none does by default.** `account` is a mask that did not, so
+  it stays masked. A hidden field stays absent and a handle is unchanged, in nested rows too.
+  Opting in says that the value may be shown as it is.
+- **Say the unit in the formatter's `schema`.** The argument's description tells the model when to
+  ask and lists the fields it changes with that text, here `amount (US dollars); due`. The
+  [`raw_values` line](#changing-what-the-model-is-told) of the instructions says when to ask as
+  well.
+- **A `Decimal` is sent as a string**, so code or a [widget's recipe](../widgets.md#sums-averages-and-sorts)
+  turns it into a number first.
+- **Anything but `true`, `false` or `null` is an argument error.** The model is asked to correct
+  it, and the service has not run.
+- **The output schema is true for both calls**: such a field is an `anyOf` of the formatted value
+  and the raw one.
+- **A spec's own `raw_values` is refused when the toolset is built, on a tool that offers this
+  one**: a parameter, a context argument or a property of its input schema. On any other tool the
+  name is the spec's to use.
+- **The spec never sees the argument.** It is taken off the call with `page` and `limit`, before
+  `ContextArguments.build`, the permission check and the selector or service.
+
+A tool with no formatter that opted in is unchanged, and so is every call that does not ask.
+
+### A total of your own
+
+`render_output` is handed the projection the call asked for, so pass on the one you were given. An
+override that writes a figure itself asks `raw_values_requested()`:
+
+<!-- fmt: off -->
+```python
+--8<-- "docs/examples/raw_values.py:override"
+```
+<!-- fmt: on -->
+
+It answers for the call in progress, so two calls at the same time do not mix, and `False` outside
+a call.
 
 ## A file result
 
@@ -1005,6 +1063,7 @@ line wherever it would have been said.
 | `handles` | instructions | some tool's output marks a handle | none |
 | `read_shaping` | instructions | some tool declares a read-shaping parameter | `{names}` |
 | `read_shaping_on_pages` | instructions, after `read_shaping` | that tool also returns a page | `{envelope}` |
+| `raw_values` | instructions | some tool offers [raw values](#raw-values-to-compute-from) | none |
 | `unavailable_heading` | instructions, last, above the tools left out | a condition left a tool out this step | none |
 | `handle_field_description` | a handle field's output schema | the field declares no description of its own | none |
 | `query_param_on_pages` | a read-shaping parameter's description, and the [render retry](#a-selection-the-presenter-rejects) | the tool returns a page | `{envelope}` |
@@ -1047,8 +1106,8 @@ false. For the envelope the toolset keeps it true for you: write `{envelope}`
 where your text names the page, and it follows `include_total`.
 
 **`conventions=` and `instructions=`.** `instructions=` replaces the whole
-derived block, so changing one of its lines (`base` through
-`read_shaping_on_pages`) beside it would be ignored, and the toolset refuses the
+derived block, so changing one of its lines (`base` through `raw_values` in the
+table) beside it would be ignored, and the toolset refuses the
 pair with `ImproperlyConfigured` naming the fields. The other four land outside
 the block and apply either way, `unavailable_heading` included, since the list of
 unavailable operations is appended after an override too. Prefer `conventions=`

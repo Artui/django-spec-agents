@@ -35,6 +35,9 @@ public.
   [`render_output`][django_spec_agents.spec_tools.SpecToolset.render_output] and
   [`enforce_result_bytes`][django_spec_agents.spec_tools.SpecToolset.enforce_result_bytes]
   the back half.
+- **[`raw_values_requested()`][django_spec_agents.spec_tools.SpecToolset.raw_values_requested]**,
+  for a seam that writes a figure of its own: whether the call in progress asked for
+  [raw values](quickstart.md#raw-values-to-compute-from).
 - **[`AgentDeps.call_context`][django_spec_agents.AgentDeps.call_context]**, the
   run's context, of which every call is handed its own copy.
 

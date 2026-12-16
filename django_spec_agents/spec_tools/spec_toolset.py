@@ -8,6 +8,7 @@ import warnings
 from collections.abc import Callable, Collection, Generator, Iterator, Mapping, Sequence
 from concurrent.futures import ThreadPoolExecutor
 from contextlib import contextmanager
+from contextvars import ContextVar
 from dataclasses import dataclass, replace
 from functools import cached_property, lru_cache
 from types import MappingProxyType
@@ -23,6 +24,7 @@ from django_service_specs import (
     NON_FIELD_KEYS,
     PAGING_ARGUMENTS,
     PORTABLE_NAME,
+    RAW_VALUES_ARGUMENT,
     UNSET,
     ActionUnavailable,
     AdditionalInputRequired,
@@ -59,12 +61,14 @@ from django_service_specs import (
     paginate_output,
     present,
     project_payload,
+    raw_values_schema,
     row_links,
     seeded_pool,
     spec_caller_input_schema,
     spec_description,
     spec_output_schema,
     spec_schema_fragment,
+    split_raw_values,
     unmet_operation_affordance,
     with_schema_fragment,
 )
@@ -683,12 +687,16 @@ class SpecToolset(AbstractToolset[Any]):
         for name, spec in self._specs.items():
             with _refusals_name_the_tool(name):
                 self._projections[name] = audience_projection_for_spec(spec)
+        self._raw_values_asked: ContextVar[bool] = ContextVar(
+            "django_spec_agents.spec_tools.raw_values", default=False
+        )
         self._tool_defs: dict[str, ToolDefinition] = {}
         self._offered: dict[str, frozenset[str]] = {}
         for name, spec in self._specs.items():
             with _refusals_name_the_tool(name):
                 try:
                     stamp = build_call_context(AGENT_TRANSPORT, action=name)
+                    _validate_raw_values_name(spec, self._projections[name], call_context=stamp)
                     self._tool_defs[name] = _build_tool_def(
                         name,
                         spec,
@@ -992,6 +1000,26 @@ class SpecToolset(AbstractToolset[Any]):
 
     # The front half of a call: what it carries beside its arguments.
 
+    def raw_values_requested(self) -> bool:
+        """Whether the call in progress asked for raw values.
+
+        A tool offers the optional ``raw_values`` argument when a formatter on
+        its output declares ``raw_on_request``. The default rendering needs no
+        help with it: ``render_output`` is handed the projection the call asked
+        for. This is for an override that writes a figure of its own, a
+        formatted total in ``shape_page`` say, and has to send it without
+        formatting beside rows that are
+        (``test_the_total_follows_the_rows_in_both_modes``).
+
+        Answers for the call being made where it is asked, so two calls at the
+        same time each read their own
+        (``test_two_calls_at_the_same_time_are_not_mixed_up``), from every
+        method a call goes through, ``call_seeds`` to ``enforce_result_bytes``.
+        ``False`` outside a call, and on a tool that does not offer the
+        argument, whatever a parameter of the spec's own by that name holds.
+        """
+        return self._raw_values_asked.get()
+
     def call_seeds(
         self, *, ctx: RunContext[Any], tool_name: str
     ) -> Mapping[str, Callable[..., Any]]:
@@ -1142,7 +1170,11 @@ class SpecToolset(AbstractToolset[Any]):
         ``tool`` and ``arguments``, read off the presented row as spec-mcp
         reads it, then the kernel's ``project_payload`` with the output's
         audience markings, using the projection this toolset resolved once at
-        registration. An override that wants the links calls ``super()``:
+        registration. ``projection`` is that one, or, on a call that asked for
+        [raw values][django_spec_agents.spec_tools.SpecToolset.raw_values_requested],
+        the same without the formatters that opted in, so an override passes on
+        the one it was given: ``None`` derives the formatted one again.
+        An override that wants the links calls ``super()``:
         the kernel's ``present_for_audience`` presents and projects, and names
         no tool. ``result.instance`` (the pre-mutation target),
         ``result.data`` (the validated input) and ``result.service_result``
@@ -1298,11 +1330,23 @@ class SpecToolset(AbstractToolset[Any]):
         )
 
     def _call_spec_releasing_connections(
-        self, spec: Spec, user: Any, args: dict[str, Any], *, ctx: RunContext[Any], **kw: Any
+        self,
+        spec: Spec,
+        user: Any,
+        args: dict[str, Any],
+        *,
+        ctx: RunContext[Any],
+        projection: AudienceProjection,
+        **kw: Any,
     ) -> Any:
-        """``_call_spec``, plus the connection cleanup the thread hop owes."""
-        with _releasing_connections_opened_here():
-            return self._call_spec(spec, user, args, ctx=ctx, **kw)
+        """``_call_spec``, told of raw values, plus the cleanup the thread hop owes."""
+        asked = projection.offers_raw_values() and args.get(RAW_VALUES_ARGUMENT) is True
+        token = self._raw_values_asked.set(asked)
+        try:
+            with _releasing_connections_opened_here():
+                return self._call_spec(spec, user, args, ctx=ctx, projection=projection, **kw)
+        finally:
+            self._raw_values_asked.reset(token)
 
 
 @contextmanager
@@ -1524,6 +1568,24 @@ def _validate_context_arguments(
         )
 
 
+def _validate_raw_values_name(
+    spec: Spec, projection: AudienceProjection, *, call_context: dict[str, Any]
+) -> None:
+    """Refuse a spec taking ``raw_values`` itself, on a tool that offers the toolset's own."""
+    if not projection.offers_raw_values():
+        return
+    schema = _caller_schema(spec, call_context=call_context)
+    asked = with_schema_fragment(schema, spec, "input").get("properties", {})
+    taken = kernel_spec(spec).parameters(call_context=call_context).names()
+    if RAW_VALUES_ARGUMENT in taken | asked.keys():
+        raise ImproperlyConfigured(
+            f"the spec takes an argument named `{RAW_VALUES_ARGUMENT}`, which this tool offers "
+            "itself: a formatter on its output declares raw_on_request, so the toolset takes "
+            "the name out of the call before the spec runs, and the spec's own would never "
+            "receive the model's value. Rename it, or leave raw_on_request off."
+        )
+
+
 async def _with_deadline(
     awaitable: Any,
     seconds: float | None,
@@ -1569,6 +1631,7 @@ _BLOCK_CONVENTIONS = (
     "handles",
     "read_shaping",
     "read_shaping_on_pages",
+    "raw_values",
 )
 """The fields only the derived block says, so ``instructions=`` would ignore them.
 
@@ -1703,6 +1766,8 @@ def _derive_instructions(
         if line is not None and scope is not None:
             line = f"{line} {scope}"
         lines.append(line)
+    if any(projection.offers_raw_values() for projection in (projections or {}).values()):
+        lines.append(_render(conventions.raw_values))
     said = [line for line in lines if line is not None]
     return "\n".join(said) if said else None
 
@@ -1736,6 +1801,7 @@ def _build_tool_def(
             shapes=shapes,
             unknown_arguments=unknown_arguments,
             call_context=call_context,
+            raw_values=None if projection is None else raw_values_schema(projection),
         ),
         return_schema=_return_schema(
             spec, include_total=include_total, projection=projection, conventions=conventions
@@ -1761,6 +1827,7 @@ def _return_schema(
         include_total=include_total,
         projection=projection,
         handle_description=_render(conventions.handle_field_description),
+        raw_values=True,
     )
     if derived is not None:
         derived = _with_link_entries(derived, spec, paginate=paginate)
@@ -1833,8 +1900,9 @@ def _input_schema(
     shapes: frozenset[str] = frozenset(),
     unknown_arguments: UnknownArguments = UnknownArguments.REJECT,
     call_context: dict[str, Any] | None = None,
+    raw_values: dict[str, Any] | None = None,
 ) -> dict[str, Any]:
-    """The tool's parameter schema: what the spec takes, with a list selector's pagination."""
+    """The tool's parameter schema: what the spec takes, then the arguments the toolset adds."""
     schema = _caller_schema(
         spec,
         pool_seeds=pool_seeds,
@@ -1857,6 +1925,9 @@ def _input_schema(
                 "limit": _limit_param_schema(max_page_size, include_total=include_total),
             },
         }
+    if raw_values is not None:
+        properties = {**schema.get("properties", {}), RAW_VALUES_ARGUMENT: raw_values}
+        schema = {**schema, "properties": properties}
     return _without(schema, server_names)
 
 
@@ -1976,6 +2047,9 @@ def _call_spec(
         raise _missing_arguments(missing, conventions)
     page_args = _pop_pagination(spec, args, pool_seeds=pool_seeds)
     try:
+        if projection is not None:
+            own, projection = split_raw_values(args, projection)
+            args = dict(own)
         compiled = kernel_spec(spec)
         shaped = [
             parameter.name

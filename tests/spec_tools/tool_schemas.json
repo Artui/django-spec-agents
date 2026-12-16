@@ -517,6 +517,65 @@
         ],
         "type": "object"
       }
+    },
+    {
+      "description": "Read a widget's price.",
+      "metadata": {
+        "annotations": {
+          "readOnlyHint": true
+        }
+      },
+      "name": "widget_price",
+      "parameters_json_schema": {
+        "additionalProperties": false,
+        "properties": {
+          "pk": {
+            "type": "integer"
+          },
+          "raw_values": {
+            "description": "Send true to add, average, sort or chart the fields below, or to bind a widget to them: this call then returns them without formatting. Leave it out to read them. Fields it changes: price (US dollars).",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "pk"
+        ],
+        "type": "object"
+      },
+      "return_schema": {
+        "properties": {
+          "card": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "price": {
+            "anyOf": [
+              {
+                "description": "US dollars",
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              {
+                "description": "Unformatted, sent when raw_values is true. Formatted: US dollars.",
+                "type": [
+                  "string",
+                  "null"
+                ]
+              }
+            ]
+          }
+        },
+        "required": [
+          "name",
+          "price",
+          "card"
+        ],
+        "type": "object"
+      }
     }
   ]
 }
