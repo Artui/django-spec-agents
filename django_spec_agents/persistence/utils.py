@@ -11,7 +11,9 @@ from django_spec_agents.persistence.anonymous_operation_error import AnonymousOp
 
 _TITLE_LIMIT = 60
 _PREVIEW_LIMIT = 120
-_DEFAULT_TITLE = "New conversation"
+DEFAULT_TITLE = "New conversation"
+# ``SKILL_TOKEN`` in agents-web-components, which words the same first message as a title.
+_COMMAND_RE = re.compile(r"/([A-Za-z0-9][A-Za-z0-9_.-]*)")
 
 
 def owner_id_for(request: HttpRequest) -> str | None:
@@ -46,18 +48,21 @@ def session_key_for(request: HttpRequest) -> str:
 
 
 def derive_title(messages: list[Any]) -> str:
-    """A thread title: the first user message, collapsed and truncated."""
+    """The first user message, collapsed and truncated; a lone ``/command`` is put in words."""
     for message in messages:
         if message_field(message, "role") == "user":
             text = _clean(message_field(message, "content"))
             if text:
-                return _truncate(text, _TITLE_LIMIT)
-    return _DEFAULT_TITLE
+                command = _COMMAND_RE.fullmatch(text)
+                return _truncate(_in_words(command[1]) if command else text, _TITLE_LIMIT)
+    return DEFAULT_TITLE
 
 
 def derive_preview(messages: list[Any]) -> str:
-    """A one-line preview: the latest message with text, collapsed + truncated."""
+    """The latest text the user or the assistant wrote, collapsed and truncated."""
     for message in reversed(messages):
+        if message_field(message, "role") not in ("user", "assistant"):
+            continue
         text = _clean(message_field(message, "content"))
         if text:
             return _truncate(text, _PREVIEW_LIMIT)
@@ -78,6 +83,18 @@ def _clean(content: Any) -> str:
     return " ".join(content.split())
 
 
+def _in_words(name: str) -> str:
+    """``prettifyToolName`` in agents-web-components, over the ASCII a command is made of."""
+    spaced = re.sub(r"[._-]+", " ", name)
+    spaced = re.sub(
+        r"(?<=[a-z0-9])[A-Z](?=[a-z])|(?<=[A-Z]{2})[A-Z](?=[a-z]{2})",
+        lambda initial: f" {initial[0].lower()}",
+        spaced,
+    )
+    spaced = re.sub(r"(?<=[a-z0-9])(?=[A-Z])", " ", spaced).strip()
+    return spaced[0].upper() + spaced[1:]
+
+
 def _truncate(text: str, limit: int) -> str:
     if len(text) <= limit:
         return text
@@ -85,6 +102,7 @@ def _truncate(text: str, limit: int) -> str:
 
 
 __all__ = [
+    "DEFAULT_TITLE",
     "derive_preview",
     "derive_title",
     "message_field",

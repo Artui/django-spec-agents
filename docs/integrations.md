@@ -62,6 +62,9 @@ argument out is a `ModelRetry` naming it, ``Missing required argument(s): `pk`.`
 so the model supplies it on the next turn rather than the run ending on the
 selector's `TypeError`. The `[specs]` route does both, and
 the `[mcp]` route asks for the same arguments and retries the same omission.
+That includes a spec's [context arguments](spec-tools/quickstart.md#a-scope-the-spec-reads-from-its-view)
+and [`raw_values`](spec-tools/quickstart.md#raw-values-to-compute-from). Only `[specs]` adds the line
+that tells the model when to ask for raw values.
 The extra is floored where a parameter a `kwargs=` provider
 declines, and the model left out, is retried the same way rather than reaching
 the selector, and where a selector parameter the toolset takes out of every

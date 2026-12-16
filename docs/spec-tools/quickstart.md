@@ -291,6 +291,9 @@ states them in the tool's `metadata["json_schema"]["output"]`
 `properties` and `required` whole: restate the envelope's keys, `items` with its
 row schema, beside `total` and the aggregates, or the schema loses them.
 
+An aggregate written as formatted text has to follow
+[the call that asks for raw values](#a-total-of-your-own).
+
 ## The output schema
 
 Each tool definition carries a `return_schema` derived from the spec's presenter
@@ -314,6 +317,8 @@ agent = Agent(model, toolsets=[SpecToolset(specs).include_return_schemas()])
 ```
 
 A spec with no presenter gets `None` rather than a guessed shape.
+
+The schema is also where a choice's label lives: see [a choice's label](#a-choices-label).
 
 A spec declaring [`shapes=`](#read-shaping-parameters) requires no field of a
 row, at any depth, where the kernel's schema requires each one its presenter
@@ -352,6 +357,150 @@ not it has a `selector` to re-read through: with none, dispatch presents the
 service's own return as the list, and a return that is not a set of rows, such
 as the one row a create returns, raises `ImproperlyConfigured` out of the run.
 Return the rows, or declare `RETRIEVE` to present one.
+
+### A choice's label
+
+A tool sends a choice as its stored value, `2` for a status stored as an integer or
+`in_progress` for one stored as text, and the label a person reads, `Closed`, is in the output
+schema alone. This is the kernel's since 0.39.0: the model sends back a value the next call
+validates, where a label is not an input any tool accepts. Because the schema is not sent by
+default, a model asked what state a ticket is in may answer with `2`, having nothing that says
+what `2` stands for. The example is two tools over one `Status`: `get_ticket` reads a ticket and
+`set_status` moves one.
+
+<!-- fmt: off -->
+```python
+--8<-- "docs/examples/choice_labels.py:spec"
+```
+<!-- fmt: on -->
+
+Without `include_return_schemas()`, `get_ticket` is offered as its description alone, and its
+result reads
+
+```json
+{
+  "id": 7,
+  "status": 2
+}
+```
+
+With it, the same tool is offered with its return schema, and the `status` property of that
+schema carries each value's label:
+
+```json
+{
+  "type": "integer",
+  "oneOf": [
+    {
+      "const": 1,
+      "title": "Open"
+    },
+    {
+      "const": 2,
+      "title": "Closed"
+    }
+  ]
+}
+```
+
+A model whose API takes a return schema as a field is given it as one. Any other is given it
+appended to the tool's description, after `Return schema:`, as the example's test reads it.
+
+A tool whose **input** takes the same choice shows its labels already, with no opt-in, because
+the parameter schema is always sent. `set_status` is offered with `status` as
+
+```json
+{
+  "type": "integer",
+  "anyOf": [
+    {
+      "const": 1,
+      "title": "Open"
+    },
+    {
+      "const": 2,
+      "title": "Closed"
+    }
+  ]
+}
+```
+
+Whether the model also gets the labels of what it reads is your choice, and there are two ways
+to make it:
+
+- **Send the return schemas**, with `SpecToolset(specs).include_return_schemas()`, as above.
+  Every tool's `return_schema` then costs context on every turn, the labels of every choice in
+  it and everything else it describes.
+- **Say it in the agent's instructions**, which costs one line a turn and no more. For a host
+  with a few choices it is the cheaper way:
+
+  ```python
+  agent = Agent(
+      model,
+      toolsets=[SpecToolset(specs)],
+      instructions="A ticket's status is 1 for Open, 2 for Closed. Say the word, not the number.",
+  )
+  ```
+
+  The line is yours to keep in step with the choices; the schema is not.
+
+Neither changes what a tool sends. The value stays the value so that a model can send a choice
+it read in one tool on to another.
+
+## Raw values, to compute from
+
+A formatter makes an amount or a date easy to read: `$12,345.67`, `01 Feb 2026`. Neither can be
+added, averaged or sorted. A formatter that declares `raw_on_request` lets a call ask for the value
+without it:
+
+<!-- fmt: off -->
+```python
+--8<-- "docs/examples/raw_values.py:spec"
+```
+<!-- fmt: on -->
+
+The tool then takes an optional `raw_values`, a boolean. A row as the model reads it, and as it
+gets it with `raw_values: true`:
+
+```python
+{"customer": "Blue Harbour", "amount": "$12,345.67", "due": "01 Feb 2026", "account": "...3456"}
+{"customer": "Blue Harbour", "amount": "12345.67", "due": "2026-02-01", "account": "...3456"}
+```
+
+- **Each formatter opts in itself, and none does by default.** `account` is a mask that did not, so
+  it stays masked. A hidden field stays absent and a handle is unchanged, in nested rows too.
+  Opting in says that the value may be shown as it is.
+- **Say the unit in the formatter's `schema`.** The argument's description tells the model when to
+  ask and lists the fields it changes with that text, here `amount (US dollars); due`. The
+  [`raw_values` line](#changing-what-the-model-is-told) of the instructions says when to ask as
+  well.
+- **A `Decimal` is sent as a string**, so code or a [widget's recipe](../widgets.md#sums-averages-and-sorts)
+  turns it into a number first.
+- **Anything but `true`, `false` or `null` is an argument error.** The model is asked to correct
+  it, and the service has not run.
+- **The output schema is true for both calls**: such a field is an `anyOf` of the formatted value
+  and the raw one.
+- **A spec's own `raw_values` is refused when the toolset is built, on a tool that offers this
+  one**: a parameter, a context argument or a property of its input schema. On any other tool the
+  name is the spec's to use.
+- **The spec never sees the argument.** It is taken off the call with `page` and `limit`, before
+  `ContextArguments.build`, the permission check and the selector or service.
+
+A tool with no formatter that opted in is unchanged, and so is every call that does not ask.
+
+### A total of your own
+
+`render_output` is handed the projection the call asked for, so pass on the one you were given. An
+override that writes a figure itself asks `raw_values_requested()`:
+
+<!-- fmt: off -->
+```python
+--8<-- "docs/examples/raw_values.py:override"
+```
+<!-- fmt: on -->
+
+It answers for the call in progress, so two calls at the same time do not mix, and `False` outside
+a call.
 
 ## A file result
 
@@ -620,8 +769,9 @@ result = await agent.run(prompt, deps=deps)
 A callable declaring `request` is then handed that request, and a permission
 check declaring `call_context` reads it there. The toolset builds no request
 and no view of its own, so a selector or provider declaring `request` or `view`
-receives `None` unless the run puts one here or a
-[`call_seeds`](#per-call-seeds-and-the-runs-context) override returns one. A
+receives `None` unless the run puts one here, a
+[`call_seeds`](#per-call-seeds-and-the-runs-context) override returns one, or the spec's
+[`context_arguments`](#a-scope-the-spec-reads-from-its-view) build one. A
 value it would read off a view's captures or a request's query string it takes
 by name instead, as one of the spec's reads. What a call writes to its
 copy does not reach the next call, nor the run's dict, so two calls the model
@@ -717,6 +867,58 @@ A stand-in view for DRF permission classes that read `view.kwargs` off REST goes
 here, as `view`: return django-spec-rest's `django_spec_rest.offline_view(...)`
 resolver from `call_seeds`. The mount's `pool_seeds` keeps refusing `view`,
 since the toolset registers it on every call itself.
+
+### A scope the spec reads from its view
+
+A spec written for HTTP may read its scope off the view: which group, which row. Off HTTP there
+is no such view, so by default a provider reading `view.kwargs["group"]` is handed `None` and the
+model has nothing to name the group with. **For a new spec, declare the scope as a read**, as in
+[what a tool asks the model for](#what-a-tool-asks-the-model-for). This is for a spec your HTTP
+views already serve:
+
+<!-- fmt: off -->
+```python
+--8<-- "docs/examples/context_arguments.py:spec"
+```
+<!-- fmt: on -->
+
+Give the toolset a copy with `context_arguments`. The HTTP route keeps `MEMBERS`:
+
+<!-- fmt: off -->
+```python
+--8<-- "docs/examples/context_arguments.py:toolset"
+```
+<!-- fmt: on -->
+
+The tool asks the model for `group`, beside its own `page` and `limit`. The call's arguments are
+checked, then `build` is asked, and what it returns joins the call's context. The spec's
+checks, providers, selector and presenter then read that `view`, and none of them sees `group` as
+an argument. The run's own `call_context` is not changed.
+
+- **Scope the lookup to the user, as `group_view` does.** `build` runs before the spec's
+  permission check, so one that answers a row the user may not see differently from a missing row
+  tells them which rows exist.
+- **A refusal in `build` is the spec's own.** `Http404` or `DoesNotExist` reaches the model as
+  `not found`, and `PermissionDenied` or `NotPermitted` is a denial. A denial raised in `build`
+  ends the run, even with the tool-failure policy on, because `build` may have looked up a row. A
+  permission check answering `False` does not: the model reads it as a refusal and the run goes
+  on. See [a denial about a row](../policy.md#a-denial-about-a-row-is-not-a-tool-failure).
+- **Link rows to the copy, not the original.** A list's `affordances` name a tool only when they
+  point at the very spec the toolset holds. A list that links to the original, with the toolset
+  holding a copy, gets rows with `{"available": true}` and no `tool` or `arguments`.
+- **A left-out argument comes back as a missing argument**, as a read does, and `build` is not
+  asked.
+- **A saved widget builds the context again on each refresh**, for whoever is looking at it.
+- **Some names are refused when the toolset is built**: one a pool seed fills, one
+  `tool_server_arguments` names for that tool, and, on a list tool, `page`, `limit` and
+  `ordering`. `build` is handed `call_context`, so it can read a value the server knows there.
+- **A `view` that `call_seeds` returns wins over the built one.** Return none for a tool whose
+  spec has `context_arguments`.
+- **An [unavailable operation](#an-operation-that-is-unavailable-right-now-is-left-out) is left
+  out of the list only by a condition reading `user` or `progress`.** Any other condition, one
+  taking `**kwargs` included, may read the context, which does not exist before the call, so it is
+  asked when the tool is called. To hide a tool by user, write a condition that takes only `user`:
+  `def may_close(user)` hides it, `def may_close(user, **pool)` does not.
 
 ## What a permission check sees
 
@@ -869,6 +1071,7 @@ line wherever it would have been said.
 | `handles` | instructions | some tool's output marks a handle | none |
 | `read_shaping` | instructions | some tool declares a read-shaping parameter | `{names}` |
 | `read_shaping_on_pages` | instructions, after `read_shaping` | that tool also returns a page | `{envelope}` |
+| `raw_values` | instructions | some tool offers [raw values](#raw-values-to-compute-from) | none |
 | `unavailable_heading` | instructions, last, above the tools left out | a condition left a tool out this step | none |
 | `handle_field_description` | a handle field's output schema | the field declares no description of its own | none |
 | `query_param_on_pages` | a read-shaping parameter's description, and the [render retry](#a-selection-the-presenter-rejects) | the tool returns a page | `{envelope}` |
@@ -911,8 +1114,8 @@ false. For the envelope the toolset keeps it true for you: write `{envelope}`
 where your text names the page, and it follows `include_total`.
 
 **`conventions=` and `instructions=`.** `instructions=` replaces the whole
-derived block, so changing one of its lines (`base` through
-`read_shaping_on_pages`) beside it would be ignored, and the toolset refuses the
+derived block, so changing one of its lines (`base` through `raw_values` in the
+table) beside it would be ignored, and the toolset refuses the
 pair with `ImproperlyConfigured` naming the fields. The other four land outside
 the block and apply either way, `unavailable_heading` included, since the list of
 unavailable operations is appended after an override too. Prefer `conventions=`

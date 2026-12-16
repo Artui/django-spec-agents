@@ -76,6 +76,10 @@ $min and $average.
 answer a list, and around each list inside a row.
 - Write rows, such as [{{"name": "a", "total": 1}}], not an object whose keys come from the data.
 - Join texts with $join([rows.title], ", "), since & turns a list into JSON text.
+- An amount may be a text such as "1234.50": put $number around it to add, average or sort.
+- An amount or a date written for a person, such as "$1,234.50" or "01 Feb 2026", may be shown as \
+it is, but never compute from it: do not cut a number or a date out of the text. Leave out a path \
+that would need to. A call that has raw_values true in its arguments answers without such writing.
 - $random, $shuffle and $eval are refused.
 - $now() is in UTC. For the person's own day use a parameter.
 - An answer may hold 64 KB, nested 64 deep.

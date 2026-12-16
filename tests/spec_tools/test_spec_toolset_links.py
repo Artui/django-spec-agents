@@ -114,6 +114,20 @@ async def test_a_link_to_a_spec_not_in_the_toolset_is_left_as_it_was():
 
 
 @pytest.mark.django_db
+async def test_a_link_names_a_copy_only_when_the_list_links_to_the_copy():
+    """A link to the original names no tool when the toolset holds a copy of it."""
+    original = _target()
+    copy = original.derive()
+    toolset = {"cancel": copy}
+
+    unlinked = await _payload({"orders": _orders({"cancel": original}), **toolset}, "orders")
+    linked = await _payload({"orders": _orders({"cancel": copy}), **toolset}, "orders")
+
+    assert unlinked["items"][0]["affordances"] == {"cancel": {"available": True}}
+    assert linked["items"][0]["affordances"]["cancel"]["tool"] == "cancel"
+
+
+@pytest.mark.django_db
 async def test_an_unavailable_link_names_no_tool():
     """A refused link keeps its answer and is given no tool."""
     cancel = _target(met=False)

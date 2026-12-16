@@ -90,7 +90,7 @@ def test_resave_preserves_title_and_refreshes_preview() -> None:
         "7",
     )
     (meta,) = store._list("7", None)
-    assert meta.title == "book a flight"  # title frozen at first message
+    assert meta.title == "book a flight"  # title kept once derived
     assert meta.preview == "actually, cancel it"
 
 
@@ -100,6 +100,54 @@ def test_rename_updates_title() -> None:
     store._rename("t1", "Trip planning", "7")
     (meta,) = store._list("7", None)
     assert meta.title == "Trip planning"
+
+
+def _linked(thread_id: str = "t1") -> Conversation:
+    """A thread as a transport links it: saved before its run has a message."""
+    return Conversation(thread_id=thread_id, parent=ThreadRef("p"), owner_id="7")
+
+
+def test_a_thread_linked_before_its_run_takes_the_prompt_as_its_title() -> None:
+    store = DefaultConversationStore()
+    store._store(_linked(), "7")
+    assert store._list("7", None)[0].title == "New conversation"
+
+    store._store(_conv(text="check the overdue invoices"), "7")
+
+    assert store._list("7", None)[0].title == "check the overdue invoices"
+
+
+@pytest.mark.parametrize("first", [_linked(), _conv()], ids=["before a message", "after one"])
+def test_a_rename_is_kept_through_later_saves(first: Conversation) -> None:
+    store = DefaultConversationStore()
+    store._store(first, "7")
+    store._rename("t1", "Trip planning", "7")
+
+    for text in ("book a flight", "book a train"):
+        store._store(_conv(text=text), "7")
+
+        assert store._list("7", None)[0].title == "Trip planning"
+
+
+def test_a_rename_to_the_placeholder_is_derived_again() -> None:
+    store = DefaultConversationStore()
+    store._store(_conv(), "7")
+    store._rename("t1", "New conversation", "7")
+
+    store._store(_conv(), "7")
+
+    assert store._list("7", None)[0].title == "book a flight"
+
+
+def test_a_thread_ending_in_a_tool_result_previews_the_last_thing_said() -> None:
+    tool = {"id": "r1", "role": "tool", "toolCallId": "c1", "content": '{"items":[{}]}'}
+    asked = _conv()
+    asked.messages.append(tool)
+    store = DefaultConversationStore()
+
+    store._store(asked, "7")
+
+    assert store._list("7", None)[0].preview == "book a flight"
 
 
 def test_remove_deletes() -> None:

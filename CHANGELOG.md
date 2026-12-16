@@ -7,6 +7,93 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.51.0] — 2026-12-16
+
+### Added
+
+- **An agent can name the scope a spec reads from its view.** A spec written for HTTP may read
+  `view.kwargs["id"]`, and an agent's call has no such view. A spec's `context_arguments` (the
+  kernel's `ContextArguments`) are now asked of the model as arguments, and the view they build
+  reaches the spec's checks, providers, selectors and service. Before, they were handed the run's
+  own `view`, usually `None`. A required one left out comes back as a missing argument. A row
+  `build` cannot find is told to the model as not found, and a denial it raises ends the run. A
+  saved widget builds the context again on each refresh. The toolset refuses, when it is built, a
+  context argument named like a pool seed, a name in that tool's `tool_server_arguments`, or a list
+  tool's `page`, `limit` or `ordering`. A `view` returned by a `call_seeds` override still wins over
+  the built one. The quickstart shows
+  [the whole pattern](https://artui.github.io/django-spec-agents/spec-tools/quickstart/#a-scope-the-spec-reads-from-its-view).
+- **An agent can ask a tool for raw values, so a saved widget adds and sorts correctly.** A
+  formatter sends an amount as `$12,345.67` and a date as `01 Feb 2026`. A widget cannot add the
+  first, and sorts the second in the wrong order with no error. A tool whose output has a formatter
+  with `raw_on_request=True` (the kernel's `ValueFormatter`) now takes an optional `raw_values`.
+  With `true`, the call returns those fields without formatting, and a live widget's refresh asks
+  for the same. Each formatter opts in itself: a mask that did not still masks, a hidden field stays
+  absent and a handle is unchanged. A value that is not a boolean is an argument error, and the
+  service has not run. The output schema describes both calls. A tool with no such formatter keeps
+  its schemas, and a call that does not ask gets the same payload as before. The toolset refuses,
+  when it is built, a spec with a `raw_values` of its own on a tool that offers this one. The
+  quickstart shows
+  [the whole pattern](https://artui.github.io/django-spec-agents/spec-tools/quickstart/#raw-values-to-compute-from).
+- **`SpecToolset.raw_values_requested()`** says whether the call in progress asked for raw values,
+  for an override that adds a figure of its own, such as a formatted total in `shape_page`. If you
+  override `render_output`, pass on the projection you were given: `None` gives the formatted one.
+- **`AgentConventions.raw_values`** is the line of the instructions that says when to ask. It is
+  said only when a tool offers the argument.
+
+### Changed
+
+- **The kernel floor is django-service-specs 0.45.0**, for the `[specs]` and `[mcp]` extras. Read
+  its changelog for 0.44.0 and 0.45.0 before you upgrade.
+- **The `[mcp]` floor is django-spec-mcp 0.22.0**, which takes context arguments and `raw_values`
+  as `[specs]` does, so one spec takes the same arguments on both routes.
+- **A thread that starts with a command is titled in words.** When the first message is one command
+  and nothing else, such as `/weekly-recap`, the title is now `Weekly recap`. A message with more
+  words is kept as written. `DefaultConversationStore` keeps the titles it has stored.
+  `DjangoSessionConversationStore` works its titles out when it lists, so there an existing thread
+  that starts with a command changes too.
+- **The model that writes a widget's recipe is told how to compute amounts**: put `$number` around
+  an amount sent as text, and never cut a number or a date out of formatted text. Such a path stays
+  frozen.
+
+### Fixed
+
+- **A runner built late still marks the line that wakes a thread.** The server, the runner and the
+  child-session tools need each other, so projects often wrap the runner in a small
+  `__getattr__` proxy. Since Python 3.12 such a proxy failed the check for
+  `accepts_prompt_metadata`, so the wake line was stored unmarked, with no error, and a frontend
+  could not hide it. The attribute is now read from the runner itself. If that read raises
+  anything but `AttributeError`, the wake fails with that error. The child sessions page shows how
+  to build the server, the runner, the queue and the toolset together.
+- **A child's or a routine's thread gets a real title.** Such a thread is saved before its run has a
+  message, so `DefaultConversationStore` called it `New conversation` for good. It now takes its
+  title from the first user message, at the first save that has one. Threads already stuck with
+  that name are titled at their next save. A rename is kept, except a rename to exactly
+  `New conversation`, which looks like a thread without a title.
+- **A thread's preview is never raw tool data.** The preview took the latest message of any kind, so
+  a thread ending in a tool call could show `{"items":[{}]}`. It now shows the latest text the user
+  or the assistant wrote. A preview that `DefaultConversationStore` has stored is corrected at the
+  thread's next save.
+- **`DjangoSessionConversationStore` keeps a rename.** The next save of the thread used to drop it
+  and bring back the derived title.
+- **A store, skill policy or spec registry behind a `__getattr__` proxy keeps its optional
+  methods.** These had the same fault as the runner above, also with no error.
+  `ScopedConversationStore` did not offer `unlink_parent`. A skill policy's `reserved_names` was
+  not applied and its `scanner` did not run, so a flagged draft was stored. `resolve_spec_mapping`
+  returned the proxy, not its mapping. Each attribute is now read from the object itself. A method
+  that is not callable is treated as missing; a `scanner` without a `scan` method still raises. If
+  your own transport checks `isinstance` against `ResumableRunStore`, `WatchableRunStore` or
+  `UnlinkableConversationStore`, read the method instead, as in
+  `callable(getattr(store, "unlink_parent", None))`.
+
+### Documentation
+
+- **The quickstart says why a model may answer `2` where a person reads `Closed`.** Since kernel
+  0.39.0 a tool sends a choice's stored value. Its label is only in the output schema, which is not
+  sent unless you call `include_return_schemas()`.
+  [A choice's label](https://artui.github.io/django-spec-agents/spec-tools/quickstart/#a-choices-label)
+  shows one choice both ways, and a cheaper way for a project with few choices. The spec-tools
+  page has a new "Raising the kernel" note that links to it.
+
 ## [0.50.1] — 2026-12-15
 
 ### Fixed
@@ -2506,7 +2593,8 @@ starts at [Moving from the old packages](https://artui.github.io/django-spec-age
   and `UrlKwarg` from `rest_framework_services`; the `spec_tools.types` modules for
   them are gone.
 
-[Unreleased]: https://github.com/Artui/django-spec-agents/compare/v0.50.1...HEAD
+[Unreleased]: https://github.com/Artui/django-spec-agents/compare/v0.51.0...HEAD
+[0.51.0]: https://github.com/Artui/django-spec-agents/compare/v0.50.1...v0.51.0
 [0.50.1]: https://github.com/Artui/django-spec-agents/compare/v0.50.0...v0.50.1
 [0.50.0]: https://github.com/Artui/django-spec-agents/compare/v0.49.0...v0.50.0
 [0.49.0]: https://github.com/Artui/django-spec-agents/compare/v0.48.0...v0.49.0

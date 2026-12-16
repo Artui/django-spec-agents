@@ -54,10 +54,12 @@ class DjangoSessionConversationStore:
 
     def _save(self, conversation: Conversation, request: HttpRequest) -> None:
         store = request.session.get(_SESSION_KEY, {})
+        renamed = store.get(conversation.thread_id, {}).get("title")
         store[conversation.thread_id] = {
             "messages": list(conversation.messages),
             "owner_id": conversation.owner_id,
             "updated_at": datetime.now(UTC).isoformat(),
+            "title": renamed,
         }
         request.session[_SESSION_KEY] = store
         request.session.modified = True

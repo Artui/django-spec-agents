@@ -315,7 +315,7 @@ Change a rule here and change the config with it, or they drift apart again.
 | Pydantic-AI | 2.69, the release `pydantic-ai-harness` 0.69 pins (the `[harness]` floor, the first with `spend_limits` and `sub_agents`; 2.68 brought `DeferredToolRequests.kind()` and `DeferredToolResults.answered_by`; `CodeMode` defaults to `dynamic_catalog=True` from 0.63); the extras share it | latest in matrix |
 | `[specs]` | django-service-specs, at the floor `pyproject.toml` declares and says the reason for | latest in matrix; the floor in the `lowest declared versions` job |
 | `[connectors]` | pydantic-ai-slim 2.69 with `[mcp]` (the per-run `auth` function) and fastmcp-slim 4.0.0, the first on httpx2; httpx2 itself, which the URL guard imports host-side, arrives undeclared through pydantic-ai-slim (`httpx2>=2.7` at 2.69) | latest in matrix; the floor in the `lowest declared versions` job |
-| `[mcp]` | django-spec-mcp 0.20.0 (`tool_gate`, which the tool catalog follows); 0.18.0 was the kernel at 0.39.0, which `[specs]` floors higher; 0.14.0 was `aread_resource`; 0.9.0 was the wire the bridge reads (a list under `items`, a scalar with no `structuredContent`); it brings the kernel at the floor it requires | latest in matrix; the floor in the `lowest declared versions` job |
+| `[mcp]` | django-spec-mcp 0.22.0 (`context_arguments` and `raw_values`, as `[specs]` takes them); 0.20.0 was `tool_gate`, which the tool catalog follows; 0.18.0 was the kernel at 0.39.0, which `[specs]` floors higher; 0.14.0 was `aread_resource`; 0.9.0 was the wire the bridge reads (a list under `items`, a scalar with no `structuredContent`); it brings the kernel at the floor it requires | latest in matrix; the floor in the `lowest declared versions` job |
 
 ## Branching
 

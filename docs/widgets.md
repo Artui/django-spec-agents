@@ -821,6 +821,43 @@ the recipe is full, or the two drafts give one parameter or argument different m
 - **A failure of the model never raises.** The log names the error and where it was raised,
   but not its message, which may quote the chat. An unknown `timezone` raises `ValueError`.
 
+### Sums, averages and sorts
+
+An amount sent as `$12,345.67` cannot be added, and dates sent as `01 Feb 2026` sort in the wrong
+order with no error. Have the chat ask for the values without formatting: a tool whose formatter
+[opted in](spec-tools/quickstart.md#raw-values-to-compute-from) takes `raw_values`, and the model
+is told to send `true` before it draws a widget. The argument is part of the recipe's call, so every
+refresh asks for the same values:
+
+```json
+{
+  "calls": [
+    {
+      "id": "c1",
+      "tool": "invoices",
+      "toolset": "spec-tools",
+      "side": "server",
+      "arguments": {"raw_values": true}
+    }
+  ],
+  "paths": {
+    "/total": {"calls": ["c1"], "expr": "$sum([calls.c1.items.$number(amount)])"}
+  }
+}
+```
+
+- **A `Decimal` arrives as a string**, such as `"12345.67"`, so the expression needs `$number`. The
+  model that writes the recipe is told so.
+- **An amount is never read out of formatted text.** The model is told to leave such a path out, and
+  it stays frozen. An expression that strips `$` and `,` works until a value is written `-$50.00` or
+  `($50.00)`.
+- **The widget shows the raw value**, so format it there: give it the currency or the date format.
+- **A widget saved from a formatted call stays as it was.** A compile cannot add `raw_values` to a
+  call: ask in the chat again and save the new widget.
+- **A saved raw widget fails if the tool stops offering `raw_values`.** Once no formatter on the
+  tool has `raw_on_request`, a refresh sending `{"raw_values": true}` gets `ReplayStatus.FAILED`. Put
+  `raw_on_request` back, or ask in the chat again and save a widget that no longer asks.
+
 ### How many calls a widget may make
 
 A recipe makes at most 8 different calls by default (`DEFAULT_CALL_LIMIT`). A path that needs a

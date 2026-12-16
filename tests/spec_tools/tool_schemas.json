@@ -442,6 +442,140 @@
         "type": "object"
       },
       "return_schema": null
+    },
+    {
+      "description": "List a club's widgets.",
+      "metadata": {
+        "annotations": {
+          "readOnlyHint": true
+        }
+      },
+      "name": "club_widgets",
+      "parameters_json_schema": {
+        "additionalProperties": false,
+        "properties": {
+          "club": {
+            "description": "The club's id.",
+            "type": "integer"
+          },
+          "limit": {
+            "description": "Maximum number of items per page. Defaults to 50; the result reports `totalPages` and `hasNext`.",
+            "maximum": 50,
+            "minimum": 1,
+            "type": "integer"
+          },
+          "page": {
+            "description": "1-based page number.",
+            "minimum": 1,
+            "type": "integer"
+          }
+        },
+        "required": [
+          "club"
+        ],
+        "type": "object"
+      },
+      "return_schema": {
+        "properties": {
+          "hasNext": {
+            "type": "boolean"
+          },
+          "items": {
+            "items": {
+              "properties": {
+                "id": {
+                  "type": "integer"
+                },
+                "name": {
+                  "type": "string"
+                },
+                "price": {
+                  "type": "integer"
+                }
+              },
+              "required": [
+                "id",
+                "name",
+                "price"
+              ],
+              "type": "object"
+            },
+            "type": "array"
+          },
+          "page": {
+            "type": "integer"
+          },
+          "totalPages": {
+            "type": "integer"
+          }
+        },
+        "required": [
+          "items",
+          "page",
+          "totalPages",
+          "hasNext"
+        ],
+        "type": "object"
+      }
+    },
+    {
+      "description": "Read a widget's price.",
+      "metadata": {
+        "annotations": {
+          "readOnlyHint": true
+        }
+      },
+      "name": "widget_price",
+      "parameters_json_schema": {
+        "additionalProperties": false,
+        "properties": {
+          "pk": {
+            "type": "integer"
+          },
+          "raw_values": {
+            "description": "Send true to add, average, sort or chart the fields below, or to bind a widget to them: this call then returns them without formatting. Leave it out to read them. Fields it changes: price (US dollars).",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "pk"
+        ],
+        "type": "object"
+      },
+      "return_schema": {
+        "properties": {
+          "card": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "price": {
+            "anyOf": [
+              {
+                "description": "US dollars",
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              {
+                "description": "Unformatted, sent when raw_values is true. Formatted: US dollars.",
+                "type": [
+                  "string",
+                  "null"
+                ]
+              }
+            ]
+          }
+        },
+        "required": [
+          "name",
+          "price",
+          "card"
+        ],
+        "type": "object"
+      }
     }
   ]
 }

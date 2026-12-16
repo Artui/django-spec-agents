@@ -240,6 +240,24 @@ Change a thread through `save`, not by editing a row: a `body` changed without i
 looks unchanged to the next save, which then keeps your edit or writes over it depending on
 what else moved.
 
+#### The title and the preview
+
+`DefaultConversationStore` derives both, and stores them so a thread list reads no message.
+
+- **The title** comes from the first user message, cut to 60 characters, and is then kept. A
+  message that is one command and nothing else is put in words: `/weekly-recap` gives
+  `Weekly recap`. A thread saved before it has a message, as a child's or a routine's thread
+  is, is called `New conversation` until a save brings one. A thread still called that from
+  an earlier version is titled at its next save.
+- **A rename** is kept through every later save, with one exception: a thread renamed to
+  exactly `New conversation` looks like one without a title, so its next save titles it from
+  its first message.
+- **The preview** is the latest text the user or the assistant wrote, cut to 120 characters.
+  A tool's result is never a preview.
+
+`DjangoSessionConversationStore` follows the same rules when it lists, and keeps a rename to
+`New conversation` too.
+
 #### Upgrading to 0.46
 
 Before 0.46 the transcript was one JSON column, `StoredConversation.messages`. Three
@@ -701,9 +719,11 @@ overwrites the run that replaced it.
 **Resuming a park, and giving a claim back.** `DefaultRunStore` is also a
 `ResumableRunStore`, a sub-protocol of `RunStore` with two more pieces. A store
 written against `RunStore` alone stays one, so a transport checks
-`isinstance(store, ResumableRunStore)` before it uses either. That check sees
-method names only, so a store of your own that defines `release` must also take
-`resumes=` on `claim`:
+`callable(getattr(store, "release", None))` before it uses either. It reads the
+method itself, not `isinstance`, which a proxy that forwards with `__getattr__`
+fails on Python 3.12 and later. That check sees the method name only, and every
+`RunStore` has `claim`, so a store of your own that defines `release` must also
+take `resumes=` on `claim`:
 
 - `claim(..., resumes=parked_run_id)` wins only while the thread is `waiting`
   with that run as its `last_run_id`, and the condition is part of the claim's
@@ -783,8 +803,9 @@ browser does, asks the store to tell it when there is more rather than
 re-reading the log on a timer. That is `wait(run_id, after=n, timeout=...,
 request=...)` on the optional `WatchableRunStore`, a sub-protocol of `RunStore`
 in the shape of `ResumableRunStore`: a store written against `RunStore` alone
-stays one, and a reader checks `isinstance(store, WatchableRunStore)` before it
-calls `wait`, polling `read` itself otherwise. `wait` answers `True` once the
+stays one, and a reader checks `callable(getattr(store, "wait", None))` before it
+calls `wait`, polling `read` itself otherwise. It reads the method itself because a
+proxy that forwards with `__getattr__` fails `isinstance` on Python 3.12 and later. `wait` answers `True` once the
 log has an entry numbered above `n` or the run has ended, and at once if either
 already holds or the run has no log; `False` when the timeout passes. A run
 whose owner died without finishing never ends this way, so a reader bounds each
@@ -895,7 +916,8 @@ satisfies `ConversationStore`; its threads read back with no parent.
 Clearing the link is a method of its own, `unlink_parent(thread_id, *, request)`, on the
 optional [`UnlinkableConversationStore`](reference/persistence.md#unlinkableconversationstore)
 protocol, so a store without it still satisfies `ConversationStore`; a caller checks
-`isinstance(store, UnlinkableConversationStore)` first. `DefaultConversationStore` has
+`callable(getattr(store, "unlink_parent", None))` first, since a proxy that forwards
+with `__getattr__` fails `isinstance` on Python 3.12 and later. `DefaultConversationStore` has
 it: it writes NULL to the thread's two parent columns and its lineage, owner-scoped, and
 leaves the thread's place in the list alone. `ScopedConversationStore` offers it only over
 a store that has it, and `ModelConversationStore` only to a subclass that defines the

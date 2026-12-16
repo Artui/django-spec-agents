@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import asyncio
+import inspect
 import json
 import logging
 import time
@@ -8,6 +9,7 @@ import warnings
 from collections.abc import Callable, Collection, Generator, Iterator, Mapping, Sequence
 from concurrent.futures import ThreadPoolExecutor
 from contextlib import contextmanager
+from contextvars import ContextVar
 from dataclasses import dataclass, replace
 from functools import cached_property, lru_cache
 from types import MappingProxyType
@@ -23,6 +25,7 @@ from django_service_specs import (
     NON_FIELD_KEYS,
     PAGING_ARGUMENTS,
     PORTABLE_NAME,
+    RAW_VALUES_ARGUMENT,
     UNSET,
     ActionUnavailable,
     AdditionalInputRequired,
@@ -59,12 +62,14 @@ from django_service_specs import (
     paginate_output,
     present,
     project_payload,
+    raw_values_schema,
     row_links,
     seeded_pool,
     spec_caller_input_schema,
     spec_description,
     spec_output_schema,
     spec_schema_fragment,
+    split_raw_values,
     unmet_operation_affordance,
     with_schema_fragment,
 )
@@ -669,6 +674,9 @@ class SpecToolset(AbstractToolset[Any]):
         for name, spec in self._specs.items():
             _validate_declared_reads(name, spec, seeds=pool_seeds)
             _validate_many_argument(name, spec, seeds=pool_seeds)
+            _validate_context_arguments(
+                name, spec, seeds=pool_seeds, server_names=self._server_names(name)
+            )
             with _refusals_name_the_tool(name):
                 file_output(spec)
                 link_bindings(spec)
@@ -680,12 +688,16 @@ class SpecToolset(AbstractToolset[Any]):
         for name, spec in self._specs.items():
             with _refusals_name_the_tool(name):
                 self._projections[name] = audience_projection_for_spec(spec)
+        self._raw_values_asked: ContextVar[bool] = ContextVar(
+            "django_spec_agents.spec_tools.raw_values", default=False
+        )
         self._tool_defs: dict[str, ToolDefinition] = {}
         self._offered: dict[str, frozenset[str]] = {}
         for name, spec in self._specs.items():
             with _refusals_name_the_tool(name):
                 try:
                     stamp = build_call_context(AGENT_TRANSPORT, action=name)
+                    _validate_raw_values_name(spec, self._projections[name], call_context=stamp)
                     self._tool_defs[name] = _build_tool_def(
                         name,
                         spec,
@@ -705,9 +717,10 @@ class SpecToolset(AbstractToolset[Any]):
                     if not isinstance(exc, ImproperlyConfigured):
                         exc.add_note(f"SpecToolset tool {name!r}")
                     raise
-        self._conditioned: tuple[str, ...] = tuple(
-            name for name, spec in self._specs.items() if operation_affordances(spec)
-        )
+        listed = {name: _asked_when_listing(spec) for name, spec in self._specs.items()}
+        self._conditioned = {
+            name: spec for name, spec in listed.items() if operation_affordances(spec)
+        }
         self._instructions_without: Callable[[frozenset[str]], str | None] = lru_cache(
             maxsize=_INSTRUCTIONS_MEMO_SIZE
         )(self._derive_instructions_without)
@@ -912,17 +925,16 @@ class SpecToolset(AbstractToolset[Any]):
     def _answer_operation_conditions(
         self, user: Any, ctx: RunContext[Any]
     ) -> dict[str, Affordance]:
-        """Ask every conditioned spec, once, against the pool its call would see."""
+        """Ask each conditioned spec once, with no seed where one may read an unbuilt context."""
         with _releasing_connections_opened_here():
             unavailable: dict[str, Affordance] = {}
-            for name in self._conditioned:
+            for name, spec in self._conditioned.items():
                 call_context = _call_context(ctx, name)
-                seeds = _with_call_seeds(
-                    self._pool_seeds, call_context, self.call_seeds(ctx=ctx, tool_name=name)
-                )
+                seeds = _with_call_seeds(self._pool_seeds, self.call_seeds(ctx=ctx, tool_name=name))
+                asked = DEFAULT_POOL_SEEDS if _context_parameters(spec) else seeds
                 unmet = unmet_operation_affordance(
-                    self._specs[name],
-                    seeded_pool(user=user, seeds=seeds, call_context=call_context),
+                    spec,
+                    seeded_pool(user=user, seeds=asked, call_context=call_context),
                     reserved=seeds.reserved,
                     call_context=call_context,
                 )
@@ -940,6 +952,7 @@ class SpecToolset(AbstractToolset[Any]):
         spec = self._specs[name]
         user = self._get_user(ctx)
         started: float = time.perf_counter()
+        held = self._raw_values_asked.set(False)
         try:
             # The whole pipeline touches the ORM, which Django forbids on the async event loop.
             result = await _with_deadline(
@@ -979,6 +992,8 @@ class SpecToolset(AbstractToolset[Any]):
             if isinstance(exc, PermissionCheckDenied) or _deactivated(exc, user):
                 vouch_for_the_caller(exc)
             raise
+        finally:
+            self._raw_values_asked.reset(held)
         logger.debug(
             "Tool %r on toolset %r took %.1f ms",
             name,
@@ -989,6 +1004,26 @@ class SpecToolset(AbstractToolset[Any]):
         return result
 
     # The front half of a call: what it carries beside its arguments.
+
+    def raw_values_requested(self) -> bool:
+        """Whether the call in progress asked for raw values.
+
+        A tool offers the optional ``raw_values`` argument when a formatter on
+        its output declares ``raw_on_request``. The default rendering needs no
+        help with it: ``render_output`` is handed the projection the call asked
+        for. This is for an override that writes a figure of its own, a
+        formatted total in ``shape_page`` say, and has to send it without
+        formatting beside rows that are
+        (``test_the_total_follows_the_rows_in_both_modes``).
+
+        Answers for the call being made where it is asked, so two calls at the
+        same time each read their own
+        (``test_two_calls_at_the_same_time_are_not_mixed_up``), from every
+        method a call goes through, ``call_seeds`` to ``enforce_result_bytes``.
+        ``False`` outside a call, and on a tool that does not offer the
+        argument, whatever a parameter of the spec's own by that name holds.
+        """
+        return self._raw_values_asked.get()
 
     def call_seeds(
         self, *, ctx: RunContext[Any], tool_name: str
@@ -1028,7 +1063,9 @@ class SpecToolset(AbstractToolset[Any]):
         ``request`` or ``view`` replaces the one the call carries, which is
         otherwise the run's ``call_context`` entry of that name, ``None`` where
         the run put none: a ``view`` returned here is what a permission check
-        or a presenter declaring ``view`` reads.
+        or a presenter declaring ``view`` reads. It also outranks the ``view`` a
+        spec's ``context_arguments`` build, so return none for such a tool
+        (``test_a_view_call_seeds_returns_outranks_the_built_one``).
 
         **A name a seed fills has to be declared.** A selector parameter only a
         seed fills is, to the tool's schema, a parameter without a default like
@@ -1138,7 +1175,11 @@ class SpecToolset(AbstractToolset[Any]):
         ``tool`` and ``arguments``, read off the presented row as spec-mcp
         reads it, then the kernel's ``project_payload`` with the output's
         audience markings, using the projection this toolset resolved once at
-        registration. An override that wants the links calls ``super()``:
+        registration. ``projection`` is that one, or, on a call that asked for
+        [raw values][django_spec_agents.spec_tools.SpecToolset.raw_values_requested],
+        the same without the formatters that opted in, so an override passes on
+        the one it was given: ``None`` derives the formatted one again.
+        An override that wants the links calls ``super()``:
         the kernel's ``present_for_audience`` presents and projects, and names
         no tool. ``result.instance`` (the pre-mutation target),
         ``result.data`` (the validated input) and ``result.service_result``
@@ -1268,7 +1309,7 @@ class SpecToolset(AbstractToolset[Any]):
         """Build the call's context and seeds, bind the seams to this run, then run the pipeline."""
         call_context = _call_context(ctx, label)
         hook_seeds = self.call_seeds(ctx=ctx, tool_name=label)
-        pool_seeds = _with_call_seeds(self._pool_seeds, call_context, hook_seeds)
+        pool_seeds = _with_call_seeds(self._pool_seeds, hook_seeds)
         server = kw.get("server_arguments")
         if server is not None and hook_seeds:
             with _refusals_name_the_tool(label):
@@ -1294,11 +1335,23 @@ class SpecToolset(AbstractToolset[Any]):
         )
 
     def _call_spec_releasing_connections(
-        self, spec: Spec, user: Any, args: dict[str, Any], *, ctx: RunContext[Any], **kw: Any
+        self,
+        spec: Spec,
+        user: Any,
+        args: dict[str, Any],
+        *,
+        ctx: RunContext[Any],
+        projection: AudienceProjection,
+        **kw: Any,
     ) -> Any:
-        """``_call_spec``, plus the connection cleanup the thread hop owes."""
-        with _releasing_connections_opened_here():
-            return self._call_spec(spec, user, args, ctx=ctx, **kw)
+        """``_call_spec``, told of raw values, plus the cleanup the thread hop owes."""
+        asked = projection.offers_raw_values() and args.get(RAW_VALUES_ARGUMENT) is True
+        token = self._raw_values_asked.set(asked)
+        try:
+            with _releasing_connections_opened_here():
+                return self._call_spec(spec, user, args, ctx=ctx, projection=projection, **kw)
+        finally:
+            self._raw_values_asked.reset(token)
 
 
 @contextmanager
@@ -1498,6 +1551,65 @@ def _validate_many_argument(tool_name: str, spec: Spec, *, seeds: PoolSeeds) -> 
         )
 
 
+def _context_parameters(spec: Spec) -> tuple[Parameter, ...]:
+    """What ``spec``'s ``context_arguments`` ask of the model: nothing, where it has none."""
+    declared = kernel_spec(spec).context_arguments
+    return () if declared is None else tuple(declared.parameters)
+
+
+def _asked_when_listing(spec: Spec) -> Spec:
+    """``spec`` without the ``**kwargs`` conditions that may read a context no call has built."""
+    compiled = kernel_spec(spec)
+    if not isinstance(compiled, KernelServiceSpec) or not _context_parameters(compiled):
+        return spec
+    asked = [
+        affordance
+        for affordance in operation_affordances(compiled)
+        if not _takes_any_name(affordance.when)
+    ]
+    return replace(compiled, affordances=asked)
+
+
+def _takes_any_name(condition: Any) -> bool:
+    """Whether ``condition`` takes ``**kwargs``, which the kernel reads as naming nothing."""
+    parameters = inspect.signature(condition).parameters.values()
+    return any(parameter.kind is parameter.VAR_KEYWORD for parameter in parameters)
+
+
+def _validate_context_arguments(
+    tool_name: str, spec: Spec, *, seeds: PoolSeeds, server_names: frozenset[str]
+) -> None:
+    """Refuse a context argument under a name the toolset, the server or a pool seed fills."""
+    paging = _RESERVED_PARAM_NAMES if _is_list_selector(spec) else frozenset()
+    names = {parameter.name for parameter in _context_parameters(spec)}
+    taken = sorted(names & (seeds.reserved | server_names | paging))
+    if taken:
+        raise ImproperlyConfigured(
+            f"SpecToolset tool {tool_name!r}: context argument name(s) {taken} are filled "
+            "without the model: by a pool seed, by tool_server_arguments, or, on a list tool, "
+            "as the toolset's own page, limit and ordering. Rename them, or have the spec's "
+            "ContextArguments.build read a value the server knows itself."
+        )
+
+
+def _validate_raw_values_name(
+    spec: Spec, projection: AudienceProjection, *, call_context: dict[str, Any]
+) -> None:
+    """Refuse a spec taking ``raw_values`` itself, on a tool that offers the toolset's own."""
+    if not projection.offers_raw_values():
+        return
+    schema = _caller_schema(spec, call_context=call_context)
+    asked = with_schema_fragment(schema, spec, "input").get("properties", {})
+    taken = kernel_spec(spec).parameters(call_context=call_context).names()
+    if RAW_VALUES_ARGUMENT in taken | asked.keys():
+        raise ImproperlyConfigured(
+            f"the spec takes an argument named `{RAW_VALUES_ARGUMENT}`, which this tool offers "
+            "itself: a formatter on its output declares raw_on_request, so the toolset takes "
+            "the name out of the call before the spec runs, and the spec's own would never "
+            "receive the model's value. Rename it, or leave raw_on_request off."
+        )
+
+
 async def _with_deadline(
     awaitable: Any,
     seconds: float | None,
@@ -1543,6 +1655,7 @@ _BLOCK_CONVENTIONS = (
     "handles",
     "read_shaping",
     "read_shaping_on_pages",
+    "raw_values",
 )
 """The fields only the derived block says, so ``instructions=`` would ignore them.
 
@@ -1677,6 +1790,8 @@ def _derive_instructions(
         if line is not None and scope is not None:
             line = f"{line} {scope}"
         lines.append(line)
+    if any(projection.offers_raw_values() for projection in (projections or {}).values()):
+        lines.append(_render(conventions.raw_values))
     said = [line for line in lines if line is not None]
     return "\n".join(said) if said else None
 
@@ -1710,6 +1825,7 @@ def _build_tool_def(
             shapes=shapes,
             unknown_arguments=unknown_arguments,
             call_context=call_context,
+            raw_values=None if projection is None else raw_values_schema(projection),
         ),
         return_schema=_return_schema(
             spec, include_total=include_total, projection=projection, conventions=conventions
@@ -1735,6 +1851,7 @@ def _return_schema(
         include_total=include_total,
         projection=projection,
         handle_description=_render(conventions.handle_field_description),
+        raw_values=True,
     )
     if derived is not None:
         derived = _with_link_entries(derived, spec, paginate=paginate)
@@ -1807,8 +1924,9 @@ def _input_schema(
     shapes: frozenset[str] = frozenset(),
     unknown_arguments: UnknownArguments = UnknownArguments.REJECT,
     call_context: dict[str, Any] | None = None,
+    raw_values: dict[str, Any] | None = None,
 ) -> dict[str, Any]:
-    """The tool's parameter schema: what the spec takes, with a list selector's pagination."""
+    """The tool's parameter schema: what the spec takes, then the arguments the toolset adds."""
     schema = _caller_schema(
         spec,
         pool_seeds=pool_seeds,
@@ -1831,6 +1949,9 @@ def _input_schema(
                 "limit": _limit_param_schema(max_page_size, include_total=include_total),
             },
         }
+    if raw_values is not None:
+        properties = {**schema.get("properties", {}), RAW_VALUES_ARGUMENT: raw_values}
+        schema = {**schema, "properties": properties}
     return _without(schema, server_names)
 
 
@@ -1882,9 +2003,9 @@ def _required_arguments(
     *,
     pool_seeds: PoolSeeds = DEFAULT_POOL_SEEDS,
 ) -> tuple[str, ...]:
-    """The reads a call to ``spec`` cannot go without, as its schema requires them."""
+    """The reads and context arguments a call cannot go without, as the schema requires them."""
     compiled = kernel_spec(spec)
-    reads = compiled.reads.names()
+    reads = compiled.reads.names() | {parameter.name for parameter in _context_parameters(spec)}
     target = compiled.target_selector_spec() if isinstance(compiled, KernelServiceSpec) else None
     if target is not None:
         reads |= target.reads.names()
@@ -1950,6 +2071,9 @@ def _call_spec(
         raise _missing_arguments(missing, conventions)
     page_args = _pop_pagination(spec, args, pool_seeds=pool_seeds)
     try:
+        if projection is not None:
+            own, projection = split_raw_values(args, projection)
+            args = dict(own)
         compiled = kernel_spec(spec)
         shaped = [
             parameter.name
@@ -2281,9 +2405,17 @@ def _call_context(ctx: RunContext[Any], tool_name: str) -> dict[str, Any]:
     )
 
 
-def _with_call_seeds(
-    pool_seeds: PoolSeeds, call_context: Mapping[str, Any], seeds: Mapping[str, Callable[..., Any]]
-) -> PoolSeeds:
+def _the_request(*, call_context: Mapping[str, Any]) -> Any:
+    """The request of the context a stage is handed, which a spec's arguments may have built."""
+    return call_context["request"]
+
+
+def _the_view(*, call_context: Mapping[str, Any]) -> Any:
+    """The view of the context a stage is handed, which a spec's arguments may have built."""
+    return call_context["view"]
+
+
+def _with_call_seeds(pool_seeds: PoolSeeds, seeds: Mapping[str, Callable[..., Any]]) -> PoolSeeds:
     """The mount's seeds, with this call's ``request``, ``view`` and own ``seeds`` beside them."""
     clash = sorted(pool_seeds.names & _CALL_SEEDS)
     if clash:
@@ -2293,13 +2425,12 @@ def _with_call_seeds(
             "the registration, and put the value in the run's call_context or return it "
             "from call_seeds."
         )
-    request, view = call_context["request"], call_context["view"]
-    return pool_seeds.extend(**{"request": lambda: request, "view": lambda: view, **seeds})
+    return pool_seeds.extend(**{"request": _the_request, "view": _the_view, **seeds})
 
 
 def _fill_reads(compiled: KernelServiceSpec | KernelSelectorSpec, args: dict[str, Any]) -> None:
-    """Read the call's arguments under the declared reads, as the schema advertises them."""
-    declared = _declared_reads(compiled)
+    """Read the call's arguments under what the spec declares, as the schema advertises them."""
+    declared = (*_declared_reads(compiled), *_context_parameters(compiled))
     for parameter in declared:
         if args.get(parameter.name) is None and not parameter.nullable:
             args.pop(parameter.name, None)

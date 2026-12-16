@@ -2,6 +2,7 @@ from __future__ import annotations
 
 from collections.abc import Collection
 from dataclasses import replace
+from typing import Any
 
 import pytest
 from django.contrib.auth.models import AbstractBaseUser
@@ -89,3 +90,30 @@ async def test_the_create_skill_tool_refuses_it_with_the_same_refusal(
         await toolset.tools["create_skill"].function(
             name="summarize", description="Sum up.", body="Read."
         )
+
+
+class _Proxy:
+    def __init__(self, target: Any) -> None:
+        self.target = target
+
+    def __getattr__(self, name: str) -> Any:
+        return getattr(self.target, name)
+
+
+def test_a_policy_behind_a_forwarding_proxy_still_reserves_its_names(
+    member: AbstractBaseUser,
+) -> None:
+    with pytest.raises(InvalidSkillError, match=_TAKEN):
+        create_skill(_Proxy(_ReservingPolicy()), request_as(member), DRAFT)
+
+    assert not TenantSkill.objects.exists()
+
+
+@pytest.mark.parametrize("value", [None, "summarize"])
+def test_a_reserved_names_attribute_that_is_not_callable_reserves_nothing(
+    member: AbstractBaseUser, value: object
+) -> None:
+    policy = PersonalFirstPolicy()
+    policy.reserved_names = value  # ty: ignore[unresolved-attribute]
+
+    assert create_skill(policy, request_as(member), DRAFT).pk is not None
