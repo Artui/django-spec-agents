@@ -111,6 +111,25 @@ class _MarkedRunner(_Runner):
     accepts_prompt_metadata = True
 
 
+class _Proxy:
+    def __init__(self, target: Any) -> None:
+        self.target = target
+
+    def __getattr__(self, name: str) -> Any:
+        return getattr(self.target, name)
+
+
+class _UnboundProxy:
+    def __init__(self) -> None:
+        self.starts = 0
+
+    async def start(self, *args: Any, **kwargs: Any) -> None:
+        self.starts += 1
+
+    def __getattr__(self, name: str) -> Any:
+        raise RuntimeError("the runner is not bound yet")
+
+
 async def _report(request: HttpRequest, text: str = "Found 3.") -> None:
     await DefaultInboundQueue().enqueue(
         _PARENT, InboundKind.REPORT, {"text": text, "outcome": "ok"}, request=request, sender=_CHILD
@@ -793,3 +812,50 @@ async def test_a_resume_passes_no_mark_to_a_runner_that_opted_in() -> None:
     [start] = runner.starts
     assert start["answers"] == {"t-1": "1999"}
     assert start["prompt_metadata"] is None
+
+
+@pytest.mark.django_db(transaction=True)
+async def test_a_late_bound_proxy_over_a_runner_that_opted_in_is_woken_marked() -> None:
+    request = authed_request("7")
+    runner = _MarkedRunner(DefaultRunStore())
+    await _report(request)
+
+    await _wake(_Proxy(runner), request)
+
+    [start] = runner.starts
+    assert start["prompt_metadata"] == {"origin": "wake"}
+
+
+@pytest.mark.django_db(transaction=True)
+@pytest.mark.parametrize("shape", [_RunnerWithoutAnswers, _RunnerOptedOut])
+async def test_a_late_bound_proxy_over_a_runner_that_has_not_opted_in_is_woken_unmarked(
+    shape: type[_Runner],
+) -> None:
+    request = authed_request("7")
+    runner = shape(DefaultRunStore())
+    await _report(request)
+
+    started = await _wake(_Proxy(runner), request)
+
+    assert started is not None
+    [start] = runner.starts
+    assert start["prompt_metadata"] is None
+
+
+@pytest.mark.django_db(transaction=True)
+async def test_a_proxy_that_raises_before_it_is_bound_fails_the_wake_not_goes_unmarked() -> None:
+    request = authed_request("7")
+    proxy = _UnboundProxy()
+    await _report(request)
+
+    with pytest.raises(RuntimeError, match="not bound yet"):
+        await wake_thread(
+            _PARENT,
+            request=request,
+            runner=proxy,
+            runs=DefaultRunStore(),
+            queue=DefaultInboundQueue(),
+            timeout=60.0,
+        )
+
+    assert proxy.starts == 0

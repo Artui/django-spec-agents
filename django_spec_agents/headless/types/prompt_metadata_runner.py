@@ -11,7 +11,9 @@ class PromptMetadataRunner(Protocol):
     take ``prompt_metadata``. Only then does
     [`wake_thread`][django_spec_agents.child_sessions.wake_thread.wake_thread] pass the wake
     line's mark; a runner without the attribute, or with it ``False``, is woken without the
-    keyword. A runner that hands ``wake_thread`` a wrapper of itself sets it on the wrapper.
+    keyword. ``wake_thread`` reads the attribute itself rather than testing this protocol, so a
+    wrapper that forwards attribute reads to its runner, such as a late-bound proxy, needs
+    nothing of its own.
     """
 
     accepts_prompt_metadata: bool
