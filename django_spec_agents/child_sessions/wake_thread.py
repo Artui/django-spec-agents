@@ -12,7 +12,6 @@ from django_spec_agents.child_sessions.types.message_origin import MessageOrigin
 from django_spec_agents.child_sessions.types.message_origin_key import MESSAGE_ORIGIN_KEY
 from django_spec_agents.headless.types.headless_runner import HeadlessRunner
 from django_spec_agents.headless.types.headless_start import HeadlessStart
-from django_spec_agents.headless.types.prompt_metadata_runner import PromptMetadataRunner
 from django_spec_agents.persistence.types.conversation_store import ConversationStore
 from django_spec_agents.persistence.types.run_store import RunStore
 from django_spec_agents.persistence.types.run_waiting import RunWaiting
@@ -85,8 +84,8 @@ async def wake_thread(
         if all(message.taken_by is not None for message in pending):
             return None
         extra: dict[str, Any] = {"parent_run_id": None}
-        # The value test is held by test_a_runner_that_has_not_opted_in_is_woken_unmarked.
-        if isinstance(runner, PromptMetadataRunner) and runner.accepts_prompt_metadata:
+        # Read the attribute: a __getattr__ proxy fails a protocol isinstance (proxy tests).
+        if getattr(runner, "accepts_prompt_metadata", False):
             extra["prompt_metadata"] = {MESSAGE_ORIGIN_KEY: MessageOrigin.WAKE.value}
         return await _start(
             thread.scope, thread, request, runner, runs, timeout, conversations, prompt, extra

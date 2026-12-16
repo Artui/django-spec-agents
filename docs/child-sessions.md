@@ -21,7 +21,7 @@ from django_spec_agents.child_sessions.types.child_session_spend import ChildSes
 children = ChildSessionsToolset(
     "support",  # this mount's agent id, its thread scope
     agents={"research": "Reads the docs and answers one question."},
-    runner=headless_runner,  # a HeadlessRunner over your mounts
+    runner=headless_runner,  # a HeadlessRunner over your mounts, see below
     index=child_index,  # a ChildSessionIndex
     queue=inbound_queue,  # an InboundQueue
     limits=ChildSessionLimits(timeout=300.0),
@@ -33,6 +33,39 @@ Pass `children` among the mount's toolsets. A tool finds the run's thread throug
 pydantic-ai's `conversation_id`, which an AG-UI run sets to its thread id. It finds the
 run's request in `ctx.deps.call_context["request"]`, where the default deps put it. A
 project with its own `deps_factory` must put the request there too, or every tool raises.
+
+### Building the server, the runner, the queue and the toolset
+
+The toolset, the queue and the runner need each other, and the server needs the toolset,
+so the four cannot be built in one pass. The toolset takes the runner, the queue wakes
+through the runner, and the runner is built over the server, which carries the toolset.
+Break the cycle with a runner that is built on its first use:
+
+<!-- fmt:off -->
+```python
+--8<-- "docs/examples/child_sessions_wiring.py"
+```
+<!-- fmt:on -->
+
+`LateRunner` holds a function that builds the runner and calls it on the first attribute
+read. By then `server` exists. The toolset and the queue are built with `runner` as it is, and
+neither reads it until a child starts or a message wakes a thread.
+
+`Server` and `ServerRunner` here are stand-ins, so the page's example needs no transport:
+a real project replaces them with its transport's server and its headless runner, such as
+[django-ag-ui](https://github.com/Artui/django-ag-ui)'s `AGUIServer` and
+`AGUIHeadlessRunner`. The stand-in runner only records each start. The stores, the queue,
+the toolset and `DrainInbound` are the real ones, and
+`tests/child_sessions/test_child_sessions_wiring_example.py` runs the file: a report
+enqueued for an idle parent wakes it through `LateRunner`, and the start is marked.
+
+A proxy like `LateRunner` is not a `HeadlessRunner` or a `PromptMetadataRunner` to
+`isinstance`, since Python 3.12 looks a protocol's attributes up on the class, not through
+`__getattr__`. Nothing in this package asks that of a runner: `wake_thread` reads
+`accepts_prompt_metadata` from the object itself, so the proxy passes on the runner's
+opt-in. If the proxy cannot build the runner yet, the read raises whatever the build
+raised, and `wake_thread` raises with it (`WakingInboundQueue` logs it and leaves the message
+queued); only a runner with no such attribute is woken without the mark.
 
 ## The tools
 
@@ -292,8 +325,11 @@ An answer, steering and a user's own prompt carry no mark, and the model is neve
 A runner opts in to the wake line's mark by setting `accepts_prompt_metadata = True` (the
 [`PromptMetadataRunner`](reference/persistence.md#promptmetadatarunner) protocol), once its
 `start` and `run_to_first_stop` take `prompt_metadata`. A runner that has not opted in is
-woken as before, without the keyword, and its wake line is stored unmarked. A runner that
-hands `wake_thread` a wrapper of itself sets the attribute on the wrapper.
+woken as before, without the keyword, and its wake line is stored unmarked. `wake_thread`
+reads the attribute from the object it is given, so a wrapper that forwards attribute reads to
+its runner, such as the late-bound proxy
+[above](#building-the-server-the-runner-the-queue-and-the-toolset), passes the opt-in on; a
+wrapper that does not forward them sets it on itself.
 
 A runner keeps `prompt_metadata` as the metadata of the user message it stores for the
 prompt. Only a wake of an idle thread passes it, and a queued start carries it across in
