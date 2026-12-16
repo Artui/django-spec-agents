@@ -24,6 +24,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - **The kernel floor is django-service-specs 0.45.0**, for the `[specs]` and `[mcp]` extras. Read
   its changelog for 0.44.0 and 0.45.0 before you upgrade.
+- **A thread that starts with a command is titled in words.** When the first message is one command
+  and nothing else, such as `/weekly-recap`, the title is now `Weekly recap`. A message with more
+  words is kept as written, and threads that already have a title keep it.
 
 ### Fixed
 
@@ -34,6 +37,16 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   could not hide it. The attribute is now read from the runner itself. If that read raises
   anything but `AttributeError`, the wake fails with that error. The child sessions page shows how
   to build the server, the runner, the queue and the toolset together.
+- **A child's or a routine's thread gets a real title.** Such a thread is saved before its run has a
+  message, so `DefaultConversationStore` called it `New conversation` for good. It now takes its
+  title from the first user message, at the first save that has one. Threads already stuck with
+  that name are titled at their next save. A rename is kept, except a rename to exactly
+  `New conversation`, which looks like a thread without a title.
+- **A thread's preview is never raw tool data.** The preview took the latest message of any kind, so
+  a thread ending in a tool call could show `{"items":[{}]}`. It now shows the latest text the user
+  or the assistant wrote.
+- **`DjangoSessionConversationStore` keeps a rename.** The next save of the thread used to drop it
+  and bring back the derived title.
 
 ### Documentation
 

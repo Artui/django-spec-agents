@@ -14,7 +14,7 @@ class ConversationMeta:
     Returned by ``ConversationStore.list``, and carrying **no message bodies**,
     which is what keeps a thread list cheap. ``title`` defaults to a truncation
     of the first user message unless a store records a rename, ``preview`` is a
-    one-line excerpt of the latest message, and ``updated_at`` is ``None`` in a
+    one-line excerpt of the latest user or assistant message, and ``updated_at`` is ``None`` in a
     store that does not track it. ``owner_id`` scopes the conversation to a user
     and is not surfaced on the wire. ``parent`` is the thread that started this
     one as a child session, in any scope; ``None`` for a thread of its own.
