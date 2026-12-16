@@ -12,6 +12,7 @@ import django_filters
 import pytest
 from django_service_specs import (
     Affordance,
+    ContextArguments,
     FieldMarking,
     OutputField,
     Parameter,
@@ -103,6 +104,11 @@ def _notify(*, data: dict[str, Any]) -> dict[str, Any]:
     return data
 
 
+def _club_widgets(*, view: Any) -> Any:
+    """List a club's widgets."""
+    return Widget.objects.none()
+
+
 def _toolset() -> SpecToolset:
     registry = SpecRegistry()
     # A service: a form's required fields and its bounds.
@@ -188,6 +194,21 @@ def _toolset() -> SpecToolset:
     registry.register(
         "notify",
         ServiceSpec(service=_notify, validator=_FieldToTheAgent(), permissions=allow()),
+    )
+    registry.register(
+        "club_widgets",
+        SelectorSpec(
+            kind=SelectorKind.LIST,
+            selector=_club_widgets,
+            context_arguments=ContextArguments(
+                parameters=Parameters.of(
+                    Parameter("club", "integer", required=True, help="The club's id.")
+                ),
+                build=lambda *, arguments: {"view": arguments},
+            ),
+            presenter=widget_presenter(),
+            permissions=allow(),
+        ),
     )
     return SpecToolset(
         registry,

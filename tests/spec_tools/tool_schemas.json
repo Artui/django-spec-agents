@@ -442,6 +442,81 @@
         "type": "object"
       },
       "return_schema": null
+    },
+    {
+      "description": "List a club's widgets.",
+      "metadata": {
+        "annotations": {
+          "readOnlyHint": true
+        }
+      },
+      "name": "club_widgets",
+      "parameters_json_schema": {
+        "additionalProperties": false,
+        "properties": {
+          "club": {
+            "description": "The club's id.",
+            "type": "integer"
+          },
+          "limit": {
+            "description": "Maximum number of items per page. Defaults to 50; the result reports `totalPages` and `hasNext`.",
+            "maximum": 50,
+            "minimum": 1,
+            "type": "integer"
+          },
+          "page": {
+            "description": "1-based page number.",
+            "minimum": 1,
+            "type": "integer"
+          }
+        },
+        "required": [
+          "club"
+        ],
+        "type": "object"
+      },
+      "return_schema": {
+        "properties": {
+          "hasNext": {
+            "type": "boolean"
+          },
+          "items": {
+            "items": {
+              "properties": {
+                "id": {
+                  "type": "integer"
+                },
+                "name": {
+                  "type": "string"
+                },
+                "price": {
+                  "type": "integer"
+                }
+              },
+              "required": [
+                "id",
+                "name",
+                "price"
+              ],
+              "type": "object"
+            },
+            "type": "array"
+          },
+          "page": {
+            "type": "integer"
+          },
+          "totalPages": {
+            "type": "integer"
+          }
+        },
+        "required": [
+          "items",
+          "page",
+          "totalPages",
+          "hasNext"
+        ],
+        "type": "object"
+      }
     }
   ]
 }

@@ -669,6 +669,9 @@ class SpecToolset(AbstractToolset[Any]):
         for name, spec in self._specs.items():
             _validate_declared_reads(name, spec, seeds=pool_seeds)
             _validate_many_argument(name, spec, seeds=pool_seeds)
+            _validate_context_arguments(
+                name, spec, seeds=pool_seeds, server_names=self._server_names(name)
+            )
             with _refusals_name_the_tool(name):
                 file_output(spec)
                 link_bindings(spec)
@@ -912,17 +915,16 @@ class SpecToolset(AbstractToolset[Any]):
     def _answer_operation_conditions(
         self, user: Any, ctx: RunContext[Any]
     ) -> dict[str, Affordance]:
-        """Ask every conditioned spec, once, against the pool its call would see."""
+        """Ask each conditioned spec once, with no seed where one may read an unbuilt context."""
         with _releasing_connections_opened_here():
             unavailable: dict[str, Affordance] = {}
             for name in self._conditioned:
                 call_context = _call_context(ctx, name)
-                seeds = _with_call_seeds(
-                    self._pool_seeds, call_context, self.call_seeds(ctx=ctx, tool_name=name)
-                )
+                seeds = _with_call_seeds(self._pool_seeds, self.call_seeds(ctx=ctx, tool_name=name))
+                asked = DEFAULT_POOL_SEEDS if _context_parameters(self._specs[name]) else seeds
                 unmet = unmet_operation_affordance(
                     self._specs[name],
-                    seeded_pool(user=user, seeds=seeds, call_context=call_context),
+                    seeded_pool(user=user, seeds=asked, call_context=call_context),
                     reserved=seeds.reserved,
                     call_context=call_context,
                 )
@@ -1028,7 +1030,9 @@ class SpecToolset(AbstractToolset[Any]):
         ``request`` or ``view`` replaces the one the call carries, which is
         otherwise the run's ``call_context`` entry of that name, ``None`` where
         the run put none: a ``view`` returned here is what a permission check
-        or a presenter declaring ``view`` reads.
+        or a presenter declaring ``view`` reads. It also outranks the ``view`` a
+        spec's ``context_arguments`` build, so return none for such a tool
+        (``test_a_view_call_seeds_returns_outranks_the_built_one``).
 
         **A name a seed fills has to be declared.** A selector parameter only a
         seed fills is, to the tool's schema, a parameter without a default like
@@ -1268,7 +1272,7 @@ class SpecToolset(AbstractToolset[Any]):
         """Build the call's context and seeds, bind the seams to this run, then run the pipeline."""
         call_context = _call_context(ctx, label)
         hook_seeds = self.call_seeds(ctx=ctx, tool_name=label)
-        pool_seeds = _with_call_seeds(self._pool_seeds, call_context, hook_seeds)
+        pool_seeds = _with_call_seeds(self._pool_seeds, hook_seeds)
         server = kw.get("server_arguments")
         if server is not None and hook_seeds:
             with _refusals_name_the_tool(label):
@@ -1495,6 +1499,28 @@ def _validate_many_argument(tool_name: str, spec: Spec, *, seeds: PoolSeeds) -> 
             f"SpecToolset tool {tool_name!r}: the list argument {compiled.many_argument!r} "
             "is also a pool seed's name, which fills it on every call, so no call could "
             "send the list. Rename the spec's many_argument or the seed."
+        )
+
+
+def _context_parameters(spec: Spec) -> tuple[Parameter, ...]:
+    """What ``spec``'s ``context_arguments`` ask of the model: nothing, where it has none."""
+    declared = kernel_spec(spec).context_arguments
+    return () if declared is None else tuple(declared.parameters)
+
+
+def _validate_context_arguments(
+    tool_name: str, spec: Spec, *, seeds: PoolSeeds, server_names: frozenset[str]
+) -> None:
+    """Refuse a context argument under a name the toolset, the server or a pool seed fills."""
+    paging = _RESERVED_PARAM_NAMES if _is_list_selector(spec) else frozenset()
+    names = {parameter.name for parameter in _context_parameters(spec)}
+    taken = sorted(names & (seeds.reserved | server_names | paging))
+    if taken:
+        raise ImproperlyConfigured(
+            f"SpecToolset tool {tool_name!r}: context argument name(s) {taken} are filled "
+            "without the model: by a pool seed, by tool_server_arguments, or, on a list tool, "
+            "as the toolset's own page, limit and ordering. Rename them, or have the spec's "
+            "ContextArguments.build read a value the server knows itself."
         )
 
 
@@ -1882,9 +1908,9 @@ def _required_arguments(
     *,
     pool_seeds: PoolSeeds = DEFAULT_POOL_SEEDS,
 ) -> tuple[str, ...]:
-    """The reads a call to ``spec`` cannot go without, as its schema requires them."""
+    """The reads and context arguments a call cannot go without, as the schema requires them."""
     compiled = kernel_spec(spec)
-    reads = compiled.reads.names()
+    reads = compiled.reads.names() | {parameter.name for parameter in _context_parameters(spec)}
     target = compiled.target_selector_spec() if isinstance(compiled, KernelServiceSpec) else None
     if target is not None:
         reads |= target.reads.names()
@@ -2281,9 +2307,17 @@ def _call_context(ctx: RunContext[Any], tool_name: str) -> dict[str, Any]:
     )
 
 
-def _with_call_seeds(
-    pool_seeds: PoolSeeds, call_context: Mapping[str, Any], seeds: Mapping[str, Callable[..., Any]]
-) -> PoolSeeds:
+def _the_request(*, call_context: Mapping[str, Any]) -> Any:
+    """The request of the context a stage is handed, which a spec's arguments may have built."""
+    return call_context["request"]
+
+
+def _the_view(*, call_context: Mapping[str, Any]) -> Any:
+    """The view of the context a stage is handed, which a spec's arguments may have built."""
+    return call_context["view"]
+
+
+def _with_call_seeds(pool_seeds: PoolSeeds, seeds: Mapping[str, Callable[..., Any]]) -> PoolSeeds:
     """The mount's seeds, with this call's ``request``, ``view`` and own ``seeds`` beside them."""
     clash = sorted(pool_seeds.names & _CALL_SEEDS)
     if clash:
@@ -2293,13 +2327,12 @@ def _with_call_seeds(
             "the registration, and put the value in the run's call_context or return it "
             "from call_seeds."
         )
-    request, view = call_context["request"], call_context["view"]
-    return pool_seeds.extend(**{"request": lambda: request, "view": lambda: view, **seeds})
+    return pool_seeds.extend(**{"request": _the_request, "view": _the_view, **seeds})
 
 
 def _fill_reads(compiled: KernelServiceSpec | KernelSelectorSpec, args: dict[str, Any]) -> None:
-    """Read the call's arguments under the declared reads, as the schema advertises them."""
-    declared = _declared_reads(compiled)
+    """Read the call's arguments under what the spec declares, as the schema advertises them."""
+    declared = (*_declared_reads(compiled), *_context_parameters(compiled))
     for parameter in declared:
         if args.get(parameter.name) is None and not parameter.nullable:
             args.pop(parameter.name, None)
