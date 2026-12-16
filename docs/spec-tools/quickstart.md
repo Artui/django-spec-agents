@@ -367,7 +367,7 @@ what `2` stands for. The example is two tools over one `Status`: `get_ticket` re
 
 <!-- fmt: off -->
 ```python
---8<-- "tests/spec_tools/choice_labels_example.py:spec"
+--8<-- "docs/examples/choice_labels.py:spec"
 ```
 <!-- fmt: on -->
 
@@ -711,8 +711,9 @@ result = await agent.run(prompt, deps=deps)
 A callable declaring `request` is then handed that request, and a permission
 check declaring `call_context` reads it there. The toolset builds no request
 and no view of its own, so a selector or provider declaring `request` or `view`
-receives `None` unless the run puts one here or a
-[`call_seeds`](#per-call-seeds-and-the-runs-context) override returns one. A
+receives `None` unless the run puts one here, a
+[`call_seeds`](#per-call-seeds-and-the-runs-context) override returns one, or the spec's
+[`context_arguments`](#a-scope-the-spec-reads-from-its-view) build one. A
 value it would read off a view's captures or a request's query string it takes
 by name instead, as one of the spec's reads. What a call writes to its
 copy does not reach the next call, nor the run's dict, so two calls the model
@@ -808,6 +809,50 @@ A stand-in view for DRF permission classes that read `view.kwargs` off REST goes
 here, as `view`: return django-spec-rest's `django_spec_rest.offline_view(...)`
 resolver from `call_seeds`. The mount's `pool_seeds` keeps refusing `view`,
 since the toolset registers it on every call itself.
+
+### A scope the spec reads from its view
+
+A spec written for HTTP may read its scope off the view: which group, which row. Off HTTP there
+is no such view, so by default a provider reading `view.kwargs["group"]` is handed `None` and the
+model has nothing to name the group with. **For a new spec, declare the scope as a read**, as in
+[what a tool asks the model for](#what-a-tool-asks-the-model-for). This is for a spec your HTTP
+views already serve:
+
+<!-- fmt: off -->
+```python
+--8<-- "docs/examples/context_arguments.py:spec"
+```
+<!-- fmt: on -->
+
+Give the toolset a copy with `context_arguments`. The HTTP route keeps `MEMBERS`:
+
+<!-- fmt: off -->
+```python
+--8<-- "docs/examples/context_arguments.py:toolset"
+```
+<!-- fmt: on -->
+
+The tool asks the model for `group`, beside its own `page` and `limit`. The call's arguments are
+checked, then `build` is asked, and what it returns joins the call's context. The spec's
+checks, providers, selector and presenter then read that `view`, and none of them sees `group` as
+an argument. The run's own `call_context` is not changed.
+
+- **Scope the lookup to the user, as `group_view` does.** `build` runs before the spec's
+  permission check, so one that answers a row the user may not see differently from a missing row
+  tells them which rows exist.
+- **A refusal in `build` is the spec's own.** `Http404` or `DoesNotExist` reaches the model as
+  `not found`, and `PermissionDenied` or `NotPermitted` is a denial.
+- **A left-out argument comes back as a missing argument**, as a read does, and `build` is not
+  asked.
+- **A saved widget builds the context again on each refresh**, for whoever is looking at it.
+- **Some names are refused when the toolset is built**: one a pool seed fills, one
+  `tool_server_arguments` names for that tool, and, on a list tool, `page`, `limit` and
+  `ordering`. `build` is handed `call_context`, so it can read a value the server knows there.
+- **A `view` that `call_seeds` returns wins over the built one.** Return none for a tool whose
+  spec has `context_arguments`.
+- **An [unavailable operation](#an-operation-that-is-unavailable-right-now-is-left-out) is left
+  out of the list only by a condition reading `user` or `progress`.** Any other condition may read
+  the context, which does not exist before the call, so it is asked when the tool is called.
 
 ## What a permission check sees
 

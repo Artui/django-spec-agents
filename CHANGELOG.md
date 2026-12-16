@@ -7,6 +7,43 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- **An agent can name the scope a spec reads from its view.** A spec written for HTTP may read
+  `view.kwargs["id"]`, and an agent's call has no such view. A spec's `context_arguments`
+  (the kernel's `ContextArguments`) are now asked of the model as required arguments, and the view
+  they build reaches the spec's checks, providers, selectors and service. Before, they were handed
+  the run's own `view`, usually `None`. One left out comes back as a missing argument, a refusal
+  in `build` answers as the spec's own, and a saved widget builds the context again on each
+  refresh. The toolset refuses, when it is built, a context argument named like a pool seed, a name
+  in that tool's `tool_server_arguments`, or a list tool's `page`, `limit` or `ordering`. A `view`
+  returned by a `call_seeds` override still wins over the built one. The quickstart shows
+  [the whole pattern](https://artui.github.io/django-spec-agents/spec-tools/quickstart/#a-scope-the-spec-reads-from-its-view).
+
+### Changed
+
+- **The kernel floor is django-service-specs 0.45.0**, for the `[specs]` and `[mcp]` extras. Read
+  its changelog for 0.44.0 and 0.45.0 before you upgrade.
+
+### Fixed
+
+- **A runner built late still marks the line that wakes a thread.** The server, the runner and the
+  child-session tools need each other, so projects often wrap the runner in a small
+  `__getattr__` proxy. Since Python 3.12 such a proxy failed the check for
+  `accepts_prompt_metadata`, so the wake line was stored unmarked, with no error, and a frontend
+  could not hide it. The attribute is now read from the runner itself. If that read raises
+  anything but `AttributeError`, the wake fails with that error. The child sessions page shows how
+  to build the server, the runner, the queue and the toolset together.
+
+### Documentation
+
+- **The quickstart says why a model may answer `2` where a person reads `Closed`.** Since kernel
+  0.39.0 a tool sends a choice's stored value. Its label is only in the output schema, which is not
+  sent unless you call `include_return_schemas()`.
+  [A choice's label](https://artui.github.io/django-spec-agents/spec-tools/quickstart/#a-choices-label)
+  shows one choice both ways, and a cheaper way for a project with few choices. The spec-tools
+  page has a new "Raising the kernel" note that links to it.
+
 ## [0.50.1] — 2026-12-15
 
 ### Fixed

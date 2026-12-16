@@ -12,7 +12,7 @@ from pydantic_ai.tools import ToolDefinition
 from pydantic_ai.toolsets import AbstractToolset
 
 from django_spec_agents import AgentDeps
-from tests.spec_tools.choice_labels_example import with_labels, without_labels
+from docs.examples.choice_labels import with_labels, without_labels
 
 _QUICKSTART = pathlib.Path(__file__).resolve().parents[2] / "docs" / "spec-tools" / "quickstart.md"
 _MARKER = "Return schema:\n\n"
@@ -81,7 +81,7 @@ async def test_the_quickstart_shows_what_the_model_is_given():
     description = with_["get_ticket"].description
     assert description is not None
 
-    assert '--8<-- "tests/spec_tools/choice_labels_example.py:spec"' in page
+    assert '--8<-- "docs/examples/choice_labels.py:spec"' in page
     assert _shown(result) in page
     assert _shown(_status_in(description)) in page
     assert _shown(without["set_status"].parameters_json_schema["properties"]["status"]) in page
