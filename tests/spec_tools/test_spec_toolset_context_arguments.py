@@ -23,19 +23,29 @@ from django_service_specs import (
 )
 from pydantic_ai import Agent, ModelRetry, RunContext
 from pydantic_ai.exceptions import ToolFailed
+from pydantic_ai.messages import ModelResponse, ToolCallPart
+from pydantic_ai.models.function import FunctionModel
 
 from django_spec_agents import AgentDeps
 from django_spec_agents.policy.audit.null_audit_logger import NullAuditLogger
 from django_spec_agents.spec_tools import AgentConventions, SpecCapability, SpecToolset
 from django_spec_agents.testing import tool_calling_model
+from django_spec_agents.widgets.actions.bind_actions import bind_actions
+from django_spec_agents.widgets.actions.run_widget_action import run_widget_action
+from django_spec_agents.widgets.actions.types.action_status import ActionStatus
+from django_spec_agents.widgets.compiler import CompileStatus, compile_recipe
+from django_spec_agents.widgets.recipe import RecipeEvaluator
 from django_spec_agents.widgets.replay_tool_call import replay_tool_call
 from django_spec_agents.widgets.types.replay_call import ReplayCall
 from django_spec_agents.widgets.types.replay_mode import ReplayMode
 from django_spec_agents.widgets.types.replay_result import ReplayResult
 from django_spec_agents.widgets.types.replay_status import ReplayStatus
+from django_spec_agents.widgets.types.widget_scope import WidgetScope
 from tests.spec_tools.kernel_specs import allow, widget_presenter
 from tests.spec_tools.test_spec_toolset import _input_schema_of, _tool_return, ctx_for
 from tests.spec_tools.testapp.models import Widget
+from tests.widgets.actions.utils import button, surface, widget
+from tests.widgets.compiler.utils import Writer, called, chat, draft, user
 
 
 class _SeesTheView(PermissionCheck):
@@ -272,6 +282,65 @@ async def test_a_condition_taking_the_whole_pool_is_asked_only_at_the_call(condi
     ]
     assert replayed[0] == ReplayResult(ReplayStatus.OK, {"id": 4})
     assert replayed[1].status is not ReplayStatus.OK
+
+
+@pytest.mark.parametrize("condition", [_in_group_four, _has_a_view])
+async def test_a_widget_is_saved_beside_such_a_condition_and_its_button_is_bound(
+    condition: Any,
+) -> None:
+    toolset = SpecToolset(
+        {
+            "close": _conditioned(condition, context_arguments=_asking()),
+            "total": SelectorSpec(
+                kind=SelectorKind.RETRIEVE, selector=lambda: {"total": 41}, permissions=allow()
+            ),
+        },
+        descriptions={"close": "Close a row.", "total": "The total."},
+    )
+    run: dict[str, Any] = {
+        "toolsets": [toolset],
+        "deps": AgentDeps(user=User(pk=1)),
+        "audit_logger": NullAuditLogger(),
+    }
+    proposal = {
+        "action": "mark_paid",
+        "tool": "close",
+        "fixed": [],
+        "context": [{"argument": "id", "key": "row"}],
+    }
+
+    compiled = await compile_recipe(
+        chat(user("Draw"), called("total", {"total": 41})),
+        "render",
+        {"total": 41},
+        model=Writer(draft({"/total": "calls.c1.total"})).model,
+        evaluator=RecipeEvaluator(),
+        timezone="UTC",
+        **run,
+    )
+    bound = await bind_actions(
+        surface(button(context={"row": 4})),
+        action_tools=["close"],
+        scope=WidgetScope.PERSONAL,
+        model=FunctionModel(
+            lambda *_: ModelResponse([ToolCallPart("bind_actions", {"actions": [proposal]})])
+        ),
+        **run,
+    )
+
+    assert compiled.status is CompileStatus.COMPLETE
+    assert [call.tool for call in compiled.recipe.calls] == ["total"]
+    assert list(bound.actions) == ["mark_paid"]
+    saved = widget(bound.actions["mark_paid"])
+    statuses = []
+    for row in (4, 5):
+        asked = await run_widget_action(saved, "mark_paid", {"row": row}, **run)
+        assert asked.consent is not None
+        ran = await run_widget_action(
+            saved, "mark_paid", {"row": row}, consent=asked.consent.token, **run
+        )
+        statuses.append(ran.status)
+    assert statuses == [ActionStatus.OK, ActionStatus.FAILED]
 
 
 async def test_a_condition_on_the_user_still_hides_a_tool_beside_one_that_waits() -> None:
