@@ -315,6 +315,8 @@ agent = Agent(model, toolsets=[SpecToolset(specs).include_return_schemas()])
 
 A spec with no presenter gets `None` rather than a guessed shape.
 
+The schema is also where a choice's label lives: see [a choice's label](#a-choices-label).
+
 A spec declaring [`shapes=`](#read-shaping-parameters) requires no field of a
 row, at any depth, where the kernel's schema requires each one its presenter
 always renders. The relaxation is the kernel's own `spec_output_schema`, which
@@ -352,6 +354,95 @@ not it has a `selector` to re-read through: with none, dispatch presents the
 service's own return as the list, and a return that is not a set of rows, such
 as the one row a create returns, raises `ImproperlyConfigured` out of the run.
 Return the rows, or declare `RETRIEVE` to present one.
+
+### A choice's label
+
+A tool sends a choice as its stored value, `2` for a status stored as an integer or
+`in_progress` for one stored as text, and the label a person reads, `Closed`, is in the output
+schema alone. This is the kernel's since 0.39.0: the model sends back a value the next call
+validates, where a label is not an input any tool accepts. Because the schema is not sent by
+default, a model asked what state a ticket is in may answer with `2`, having nothing that says
+what `2` stands for. The example is two tools over one `Status`: `get_ticket` reads a ticket and
+`set_status` moves one.
+
+<!-- fmt: off -->
+```python
+--8<-- "tests/spec_tools/choice_labels_example.py:spec"
+```
+<!-- fmt: on -->
+
+Without `include_return_schemas()`, `get_ticket` is offered as its description alone, and its
+result reads
+
+```json
+{
+  "id": 7,
+  "status": 2
+}
+```
+
+With it, the same tool is offered with its return schema, and the `status` property of that
+schema carries each value's label:
+
+```json
+{
+  "type": "integer",
+  "oneOf": [
+    {
+      "const": 1,
+      "title": "Open"
+    },
+    {
+      "const": 2,
+      "title": "Closed"
+    }
+  ]
+}
+```
+
+A model whose API takes a return schema as a field is given it as one. Any other is given it
+appended to the tool's description, after `Return schema:`, as the example's test reads it.
+
+A tool whose **input** takes the same choice shows its labels already, with no opt-in, because
+the parameter schema is always sent. `set_status` is offered with `status` as
+
+```json
+{
+  "type": "integer",
+  "anyOf": [
+    {
+      "const": 1,
+      "title": "Open"
+    },
+    {
+      "const": 2,
+      "title": "Closed"
+    }
+  ]
+}
+```
+
+Whether the model also gets the labels of what it reads is your choice, and there are two ways
+to make it:
+
+- **Send the return schemas**, with `SpecToolset(specs).include_return_schemas()`, as above.
+  Every tool's `return_schema` then costs context on every turn, the labels of every choice in
+  it and everything else it describes.
+- **Say it in the agent's instructions**, which costs one line a turn and no more. For a host
+  with a few choices it is the cheaper way:
+
+  ```python
+  agent = Agent(
+      model,
+      toolsets=[SpecToolset(specs)],
+      instructions="A ticket's status is 1 for Open, 2 for Closed. Say the word, not the number.",
+  )
+  ```
+
+  The line is yours to keep in step with the choices; the schema is not.
+
+Neither changes what a tool sends. The value stays the value so that a model can send a choice
+it read in one tool on to another.
 
 ## A file result
 

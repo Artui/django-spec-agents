@@ -50,6 +50,14 @@ case where you want the specs as tools **without** any MCP layer: the `[specs]`
 extra installs it on `django-service-specs` and `pydantic-ai-slim` alone, and
 the toolset imports nothing from Django REST Framework.
 
+## Raising the kernel
+
+- **0.39.0 sends a choice's stored value.** A tool's result carries `2`, not `Closed`, and the
+  label is in the tool's output schema, which a toolset does not send unless
+  `include_return_schemas()` asks for it. A project whose model answers a person with a stored
+  value, or whose own code read the label out of a result, is on
+  [a choice's label](quickstart.md#a-choices-label).
+
 ## Next steps
 
 - [Quickstart](quickstart.md) — wire a toolset to an agent.
