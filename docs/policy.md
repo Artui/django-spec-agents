@@ -465,8 +465,9 @@ its stage, `"caller"` from a DRF permission class's `has_permission` and
   spending no retry budget, bounded by nothing `build_agent` sets.
 - `PermissionCheckDenied` with no stage, built by hand: the stricter case.
 - A bare `django_service_specs.NotPermitted`: a grant or a seeds carrier that does
-  not cover the call, a service's own refusal, or a check (a DRF permission
-  class among them) that raises its own denial. None says which question it
+  not cover the call, a service's own refusal, a `context_arguments` `build`'s
+  refusal, or a check (a DRF permission class among them) that raises its own
+  denial. None says which question it
   answers, so none can be told apart from a refusal about a row.
 - `django.core.exceptions.PermissionDenied`, always. The
   [MCP bridge](integrations.md) raises it for a permission refusing the user

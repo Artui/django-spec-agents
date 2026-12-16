@@ -899,7 +899,13 @@ an argument. The run's own `call_context` is not changed.
   permission check, so one that answers a row the user may not see differently from a missing row
   tells them which rows exist.
 - **A refusal in `build` is the spec's own.** `Http404` or `DoesNotExist` reaches the model as
-  `not found`, and `PermissionDenied` or `NotPermitted` is a denial.
+  `not found`, and `PermissionDenied` or `NotPermitted` is a denial. A denial raised in `build`
+  ends the run, even with the tool-failure policy on, because `build` may have looked up a row. A
+  permission check answering `False` does not: the model reads it as a refusal and the run goes
+  on. See [a denial about a row](../policy.md#a-denial-about-a-row-is-not-a-tool-failure).
+- **Link rows to the copy, not the original.** A list's `affordances` name a tool only when they
+  point at the very spec the toolset holds. A list that links to the original, with the toolset
+  holding a copy, gets rows with `{"available": true}` and no `tool` or `arguments`.
 - **A left-out argument comes back as a missing argument**, as a read does, and `build` is not
   asked.
 - **A saved widget builds the context again on each refresh**, for whoever is looking at it.

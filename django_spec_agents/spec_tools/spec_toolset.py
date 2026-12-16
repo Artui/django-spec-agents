@@ -952,6 +952,7 @@ class SpecToolset(AbstractToolset[Any]):
         spec = self._specs[name]
         user = self._get_user(ctx)
         started: float = time.perf_counter()
+        held = self._raw_values_asked.set(False)
         try:
             # The whole pipeline touches the ORM, which Django forbids on the async event loop.
             result = await _with_deadline(
@@ -991,6 +992,8 @@ class SpecToolset(AbstractToolset[Any]):
             if isinstance(exc, PermissionCheckDenied) or _deactivated(exc, user):
                 vouch_for_the_caller(exc)
             raise
+        finally:
+            self._raw_values_asked.reset(held)
         logger.debug(
             "Tool %r on toolset %r took %.1f ms",
             name,
