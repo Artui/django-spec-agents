@@ -696,12 +696,7 @@ class SpecToolset(AbstractToolset[Any]):
             with _refusals_name_the_tool(name):
                 try:
                     stamp = build_call_context(AGENT_TRANSPORT, action=name)
-                    _validate_raw_values_name(
-                        spec,
-                        self._projections[name],
-                        pool_seeds=pool_seeds,
-                        call_context=stamp,
-                    )
+                    _validate_raw_values_name(spec, self._projections[name], call_context=stamp)
                     self._tool_defs[name] = _build_tool_def(
                         name,
                         spec,
@@ -1574,16 +1569,12 @@ def _validate_context_arguments(
 
 
 def _validate_raw_values_name(
-    spec: Spec,
-    projection: AudienceProjection,
-    *,
-    pool_seeds: PoolSeeds,
-    call_context: dict[str, Any],
+    spec: Spec, projection: AudienceProjection, *, call_context: dict[str, Any]
 ) -> None:
     """Refuse a spec taking ``raw_values`` itself, on a tool that offers the toolset's own."""
     if not projection.offers_raw_values():
         return
-    schema = _caller_schema(spec, pool_seeds=pool_seeds, call_context=call_context)
+    schema = _caller_schema(spec, call_context=call_context)
     asked = with_schema_fragment(schema, spec, "input").get("properties", {})
     taken = kernel_spec(spec).parameters(call_context=call_context).names()
     if RAW_VALUES_ARGUMENT in taken | asked.keys():
