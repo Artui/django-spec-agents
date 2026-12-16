@@ -42,6 +42,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - **The kernel floor is django-service-specs 0.45.0**, for the `[specs]` and `[mcp]` extras. Read
   its changelog for 0.44.0 and 0.45.0 before you upgrade.
+- **The `[mcp]` floor is django-spec-mcp 0.22.0**, which takes context arguments and `raw_values`
+  as `[specs]` does, so one spec takes the same arguments on both routes.
 - **A thread that starts with a command is titled in words.** When the first message is one command
   and nothing else, such as `/weekly-recap`, the title is now `Weekly recap`. A message with more
   words is kept as written. `DefaultConversationStore` keeps the titles it has stored.

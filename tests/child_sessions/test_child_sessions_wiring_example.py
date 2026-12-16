@@ -7,7 +7,6 @@ from types import ModuleType
 
 import pytest
 
-from django_spec_agents import PromptMetadataRunner
 from django_spec_agents.child_sessions.types.inbound_kind import InboundKind
 from django_spec_agents.persistence.types.thread_ref import ThreadRef
 from tests.request_helpers import authed_request
@@ -35,7 +34,6 @@ def test_the_server_carries_the_toolset_and_the_runner_is_built_only_on_first_us
 ) -> None:
     assert wiring.server.toolsets == [wiring.children]
     assert wiring.runner._built is None
-    assert not isinstance(wiring.runner, PromptMetadataRunner)
 
     assert wiring.runner.server is wiring.server
     assert wiring.runner._built is not None
