@@ -917,7 +917,8 @@ an argument. The run's own `call_context` is not changed.
 - **An [unavailable operation](#an-operation-that-is-unavailable-right-now-is-left-out) is left
   out of the list only by a condition reading `user` or `progress`.** Any other condition, one
   taking `**kwargs` included, may read the context, which does not exist before the call, so it is
-  asked when the tool is called.
+  asked when the tool is called. To hide a tool by user, write a condition that takes only `user`:
+  `def may_close(user)` hides it, `def may_close(user, **pool)` does not.
 
 ## What a permission check sees
 

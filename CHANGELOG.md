@@ -10,14 +10,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Added
 
 - **An agent can name the scope a spec reads from its view.** A spec written for HTTP may read
-  `view.kwargs["id"]`, and an agent's call has no such view. A spec's `context_arguments`
-  (the kernel's `ContextArguments`) are now asked of the model as arguments, and the view they
-  build reaches the spec's checks, providers, selectors and service. Before, they were handed
-  the run's own `view`, usually `None`. A required one left out comes back as a missing argument.
-  A row `build` cannot find is told to the model as not found, and a denial it raises ends the run.
-  A saved widget builds the context again on each refresh. The toolset refuses, when it is built, a context argument named like a pool seed, a name
-  in that tool's `tool_server_arguments`, or a list tool's `page`, `limit` or `ordering`. A `view`
-  returned by a `call_seeds` override still wins over the built one. The quickstart shows
+  `view.kwargs["id"]`, and an agent's call has no such view. A spec's `context_arguments` (the
+  kernel's `ContextArguments`) are now asked of the model as arguments, and the view they build
+  reaches the spec's checks, providers, selectors and service. Before, they were handed the run's
+  own `view`, usually `None`. A required one left out comes back as a missing argument. A row
+  `build` cannot find is told to the model as not found, and a denial it raises ends the run. A
+  saved widget builds the context again on each refresh. The toolset refuses, when it is built, a
+  context argument named like a pool seed, a name in that tool's `tool_server_arguments`, or a list
+  tool's `page`, `limit` or `ordering`. A `view` returned by a `call_seeds` override still wins over
+  the built one. The quickstart shows
   [the whole pattern](https://artui.github.io/django-spec-agents/spec-tools/quickstart/#a-scope-the-spec-reads-from-its-view).
 - **An agent can ask a tool for raw values, so a saved widget adds and sorts correctly.** A
   formatter sends an amount as `$12,345.67` and a date as `01 Feb 2026`. A widget cannot add the
