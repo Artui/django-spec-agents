@@ -854,6 +854,9 @@ refresh asks for the same values:
 - **The widget shows the raw value**, so format it there: give it the currency or the date format.
 - **A widget saved from a formatted call stays as it was.** A compile cannot add `raw_values` to a
   call: ask in the chat again and save the new widget.
+- **A saved raw widget fails if the tool stops offering `raw_values`.** Once no formatter on the
+  tool has `raw_on_request`, a refresh sending `{"raw_values": true}` gets `ReplayStatus.FAILED`. Put
+  `raw_on_request` back, or ask in the chat again and save a widget that no longer asks.
 
 ### How many calls a widget may make
 

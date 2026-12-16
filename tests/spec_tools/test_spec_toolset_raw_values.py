@@ -37,7 +37,7 @@ from django_service_specs import (
     raw_values_schema,
     spec_output_schema,
 )
-from pydantic_ai import ModelRetry
+from pydantic_ai import ModelRetry, ToolFailed
 
 from django_spec_agents import AgentDeps
 from django_spec_agents.policy.audit.null_audit_logger import NullAuditLogger
@@ -153,6 +153,14 @@ async def test_a_replayed_call_that_asks_for_raw_values_can_be_added_up() -> Non
     recipe = recipe_of({"/total": "$sum([calls.e.items.$number(amount)])"})
     answers = RecipeEvaluator().evaluate(recipe, {"e": replayed.value}, at=AT)
     assert answers["/total"].value == 13245.67
+
+
+async def test_a_saved_call_for_raw_values_fails_once_no_formatter_opts_in() -> None:
+    spec = replace(LIST, presenter=_MASKED)
+
+    replayed = await _replay(_toolset(spec), {"raw_values": True})
+
+    assert replayed.status is ReplayStatus.FAILED
 
 
 async def test_a_live_widget_adds_averages_and_sorts_again_at_each_refresh() -> None:
@@ -349,9 +357,13 @@ async def test_a_malformed_value_is_handed_back_before_the_service_runs(
 
 
 async def test_an_exception_map_sees_a_malformed_value_as_any_invalid_argument() -> None:
-    toolset = _toolset(exception_map={InvalidArguments: lambda exc: {"told": exc.detail}})
+    toolset = _toolset(
+        cls=_Asking, exception_map={InvalidArguments: lambda exc: {"told": exc.detail}}
+    )
+    assert isinstance(toolset, _Asking)
 
     assert "raw_values" in (await _call(toolset, raw_values="yes"))["told"]
+    assert toolset.answers == {"call_seeds": False, "translate_exception": False}
 
 
 # --- a spec's own argument of the name ----------------------------------------
@@ -640,6 +652,22 @@ async def test_a_call_that_fails_leaves_nothing_either() -> None:
 
     assert toolset.answers == {"call_seeds": True, "translate_exception": True}
     assert toolset.raw_values_requested() is False
+
+
+async def test_a_call_abandoned_at_its_deadline_leaves_nothing_either() -> None:
+    held = threading.Event()
+
+    def slow() -> Any:
+        held.wait(10)
+        return []
+
+    toolset = _toolset(replace(LIST, selector=slow), dispatch_timeout=0.05)
+    try:
+        with pytest.raises(ToolFailed, match="abandoned"):
+            await _call(toolset, raw_values=True)
+        assert toolset.raw_values_requested() is False
+    finally:
+        held.set()
 
 
 @pytest.mark.parametrize("asked", [True, False])
