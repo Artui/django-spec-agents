@@ -49,7 +49,9 @@ def build_tool_catalog(
     ``output_field_roles``, read off the projection the payload goes through
     (an MCP tool's binding's). ``rows`` names the payload key holding a list's
     or a page's rows and is absent for a single row. A registry tool, and a
-    spec with no field to describe, has no ``result`` key. It is for a display
+    spec with no field to describe, has no ``result`` key. A field keeps its
+    ``kind`` on a call that sent ``raw_values``, where the value arrives without
+    its formatting, so read the call's arguments before laying it out. It is for a display
     only: the schemas the model and an MCP client read are unchanged.
 
     **An MCP server's tools are the ones its own listing shows ``user``**, with the

@@ -217,6 +217,21 @@ class AgentConventions:
     text.
     """
 
+    raw_values: str | None = (
+        "- Some tools accept `raw_values`. Send it as true when you will add, average, sort or "
+        "chart the amounts or dates in the result, or show the result in a widget, which keeps "
+        "the call and makes it again: the fields that tool's schema lists then come back without "
+        "formatting. Never compute from a formatted text. To only read or quote the values, "
+        "leave it out."
+    )
+    """The block's line on raw values, when some tool offers them.
+
+    A tool does when a formatter on its output declares ``raw_on_request``. The
+    argument's own description says the same beside the fields it changes and
+    their units; that one is the kernel's and is not a field here. No
+    placeholders.
+    """
+
     def __post_init__(self) -> None:
         for field in fields(self):
             _validate(field.name, getattr(self, field.name))
@@ -234,6 +249,7 @@ _PLACEHOLDERS: Mapping[str, frozenset[str]] = MappingProxyType(
         "handle_field_description": frozenset(),
         "query_param_on_pages": frozenset({"envelope"}),
         "missing_arguments": frozenset({"names"}),
+        "raw_values": frozenset(),
     }
 )
 """The placeholders each field accepts.

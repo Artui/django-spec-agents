@@ -559,6 +559,9 @@ async def test_the_model_reads_the_rules_the_ask_the_dates_the_calls_and_the_dat
         "Write rows",
         "no rows should say",
         "$eval are refused",
+        'An amount may be a text such as "1234.50": put $number',
+        "never compute from it",
+        "raw_values true",
     ]:
         assert rule in rules
     assert "{{" not in rules and "You have 3 drafts" in rules

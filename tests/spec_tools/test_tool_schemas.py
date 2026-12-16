@@ -24,6 +24,7 @@ from django_service_specs import (
     SpecRegistry,
     ValidationContext,
     Validator,
+    ValueFormatter,
 )
 from pydantic_ai.tools import ToolDefinition
 
@@ -107,6 +108,11 @@ def _notify(*, data: dict[str, Any]) -> dict[str, Any]:
 def _club_widgets(*, view: Any) -> Any:
     """List a club's widgets."""
     return Widget.objects.none()
+
+
+def _price(*, pk: int) -> dict[str, Any]:
+    """Read a widget's price."""
+    return {}
 
 
 def _toolset() -> SpecToolset:
@@ -207,6 +213,38 @@ def _toolset() -> SpecToolset:
                 build=lambda *, arguments: {"view": arguments},
             ),
             presenter=widget_presenter(),
+            permissions=allow(),
+        ),
+    )
+    registry.register(
+        "widget_price",
+        SelectorSpec(
+            kind=SelectorKind.RETRIEVE,
+            selector=_price,
+            reads=Parameters.of(Parameter("pk", "integer", required=True)),
+            presenter=RowPresenter(
+                OutputField("name", "string", marking=FieldMarking.label()),
+                OutputField(
+                    "price",
+                    "string",
+                    nullable=True,
+                    marking=FieldMarking(
+                        formatter=ValueFormatter(
+                            lambda value: f"${value}",
+                            "string",
+                            schema={"description": "US dollars"},
+                            raw_on_request=True,
+                        )
+                    ),
+                ),
+                OutputField(
+                    "card",
+                    "string",
+                    marking=FieldMarking(
+                        formatter=ValueFormatter(lambda value: value[-4:], "string")
+                    ),
+                ),
+            ),
             permissions=allow(),
         ),
     )

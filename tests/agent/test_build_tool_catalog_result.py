@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import datetime
+from dataclasses import replace
 from types import SimpleNamespace
 from typing import Any
 
@@ -15,6 +16,7 @@ from django_service_specs import (
     SelectorSpec,
     ServiceSpec,
     Unrestricted,
+    ValueFormatter,
 )
 from django_spec_mcp import MCPServer
 
@@ -205,3 +207,22 @@ def test_each_result_field_is_a_key_of_the_payload_the_toolset_returns(
     assert rows
     for row in rows:
         assert set(result["fields"]) <= set(row)
+
+
+async def test_a_field_keeps_its_kind_on_a_call_that_asks_for_raw_values() -> None:
+    marking = FieldMarking(
+        formatter=ValueFormatter(lambda v: f"${v}", "string", kind="amount", raw_on_request=True)
+    )
+    spec = replace(
+        _retrieve_spec(),
+        selector=lambda *, pk: {"amount": "9.50"},
+        presenter=RowPresenter(OutputField("amount", "string", marking=marking)),
+    )
+    toolset = SpecToolset({"t": spec})
+
+    entry = _entry(service_specs={"t": spec})
+    raw = await toolset.call_tool("t", {"pk": 1, "raw_values": True}, ctx_for(None), None)
+
+    assert raw == {"amount": "9.50"}
+    assert entry["result"] == {"fields": {"amount": {"role": "content", "kind": "amount"}}}
+    assert "arguments" not in entry

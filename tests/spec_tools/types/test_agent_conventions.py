@@ -27,6 +27,7 @@ _ACCEPTED = {
     "handle_field_description": (),
     "query_param_on_pages": ("envelope",),
     "missing_arguments": ("names",),
+    "raw_values": (),
 }
 
 
