@@ -198,11 +198,12 @@ from 0.86.0. This package does neither on its own; a store clears the link with
 protocol:
 
 ```python
-from django_spec_agents import UnlinkableConversationStore
-
-if isinstance(children, UnlinkableConversationStore):
+if callable(getattr(children, "unlink_parent", None)):
     await children.unlink_parent("c1", request=request)
 ```
+
+The check reads the method itself, not `isinstance`, which a proxy that forwards with
+`__getattr__` fails on Python 3.12 and later.
 
 The child then loads with `parent=None` and `lineage=None`, so no run of its thread is
 bounded as a child's, and `DefaultChildSessionIndex.children` no longer lists it. Call it

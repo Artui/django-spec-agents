@@ -213,3 +213,37 @@ def test_a_flagged_update_by_a_caller_who_may_not_write_is_refused_for_its_conte
         update_skill(_ScanningPolicy(), request_as(member), skill, _flagged(body=INJECTION))
 
     assert raised.value.field == "body"
+
+
+class _Proxy:
+    def __init__(self, target: Any) -> None:
+        self.target = target
+
+    def __getattr__(self, name: str) -> Any:
+        return getattr(self.target, name)
+
+
+@pytest.mark.parametrize("field", ["description", "body"])
+def test_a_policy_behind_a_forwarding_proxy_still_scans(
+    member: AbstractBaseUser, field: str
+) -> None:
+    with pytest.raises(InvalidSkillError) as raised:
+        create_skill(_Proxy(_ScanningPolicy()), request_as(member), _flagged(**{field: INJECTION}))
+
+    assert raised.value.field == field
+    assert not TenantSkill.objects.exists()
+
+
+def test_a_scanner_of_none_scans_nothing(member: AbstractBaseUser) -> None:
+    policy = PersonalFirstPolicy()
+    policy.scanner = None  # ty: ignore[unresolved-attribute]
+
+    assert create_skill(policy, request_as(member), _flagged(body=INJECTION)).body == INJECTION
+
+
+def test_a_scanner_set_without_a_scan_method_still_raises(member: AbstractBaseUser) -> None:
+    policy = PersonalFirstPolicy()
+    policy.scanner = object()  # ty: ignore[unresolved-attribute]
+
+    with pytest.raises(AttributeError, match="scan"):
+        create_skill(policy, request_as(member), CLEAN)

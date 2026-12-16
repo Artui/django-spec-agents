@@ -2,6 +2,7 @@ from __future__ import annotations
 
 from typing import Any
 
+import pytest
 from django_service_specs import SpecRegistry
 
 from django_spec_agents.integrations.resolve_spec_mapping import resolve_spec_mapping
@@ -60,6 +61,31 @@ class TestSpecSourceProtocol:
 
         assert isinstance(_Stand_in(), SpecSource)
         assert list(resolve_spec_mapping(_Stand_in())) == ["ping"]
+
+
+class _Proxy:
+    def __init__(self, target: Any) -> None:
+        self.target = target
+
+    def __getattr__(self, name: str) -> Any:
+        return getattr(self.target, name)
+
+
+def test_a_registry_behind_a_forwarding_proxy_is_unwrapped() -> None:
+    registry = SpecRegistry()
+    spec = open_spec()
+    registry.register("ping", spec)
+
+    assert resolve_spec_mapping(_Proxy(registry)) == {"ping": spec}
+
+
+@pytest.mark.parametrize("value", [None, "ping"])
+def test_a_mapping_with_a_specs_attribute_that_is_not_callable_passes_through(
+    value: object,
+) -> None:
+    tagged = type("_Tagged", (dict,), {"specs": value})(ping=open_spec())
+
+    assert resolve_spec_mapping(tagged) is tagged
 
 
 def test_iterating_a_registry_would_not_give_names() -> None:

@@ -16,9 +16,11 @@ class ResumableRunStore(RunStore, Protocol):
     A [`RunStore`][django_spec_agents.RunStore] with two more pieces.
 
     Optional: a store written against ``RunStore`` alone stays one, and a
-    transport checks ``isinstance(store, ResumableRunStore)`` before it passes
-    ``resumes=`` or calls ``release``. That check sees method names only, so a
-    store that defines ``release`` must also take ``resumes=``.
+    transport checks ``callable(getattr(store, "release", None))`` before it passes
+    ``resumes=`` or calls ``release``. It reads the method itself, since a proxy that
+    forwards with ``__getattr__`` fails ``isinstance`` on Python 3.12 and later. That
+    check sees the method name only, so a store that defines ``release`` must also take
+    ``resumes=`` on ``claim``.
     [`DefaultRunStore`][django_spec_agents.contrib.store.default_run_store.DefaultRunStore]
     is one.
     """

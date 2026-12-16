@@ -79,7 +79,7 @@ class ScopedConversationStore:
         # Offered only over a store that has it, so a scoped custom store never looks capable.
         if callable(getattr(inner, "check_identifiers", None)):
             self.check_identifiers = self._check_identifiers
-        if isinstance(inner, UnlinkableConversationStore):
+        if callable(getattr(inner, "unlink_parent", None)):
             self.unlink_parent = self._unlink_parent
 
     def _check_identifiers(self, **ids: str | None) -> None:
