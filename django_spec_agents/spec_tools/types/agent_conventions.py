@@ -219,10 +219,9 @@ class AgentConventions:
 
     raw_values: str | None = (
         "- Some tools accept `raw_values`. Send it as true when you will add, average, sort or "
-        "chart the amounts or dates in the result, or show the result in a widget, which keeps "
-        "the call and makes it again: the fields that tool's schema lists then come back without "
-        "formatting. Never compute from a formatted text. To only read or quote the values, "
-        "leave it out."
+        "chart the amounts or dates in the result, or bind a widget to them: the fields that "
+        "tool's schema lists then come back without formatting. Never compute from a formatted "
+        "text. To only read or quote the values, leave it out."
     )
     """The block's line on raw values, when some tool offers them.
 

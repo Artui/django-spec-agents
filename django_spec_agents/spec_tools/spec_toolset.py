@@ -700,7 +700,6 @@ class SpecToolset(AbstractToolset[Any]):
                         spec,
                         self._projections[name],
                         pool_seeds=pool_seeds,
-                        unknown_arguments=unknown_arguments,
                         call_context=stamp,
                     )
                     self._tool_defs[name] = _build_tool_def(
@@ -1579,18 +1578,12 @@ def _validate_raw_values_name(
     projection: AudienceProjection,
     *,
     pool_seeds: PoolSeeds,
-    unknown_arguments: UnknownArguments,
     call_context: dict[str, Any],
 ) -> None:
     """Refuse a spec taking ``raw_values`` itself, on a tool that offers the toolset's own."""
     if not projection.offers_raw_values():
         return
-    schema = _caller_schema(
-        spec,
-        pool_seeds=pool_seeds,
-        unknown_arguments=unknown_arguments,
-        call_context=call_context,
-    )
+    schema = _caller_schema(spec, pool_seeds=pool_seeds, call_context=call_context)
     asked = with_schema_fragment(schema, spec, "input").get("properties", {})
     taken = kernel_spec(spec).parameters(call_context=call_context).names()
     if RAW_VALUES_ARGUMENT in taken | asked.keys():

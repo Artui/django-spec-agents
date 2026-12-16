@@ -9,6 +9,7 @@ from dataclasses import dataclass, replace
 from decimal import Decimal
 from typing import Annotated, Any
 
+import jsonschema
 import pytest
 from django.contrib.auth.models import User
 from django.core.exceptions import ImproperlyConfigured
@@ -291,6 +292,18 @@ def test_the_schemas_describe_both_calls() -> None:
     assert len(amount["anyOf"]) == 2
 
 
+async def test_what_either_call_sends_is_what_the_one_output_schema_describes() -> None:
+    toolset = _toolset()
+    schema = toolset._tool_defs["invoices"].return_schema
+    formatted, raw = [await _call(toolset, raw_values=asked) for asked in (False, True)]
+
+    jsonschema.validate(formatted, schema)
+    jsonschema.validate(raw, schema)
+    raw["items"][0]["amount"] = 12345.67
+    with pytest.raises(jsonschema.ValidationError):
+        jsonschema.validate(raw, schema)
+
+
 _MASKED = RowPresenter(
     OutputField("name", "string"),
     OutputField("iban", "string", marking=FieldMarking(formatter=MASK)),
@@ -309,8 +322,9 @@ async def test_a_tool_with_no_formatter_that_opted_in_is_offered_nothing() -> No
 async def test_the_instructions_say_when_to_ask() -> None:
     told = await _toolset().get_instructions(ctx_for(User(pk=1)))
 
+    assert told is not None and "`raw_values`" in told
     line = AgentConventions().raw_values
-    assert line is not None and told is not None
+    assert line is not None
     assert told.endswith(f"\n{line}")
     for said in ("`raw_values`", "add, average, sort or chart", "widget"):
         assert said in line
@@ -369,20 +383,23 @@ def _by_validator() -> Any:
     )
 
 
-class _ToTheAgentAlone(Validator):
-    """Declares ``raw_values`` to a call, and nothing where no call is in progress."""
+class _ToACall(Validator):
+    """Declares ``raw_values`` to a call alone, or only where no call is in progress."""
+
+    def __init__(self, declares: bool = True) -> None:
+        self._declares = declares
 
     def parameters(self, *, call_context: dict[str, Any] | None = None) -> Parameters:
-        if call_context is None:
-            return Parameters.of()
-        return Parameters.of(Parameter("raw_values", "boolean"))
+        if (call_context is not None) is self._declares:
+            return Parameters.of(Parameter("raw_values", "boolean"))
+        return Parameters.of()
 
     def validate(self, arguments: Any, context: ValidationContext) -> dict[str, Any]:
         return dict(arguments)
 
 
 def _by_call() -> Any:
-    return _service(lambda *, data: _echo(**data), validator=_ToTheAgentAlone())
+    return _service(lambda *, data: _echo(**data), validator=_ToACall())
 
 
 def _by_context() -> Any:
@@ -452,17 +469,43 @@ def _by_a_read_its_fragment_leaves_out() -> Any:
     return _with_fragment(replace(_by_read(), presenter=_OFFERING), "note")
 
 
+def _by_a_call_s_field_its_fragment_leaves_out() -> Any:
+    return _with_fragment(replace(_by_call(), presenter=_OFFERING), "note")
+
+
 @pytest.mark.parametrize(
-    "build", [_by_shape, _by_list, _by_fragment, _by_a_read_its_fragment_leaves_out]
+    "build",
+    [
+        _by_shape,
+        _by_list,
+        _by_fragment,
+        _by_a_read_its_fragment_leaves_out,
+        _by_a_call_s_field_its_fragment_leaves_out,
+    ],
 )
 def test_every_other_place_a_spec_can_name_it_counts(build: Any) -> None:
     with pytest.raises(ImproperlyConfigured, match="tool 'invoices'.*`raw_values`"):
         _toolset(build())
 
 
+async def test_a_field_no_agent_s_call_takes_does_not_count() -> None:
+    spec = _service(
+        lambda *, data: _echo(**data), validator=_ToACall(declares=False), presenter=_OFFERING
+    )
+
+    sent = await _call(_toolset(spec), raw_values=True)
+
+    assert sent == {"name": "{}", "amount": Decimal(1)}
+
+
 async def test_a_parameter_only_a_seed_fills_keeps_its_value() -> None:
     seeds = DEFAULT_POOL_SEEDS.extend(raw_values=lambda: "the seed's")
-    spec = _service(lambda *, raw_values: _echo(raw_values=raw_values), presenter=_OFFERING)
+    spec = SelectorSpec(
+        kind=SelectorKind.RETRIEVE,
+        selector=lambda *, raw_values: _echo(raw_values=raw_values),
+        presenter=_OFFERING,
+        permissions=allow(),
+    )
 
     sent = await _call(_toolset(spec, pool_seeds=seeds), raw_values=True)
 

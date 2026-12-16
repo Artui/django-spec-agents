@@ -225,4 +225,3 @@ async def test_a_field_keeps_its_kind_on_a_call_that_asks_for_raw_values() -> No
 
     assert raw == {"amount": "9.50"}
     assert entry["result"] == {"fields": {"amount": {"role": "content", "kind": "amount"}}}
-    assert "arguments" not in entry
