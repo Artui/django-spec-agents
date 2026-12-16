@@ -749,7 +749,7 @@ wheels = [
 
 [[package]]
 name = "django-service-specs"
-version = "0.43.0"
+version = "0.45.0"
 source = { registry = "https://pypi.org/simple" }
 dependencies = [
     { name = "annotated-types" },
@@ -757,9 +757,9 @@ dependencies = [
     { name = "django", version = "6.1.4", source = { registry = "https://pypi.org/simple" }, marker = "python_full_version >= '3.12'" },
     { name = "typing-extensions" },
 ]
-sdist = { url = "https://files.pythonhosted.org/packages/fc/d6/140f90f5d53cbe8cfb19376ded376d251650c82d9f5d56d68f71804719e5/django_service_specs-0.43.0.tar.gz", hash = "sha256:b7a7f62435efe11e535874ad6fab076fc707ec7ecdc5d870b0c6b4e081250e34", size = 1154070, upload-time = "2026-12-10T16:22:12.088Z" }
+sdist = { url = "https://files.pythonhosted.org/packages/d6/b8/0329d1231a5ba89ef435c657c6479aa849cc1ea2a5d44b234dbc88239013/django_service_specs-0.45.0.tar.gz", hash = "sha256:7317eaf8a3a00389d1a5f92e0c694a13c7dbd9af7c60b69805e298a15b158d76", size = 1190341, upload-time = "2026-12-16T09:13:44.305Z" }
 wheels = [
-    { url = "https://files.pythonhosted.org/packages/24/63/2242d55c133797a36e072daa608b632f7ffee8bc34c9937fad944f0f2904/django_service_specs-0.43.0-py3-none-any.whl", hash = "sha256:6e0071a536c5225d914e1a2d32a9b84345310f34b095cb6e51ceab36bae64f44", size = 453130, upload-time = "2026-12-10T16:22:10.241Z" },
+    { url = "https://files.pythonhosted.org/packages/3c/99/7b2be5033da3c056bb3fd05c867aae3c9db1e51a208de463c720fb1939e5/django_service_specs-0.45.0-py3-none-any.whl", hash = "sha256:83de37dbaa5bcc0734812063cbaf02f0e7e0618affb62d59a8bc1e2efa971ac0", size = 467113, upload-time = "2026-12-16T09:13:42.807Z" },
 ]
 
 [[package]]
@@ -829,8 +829,8 @@ docs = [
 requires-dist = [
     { name = "anyio", specifier = ">=4.7" },
     { name = "django", specifier = ">=4.2" },
-    { name = "django-service-specs", marker = "extra == 'mcp'", specifier = ">=0.43.0" },
-    { name = "django-service-specs", marker = "extra == 'specs'", specifier = ">=0.43.0" },
+    { name = "django-service-specs", marker = "extra == 'mcp'", specifier = ">=0.45.0" },
+    { name = "django-service-specs", marker = "extra == 'specs'", specifier = ">=0.45.0" },
     { name = "django-spec-mcp", marker = "extra == 'mcp'", specifier = ">=0.20.0" },
     { name = "fastmcp-slim", extras = ["client"], marker = "extra == 'connectors'", specifier = ">=4.0.0,<5" },
     { name = "jsonata-python", specifier = ">=0.7.2" },
@@ -849,7 +849,7 @@ provides-extras = ["anthropic", "connectors", "google", "harness", "mcp", "opena
 dev = [
     { name = "ag-ui-protocol", specifier = ">=1.0" },
     { name = "django-filter", specifier = ">=23" },
-    { name = "django-service-specs", specifier = ">=0.43.0" },
+    { name = "django-service-specs", specifier = ">=0.45.0" },
     { name = "django-spec-mcp", specifier = ">=0.20.0" },
     { name = "django-stubs", specifier = ">=5.0" },
     { name = "flake8-tidy-imports", specifier = ">=4.12.0" },
