@@ -980,6 +980,17 @@
       <ul class="md-nav__list">
         
           <li class="md-nav__item">
+  <a href="#sums-averages-and-sorts" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Sums, averages and sorts
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
   <a href="#how-many-calls-a-widget-may-make" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -1959,6 +1970,17 @@
   
     <nav class="md-nav" aria-label="Compiling a recipe">
       <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#sums-averages-and-sorts" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Sums, averages and sorts
+      
+    </span>
+  </a>
+  
+</li>
         
           <li class="md-nav__item">
   <a href="#how-many-calls-a-widget-may-make" class="md-nav__link">
@@ -3094,19 +3116,53 @@ the recipe is full, or the two drafts give one parameter or argument different m
 <li><strong>A failure of the model never raises.</strong> The log names the error and where it was raised,
   but not its message, which may quote the chat. An unknown <code>timezone</code> raises <code>ValueError</code>.</li>
 </ul>
+<h3 id="sums-averages-and-sorts">Sums, averages and sorts<a class="headerlink" href="#sums-averages-and-sorts" title="Permanent link">&para;</a></h3>
+<p>An amount sent as <code>$12,345.67</code> cannot be added, and dates sent as <code>01 Feb 2026</code> sort in the wrong
+order with no error. Have the chat ask for the values without formatting: a tool whose formatter
+<a href="../spec-tools/quickstart/#raw-values-to-compute-from">opted in</a> takes <code>raw_values</code>, and the model
+is told to send <code>true</code> before it draws a widget. The argument is part of the recipe's call, so every
+refresh asks for the same values:</p>
+<div class="language-json highlight"><pre><span></span><code><span id="__span-12-1"><a id="__codelineno-12-1" name="__codelineno-12-1" href="#__codelineno-12-1"></a><span class="p">{</span>
+</span><span id="__span-12-2"><a id="__codelineno-12-2" name="__codelineno-12-2" href="#__codelineno-12-2"></a><span class="w">  </span><span class="nt">"calls"</span><span class="p">:</span><span class="w"> </span><span class="p">[</span>
+</span><span id="__span-12-3"><a id="__codelineno-12-3" name="__codelineno-12-3" href="#__codelineno-12-3"></a><span class="w">    </span><span class="p">{</span>
+</span><span id="__span-12-4"><a id="__codelineno-12-4" name="__codelineno-12-4" href="#__codelineno-12-4"></a><span class="w">      </span><span class="nt">"id"</span><span class="p">:</span><span class="w"> </span><span class="s2">"c1"</span><span class="p">,</span>
+</span><span id="__span-12-5"><a id="__codelineno-12-5" name="__codelineno-12-5" href="#__codelineno-12-5"></a><span class="w">      </span><span class="nt">"tool"</span><span class="p">:</span><span class="w"> </span><span class="s2">"invoices"</span><span class="p">,</span>
+</span><span id="__span-12-6"><a id="__codelineno-12-6" name="__codelineno-12-6" href="#__codelineno-12-6"></a><span class="w">      </span><span class="nt">"toolset"</span><span class="p">:</span><span class="w"> </span><span class="s2">"spec-tools"</span><span class="p">,</span>
+</span><span id="__span-12-7"><a id="__codelineno-12-7" name="__codelineno-12-7" href="#__codelineno-12-7"></a><span class="w">      </span><span class="nt">"side"</span><span class="p">:</span><span class="w"> </span><span class="s2">"server"</span><span class="p">,</span>
+</span><span id="__span-12-8"><a id="__codelineno-12-8" name="__codelineno-12-8" href="#__codelineno-12-8"></a><span class="w">      </span><span class="nt">"arguments"</span><span class="p">:</span><span class="w"> </span><span class="p">{</span><span class="nt">"raw_values"</span><span class="p">:</span><span class="w"> </span><span class="kc">true</span><span class="p">}</span>
+</span><span id="__span-12-9"><a id="__codelineno-12-9" name="__codelineno-12-9" href="#__codelineno-12-9"></a><span class="w">    </span><span class="p">}</span>
+</span><span id="__span-12-10"><a id="__codelineno-12-10" name="__codelineno-12-10" href="#__codelineno-12-10"></a><span class="w">  </span><span class="p">],</span>
+</span><span id="__span-12-11"><a id="__codelineno-12-11" name="__codelineno-12-11" href="#__codelineno-12-11"></a><span class="w">  </span><span class="nt">"paths"</span><span class="p">:</span><span class="w"> </span><span class="p">{</span>
+</span><span id="__span-12-12"><a id="__codelineno-12-12" name="__codelineno-12-12" href="#__codelineno-12-12"></a><span class="w">    </span><span class="nt">"/total"</span><span class="p">:</span><span class="w"> </span><span class="p">{</span><span class="nt">"calls"</span><span class="p">:</span><span class="w"> </span><span class="p">[</span><span class="s2">"c1"</span><span class="p">],</span><span class="w"> </span><span class="nt">"expr"</span><span class="p">:</span><span class="w"> </span><span class="s2">"$sum([calls.c1.items.$number(amount)])"</span><span class="p">}</span>
+</span><span id="__span-12-13"><a id="__codelineno-12-13" name="__codelineno-12-13" href="#__codelineno-12-13"></a><span class="w">  </span><span class="p">}</span>
+</span><span id="__span-12-14"><a id="__codelineno-12-14" name="__codelineno-12-14" href="#__codelineno-12-14"></a><span class="p">}</span>
+</span></code></pre></div>
+<ul>
+<li><strong>A <code>Decimal</code> arrives as a string</strong>, such as <code>"12345.67"</code>, so the expression needs <code>$number</code>. The
+  model that writes the recipe is told so.</li>
+<li><strong>An amount is never read out of formatted text.</strong> The model is told to leave such a path out, and
+  it stays frozen. An expression that strips <code>$</code> and <code>,</code> works until a value is written <code>-$50.00</code> or
+  <code>($50.00)</code>.</li>
+<li><strong>The widget shows the raw value</strong>, so format it there: give it the currency or the date format.</li>
+<li><strong>A widget saved from a formatted call stays as it was.</strong> A compile cannot add <code>raw_values</code> to a
+  call: ask in the chat again and save the new widget.</li>
+<li><strong>A saved raw widget fails if the tool stops offering <code>raw_values</code>.</strong> Once no formatter on the
+  tool has <code>raw_on_request</code>, a refresh sending <code>{"raw_values": true}</code> gets <code>ReplayStatus.FAILED</code>. Put
+  <code>raw_on_request</code> back, or ask in the chat again and save a widget that no longer asks.</li>
+</ul>
 <h3 id="how-many-calls-a-widget-may-make">How many calls a widget may make<a class="headerlink" href="#how-many-calls-a-widget-may-make" title="Permanent link">&para;</a></h3>
 <p>A recipe makes at most 8 different calls by default (<code>DEFAULT_CALL_LIMIT</code>). A path that needs a
 ninth is frozen, so a widget fed by more calls keeps part of its data as it was saved. Pass
 <code>call_limit</code> to allow more, from 1 to 50 (<code>MAX_CALL_LIMIT</code>). Any other number raises <code>ValueError</code>.
 Both names can be imported, so that a host can check its own setting at startup:</p>
-<div class="language-python highlight"><pre><span></span><code><span id="__span-12-1"><a id="__codelineno-12-1" name="__codelineno-12-1" href="#__codelineno-12-1"></a><span class="kn">from</span><span class="w"> </span><span class="nn">django_spec_agents.widgets.recipe.types.default_call_limit</span><span class="w"> </span><span class="kn">import</span> <span class="n">DEFAULT_CALL_LIMIT</span>
-</span><span id="__span-12-2"><a id="__codelineno-12-2" name="__codelineno-12-2" href="#__codelineno-12-2"></a><span class="kn">from</span><span class="w"> </span><span class="nn">django_spec_agents.widgets.recipe.types.max_call_limit</span><span class="w"> </span><span class="kn">import</span> <span class="n">MAX_CALL_LIMIT</span>
-</span><span id="__span-12-3"><a id="__codelineno-12-3" name="__codelineno-12-3" href="#__codelineno-12-3"></a>
-</span><span id="__span-12-4"><a id="__codelineno-12-4" name="__codelineno-12-4" href="#__codelineno-12-4"></a>
-</span><span id="__span-12-5"><a id="__codelineno-12-5" name="__codelineno-12-5" href="#__codelineno-12-5"></a><span class="k">def</span><span class="w"> </span><span class="nf">checked_call_limit</span><span class="p">(</span><span class="n">limit</span><span class="p">:</span> <span class="nb">int</span> <span class="o">=</span> <span class="n">DEFAULT_CALL_LIMIT</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">int</span><span class="p">:</span>
-</span><span id="__span-12-6"><a id="__codelineno-12-6" name="__codelineno-12-6" href="#__codelineno-12-6"></a>    <span class="k">if</span> <span class="ow">not</span> <span class="mi">1</span> <span class="o">&lt;=</span> <span class="n">limit</span> <span class="o">&lt;=</span> <span class="n">MAX_CALL_LIMIT</span><span class="p">:</span>
-</span><span id="__span-12-7"><a id="__codelineno-12-7" name="__codelineno-12-7" href="#__codelineno-12-7"></a>        <span class="k">raise</span> <span class="ne">ValueError</span><span class="p">(</span><span class="sa">f</span><span class="s2">"The call limit must be from 1 to </span><span class="si">{</span><span class="n">MAX_CALL_LIMIT</span><span class="si">}</span><span class="s2">."</span><span class="p">)</span>
-</span><span id="__span-12-8"><a id="__codelineno-12-8" name="__codelineno-12-8" href="#__codelineno-12-8"></a>    <span class="k">return</span> <span class="n">limit</span>
+<div class="language-python highlight"><pre><span></span><code><span id="__span-13-1"><a id="__codelineno-13-1" name="__codelineno-13-1" href="#__codelineno-13-1"></a><span class="kn">from</span><span class="w"> </span><span class="nn">django_spec_agents.widgets.recipe.types.default_call_limit</span><span class="w"> </span><span class="kn">import</span> <span class="n">DEFAULT_CALL_LIMIT</span>
+</span><span id="__span-13-2"><a id="__codelineno-13-2" name="__codelineno-13-2" href="#__codelineno-13-2"></a><span class="kn">from</span><span class="w"> </span><span class="nn">django_spec_agents.widgets.recipe.types.max_call_limit</span><span class="w"> </span><span class="kn">import</span> <span class="n">MAX_CALL_LIMIT</span>
+</span><span id="__span-13-3"><a id="__codelineno-13-3" name="__codelineno-13-3" href="#__codelineno-13-3"></a>
+</span><span id="__span-13-4"><a id="__codelineno-13-4" name="__codelineno-13-4" href="#__codelineno-13-4"></a>
+</span><span id="__span-13-5"><a id="__codelineno-13-5" name="__codelineno-13-5" href="#__codelineno-13-5"></a><span class="k">def</span><span class="w"> </span><span class="nf">checked_call_limit</span><span class="p">(</span><span class="n">limit</span><span class="p">:</span> <span class="nb">int</span> <span class="o">=</span> <span class="n">DEFAULT_CALL_LIMIT</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">int</span><span class="p">:</span>
+</span><span id="__span-13-6"><a id="__codelineno-13-6" name="__codelineno-13-6" href="#__codelineno-13-6"></a>    <span class="k">if</span> <span class="ow">not</span> <span class="mi">1</span> <span class="o">&lt;=</span> <span class="n">limit</span> <span class="o">&lt;=</span> <span class="n">MAX_CALL_LIMIT</span><span class="p">:</span>
+</span><span id="__span-13-7"><a id="__codelineno-13-7" name="__codelineno-13-7" href="#__codelineno-13-7"></a>        <span class="k">raise</span> <span class="ne">ValueError</span><span class="p">(</span><span class="sa">f</span><span class="s2">"The call limit must be from 1 to </span><span class="si">{</span><span class="n">MAX_CALL_LIMIT</span><span class="si">}</span><span class="s2">."</span><span class="p">)</span>
+</span><span id="__span-13-8"><a id="__codelineno-13-8" name="__codelineno-13-8" href="#__codelineno-13-8"></a>    <span class="k">return</span> <span class="n">limit</span>
 </span></code></pre></div>
 <p>Before you raise it:</p>
 <ul>

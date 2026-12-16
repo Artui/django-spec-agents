@@ -1498,6 +1498,17 @@
 </li>
         
           <li class="md-nav__item">
+  <a href="#django_spec_agents.spec_tools.SpecToolset.raw_values_requested" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        raw_values_requested
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
   <a href="#django_spec_agents.spec_tools.SpecToolset.call_seeds" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -1734,6 +1745,17 @@
     <span class="md-ellipsis">
       
         missing_arguments
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#django_spec_agents.spec_tools.AgentConventions.raw_values" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        raw_values
       
     </span>
   </a>
@@ -1949,6 +1971,17 @@
 </li>
         
           <li class="md-nav__item">
+  <a href="#django_spec_agents.spec_tools.SpecToolset.raw_values_requested" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        raw_values_requested
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
   <a href="#django_spec_agents.spec_tools.SpecToolset.call_seeds" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -2185,6 +2218,17 @@
     <span class="md-ellipsis">
       
         missing_arguments
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#django_spec_agents.spec_tools.AgentConventions.raw_values" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        raw_values
       
     </span>
   </a>
@@ -3336,6 +3380,39 @@ line says and never whether it appears.</p>
 <div class="doc doc-object doc-function">
 
 
+<h3 id="django_spec_agents.spec_tools.SpecToolset.raw_values_requested" class="doc doc-heading">
+            <span class="doc doc-object-name doc-function-name">raw_values_requested</span>
+
+
+<a href="#django_spec_agents.spec_tools.SpecToolset.raw_values_requested" class="headerlink" title="Permanent link">&para;</a></h3>
+<div class="language-python doc-signature highlight"><pre><span></span><code><span id="__span-0-1"><a id="__codelineno-0-1" name="__codelineno-0-1" href="#__codelineno-0-1"></a><span class="nf">raw_values_requested</span><span class="p">()</span> <span class="o">-&gt;</span> <span class="nb">bool</span>
+</span></code></pre></div>
+
+    <div class="doc doc-contents ">
+
+        <p>Whether the call in progress asked for raw values.</p>
+<p>A tool offers the optional <code>raw_values</code> argument when a formatter on
+its output declares <code>raw_on_request</code>. The default rendering needs no
+help with it: <code>render_output</code> is handed the projection the call asked
+for. This is for an override that writes a figure of its own, a
+formatted total in <code>shape_page</code> say, and has to send it without
+formatting beside rows that are
+(<code>test_the_total_follows_the_rows_in_both_modes</code>).</p>
+<p>Answers for the call being made where it is asked, so two calls at the
+same time each read their own
+(<code>test_two_calls_at_the_same_time_are_not_mixed_up</code>), from every
+method a call goes through, <code>call_seeds</code> to <code>enforce_result_bytes</code>.
+<code>False</code> outside a call, and on a tool that does not offer the
+argument, whatever a parameter of the spec's own by that name holds.</p>
+
+
+    </div>
+
+</div>
+
+<div class="doc doc-object doc-function">
+
+
 <h3 id="django_spec_agents.spec_tools.SpecToolset.call_seeds" class="doc doc-heading">
             <span class="doc doc-object-name doc-function-name">call_seeds</span>
 
@@ -3377,7 +3454,9 @@ registered twice
 <code>request</code> or <code>view</code> replaces the one the call carries, which is
 otherwise the run's <code>call_context</code> entry of that name, <code>None</code> where
 the run put none: a <code>view</code> returned here is what a permission check
-or a presenter declaring <code>view</code> reads.</p>
+or a presenter declaring <code>view</code> reads. It also outranks the <code>view</code> a
+spec's <code>context_arguments</code> build, so return none for such a tool
+(<code>test_a_view_call_seeds_returns_outranks_the_built_one</code>).</p>
 <p><strong>A name a seed fills has to be declared.</strong> A selector parameter only a
 seed fills is, to the tool's schema, a parameter without a default like
 any other, so it is advertised as required. Leave it out of the
@@ -3508,7 +3587,11 @@ to a tool of this toolset named on its row's <code>affordances</code> entry, as
 <code>tool</code> and <code>arguments</code>, read off the presented row as spec-mcp
 reads it, then the kernel's <code>project_payload</code> with the output's
 audience markings, using the projection this toolset resolved once at
-registration. An override that wants the links calls <code>super()</code>:
+registration. <code>projection</code> is that one, or, on a call that asked for
+<a class="autorefs autorefs-internal" title="raw_values_requested" href="#django_spec_agents.spec_tools.SpecToolset.raw_values_requested">raw values</a>,
+the same without the formatters that opted in, so an override passes on
+the one it was given: <code>None</code> derives the formatted one again.
+An override that wants the links calls <code>super()</code>:
 the kernel's <code>present_for_audience</code> presents and projects, and names
 no tool. <code>result.instance</code> (the pre-mutation target),
 <code>result.data</code> (the validated input) and <code>result.service_result</code>
@@ -3618,6 +3701,9 @@ public.</p>
   <a class="autorefs autorefs-internal" title="render_output" href="#django_spec_agents.spec_tools.SpecToolset.render_output"><code>render_output</code></a> and
   <a class="autorefs autorefs-internal" title="enforce_result_bytes" href="#django_spec_agents.spec_tools.SpecToolset.enforce_result_bytes"><code>enforce_result_bytes</code></a>
   the back half.</li>
+<li><strong><a class="autorefs autorefs-internal" title="raw_values_requested" href="#django_spec_agents.spec_tools.SpecToolset.raw_values_requested"><code>raw_values_requested()</code></a></strong>,
+  for a seam that writes a figure of its own: whether the call in progress asked for
+  <a href="../quickstart/#raw-values-to-compute-from">raw values</a>.</li>
 <li><strong><a class="autorefs autorefs-internal" title="call_context
 
 
@@ -4285,6 +4371,37 @@ field the input requires is reported by the spec's Validator, in its own words.
 <code>{names}</code> is every missing name, sorted, each in backticks and joined with
 <code>", "</code>. Never <code>None</code>, empty or only whitespace: it is the retry's whole
 text.</p>
+
+    </div>
+
+</div>
+
+<div class="doc doc-object doc-attribute">
+
+
+
+<h3 id="django_spec_agents.spec_tools.AgentConventions.raw_values" class="doc doc-heading">
+            <span class="doc doc-object-name doc-attribute-name">raw_values</span>
+
+
+  <span class="doc doc-labels">
+      <small class="doc doc-label doc-label-class-attribute"><code>class-attribute</code></small>
+      <small class="doc doc-label doc-label-instance-attribute"><code>instance-attribute</code></small>
+  </span>
+
+<a href="#django_spec_agents.spec_tools.AgentConventions.raw_values" class="headerlink" title="Permanent link">&para;</a></h3>
+<div class="language-python doc-signature highlight"><pre><span></span><code><span id="__span-0-1"><a id="__codelineno-0-1" name="__codelineno-0-1" href="#__codelineno-0-1"></a><span class="n">raw_values</span><span class="p">:</span> <span class="nb">str</span> <span class="o">|</span> <span class="kc">None</span> <span class="o">=</span> <span class="p">(</span>
+</span><span id="__span-0-2"><a id="__codelineno-0-2" name="__codelineno-0-2" href="#__codelineno-0-2"></a>    <span class="s2">"- Some tools accept `raw_values`. Send it as true when you will add, average, sort or chart the amounts or dates in the result, or bind a widget to them: the fields that tool's schema lists then come back without formatting. Never compute from a formatted text. To only read or quote the values, leave it out."</span>
+</span><span id="__span-0-3"><a id="__codelineno-0-3" name="__codelineno-0-3" href="#__codelineno-0-3"></a><span class="p">)</span>
+</span></code></pre></div>
+
+    <div class="doc doc-contents ">
+
+        <p>The block's line on raw values, when some tool offers them.</p>
+<p>A tool does when a formatter on its output declares <code>raw_on_request</code>. The
+argument's own description says the same beside the fields it changes and
+their units; that one is the kernel's and is not a field here. No
+placeholders.</p>
 
     </div>
 

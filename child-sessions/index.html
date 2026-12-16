@@ -725,6 +725,23 @@
     </span>
   </a>
   
+    <nav class="md-nav" aria-label="Mounting the toolset">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#building-the-server-the-runner-the-queue-and-the-toolset" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Building the server, the runner, the queue and the toolset
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
 </li>
       
         <li class="md-nav__item">
@@ -1621,6 +1638,23 @@
     </span>
   </a>
   
+    <nav class="md-nav" aria-label="Mounting the toolset">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#building-the-server-the-runner-the-queue-and-the-toolset" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Building the server, the runner, the queue and the toolset
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
 </li>
       
         <li class="md-nav__item">
@@ -1793,7 +1827,7 @@ question, answer or steer reaches the model of the thread it was sent to.</p>
 </span><span id="__span-0-7"><a id="__codelineno-0-7" name="__codelineno-0-7" href="#__codelineno-0-7"></a><span class="n">children</span> <span class="o">=</span> <span class="n">ChildSessionsToolset</span><span class="p">(</span>
 </span><span id="__span-0-8"><a id="__codelineno-0-8" name="__codelineno-0-8" href="#__codelineno-0-8"></a>    <span class="s2">"support"</span><span class="p">,</span>  <span class="c1"># this mount's agent id, its thread scope</span>
 </span><span id="__span-0-9"><a id="__codelineno-0-9" name="__codelineno-0-9" href="#__codelineno-0-9"></a>    <span class="n">agents</span><span class="o">=</span><span class="p">{</span><span class="s2">"research"</span><span class="p">:</span> <span class="s2">"Reads the docs and answers one question."</span><span class="p">},</span>
-</span><span id="__span-0-10"><a id="__codelineno-0-10" name="__codelineno-0-10" href="#__codelineno-0-10"></a>    <span class="n">runner</span><span class="o">=</span><span class="n">headless_runner</span><span class="p">,</span>  <span class="c1"># a HeadlessRunner over your mounts</span>
+</span><span id="__span-0-10"><a id="__codelineno-0-10" name="__codelineno-0-10" href="#__codelineno-0-10"></a>    <span class="n">runner</span><span class="o">=</span><span class="n">headless_runner</span><span class="p">,</span>  <span class="c1"># a HeadlessRunner over your mounts, see below</span>
 </span><span id="__span-0-11"><a id="__codelineno-0-11" name="__codelineno-0-11" href="#__codelineno-0-11"></a>    <span class="n">index</span><span class="o">=</span><span class="n">child_index</span><span class="p">,</span>  <span class="c1"># a ChildSessionIndex</span>
 </span><span id="__span-0-12"><a id="__codelineno-0-12" name="__codelineno-0-12" href="#__codelineno-0-12"></a>    <span class="n">queue</span><span class="o">=</span><span class="n">inbound_queue</span><span class="p">,</span>  <span class="c1"># an InboundQueue</span>
 </span><span id="__span-0-13"><a id="__codelineno-0-13" name="__codelineno-0-13" href="#__codelineno-0-13"></a>    <span class="n">limits</span><span class="o">=</span><span class="n">ChildSessionLimits</span><span class="p">(</span><span class="n">timeout</span><span class="o">=</span><span class="mf">300.0</span><span class="p">),</span>
@@ -1804,6 +1838,105 @@ question, answer or steer reaches the model of the thread it was sent to.</p>
 pydantic-ai's <code>conversation_id</code>, which an AG-UI run sets to its thread id. It finds the
 run's request in <code>ctx.deps.call_context["request"]</code>, where the default deps put it. A
 project with its own <code>deps_factory</code> must put the request there too, or every tool raises.</p>
+<h3 id="building-the-server-the-runner-the-queue-and-the-toolset">Building the server, the runner, the queue and the toolset<a class="headerlink" href="#building-the-server-the-runner-the-queue-and-the-toolset" title="Permanent link">&para;</a></h3>
+<p>The toolset, the queue and the runner need each other, and the server needs the toolset,
+so the four cannot be built in one pass. The toolset takes the runner, the queue wakes
+through the runner, and the runner is built over the server, which carries the toolset.
+Break the cycle with a runner that is built on its first use:</p>
+<!-- fmt:off -->
+<div class="language-python highlight"><pre><span></span><code><span id="__span-1-1"><a id="__codelineno-1-1" name="__codelineno-1-1" href="#__codelineno-1-1"></a><span class="kn">from</span><span class="w"> </span><span class="nn">__future__</span><span class="w"> </span><span class="kn">import</span> <span class="n">annotations</span>
+</span><span id="__span-1-2"><a id="__codelineno-1-2" name="__codelineno-1-2" href="#__codelineno-1-2"></a>
+</span><span id="__span-1-3"><a id="__codelineno-1-3" name="__codelineno-1-3" href="#__codelineno-1-3"></a><span class="kn">from</span><span class="w"> </span><span class="nn">collections.abc</span><span class="w"> </span><span class="kn">import</span> <span class="n">Callable</span><span class="p">,</span> <span class="n">Sequence</span>
+</span><span id="__span-1-4"><a id="__codelineno-1-4" name="__codelineno-1-4" href="#__codelineno-1-4"></a><span class="kn">from</span><span class="w"> </span><span class="nn">typing</span><span class="w"> </span><span class="kn">import</span> <span class="n">Any</span>
+</span><span id="__span-1-5"><a id="__codelineno-1-5" name="__codelineno-1-5" href="#__codelineno-1-5"></a>
+</span><span id="__span-1-6"><a id="__codelineno-1-6" name="__codelineno-1-6" href="#__codelineno-1-6"></a><span class="kn">from</span><span class="w"> </span><span class="nn">django_spec_agents</span><span class="w"> </span><span class="kn">import</span> <span class="n">ScopedConversationStore</span><span class="p">,</span> <span class="n">WakingInboundQueue</span>
+</span><span id="__span-1-7"><a id="__codelineno-1-7" name="__codelineno-1-7" href="#__codelineno-1-7"></a><span class="kn">from</span><span class="w"> </span><span class="nn">django_spec_agents.child_sessions.child_sessions_toolset</span><span class="w"> </span><span class="kn">import</span> <span class="n">ChildSessionsToolset</span>
+</span><span id="__span-1-8"><a id="__codelineno-1-8" name="__codelineno-1-8" href="#__codelineno-1-8"></a><span class="kn">from</span><span class="w"> </span><span class="nn">django_spec_agents.child_sessions.drain_inbound</span><span class="w"> </span><span class="kn">import</span> <span class="n">DrainInbound</span>
+</span><span id="__span-1-9"><a id="__codelineno-1-9" name="__codelineno-1-9" href="#__codelineno-1-9"></a><span class="kn">from</span><span class="w"> </span><span class="nn">django_spec_agents.child_sessions.types.child_session_limits</span><span class="w"> </span><span class="kn">import</span> <span class="n">ChildSessionLimits</span>
+</span><span id="__span-1-10"><a id="__codelineno-1-10" name="__codelineno-1-10" href="#__codelineno-1-10"></a><span class="kn">from</span><span class="w"> </span><span class="nn">django_spec_agents.contrib.store.default_child_session_index</span><span class="w"> </span><span class="kn">import</span> <span class="n">DefaultChildSessionIndex</span>
+</span><span id="__span-1-11"><a id="__codelineno-1-11" name="__codelineno-1-11" href="#__codelineno-1-11"></a><span class="kn">from</span><span class="w"> </span><span class="nn">django_spec_agents.contrib.store.default_conversation_store</span><span class="w"> </span><span class="kn">import</span> <span class="n">DefaultConversationStore</span>
+</span><span id="__span-1-12"><a id="__codelineno-1-12" name="__codelineno-1-12" href="#__codelineno-1-12"></a><span class="kn">from</span><span class="w"> </span><span class="nn">django_spec_agents.contrib.store.default_inbound_queue</span><span class="w"> </span><span class="kn">import</span> <span class="n">DefaultInboundQueue</span>
+</span><span id="__span-1-13"><a id="__codelineno-1-13" name="__codelineno-1-13" href="#__codelineno-1-13"></a><span class="kn">from</span><span class="w"> </span><span class="nn">django_spec_agents.contrib.store.default_run_store</span><span class="w"> </span><span class="kn">import</span> <span class="n">DefaultRunStore</span>
+</span><span id="__span-1-14"><a id="__codelineno-1-14" name="__codelineno-1-14" href="#__codelineno-1-14"></a><span class="kn">from</span><span class="w"> </span><span class="nn">django_spec_agents.headless.types.headless_start</span><span class="w"> </span><span class="kn">import</span> <span class="n">HeadlessStart</span>
+</span><span id="__span-1-15"><a id="__codelineno-1-15" name="__codelineno-1-15" href="#__codelineno-1-15"></a>
+</span><span id="__span-1-16"><a id="__codelineno-1-16" name="__codelineno-1-16" href="#__codelineno-1-16"></a><span class="n">CHILD_TIMEOUT</span> <span class="o">=</span> <span class="mf">300.0</span>
+</span><span id="__span-1-17"><a id="__codelineno-1-17" name="__codelineno-1-17" href="#__codelineno-1-17"></a>
+</span><span id="__span-1-18"><a id="__codelineno-1-18" name="__codelineno-1-18" href="#__codelineno-1-18"></a><span class="n">run_store</span> <span class="o">=</span> <span class="n">DefaultRunStore</span><span class="p">()</span>
+</span><span id="__span-1-19"><a id="__codelineno-1-19" name="__codelineno-1-19" href="#__codelineno-1-19"></a><span class="n">inbox</span> <span class="o">=</span> <span class="n">DefaultInboundQueue</span><span class="p">()</span>
+</span><span id="__span-1-20"><a id="__codelineno-1-20" name="__codelineno-1-20" href="#__codelineno-1-20"></a><span class="n">index</span> <span class="o">=</span> <span class="n">DefaultChildSessionIndex</span><span class="p">(</span><span class="n">run_store</span><span class="p">)</span>
+</span><span id="__span-1-21"><a id="__codelineno-1-21" name="__codelineno-1-21" href="#__codelineno-1-21"></a>
+</span><span id="__span-1-22"><a id="__codelineno-1-22" name="__codelineno-1-22" href="#__codelineno-1-22"></a>
+</span><span id="__span-1-23"><a id="__codelineno-1-23" name="__codelineno-1-23" href="#__codelineno-1-23"></a><span class="k">class</span><span class="w"> </span><span class="nc">Server</span><span class="p">:</span>
+</span><span id="__span-1-24"><a id="__codelineno-1-24" name="__codelineno-1-24" href="#__codelineno-1-24"></a>    <span class="k">def</span><span class="w"> </span><span class="fm">__init__</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">agent_id</span><span class="p">:</span> <span class="nb">str</span><span class="p">,</span> <span class="n">toolsets</span><span class="p">:</span> <span class="n">Sequence</span><span class="p">[</span><span class="n">Any</span><span class="p">])</span> <span class="o">-&gt;</span> <span class="kc">None</span><span class="p">:</span>
+</span><span id="__span-1-25"><a id="__codelineno-1-25" name="__codelineno-1-25" href="#__codelineno-1-25"></a>        <span class="bp">self</span><span class="o">.</span><span class="n">agent_id</span><span class="p">,</span> <span class="bp">self</span><span class="o">.</span><span class="n">toolsets</span> <span class="o">=</span> <span class="n">agent_id</span><span class="p">,</span> <span class="nb">list</span><span class="p">(</span><span class="n">toolsets</span><span class="p">)</span>
+</span><span id="__span-1-26"><a id="__codelineno-1-26" name="__codelineno-1-26" href="#__codelineno-1-26"></a>
+</span><span id="__span-1-27"><a id="__codelineno-1-27" name="__codelineno-1-27" href="#__codelineno-1-27"></a>
+</span><span id="__span-1-28"><a id="__codelineno-1-28" name="__codelineno-1-28" href="#__codelineno-1-28"></a><span class="k">class</span><span class="w"> </span><span class="nc">ServerRunner</span><span class="p">:</span>
+</span><span id="__span-1-29"><a id="__codelineno-1-29" name="__codelineno-1-29" href="#__codelineno-1-29"></a>    <span class="n">accepts_prompt_metadata</span> <span class="o">=</span> <span class="kc">True</span>
+</span><span id="__span-1-30"><a id="__codelineno-1-30" name="__codelineno-1-30" href="#__codelineno-1-30"></a>
+</span><span id="__span-1-31"><a id="__codelineno-1-31" name="__codelineno-1-31" href="#__codelineno-1-31"></a>    <span class="k">def</span><span class="w"> </span><span class="fm">__init__</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">server</span><span class="p">:</span> <span class="n">Server</span><span class="p">,</span> <span class="o">*</span><span class="p">,</span> <span class="n">index</span><span class="p">:</span> <span class="n">DefaultChildSessionIndex</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="kc">None</span><span class="p">:</span>
+</span><span id="__span-1-32"><a id="__codelineno-1-32" name="__codelineno-1-32" href="#__codelineno-1-32"></a>        <span class="bp">self</span><span class="o">.</span><span class="n">server</span><span class="p">,</span> <span class="bp">self</span><span class="o">.</span><span class="n">index</span> <span class="o">=</span> <span class="n">server</span><span class="p">,</span> <span class="n">index</span>
+</span><span id="__span-1-33"><a id="__codelineno-1-33" name="__codelineno-1-33" href="#__codelineno-1-33"></a>        <span class="bp">self</span><span class="o">.</span><span class="n">starts</span><span class="p">:</span> <span class="nb">list</span><span class="p">[</span><span class="nb">dict</span><span class="p">[</span><span class="nb">str</span><span class="p">,</span> <span class="n">Any</span><span class="p">]]</span> <span class="o">=</span> <span class="p">[]</span>
+</span><span id="__span-1-34"><a id="__codelineno-1-34" name="__codelineno-1-34" href="#__codelineno-1-34"></a>
+</span><span id="__span-1-35"><a id="__codelineno-1-35" name="__codelineno-1-35" href="#__codelineno-1-35"></a>    <span class="k">async</span> <span class="k">def</span><span class="w"> </span><span class="nf">start</span><span class="p">(</span>
+</span><span id="__span-1-36"><a id="__codelineno-1-36" name="__codelineno-1-36" href="#__codelineno-1-36"></a>        <span class="bp">self</span><span class="p">,</span> <span class="n">agent_id</span><span class="p">:</span> <span class="nb">str</span><span class="p">,</span> <span class="n">prompt</span><span class="p">:</span> <span class="nb">str</span><span class="p">,</span> <span class="n">principal</span><span class="p">:</span> <span class="n">Any</span><span class="p">,</span> <span class="o">**</span><span class="n">kwargs</span><span class="p">:</span> <span class="n">Any</span>
+</span><span id="__span-1-37"><a id="__codelineno-1-37" name="__codelineno-1-37" href="#__codelineno-1-37"></a>    <span class="p">)</span> <span class="o">-&gt;</span> <span class="n">HeadlessStart</span><span class="p">:</span>
+</span><span id="__span-1-38"><a id="__codelineno-1-38" name="__codelineno-1-38" href="#__codelineno-1-38"></a>        <span class="bp">self</span><span class="o">.</span><span class="n">starts</span><span class="o">.</span><span class="n">append</span><span class="p">({</span><span class="s2">"agent_id"</span><span class="p">:</span> <span class="n">agent_id</span><span class="p">,</span> <span class="s2">"prompt"</span><span class="p">:</span> <span class="n">prompt</span><span class="p">,</span> <span class="o">**</span><span class="n">kwargs</span><span class="p">})</span>
+</span><span id="__span-1-39"><a id="__codelineno-1-39" name="__codelineno-1-39" href="#__codelineno-1-39"></a>        <span class="k">return</span> <span class="n">HeadlessStart</span><span class="p">(</span><span class="n">thread_id</span><span class="o">=</span><span class="n">kwargs</span><span class="p">[</span><span class="s2">"thread_id"</span><span class="p">],</span> <span class="n">run_id</span><span class="o">=</span><span class="sa">f</span><span class="s2">"run-</span><span class="si">{</span><span class="nb">len</span><span class="p">(</span><span class="bp">self</span><span class="o">.</span><span class="n">starts</span><span class="p">)</span><span class="si">}</span><span class="s2">"</span><span class="p">)</span>
+</span><span id="__span-1-40"><a id="__codelineno-1-40" name="__codelineno-1-40" href="#__codelineno-1-40"></a>
+</span><span id="__span-1-41"><a id="__codelineno-1-41" name="__codelineno-1-41" href="#__codelineno-1-41"></a>
+</span><span id="__span-1-42"><a id="__codelineno-1-42" name="__codelineno-1-42" href="#__codelineno-1-42"></a><span class="k">class</span><span class="w"> </span><span class="nc">LateRunner</span><span class="p">:</span>
+</span><span id="__span-1-43"><a id="__codelineno-1-43" name="__codelineno-1-43" href="#__codelineno-1-43"></a>    <span class="k">def</span><span class="w"> </span><span class="fm">__init__</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">build</span><span class="p">:</span> <span class="n">Callable</span><span class="p">[[],</span> <span class="n">Any</span><span class="p">])</span> <span class="o">-&gt;</span> <span class="kc">None</span><span class="p">:</span>
+</span><span id="__span-1-44"><a id="__codelineno-1-44" name="__codelineno-1-44" href="#__codelineno-1-44"></a>        <span class="bp">self</span><span class="o">.</span><span class="n">_build</span><span class="p">,</span> <span class="bp">self</span><span class="o">.</span><span class="n">_built</span> <span class="o">=</span> <span class="n">build</span><span class="p">,</span> <span class="kc">None</span>
+</span><span id="__span-1-45"><a id="__codelineno-1-45" name="__codelineno-1-45" href="#__codelineno-1-45"></a>
+</span><span id="__span-1-46"><a id="__codelineno-1-46" name="__codelineno-1-46" href="#__codelineno-1-46"></a>    <span class="k">def</span><span class="w"> </span><span class="fm">__getattr__</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">name</span><span class="p">:</span> <span class="nb">str</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="n">Any</span><span class="p">:</span>
+</span><span id="__span-1-47"><a id="__codelineno-1-47" name="__codelineno-1-47" href="#__codelineno-1-47"></a>        <span class="k">if</span> <span class="bp">self</span><span class="o">.</span><span class="n">_built</span> <span class="ow">is</span> <span class="kc">None</span><span class="p">:</span>
+</span><span id="__span-1-48"><a id="__codelineno-1-48" name="__codelineno-1-48" href="#__codelineno-1-48"></a>            <span class="bp">self</span><span class="o">.</span><span class="n">_built</span> <span class="o">=</span> <span class="bp">self</span><span class="o">.</span><span class="n">_build</span><span class="p">()</span>
+</span><span id="__span-1-49"><a id="__codelineno-1-49" name="__codelineno-1-49" href="#__codelineno-1-49"></a>        <span class="k">return</span> <span class="nb">getattr</span><span class="p">(</span><span class="bp">self</span><span class="o">.</span><span class="n">_built</span><span class="p">,</span> <span class="n">name</span><span class="p">)</span>
+</span><span id="__span-1-50"><a id="__codelineno-1-50" name="__codelineno-1-50" href="#__codelineno-1-50"></a>
+</span><span id="__span-1-51"><a id="__codelineno-1-51" name="__codelineno-1-51" href="#__codelineno-1-51"></a>
+</span><span id="__span-1-52"><a id="__codelineno-1-52" name="__codelineno-1-52" href="#__codelineno-1-52"></a><span class="n">runner</span> <span class="o">=</span> <span class="n">LateRunner</span><span class="p">(</span><span class="k">lambda</span><span class="p">:</span> <span class="n">ServerRunner</span><span class="p">(</span><span class="n">server</span><span class="p">,</span> <span class="n">index</span><span class="o">=</span><span class="n">index</span><span class="p">))</span>
+</span><span id="__span-1-53"><a id="__codelineno-1-53" name="__codelineno-1-53" href="#__codelineno-1-53"></a>
+</span><span id="__span-1-54"><a id="__codelineno-1-54" name="__codelineno-1-54" href="#__codelineno-1-54"></a><span class="n">inbound_queue</span> <span class="o">=</span> <span class="n">WakingInboundQueue</span><span class="p">(</span>
+</span><span id="__span-1-55"><a id="__codelineno-1-55" name="__codelineno-1-55" href="#__codelineno-1-55"></a>    <span class="n">inbox</span><span class="p">,</span>
+</span><span id="__span-1-56"><a id="__codelineno-1-56" name="__codelineno-1-56" href="#__codelineno-1-56"></a>    <span class="n">runner</span><span class="p">,</span>
+</span><span id="__span-1-57"><a id="__codelineno-1-57" name="__codelineno-1-57" href="#__codelineno-1-57"></a>    <span class="n">run_store</span><span class="p">,</span>
+</span><span id="__span-1-58"><a id="__codelineno-1-58" name="__codelineno-1-58" href="#__codelineno-1-58"></a>    <span class="n">CHILD_TIMEOUT</span><span class="p">,</span>
+</span><span id="__span-1-59"><a id="__codelineno-1-59" name="__codelineno-1-59" href="#__codelineno-1-59"></a>    <span class="n">conversations</span><span class="o">=</span><span class="p">{</span><span class="s2">"support"</span><span class="p">:</span> <span class="n">ScopedConversationStore</span><span class="p">(</span><span class="n">DefaultConversationStore</span><span class="p">(),</span> <span class="n">scope</span><span class="o">=</span><span class="s2">"support"</span><span class="p">)},</span>
+</span><span id="__span-1-60"><a id="__codelineno-1-60" name="__codelineno-1-60" href="#__codelineno-1-60"></a><span class="p">)</span>
+</span><span id="__span-1-61"><a id="__codelineno-1-61" name="__codelineno-1-61" href="#__codelineno-1-61"></a>
+</span><span id="__span-1-62"><a id="__codelineno-1-62" name="__codelineno-1-62" href="#__codelineno-1-62"></a><span class="n">children</span> <span class="o">=</span> <span class="n">ChildSessionsToolset</span><span class="p">(</span>
+</span><span id="__span-1-63"><a id="__codelineno-1-63" name="__codelineno-1-63" href="#__codelineno-1-63"></a>    <span class="s2">"support"</span><span class="p">,</span>
+</span><span id="__span-1-64"><a id="__codelineno-1-64" name="__codelineno-1-64" href="#__codelineno-1-64"></a>    <span class="n">agents</span><span class="o">=</span><span class="p">{</span><span class="s2">"research"</span><span class="p">:</span> <span class="s2">"Reads the docs and answers one question."</span><span class="p">},</span>
+</span><span id="__span-1-65"><a id="__codelineno-1-65" name="__codelineno-1-65" href="#__codelineno-1-65"></a>    <span class="n">runner</span><span class="o">=</span><span class="n">runner</span><span class="p">,</span>
+</span><span id="__span-1-66"><a id="__codelineno-1-66" name="__codelineno-1-66" href="#__codelineno-1-66"></a>    <span class="n">index</span><span class="o">=</span><span class="n">index</span><span class="p">,</span>
+</span><span id="__span-1-67"><a id="__codelineno-1-67" name="__codelineno-1-67" href="#__codelineno-1-67"></a>    <span class="n">queue</span><span class="o">=</span><span class="n">inbound_queue</span><span class="p">,</span>
+</span><span id="__span-1-68"><a id="__codelineno-1-68" name="__codelineno-1-68" href="#__codelineno-1-68"></a>    <span class="n">limits</span><span class="o">=</span><span class="n">ChildSessionLimits</span><span class="p">(</span><span class="n">timeout</span><span class="o">=</span><span class="n">CHILD_TIMEOUT</span><span class="p">),</span>
+</span><span id="__span-1-69"><a id="__codelineno-1-69" name="__codelineno-1-69" href="#__codelineno-1-69"></a><span class="p">)</span>
+</span><span id="__span-1-70"><a id="__codelineno-1-70" name="__codelineno-1-70" href="#__codelineno-1-70"></a>
+</span><span id="__span-1-71"><a id="__codelineno-1-71" name="__codelineno-1-71" href="#__codelineno-1-71"></a><span class="n">server</span> <span class="o">=</span> <span class="n">Server</span><span class="p">(</span><span class="s2">"support"</span><span class="p">,</span> <span class="n">toolsets</span><span class="o">=</span><span class="p">[</span><span class="n">children</span><span class="p">])</span>
+</span><span id="__span-1-72"><a id="__codelineno-1-72" name="__codelineno-1-72" href="#__codelineno-1-72"></a>
+</span><span id="__span-1-73"><a id="__codelineno-1-73" name="__codelineno-1-73" href="#__codelineno-1-73"></a><span class="n">drain</span> <span class="o">=</span> <span class="n">DrainInbound</span><span class="p">(</span><span class="n">inbox</span><span class="p">,</span> <span class="s2">"support"</span><span class="p">)</span>
+</span></code></pre></div>
+<!-- fmt:on -->
+
+<p><code>LateRunner</code> holds a function that builds the runner and calls it on the first attribute
+read. By then <code>server</code> exists. The toolset and the queue are built with <code>runner</code> as it is, and
+neither reads it until a child starts or a message wakes a thread.</p>
+<p><code>Server</code> and <code>ServerRunner</code> here are stand-ins, so the page's example needs no transport:
+a real project replaces them with its transport's server and its headless runner, such as
+<a href="https://github.com/Artui/django-ag-ui">django-ag-ui</a>'s <code>AGUIServer</code> and
+<code>AGUIHeadlessRunner</code>. The stand-in runner only records each start. The stores, the queue,
+the toolset and <code>DrainInbound</code> are the real ones, and
+<code>tests/child_sessions/test_child_sessions_wiring_example.py</code> runs the file: a report
+enqueued for an idle parent wakes it through <code>LateRunner</code>, and the start is marked.</p>
+<p>A proxy like <code>LateRunner</code> is not a <code>HeadlessRunner</code> or a <code>PromptMetadataRunner</code> to
+<code>isinstance</code>, since Python 3.12 looks a protocol's attributes up on the class, not through
+<code>__getattr__</code>. Nothing in this package asks that of a runner: <code>wake_thread</code> reads
+<code>accepts_prompt_metadata</code> from the object itself, so the proxy passes on the runner's
+opt-in. If the proxy cannot build the runner yet, the read raises whatever the build
+raised, and <code>wake_thread</code> raises with it (<code>WakingInboundQueue</code> logs it and leaves the message
+queued); only a runner with no such attribute is woken without the mark.</p>
 <h2 id="the-tools">The tools<a class="headerlink" href="#the-tools" title="Permanent link">&para;</a></h2>
 <table>
 <thead>
@@ -1945,9 +2078,9 @@ JSON, with <code>tools</code> and <code>gated</code> as sorted lists, and the ru
 <p>Every run of that thread (its first, the user typing into it, a resume after an
 approval, a wake) has to carry the same bounds, or it runs with the child mount's full
 tools. The runner composes them on each run of a thread that has a parent:</p>
-<div class="language-python highlight"><pre><span></span><code><span id="__span-1-1"><a id="__codelineno-1-1" name="__codelineno-1-1" href="#__codelineno-1-1"></a><span class="n">capabilities</span> <span class="o">=</span> <span class="n">child_lineage_for</span><span class="p">(</span>
-</span><span id="__span-1-2"><a id="__codelineno-1-2" name="__codelineno-1-2" href="#__codelineno-1-2"></a>    <span class="n">conversation</span><span class="p">,</span> <span class="n">agent_id</span><span class="o">=</span><span class="s2">"research"</span><span class="p">,</span> <span class="n">owner</span><span class="o">=</span><span class="nb">str</span><span class="p">(</span><span class="n">user</span><span class="o">.</span><span class="n">pk</span><span class="p">),</span> <span class="n">queue</span><span class="o">=</span><span class="n">queue</span><span class="p">,</span> <span class="n">spend</span><span class="o">=</span><span class="n">spend</span>
-</span><span id="__span-1-3"><a id="__codelineno-1-3" name="__codelineno-1-3" href="#__codelineno-1-3"></a><span class="p">)</span>
+<div class="language-python highlight"><pre><span></span><code><span id="__span-2-1"><a id="__codelineno-2-1" name="__codelineno-2-1" href="#__codelineno-2-1"></a><span class="n">capabilities</span> <span class="o">=</span> <span class="n">child_lineage_for</span><span class="p">(</span>
+</span><span id="__span-2-2"><a id="__codelineno-2-2" name="__codelineno-2-2" href="#__codelineno-2-2"></a>    <span class="n">conversation</span><span class="p">,</span> <span class="n">agent_id</span><span class="o">=</span><span class="s2">"research"</span><span class="p">,</span> <span class="n">owner</span><span class="o">=</span><span class="nb">str</span><span class="p">(</span><span class="n">user</span><span class="o">.</span><span class="n">pk</span><span class="p">),</span> <span class="n">queue</span><span class="o">=</span><span class="n">queue</span><span class="p">,</span> <span class="n">spend</span><span class="o">=</span><span class="n">spend</span>
+</span><span id="__span-2-3"><a id="__codelineno-2-3" name="__codelineno-2-3" href="#__codelineno-2-3"></a><span class="p">)</span>
 </span></code></pre></div>
 <p>It returns nothing for a thread with no stored lineage, so a runner can call it on
 every run. Until 0.21.0 <code>start_session</code> passed these capabilities to the first run
@@ -1964,11 +2097,11 @@ descendants, and keep them as ordinary threads with the link cleared, as django-
 from 0.86.0. This package does neither on its own; a store clears the link with
 <code>unlink_parent</code>, on the optional <a href="../reference/persistence/#unlinkableconversationstore"><code>UnlinkableConversationStore</code></a>
 protocol:</p>
-<div class="language-python highlight"><pre><span></span><code><span id="__span-2-1"><a id="__codelineno-2-1" name="__codelineno-2-1" href="#__codelineno-2-1"></a><span class="kn">from</span><span class="w"> </span><span class="nn">django_spec_agents</span><span class="w"> </span><span class="kn">import</span> <span class="n">UnlinkableConversationStore</span>
-</span><span id="__span-2-2"><a id="__codelineno-2-2" name="__codelineno-2-2" href="#__codelineno-2-2"></a>
-</span><span id="__span-2-3"><a id="__codelineno-2-3" name="__codelineno-2-3" href="#__codelineno-2-3"></a><span class="k">if</span> <span class="nb">isinstance</span><span class="p">(</span><span class="n">children</span><span class="p">,</span> <span class="n">UnlinkableConversationStore</span><span class="p">):</span>
-</span><span id="__span-2-4"><a id="__codelineno-2-4" name="__codelineno-2-4" href="#__codelineno-2-4"></a>    <span class="k">await</span> <span class="n">children</span><span class="o">.</span><span class="n">unlink_parent</span><span class="p">(</span><span class="s2">"c1"</span><span class="p">,</span> <span class="n">request</span><span class="o">=</span><span class="n">request</span><span class="p">)</span>
+<div class="language-python highlight"><pre><span></span><code><span id="__span-3-1"><a id="__codelineno-3-1" name="__codelineno-3-1" href="#__codelineno-3-1"></a><span class="k">if</span> <span class="nb">callable</span><span class="p">(</span><span class="nb">getattr</span><span class="p">(</span><span class="n">children</span><span class="p">,</span> <span class="s2">"unlink_parent"</span><span class="p">,</span> <span class="kc">None</span><span class="p">)):</span>
+</span><span id="__span-3-2"><a id="__codelineno-3-2" name="__codelineno-3-2" href="#__codelineno-3-2"></a>    <span class="k">await</span> <span class="n">children</span><span class="o">.</span><span class="n">unlink_parent</span><span class="p">(</span><span class="s2">"c1"</span><span class="p">,</span> <span class="n">request</span><span class="o">=</span><span class="n">request</span><span class="p">)</span>
 </span></code></pre></div>
+<p>The check reads the method itself, not <code>isinstance</code>, which a proxy that forwards with
+<code>__getattr__</code> fails on Python 3.12 and later.</p>
 <p>The child then loads with <code>parent=None</code> and <code>lineage=None</code>, so no run of its thread is
 bounded as a child's, and <code>DefaultChildSessionIndex.children</code> no longer lists it. Call it
 through the child's own scoped store; unlinking a missing thread, or another owner's,
@@ -2029,9 +2162,9 @@ a <code>&lt;task_question&gt;</code>.</p>
 <p>Reports, questions, answers and steering all travel through the receiving thread's
 inbound queue. <code>DrainInbound</code> hands them to that thread's model. Compose it into every
 run of each mount whose threads receive them, the parent's and the child's alike:</p>
-<div class="language-python highlight"><pre><span></span><code><span id="__span-3-1"><a id="__codelineno-3-1" name="__codelineno-3-1" href="#__codelineno-3-1"></a><span class="kn">from</span><span class="w"> </span><span class="nn">django_spec_agents.child_sessions.drain_inbound</span><span class="w"> </span><span class="kn">import</span> <span class="n">DrainInbound</span>
-</span><span id="__span-3-2"><a id="__codelineno-3-2" name="__codelineno-3-2" href="#__codelineno-3-2"></a>
-</span><span id="__span-3-3"><a id="__codelineno-3-3" name="__codelineno-3-3" href="#__codelineno-3-3"></a><span class="n">drain</span> <span class="o">=</span> <span class="n">DrainInbound</span><span class="p">(</span><span class="n">inbound_queue</span><span class="p">,</span> <span class="s2">"support"</span><span class="p">)</span>  <span class="c1"># the mount's agent id, its thread scope</span>
+<div class="language-python highlight"><pre><span></span><code><span id="__span-4-1"><a id="__codelineno-4-1" name="__codelineno-4-1" href="#__codelineno-4-1"></a><span class="kn">from</span><span class="w"> </span><span class="nn">django_spec_agents.child_sessions.drain_inbound</span><span class="w"> </span><span class="kn">import</span> <span class="n">DrainInbound</span>
+</span><span id="__span-4-2"><a id="__codelineno-4-2" name="__codelineno-4-2" href="#__codelineno-4-2"></a>
+</span><span id="__span-4-3"><a id="__codelineno-4-3" name="__codelineno-4-3" href="#__codelineno-4-3"></a><span class="n">drain</span> <span class="o">=</span> <span class="n">DrainInbound</span><span class="p">(</span><span class="n">inbound_queue</span><span class="p">,</span> <span class="s2">"support"</span><span class="p">)</span>  <span class="c1"># the mount's agent id, its thread scope</span>
 </span></code></pre></div>
 <p><code>lease</code> (a keyword, five minutes by default) is how long the run's claim on the thread's
 inbox lasts without a model request to renew it.</p>
@@ -2157,16 +2290,19 @@ fields, so a client can show them without reading the frame:</p>
 0.28.0 has no <code>body</code> on a report and no <code>questionId</code> on a question. <code>body</code> is the child's
 own text, so a client shows it as data, never as markup. With <code>user_joined</code>, a report's
 <code>body</code> ends with the same joined line the frame does.</p>
-<div class="language-python highlight"><pre><span></span><code><span id="__span-4-1"><a id="__codelineno-4-1" name="__codelineno-4-1" href="#__codelineno-4-1"></a><span class="kn">from</span><span class="w"> </span><span class="nn">django_spec_agents.child_sessions.types.message_origin</span><span class="w"> </span><span class="kn">import</span> <span class="n">MessageOrigin</span>
-</span><span id="__span-4-2"><a id="__codelineno-4-2" name="__codelineno-4-2" href="#__codelineno-4-2"></a><span class="kn">from</span><span class="w"> </span><span class="nn">django_spec_agents.child_sessions.types.message_origin_key</span><span class="w"> </span><span class="kn">import</span> <span class="n">MESSAGE_ORIGIN_KEY</span>
-</span><span id="__span-4-3"><a id="__codelineno-4-3" name="__codelineno-4-3" href="#__codelineno-4-3"></a><span class="kn">from</span><span class="w"> </span><span class="nn">django_spec_agents.child_sessions.types.message_task_key</span><span class="w"> </span><span class="kn">import</span> <span class="n">MESSAGE_TASK_KEY</span>
+<div class="language-python highlight"><pre><span></span><code><span id="__span-5-1"><a id="__codelineno-5-1" name="__codelineno-5-1" href="#__codelineno-5-1"></a><span class="kn">from</span><span class="w"> </span><span class="nn">django_spec_agents.child_sessions.types.message_origin</span><span class="w"> </span><span class="kn">import</span> <span class="n">MessageOrigin</span>
+</span><span id="__span-5-2"><a id="__codelineno-5-2" name="__codelineno-5-2" href="#__codelineno-5-2"></a><span class="kn">from</span><span class="w"> </span><span class="nn">django_spec_agents.child_sessions.types.message_origin_key</span><span class="w"> </span><span class="kn">import</span> <span class="n">MESSAGE_ORIGIN_KEY</span>
+</span><span id="__span-5-3"><a id="__codelineno-5-3" name="__codelineno-5-3" href="#__codelineno-5-3"></a><span class="kn">from</span><span class="w"> </span><span class="nn">django_spec_agents.child_sessions.types.message_task_key</span><span class="w"> </span><span class="kn">import</span> <span class="n">MESSAGE_TASK_KEY</span>
 </span></code></pre></div>
 <p>An answer, steering and a user's own prompt carry no mark, and the model is never sent one.</p>
 <p>A runner opts in to the wake line's mark by setting <code>accepts_prompt_metadata = True</code> (the
 <a href="../reference/persistence/#promptmetadatarunner"><code>PromptMetadataRunner</code></a> protocol), once its
 <code>start</code> and <code>run_to_first_stop</code> take <code>prompt_metadata</code>. A runner that has not opted in is
-woken as before, without the keyword, and its wake line is stored unmarked. A runner that
-hands <code>wake_thread</code> a wrapper of itself sets the attribute on the wrapper.</p>
+woken as before, without the keyword, and its wake line is stored unmarked. <code>wake_thread</code>
+reads the attribute from the object it is given, so a wrapper that forwards attribute reads to
+its runner, such as the late-bound proxy
+<a href="#building-the-server-the-runner-the-queue-and-the-toolset">above</a>, passes the opt-in on; a
+wrapper that does not forward them sets it on itself.</p>
 <p>A runner keeps <code>prompt_metadata</code> as the metadata of the user message it stores for the
 prompt. Only a wake of an idle thread passes it, and a queued start carries it across in
 <code>HeadlessFiring.prompt_metadata</code>, which <code>run_headless</code> passes on when set.</p>
@@ -2177,17 +2313,17 @@ a transport reads the metadata off the event and adds it to what it sends and st
 <h2 id="waking-a-thread">Waking a thread<a class="headerlink" href="#waking-a-thread" title="Permanent link">&para;</a></h2>
 <p>A message for a thread with no run would wait until someone opened it.
 <code>wake_thread</code> starts that run:</p>
-<div class="language-python highlight"><pre><span></span><code><span id="__span-5-1"><a id="__codelineno-5-1" name="__codelineno-5-1" href="#__codelineno-5-1"></a><span class="kn">from</span><span class="w"> </span><span class="nn">django_spec_agents.child_sessions.wake_thread</span><span class="w"> </span><span class="kn">import</span> <span class="n">wake_thread</span>
-</span><span id="__span-5-2"><a id="__codelineno-5-2" name="__codelineno-5-2" href="#__codelineno-5-2"></a>
-</span><span id="__span-5-3"><a id="__codelineno-5-3" name="__codelineno-5-3" href="#__codelineno-5-3"></a><span class="n">started</span> <span class="o">=</span> <span class="k">await</span> <span class="n">wake_thread</span><span class="p">(</span>
-</span><span id="__span-5-4"><a id="__codelineno-5-4" name="__codelineno-5-4" href="#__codelineno-5-4"></a>    <span class="n">parent_thread</span><span class="p">,</span>  <span class="c1"># a ThreadRef: the thread id and its mount's agent id</span>
-</span><span id="__span-5-5"><a id="__codelineno-5-5" name="__codelineno-5-5" href="#__codelineno-5-5"></a>    <span class="n">request</span><span class="o">=</span><span class="n">request</span><span class="p">,</span>  <span class="c1"># the owner's request; the run is started as request.user</span>
-</span><span id="__span-5-6"><a id="__codelineno-5-6" name="__codelineno-5-6" href="#__codelineno-5-6"></a>    <span class="n">runner</span><span class="o">=</span><span class="n">headless_runner</span><span class="p">,</span>
-</span><span id="__span-5-7"><a id="__codelineno-5-7" name="__codelineno-5-7" href="#__codelineno-5-7"></a>    <span class="n">runs</span><span class="o">=</span><span class="n">run_store</span><span class="p">,</span>
-</span><span id="__span-5-8"><a id="__codelineno-5-8" name="__codelineno-5-8" href="#__codelineno-5-8"></a>    <span class="n">queue</span><span class="o">=</span><span class="n">inbound_queue</span><span class="p">,</span>
-</span><span id="__span-5-9"><a id="__codelineno-5-9" name="__codelineno-5-9" href="#__codelineno-5-9"></a>    <span class="n">timeout</span><span class="o">=</span><span class="mf">300.0</span><span class="p">,</span>
-</span><span id="__span-5-10"><a id="__codelineno-5-10" name="__codelineno-5-10" href="#__codelineno-5-10"></a>    <span class="n">conversations</span><span class="o">=</span><span class="n">conversation_store</span><span class="p">,</span>  <span class="c1"># optional: the store the thread's mount reads</span>
-</span><span id="__span-5-11"><a id="__codelineno-5-11" name="__codelineno-5-11" href="#__codelineno-5-11"></a><span class="p">)</span>
+<div class="language-python highlight"><pre><span></span><code><span id="__span-6-1"><a id="__codelineno-6-1" name="__codelineno-6-1" href="#__codelineno-6-1"></a><span class="kn">from</span><span class="w"> </span><span class="nn">django_spec_agents.child_sessions.wake_thread</span><span class="w"> </span><span class="kn">import</span> <span class="n">wake_thread</span>
+</span><span id="__span-6-2"><a id="__codelineno-6-2" name="__codelineno-6-2" href="#__codelineno-6-2"></a>
+</span><span id="__span-6-3"><a id="__codelineno-6-3" name="__codelineno-6-3" href="#__codelineno-6-3"></a><span class="n">started</span> <span class="o">=</span> <span class="k">await</span> <span class="n">wake_thread</span><span class="p">(</span>
+</span><span id="__span-6-4"><a id="__codelineno-6-4" name="__codelineno-6-4" href="#__codelineno-6-4"></a>    <span class="n">parent_thread</span><span class="p">,</span>  <span class="c1"># a ThreadRef: the thread id and its mount's agent id</span>
+</span><span id="__span-6-5"><a id="__codelineno-6-5" name="__codelineno-6-5" href="#__codelineno-6-5"></a>    <span class="n">request</span><span class="o">=</span><span class="n">request</span><span class="p">,</span>  <span class="c1"># the owner's request; the run is started as request.user</span>
+</span><span id="__span-6-6"><a id="__codelineno-6-6" name="__codelineno-6-6" href="#__codelineno-6-6"></a>    <span class="n">runner</span><span class="o">=</span><span class="n">headless_runner</span><span class="p">,</span>
+</span><span id="__span-6-7"><a id="__codelineno-6-7" name="__codelineno-6-7" href="#__codelineno-6-7"></a>    <span class="n">runs</span><span class="o">=</span><span class="n">run_store</span><span class="p">,</span>
+</span><span id="__span-6-8"><a id="__codelineno-6-8" name="__codelineno-6-8" href="#__codelineno-6-8"></a>    <span class="n">queue</span><span class="o">=</span><span class="n">inbound_queue</span><span class="p">,</span>
+</span><span id="__span-6-9"><a id="__codelineno-6-9" name="__codelineno-6-9" href="#__codelineno-6-9"></a>    <span class="n">timeout</span><span class="o">=</span><span class="mf">300.0</span><span class="p">,</span>
+</span><span id="__span-6-10"><a id="__codelineno-6-10" name="__codelineno-6-10" href="#__codelineno-6-10"></a>    <span class="n">conversations</span><span class="o">=</span><span class="n">conversation_store</span><span class="p">,</span>  <span class="c1"># optional: the store the thread's mount reads</span>
+</span><span id="__span-6-11"><a id="__codelineno-6-11" name="__codelineno-6-11" href="#__codelineno-6-11"></a><span class="p">)</span>
 </span></code></pre></div>
 <p>Call it after enqueueing for a thread. What it does depends on where the thread's runs
 stand in the <code>RunStore</code>:</p>
@@ -2275,15 +2411,15 @@ prompt and the message delivered beside it by <code>DrainInbound</code>, and <co
 a child parked on <code>ask_parent</code> with the answer. A message that lands on a running thread
 after its run's last read is not woken by the enqueue, since the thread still reads as
 running; the runner's wake after <code>RunStore.finish</code> starts the next run for it.</p>
-<div class="language-python highlight"><pre><span></span><code><span id="__span-6-1"><a id="__codelineno-6-1" name="__codelineno-6-1" href="#__codelineno-6-1"></a><span class="kn">from</span><span class="w"> </span><span class="nn">django_spec_agents</span><span class="w"> </span><span class="kn">import</span> <span class="n">WakingInboundQueue</span>
-</span><span id="__span-6-2"><a id="__codelineno-6-2" name="__codelineno-6-2" href="#__codelineno-6-2"></a>
-</span><span id="__span-6-3"><a id="__codelineno-6-3" name="__codelineno-6-3" href="#__codelineno-6-3"></a><span class="n">queue</span> <span class="o">=</span> <span class="n">WakingInboundQueue</span><span class="p">(</span>
-</span><span id="__span-6-4"><a id="__codelineno-6-4" name="__codelineno-6-4" href="#__codelineno-6-4"></a>    <span class="n">DefaultInboundQueue</span><span class="p">(),</span>
-</span><span id="__span-6-5"><a id="__codelineno-6-5" name="__codelineno-6-5" href="#__codelineno-6-5"></a>    <span class="n">headless_runner</span><span class="p">,</span>
-</span><span id="__span-6-6"><a id="__codelineno-6-6" name="__codelineno-6-6" href="#__codelineno-6-6"></a>    <span class="n">run_store</span><span class="p">,</span>
-</span><span id="__span-6-7"><a id="__codelineno-6-7" name="__codelineno-6-7" href="#__codelineno-6-7"></a>    <span class="mf">300.0</span><span class="p">,</span>  <span class="c1"># each woken run's timeout</span>
-</span><span id="__span-6-8"><a id="__codelineno-6-8" name="__codelineno-6-8" href="#__codelineno-6-8"></a>    <span class="n">conversations</span><span class="o">=</span><span class="p">{</span><span class="s2">"research"</span><span class="p">:</span> <span class="n">research_store</span><span class="p">},</span>  <span class="c1"># agent id to the store its mount reads</span>
-</span><span id="__span-6-9"><a id="__codelineno-6-9" name="__codelineno-6-9" href="#__codelineno-6-9"></a><span class="p">)</span>
+<div class="language-python highlight"><pre><span></span><code><span id="__span-7-1"><a id="__codelineno-7-1" name="__codelineno-7-1" href="#__codelineno-7-1"></a><span class="kn">from</span><span class="w"> </span><span class="nn">django_spec_agents</span><span class="w"> </span><span class="kn">import</span> <span class="n">WakingInboundQueue</span>
+</span><span id="__span-7-2"><a id="__codelineno-7-2" name="__codelineno-7-2" href="#__codelineno-7-2"></a>
+</span><span id="__span-7-3"><a id="__codelineno-7-3" name="__codelineno-7-3" href="#__codelineno-7-3"></a><span class="n">queue</span> <span class="o">=</span> <span class="n">WakingInboundQueue</span><span class="p">(</span>
+</span><span id="__span-7-4"><a id="__codelineno-7-4" name="__codelineno-7-4" href="#__codelineno-7-4"></a>    <span class="n">DefaultInboundQueue</span><span class="p">(),</span>
+</span><span id="__span-7-5"><a id="__codelineno-7-5" name="__codelineno-7-5" href="#__codelineno-7-5"></a>    <span class="n">headless_runner</span><span class="p">,</span>
+</span><span id="__span-7-6"><a id="__codelineno-7-6" name="__codelineno-7-6" href="#__codelineno-7-6"></a>    <span class="n">run_store</span><span class="p">,</span>
+</span><span id="__span-7-7"><a id="__codelineno-7-7" name="__codelineno-7-7" href="#__codelineno-7-7"></a>    <span class="mf">300.0</span><span class="p">,</span>  <span class="c1"># each woken run's timeout</span>
+</span><span id="__span-7-8"><a id="__codelineno-7-8" name="__codelineno-7-8" href="#__codelineno-7-8"></a>    <span class="n">conversations</span><span class="o">=</span><span class="p">{</span><span class="s2">"research"</span><span class="p">:</span> <span class="n">research_store</span><span class="p">},</span>  <span class="c1"># agent id to the store its mount reads</span>
+</span><span id="__span-7-9"><a id="__codelineno-7-9" name="__codelineno-7-9" href="#__codelineno-7-9"></a><span class="p">)</span>
 </span></code></pre></div>
 <p>A thread whose agent id is not in <code>conversations</code> wakes with no <code>parent</code> or <code>lineage</code>, as
 a root thread does. A wake that fails is logged, and the message stays queued for the

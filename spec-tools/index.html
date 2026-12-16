@@ -1450,6 +1450,17 @@
 </li>
       
         <li class="md-nav__item">
+  <a href="#raising-the-kernel" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Raising the kernel
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
   <a href="#next-steps" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -1531,6 +1542,14 @@ surface. <code>SpecToolset</code> is for the
 case where you want the specs as tools <strong>without</strong> any MCP layer: the <code>[specs]</code>
 extra installs it on <code>django-service-specs</code> and <code>pydantic-ai-slim</code> alone, and
 the toolset imports nothing from Django REST Framework.</p>
+<h2 id="raising-the-kernel">Raising the kernel<a class="headerlink" href="#raising-the-kernel" title="Permanent link">&para;</a></h2>
+<ul>
+<li><strong>0.39.0 sends a choice's stored value.</strong> A tool's result carries <code>2</code>, not <code>Closed</code>, and the
+  label is in the tool's output schema, which a toolset does not send unless
+  <code>include_return_schemas()</code> asks for it. A project whose model answers a person with a stored
+  value, or whose own code read the label out of a result, is on
+  <a href="quickstart/#a-choices-label">a choice's label</a>.</li>
+</ul>
 <h2 id="next-steps">Next steps<a class="headerlink" href="#next-steps" title="Permanent link">&para;</a></h2>
 <ul>
 <li><a href="quickstart/">Quickstart</a> — wire a toolset to an agent.</li>

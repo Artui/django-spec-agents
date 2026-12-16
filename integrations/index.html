@@ -1871,6 +1871,9 @@ argument out is a <code>ModelRetry</code> naming it, <code>Missing required argu
 so the model supplies it on the next turn rather than the run ending on the
 selector's <code>TypeError</code>. The <code>[specs]</code> route does both, and
 the <code>[mcp]</code> route asks for the same arguments and retries the same omission.
+That includes a spec's <a href="../spec-tools/quickstart/#a-scope-the-spec-reads-from-its-view">context arguments</a>
+and <a href="../spec-tools/quickstart/#raw-values-to-compute-from"><code>raw_values</code></a>. Only <code>[specs]</code> adds the line
+that tells the model when to ask for raw values.
 The extra is floored where a parameter a <code>kwargs=</code> provider
 declines, and the model left out, is retried the same way rather than reaching
 the selector, and where a selector parameter the toolset takes out of every

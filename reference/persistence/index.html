@@ -5356,7 +5356,7 @@ the same way.</p>
 <p>Returned by <code>ConversationStore.list</code>, and carrying <strong>no message bodies</strong>,
 which is what keeps a thread list cheap. <code>title</code> defaults to a truncation
 of the first user message unless a store records a rename, <code>preview</code> is a
-one-line excerpt of the latest message, and <code>updated_at</code> is <code>None</code> in a
+one-line excerpt of the latest user or assistant message, and <code>updated_at</code> is <code>None</code> in a
 store that does not track it. <code>owner_id</code> scopes the conversation to a user
 and is not surfaced on the wire. <code>parent</code> is the thread that started this
 one as a child session, in any scope; <code>None</code> for a thread of its own.
@@ -5708,8 +5708,9 @@ should partition at the query rather than by wrapping.</p>
         <p>A conversation store that can clear a thread's parent link.</p>
 <p>A <a class="autorefs autorefs-internal" title="ConversationStore" href="#django_spec_agents.ConversationStore"><code>ConversationStore</code></a> with one more
 method. Optional: a store written against <code>ConversationStore</code> alone stays
-one, and a transport checks <code>isinstance(store, UnlinkableConversationStore)</code>
-before it calls <code>unlink_parent</code>.
+one, and a transport checks <code>callable(getattr(store, "unlink_parent", None))</code>
+before it calls <code>unlink_parent</code>. It reads the method itself, since a proxy that
+forwards with <code>__getattr__</code> fails <code>isinstance</code> on Python 3.12 and later.
 <a class="autorefs autorefs-internal" title="DefaultConversationStore" href="#django_spec_agents.contrib.store.default_conversation_store.DefaultConversationStore"><code>DefaultConversationStore</code></a>
 is one, and so is a
 <a class="autorefs autorefs-internal" title="ScopedConversationStore" href="#django_spec_agents.ScopedConversationStore"><code>ScopedConversationStore</code></a> over
@@ -6689,9 +6690,11 @@ written.</p>
         <p>A run store that resumes a parked run once and gives a claim back.</p>
 <p>A <a class="autorefs autorefs-internal" title="RunStore" href="#django_spec_agents.RunStore"><code>RunStore</code></a> with two more pieces.</p>
 <p>Optional: a store written against <code>RunStore</code> alone stays one, and a
-transport checks <code>isinstance(store, ResumableRunStore)</code> before it passes
-<code>resumes=</code> or calls <code>release</code>. That check sees method names only, so a
-store that defines <code>release</code> must also take <code>resumes=</code>.
+transport checks <code>callable(getattr(store, "release", None))</code> before it passes
+<code>resumes=</code> or calls <code>release</code>. It reads the method itself, since a proxy that
+forwards with <code>__getattr__</code> fails <code>isinstance</code> on Python 3.12 and later. That
+check sees the method name only, so a store that defines <code>release</code> must also take
+<code>resumes=</code> on <code>claim</code>.
 <a class="autorefs autorefs-internal" title="DefaultRunStore" href="#django_spec_agents.contrib.store.default_run_store.DefaultRunStore"><code>DefaultRunStore</code></a>
 is one.</p>
 
@@ -6812,8 +6815,10 @@ changed, if <code>run_id</code> is not the thread's live holder.</p>
         <p>A run store a reader can wait on, rather than reading the log again and again.</p>
 <p>A <a class="autorefs autorefs-internal" title="RunStore" href="#django_spec_agents.RunStore"><code>RunStore</code></a> with one more method.</p>
 <p>Optional: a store written against <code>RunStore</code> alone stays one, and a
-reader checks <code>isinstance(store, WatchableRunStore)</code> before it calls
-<code>wait</code>, falling back to its own polling of <code>read</code> otherwise.
+reader checks <code>callable(getattr(store, "wait", None))</code> before it calls
+<code>wait</code>, falling back to its own polling of <code>read</code> otherwise. It reads the method
+itself, since a proxy that forwards with <code>__getattr__</code> fails <code>isinstance</code> on
+Python 3.12 and later.
 <a class="autorefs autorefs-internal" title="DefaultRunStore" href="#django_spec_agents.contrib.store.default_run_store.DefaultRunStore"><code>DefaultRunStore</code></a>
 is one.</p>
 
@@ -7607,7 +7612,9 @@ take <code>prompt_metadata</code>. Only then does
       async
   " href="../child-sessions/#django_spec_agents.child_sessions.wake_thread.wake_thread"><code>wake_thread</code></a> pass the wake
 line's mark; a runner without the attribute, or with it <code>False</code>, is woken without the
-keyword. A runner that hands <code>wake_thread</code> a wrapper of itself sets it on the wrapper.</p>
+keyword. <code>wake_thread</code> reads the attribute itself rather than testing this protocol, so a
+wrapper that forwards attribute reads to its runner, such as a late-bound proxy, needs
+nothing of its own.</p>
 
 
 
@@ -8469,8 +8476,10 @@ opens, renames and deletes only its own threads, and a child thread's
   " href="#django_spec_agents.persistence.types.thread_ref.ThreadRef"><code>ThreadRef</code></a> carries it. <code>None</code>, the default, is
 the unscoped partition every thread saved before <code>scope</code> existed belongs to, so
 giving an existing mount a scope hides its earlier threads from it. A title is derived
-from the first user message at first save and then left alone except by a
-rename; the preview re-derives on every save.</p>
+from the first user message, at the first save that has one, and then left alone
+except by a rename; the preview re-derives on every save. Until then the title is the
+placeholder <code>New conversation</code>, so a thread renamed to exactly that is titled from
+its first message again at its next save.</p>
 <p>Each message is a <code>StoredMessage</code> row. A save is still handed the whole transcript,
 and writes only from the first message that differs from the stored one, so appending
 to a long thread costs the messages appended. Two saves of one thread run one after

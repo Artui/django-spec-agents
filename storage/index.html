@@ -600,6 +600,17 @@
       <ul class="md-nav__list">
         
           <li class="md-nav__item">
+  <a href="#the-title-and-the-preview" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        The title and the preview
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
   <a href="#upgrading-to-046" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -1937,6 +1948,17 @@
       <ul class="md-nav__list">
         
           <li class="md-nav__item">
+  <a href="#the-title-and-the-preview" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        The title and the preview
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
   <a href="#upgrading-to-046" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -2510,6 +2532,22 @@ digests and writes from the first message that differs, so a run that appends to
 <p>Change a thread through <code>save</code>, not by editing a row: a <code>body</code> changed without its <code>digest</code>
 looks unchanged to the next save, which then keeps your edit or writes over it depending on
 what else moved.</p>
+<h4 id="the-title-and-the-preview">The title and the preview<a class="headerlink" href="#the-title-and-the-preview" title="Permanent link">&para;</a></h4>
+<p><code>DefaultConversationStore</code> derives both, and stores them so a thread list reads no message.</p>
+<ul>
+<li><strong>The title</strong> comes from the first user message, cut to 60 characters, and is then kept. A
+  message that is one command and nothing else is put in words: <code>/weekly-recap</code> gives
+  <code>Weekly recap</code>. A thread saved before it has a message, as a child's or a routine's thread
+  is, is called <code>New conversation</code> until a save brings one. A thread still called that from
+  an earlier version is titled at its next save.</li>
+<li><strong>A rename</strong> is kept through every later save, with one exception: a thread renamed to
+  exactly <code>New conversation</code> looks like one without a title, so its next save titles it from
+  its first message.</li>
+<li><strong>The preview</strong> is the latest text the user or the assistant wrote, cut to 120 characters.
+  A tool's result is never a preview.</li>
+</ul>
+<p><code>DjangoSessionConversationStore</code> follows the same rules when it lists, and keeps a rename to
+<code>New conversation</code> too.</p>
 <h4 id="upgrading-to-046">Upgrading to 0.46<a class="headerlink" href="#upgrading-to-046" title="Permanent link">&para;</a></h4>
 <p>Before 0.46 the transcript was one JSON column, <code>StoredConversation.messages</code>. Three
 migrations replace it: <code>0012</code> creates the rows, <code>0013</code> copies every thread and <code>0014</code> drops
@@ -2919,9 +2957,11 @@ overwrites the run that replaced it.</p>
 <p><strong>Resuming a park, and giving a claim back.</strong> <code>DefaultRunStore</code> is also a
 <code>ResumableRunStore</code>, a sub-protocol of <code>RunStore</code> with two more pieces. A store
 written against <code>RunStore</code> alone stays one, so a transport checks
-<code>isinstance(store, ResumableRunStore)</code> before it uses either. That check sees
-method names only, so a store of your own that defines <code>release</code> must also take
-<code>resumes=</code> on <code>claim</code>:</p>
+<code>callable(getattr(store, "release", None))</code> before it uses either. It reads the
+method itself, not <code>isinstance</code>, which a proxy that forwards with <code>__getattr__</code>
+fails on Python 3.12 and later. That check sees the method name only, and every
+<code>RunStore</code> has <code>claim</code>, so a store of your own that defines <code>release</code> must also
+take <code>resumes=</code> on <code>claim</code>:</p>
 <ul>
 <li><code>claim(..., resumes=parked_run_id)</code> wins only while the thread is <code>waiting</code>
   with that run as its <code>last_run_id</code>, and the condition is part of the claim's
@@ -3020,8 +3060,9 @@ browser does, asks the store to tell it when there is more rather than
 re-reading the log on a timer. That is <code>wait(run_id, after=n, timeout=...,
 request=...)</code> on the optional <code>WatchableRunStore</code>, a sub-protocol of <code>RunStore</code>
 in the shape of <code>ResumableRunStore</code>: a store written against <code>RunStore</code> alone
-stays one, and a reader checks <code>isinstance(store, WatchableRunStore)</code> before it
-calls <code>wait</code>, polling <code>read</code> itself otherwise. <code>wait</code> answers <code>True</code> once the
+stays one, and a reader checks <code>callable(getattr(store, "wait", None))</code> before it
+calls <code>wait</code>, polling <code>read</code> itself otherwise. It reads the method itself because a
+proxy that forwards with <code>__getattr__</code> fails <code>isinstance</code> on Python 3.12 and later. <code>wait</code> answers <code>True</code> once the
 log has an entry numbered above <code>n</code> or the run has ended, and at once if either
 already holds or the run has no log; <code>False</code> when the timeout passes. A run
 whose owner died without finishing never ends this way, so a reader bounds each
@@ -3119,7 +3160,8 @@ satisfies <code>ConversationStore</code>; its threads read back with no parent.<
 <p>Clearing the link is a method of its own, <code>unlink_parent(thread_id, *, request)</code>, on the
 optional <a href="../reference/persistence/#unlinkableconversationstore"><code>UnlinkableConversationStore</code></a>
 protocol, so a store without it still satisfies <code>ConversationStore</code>; a caller checks
-<code>isinstance(store, UnlinkableConversationStore)</code> first. <code>DefaultConversationStore</code> has
+<code>callable(getattr(store, "unlink_parent", None))</code> first, since a proxy that forwards
+with <code>__getattr__</code> fails <code>isinstance</code> on Python 3.12 and later. <code>DefaultConversationStore</code> has
 it: it writes NULL to the thread's two parent columns and its lineage, owner-scoped, and
 leaves the thread's place in the list alone. <code>ScopedConversationStore</code> offers it only over
 a store that has it, and <code>ModelConversationStore</code> only to a subclass that defines the

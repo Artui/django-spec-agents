@@ -2074,7 +2074,8 @@ default: an undescribed spec warns and reaches the model with none.</p>
 
         <p>Return the <code>name -&gt; spec</code> mapping, whether given one or a registry.</p>
 <p>A <a class="autorefs autorefs-internal" title="SpecSource" href="#django_spec_agents.integrations.types.spec_source.SpecSource"><code>SpecSource</code></a>
-is recognised structurally, by having a <code>specs()</code> method.</p>
+is recognised structurally, by having a callable <code>specs</code> attribute. The attribute is read
+itself, since a <code>__getattr__</code> proxy fails <code>isinstance</code> against a protocol.</p>
 <p>Public because a transport needs the same normalisation <em>before</em>
 <a class="autorefs autorefs-internal" title="build_spec_capability" href="#django_spec_agents.integrations.build_spec_capability.build_spec_capability"><code>build_spec_capability</code></a>
 runs, when it reserves each tool name for collision detection: iterating a
