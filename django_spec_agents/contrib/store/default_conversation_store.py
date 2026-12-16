@@ -28,7 +28,7 @@ from django_spec_agents.persistence.types.conversation_meta import (
     ConversationMetaList,
 )
 from django_spec_agents.persistence.types.thread_ref import ThreadRef
-from django_spec_agents.persistence.utils import derive_preview, derive_title
+from django_spec_agents.persistence.utils import DEFAULT_TITLE, derive_preview, derive_title
 
 
 class DefaultConversationStore(ModelConversationStore):
@@ -46,8 +46,10 @@ class DefaultConversationStore(ModelConversationStore):
     [`ThreadRef`][django_spec_agents.ThreadRef] carries it. ``None``, the default, is
     the unscoped partition every thread saved before ``scope`` existed belongs to, so
     giving an existing mount a scope hides its earlier threads from it. A title is derived
-    from the first user message at first save and then left alone except by a
-    rename; the preview re-derives on every save.
+    from the first user message, at the first save that has one, and then left alone
+    except by a rename; the preview re-derives on every save. Until then the title is the
+    placeholder ``New conversation``, so a thread renamed to exactly that is titled from
+    its first message again at its next save.
 
     Each message is a ``StoredMessage`` row. A save is still handed the whole transcript,
     and writes only from the first message that differs from the stored one, so appending
@@ -110,6 +112,7 @@ class DefaultConversationStore(ModelConversationStore):
             defaults["lineage"] = conversation.lineage.to_json()
         if conversation.routine_id is not None:
             defaults["routine_id"] = conversation.routine_id
+        title = derive_title(messages)
         rows = self._thread_rows(conversation.thread_id, owner_id)
         with transaction.atomic(using=router.db_for_write(StoredConversation)):
             # A write comes first: it takes the row's lock, and SQLite waits only for a first one.
@@ -118,10 +121,12 @@ class DefaultConversationStore(ModelConversationStore):
                 owner_id=owner_id or "",
                 scope=self._scope,
                 thread_id=conversation.thread_id,
-                defaults={**defaults, "title": derive_title(messages)},
+                defaults={**defaults, "title": title},
             )
             if not (written or created):
                 rows.update(**defaults, updated_at=timezone.now())
+            if _gains_title(row, title):
+                rows.filter(title=DEFAULT_TITLE).update(title=title)
             _write_messages(row, messages)
             reconcile_conversation_attachments(row, messages)
 
@@ -187,6 +192,11 @@ class DefaultConversationStore(ModelConversationStore):
         return StoredConversation.objects.filter(
             owner_id=owner_id or "", scope=self._scope, thread_id=thread_id
         )
+
+
+def _gains_title(row: StoredConversation, title: str) -> bool:
+    """Both halves: test_only_the_save_that_brings_a_title_runs_a_query_for_it."""
+    return row.title == DEFAULT_TITLE and title != DEFAULT_TITLE
 
 
 def _message_rows(conversation: StoredConversation) -> QuerySet[StoredMessage]:

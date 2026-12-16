@@ -1,5 +1,8 @@
 from __future__ import annotations
 
+from typing import Any
+
+import pytest
 from django.contrib.sessions.backends.signed_cookies import SessionStore
 from django.http import HttpRequest
 from django.test import RequestFactory
@@ -8,6 +11,8 @@ from django_spec_agents.persistence.django_session_conversation_store import (
     DjangoSessionConversationStore,
 )
 from django_spec_agents.persistence.types.conversation import Conversation
+
+_ASKED = {"id": "u1", "role": "user", "content": "book a flight"}
 
 
 def _request() -> HttpRequest:
@@ -109,6 +114,31 @@ async def test_rename_overrides_the_derived_title() -> None:
     await store.rename("t1", "Trip planning", request=request)
     (meta,) = await store.list(request=request)
     assert meta.title == "Trip planning"
+
+
+@pytest.mark.parametrize("title", ["Trip planning", "New conversation"])
+@pytest.mark.parametrize("before", [[], [_ASKED]], ids=["before a message", "after one"])
+async def test_a_rename_is_kept_through_later_saves(title: str, before: list[Any]) -> None:
+    store = DjangoSessionConversationStore()
+    request = _request()
+    await store.save(Conversation(thread_id="t1", messages=before), request=request)
+    await store.rename("t1", title, request=request)
+
+    await store.save(Conversation(thread_id="t1", messages=[_ASKED]), request=request)
+
+    (meta,) = await store.list(request=request)
+    assert meta.title == title
+
+
+async def test_a_thread_saved_before_its_first_message_is_titled_by_it() -> None:
+    store = DjangoSessionConversationStore()
+    request = _request()
+    await store.save(Conversation(thread_id="t1"), request=request)
+
+    await store.save(Conversation(thread_id="t1", messages=[_ASKED]), request=request)
+
+    (meta,) = await store.list(request=request)
+    assert meta.title == "book a flight"
 
 
 async def test_rename_missing_thread_is_a_noop() -> None:

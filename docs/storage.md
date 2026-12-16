@@ -240,6 +240,24 @@ Change a thread through `save`, not by editing a row: a `body` changed without i
 looks unchanged to the next save, which then keeps your edit or writes over it depending on
 what else moved.
 
+#### The title and the preview
+
+`DefaultConversationStore` derives both, and stores them so a thread list reads no message.
+
+- **The title** comes from the first user message, cut to 60 characters, and is then kept. A
+  message that is one command and nothing else is put in words: `/weekly-recap` gives
+  `Weekly recap`. A thread saved before it has a message, as a child's or a routine's thread
+  is, is called `New conversation` until a save brings one. A thread still called that from
+  an earlier version is titled at its next save.
+- **A rename** is kept through every later save, with one exception: a thread renamed to
+  exactly `New conversation` looks like one without a title, so its next save titles it from
+  its first message.
+- **The preview** is the latest text the user or the assistant wrote, cut to 120 characters.
+  A tool's result is never a preview.
+
+`DjangoSessionConversationStore` follows the same rules when it lists, and keeps a rename to
+`New conversation` too.
+
 #### Upgrading to 0.46
 
 Before 0.46 the transcript was one JSON column, `StoredConversation.messages`. Three

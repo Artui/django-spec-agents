@@ -91,6 +91,57 @@ def test_derive_title_truncates_long_text() -> None:
     assert title.endswith("…")
 
 
+@pytest.mark.parametrize(
+    ("text", "title"),
+    [
+        ("/weekly-recap", "Weekly recap"),
+        ("  /weekly-recap\n", "Weekly recap"),
+        ("/list_projects", "List projects"),
+        ("/invoices.retrieve", "Invoices retrieve"),
+        ("/a__weird--name", "A weird name"),
+        ("/recap-", "Recap"),
+        ("/2fa-setup", "2fa setup"),
+        ("/totalPages", "Total pages"),
+        ("/TotalPages", "Total pages"),
+        ("/line2Total", "Line2 total"),
+        ("/listInvoices.retrieve", "List invoices retrieve"),
+        ("/optionA", "Option A"),
+        ("/invoiceID", "Invoice ID"),
+        ("/userIDs", "User IDs"),
+        ("/parseURLPath", "Parse URL path"),
+        ("/HTTPServer", "HTTP server"),
+        ("/OAuth", "OAuth"),
+        ("/URL", "URL"),
+        ("/search", "Search"),
+    ],
+)
+def test_derive_title_puts_a_lone_command_in_words(text: str, title: str) -> None:
+    """The labels agents-web-components' ``prettifyToolName`` gives the same names."""
+    assert derive_title([{"id": "u1", "role": "user", "content": text}]) == title
+
+
+@pytest.mark.parametrize(
+    "text", ["/weekly-recap for March", "see /weekly-recap", "/", "/_x", "/a/b", "/café", "//a"]
+)
+def test_derive_title_keeps_any_other_text_as_written(text: str) -> None:
+    assert derive_title([{"id": "u1", "role": "user", "content": text}]) == text
+
+
+def test_derive_title_measures_a_command_in_words() -> None:
+    """Spacing out the capitals takes the title past the limit the token was under."""
+    title = derive_title([{"id": "u1", "role": "user", "content": "/x" + "aB" * 28}])
+    assert len(title) == 60
+    assert title.endswith("…")
+
+
+@pytest.mark.parametrize("role", ["tool", "system", "developer", "reasoning", "activity", None])
+def test_derive_preview_reads_only_what_the_user_and_the_assistant_said(role: str | None) -> None:
+    other = {"id": "x1", "role": role, "content": '{"items":[{}]}'}
+    said = {"id": "u1", "role": "user", "content": "list my orders"}
+    assert derive_preview([said, other]) == "list my orders"
+    assert derive_preview([other]) == ""
+
+
 def test_derive_preview_uses_latest_text() -> None:
     messages = [
         {"id": "u1", "role": "user", "content": "first"},

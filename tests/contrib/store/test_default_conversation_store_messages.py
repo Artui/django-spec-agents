@@ -43,6 +43,12 @@ def _save(messages: list[Any], **fields: Any) -> list[str]:
     return [query["sql"] for query in queries.captured_queries]
 
 
+def _verbs(ran: list[str]) -> list[str]:
+    """Each statement's verb, the transaction's own left out."""
+    verbs = [sql.split()[0] for sql in ran]
+    return [verb for verb in verbs if verb not in ("BEGIN", "SAVEPOINT", "RELEASE")]
+
+
 def _stored() -> list[Any]:
     fetched = DefaultConversationStore()._fetch("t1", "7")
     assert fetched is not None
@@ -174,6 +180,33 @@ def test_a_save_updates_the_conversation_once() -> None:
         assert touching == verbs
 
 
+def test_only_the_save_that_brings_a_title_runs_a_query_for_it() -> None:
+    _save([])
+
+    untitled, titling, titled = _save([]), _save(_messages("m1")), _save(_messages("m1"))
+
+    assert _verbs(untitled) == _verbs(titled) == ["UPDATE", "SELECT", "SELECT", "SELECT"]
+    assert _verbs(titling) == ["UPDATE", "SELECT", "UPDATE", "SELECT", "INSERT", "SELECT"]
+
+
+def test_a_rename_after_a_save_read_the_title_is_kept(monkeypatch: pytest.MonkeyPatch) -> None:
+    _save([])
+    get_or_create = QuerySet.get_or_create
+
+    def renamed_after(rows: QuerySet[Any], **kwargs: Any) -> Any:
+        monkeypatch.undo()
+        found = get_or_create(rows, **kwargs)
+        DefaultConversationStore()._rename("t1", "Trip planning", "7")
+        return found
+
+    monkeypatch.setattr(QuerySet, "get_or_create", renamed_after)
+
+    _save(_messages("m1"))
+
+    (meta,) = DefaultConversationStore()._list("7", None)
+    assert meta.title == "Trip planning"
+
+
 def test_a_message_that_is_null_or_no_object_round_trips() -> None:
     messages = [None, "text", 7, {"content": "żółć", "n": [1.5, {}]}]
 
@@ -209,6 +242,29 @@ def test_a_first_save_that_loses_the_race_still_leaves_its_own_transcript(
     assert _stored() == _messages("ours")
     (meta,) = DefaultConversationStore()._list("7", None)
     assert (meta.title, meta.preview) == ("body of theirs", "body of ours")
+
+
+@pytest.mark.parametrize(
+    ("renamed", "title"), [(None, "body of ours"), ("Trip planning", "Trip planning")]
+)
+def test_a_first_save_beaten_by_a_link_titles_it_unless_renamed(
+    renamed: str | None, title: str, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    get_or_create = QuerySet.get_or_create
+
+    def beaten(rows: QuerySet[Any], **kwargs: Any) -> Any:
+        monkeypatch.undo()
+        DefaultConversationStore()._store(Conversation("t1", []), "7")
+        if renamed is not None:
+            DefaultConversationStore()._rename("t1", renamed, "7")
+        return get_or_create(rows, **kwargs)
+
+    monkeypatch.setattr(QuerySet, "get_or_create", beaten)
+
+    _save(_messages("ours"))
+
+    (meta,) = DefaultConversationStore()._list("7", None)
+    assert meta.title == title
 
 
 @pytest.fixture
