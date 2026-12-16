@@ -11,11 +11,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - **An agent can name the scope a spec reads from its view.** A spec written for HTTP may read
   `view.kwargs["id"]`, and an agent's call has no such view. A spec's `context_arguments`
-  (the kernel's `ContextArguments`) are now asked of the model as required arguments, and the view
-  they build reaches the spec's checks, providers, selectors and service. Before, they were handed
-  the run's own `view`, usually `None`. One left out comes back as a missing argument, a refusal
-  in `build` answers as the spec's own, and a saved widget builds the context again on each
-  refresh. The toolset refuses, when it is built, a context argument named like a pool seed, a name
+  (the kernel's `ContextArguments`) are now asked of the model as arguments, and the view they
+  build reaches the spec's checks, providers, selectors and service. Before, they were handed
+  the run's own `view`, usually `None`. A required one left out comes back as a missing argument.
+  A row `build` cannot find is told to the model as not found, and a denial it raises ends the run.
+  A saved widget builds the context again on each refresh. The toolset refuses, when it is built, a context argument named like a pool seed, a name
   in that tool's `tool_server_arguments`, or a list tool's `page`, `limit` or `ordering`. A `view`
   returned by a `call_seeds` override still wins over the built one. The quickstart shows
   [the whole pattern](https://artui.github.io/django-spec-agents/spec-tools/quickstart/#a-scope-the-spec-reads-from-its-view).
@@ -43,7 +43,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   its changelog for 0.44.0 and 0.45.0 before you upgrade.
 - **A thread that starts with a command is titled in words.** When the first message is one command
   and nothing else, such as `/weekly-recap`, the title is now `Weekly recap`. A message with more
-  words is kept as written, and threads that already have a title keep it.
+  words is kept as written. `DefaultConversationStore` keeps the titles it has stored.
+  `DjangoSessionConversationStore` works its titles out when it lists, so there an existing thread
+  that starts with a command changes too.
 - **The model that writes a widget's recipe is told how to compute amounts**: put `$number` around
   an amount sent as text, and never cut a number or a date out of formatted text. Such a path stays
   frozen.
@@ -64,7 +66,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   `New conversation`, which looks like a thread without a title.
 - **A thread's preview is never raw tool data.** The preview took the latest message of any kind, so
   a thread ending in a tool call could show `{"items":[{}]}`. It now shows the latest text the user
-  or the assistant wrote.
+  or the assistant wrote. A preview that `DefaultConversationStore` has stored is corrected at the
+  thread's next save.
 - **`DjangoSessionConversationStore` keeps a rename.** The next save of the thread used to drop it
   and bring back the derived title.
 - **A store, skill policy or spec registry behind a `__getattr__` proxy keeps its optional
