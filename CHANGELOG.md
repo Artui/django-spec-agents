@@ -47,6 +47,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   or the assistant wrote.
 - **`DjangoSessionConversationStore` keeps a rename.** The next save of the thread used to drop it
   and bring back the derived title.
+- **A store, skill policy or spec registry behind a `__getattr__` proxy keeps its optional
+  methods.** These had the same fault as the runner above, also with no error.
+  `ScopedConversationStore` did not offer `unlink_parent`. A skill policy's `reserved_names` was
+  not applied and its `scanner` did not run, so a flagged draft was stored. `resolve_spec_mapping`
+  returned the proxy, not its mapping. Each attribute is now read from the object itself. A method
+  that is not callable is treated as missing; a `scanner` without a `scan` method still raises. If
+  your own transport checks `isinstance` against `ResumableRunStore`, `WatchableRunStore` or
+  `UnlinkableConversationStore`, read the method instead, as in
+  `callable(getattr(store, "unlink_parent", None))`.
 
 ### Documentation
 

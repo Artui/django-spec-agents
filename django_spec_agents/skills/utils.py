@@ -17,10 +17,8 @@ from django_spec_agents.skills.types.max_skill_description_length import (
 )
 from django_spec_agents.skills.types.max_skill_name_length import MAX_SKILL_NAME_LENGTH
 from django_spec_agents.skills.types.max_visible_skills import MAX_VISIBLE_SKILLS
-from django_spec_agents.skills.types.reserved_skill_names import ReservedSkillNames
 from django_spec_agents.skills.types.skill_draft import SkillDraft
 from django_spec_agents.skills.types.skill_policy import SkillPolicy
-from django_spec_agents.skills.types.skill_scanning import SkillScanning
 from django_spec_agents.skills.types.skill_t import SkillT
 
 _KEBAB_CASE = re.compile(r"[a-z0-9]+(?:-[a-z0-9]+)*")
@@ -110,7 +108,8 @@ def clean_draft(draft: SkillDraft) -> SkillDraft:
 
 def require_unreserved(policy: SkillPolicy[SkillT], request: HttpRequest, name: str) -> None:
     """Raise `InvalidSkillError` when `policy` reserves `name` through `ReservedSkillNames`."""
-    if isinstance(policy, ReservedSkillNames) and name in policy.reserved_names(request):
+    reserved_names = getattr(policy, "reserved_names", None)
+    if callable(reserved_names) and name in reserved_names(request):
         raise InvalidSkillError(
             f"The skill name {name!r} is taken by a built-in skill; choose another name.",
             field="name",
@@ -121,7 +120,7 @@ def scan_skill(
     policy: SkillPolicy[SkillT], name: str, description: str, body: str
 ) -> tuple[str, str] | None:
     """The first field the policy's `SkillScanning` scanner flags and its summary, or `None`."""
-    scanner = policy.scanner if isinstance(policy, SkillScanning) else None
+    scanner = getattr(policy, "scanner", None)
     if scanner is None:
         return None
     for field, text in (("description", description), ("body", body)):

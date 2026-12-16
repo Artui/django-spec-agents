@@ -13,8 +13,9 @@ class UnlinkableConversationStore(ConversationStore, Protocol):
 
     A [`ConversationStore`][django_spec_agents.ConversationStore] with one more
     method. Optional: a store written against ``ConversationStore`` alone stays
-    one, and a transport checks ``isinstance(store, UnlinkableConversationStore)``
-    before it calls ``unlink_parent``.
+    one, and a transport checks ``callable(getattr(store, "unlink_parent", None))``
+    before it calls ``unlink_parent``. It reads the method itself, since a proxy that
+    forwards with ``__getattr__`` fails ``isinstance`` on Python 3.12 and later.
     [`DefaultConversationStore`][django_spec_agents.contrib.store.default_conversation_store.DefaultConversationStore]
     is one, and so is a
     [`ScopedConversationStore`][django_spec_agents.ScopedConversationStore] over

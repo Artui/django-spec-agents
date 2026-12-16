@@ -1,5 +1,7 @@
 from __future__ import annotations
 
+from typing import Any
+
 import pytest
 from django.test import RequestFactory
 
@@ -291,3 +293,28 @@ async def test_a_scoped_child_loads_unlinked_after_unlinking() -> None:
     loaded = await scoped.load("c", request=request)
     assert loaded is not None
     assert (loaded.thread_id, loaded.parent, loaded.lineage) == ("c", None, None)
+
+
+class _Proxy:
+    def __init__(self, target: Any) -> None:
+        self.target = target
+
+    def __getattr__(self, name: str) -> Any:
+        return getattr(self.target, name)
+
+
+async def test_unlink_is_offered_over_a_proxy_that_forwards_it(request_) -> None:
+    inner = _UnlinkingStore()
+    scoped = ScopedConversationStore(_Proxy(inner), scope="internal")
+
+    await scoped.unlink_parent("t1", request=request_)
+
+    assert inner.unlinked == ["internal:t1"]
+
+
+@pytest.mark.parametrize("value", [None, "unlink"])
+def test_an_unlink_attribute_that_is_not_callable_is_not_offered(value: object) -> None:
+    inner = _MemoryStore()
+    inner.unlink_parent = value  # ty: ignore[unresolved-attribute]
+
+    assert not hasattr(ScopedConversationStore(inner, scope="internal"), "unlink_parent")
