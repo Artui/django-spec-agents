@@ -227,6 +227,66 @@ async def test_a_listing_resolves_no_seed_against_a_context_nobody_built() -> No
     assert await _call(toolset, User(pk=1, is_staff=True), id=4) == {"row": 4}
 
 
+def _in_group_four(**pool: Any) -> bool:
+    return pool["view"].kwargs["id"] == 4
+
+
+def _has_a_view(*, user: Any, **pool: Any) -> bool:
+    return pool.get("view") is not None and pool["view"].kwargs["id"] == 4
+
+
+def _is_staff(*, user: Any) -> bool:
+    return user.is_staff
+
+
+def _conditioned(*conditions: Any, **options: Any) -> ServiceSpec:
+    return ServiceSpec(
+        service=lambda *, view: {"id": view.kwargs["id"]},
+        permissions=allow(),
+        atomic=False,
+        affordances=[
+            Affordance(code=when.__name__, reason=f"{when.__name__}.", when=when)
+            for when in conditions
+        ],
+        **options,
+    )
+
+
+@pytest.mark.parametrize("condition", [_in_group_four, _has_a_view])
+async def test_a_condition_taking_the_whole_pool_is_asked_only_at_the_call(condition: Any) -> None:
+    toolset = _toolset(_conditioned(condition, context_arguments=_asking()))
+    ctx = ctx_for(User(pk=1))
+
+    assert list(await toolset.get_tools(ctx)) == ["widget"]
+    assert condition.__name__ not in (await toolset.get_instructions(ctx) or "")
+    replayed = [
+        await replay_tool_call(
+            [toolset],
+            ReplayCall(toolset.id, "widget", {"id": row}),
+            AgentDeps(user=User(pk=1)),
+            mode=ReplayMode.ACTION,
+            consent=True,
+            audit_logger=NullAuditLogger(),
+        )
+        for row in (4, 5)
+    ]
+    assert replayed[0] == ReplayResult(ReplayStatus.OK, {"id": 4})
+    assert replayed[1].status is not ReplayStatus.OK
+
+
+async def test_a_condition_on_the_user_still_hides_a_tool_beside_one_that_waits() -> None:
+    spec = _conditioned(_in_group_four, _is_staff, context_arguments=_asking())
+    toolset = _toolset(spec)
+
+    assert await toolset.get_tools(ctx_for(User(pk=1))) == {}
+    assert "_is_staff." in (await toolset.get_instructions(ctx_for(User(pk=1))) or "")
+    assert list(await toolset.get_tools(ctx_for(User(pk=1, is_staff=True)))) == ["widget"]
+
+
+async def test_without_context_arguments_such_a_condition_is_still_asked_when_listing() -> None:
+    assert await _toolset(_conditioned(_has_a_view)).get_tools(ctx_for(User(pk=1))) == {}
+
+
 # --- refusals -----------------------------------------------------------------
 
 

@@ -909,8 +909,9 @@ an argument. The run's own `call_context` is not changed.
 - **A `view` that `call_seeds` returns wins over the built one.** Return none for a tool whose
   spec has `context_arguments`.
 - **An [unavailable operation](#an-operation-that-is-unavailable-right-now-is-left-out) is left
-  out of the list only by a condition reading `user` or `progress`.** Any other condition may read
-  the context, which does not exist before the call, so it is asked when the tool is called.
+  out of the list only by a condition reading `user` or `progress`.** Any other condition, one
+  taking `**kwargs` included, may read the context, which does not exist before the call, so it is
+  asked when the tool is called.
 
 ## What a permission check sees
 

@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import asyncio
+import inspect
 import json
 import logging
 import time
@@ -716,9 +717,10 @@ class SpecToolset(AbstractToolset[Any]):
                     if not isinstance(exc, ImproperlyConfigured):
                         exc.add_note(f"SpecToolset tool {name!r}")
                     raise
-        self._conditioned: tuple[str, ...] = tuple(
-            name for name, spec in self._specs.items() if operation_affordances(spec)
-        )
+        listed = {name: _asked_when_listing(spec) for name, spec in self._specs.items()}
+        self._conditioned = {
+            name: spec for name, spec in listed.items() if operation_affordances(spec)
+        }
         self._instructions_without: Callable[[frozenset[str]], str | None] = lru_cache(
             maxsize=_INSTRUCTIONS_MEMO_SIZE
         )(self._derive_instructions_without)
@@ -926,12 +928,12 @@ class SpecToolset(AbstractToolset[Any]):
         """Ask each conditioned spec once, with no seed where one may read an unbuilt context."""
         with _releasing_connections_opened_here():
             unavailable: dict[str, Affordance] = {}
-            for name in self._conditioned:
+            for name, spec in self._conditioned.items():
                 call_context = _call_context(ctx, name)
                 seeds = _with_call_seeds(self._pool_seeds, self.call_seeds(ctx=ctx, tool_name=name))
-                asked = DEFAULT_POOL_SEEDS if _context_parameters(self._specs[name]) else seeds
+                asked = DEFAULT_POOL_SEEDS if _context_parameters(spec) else seeds
                 unmet = unmet_operation_affordance(
-                    self._specs[name],
+                    spec,
                     seeded_pool(user=user, seeds=asked, call_context=call_context),
                     reserved=seeds.reserved,
                     call_context=call_context,
@@ -1550,6 +1552,25 @@ def _context_parameters(spec: Spec) -> tuple[Parameter, ...]:
     """What ``spec``'s ``context_arguments`` ask of the model: nothing, where it has none."""
     declared = kernel_spec(spec).context_arguments
     return () if declared is None else tuple(declared.parameters)
+
+
+def _asked_when_listing(spec: Spec) -> Spec:
+    """``spec`` without the ``**kwargs`` conditions that may read a context no call has built."""
+    compiled = kernel_spec(spec)
+    if not isinstance(compiled, KernelServiceSpec) or not _context_parameters(compiled):
+        return spec
+    asked = [
+        affordance
+        for affordance in operation_affordances(compiled)
+        if not _takes_any_name(affordance.when)
+    ]
+    return replace(compiled, affordances=asked)
+
+
+def _takes_any_name(condition: Any) -> bool:
+    """Whether ``condition`` takes ``**kwargs``, which the kernel reads as naming nothing."""
+    parameters = inspect.signature(condition).parameters.values()
+    return any(parameter.kind is parameter.VAR_KEYWORD for parameter in parameters)
 
 
 def _validate_context_arguments(
