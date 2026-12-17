@@ -82,8 +82,9 @@ def delete_unreferenced(pks: Iterable[int]) -> AttachmentDeletion:
 
 
 def widget_key(widget: Model) -> str:
-    """The ``app_label.model_name:pk`` a saved widget's file references are recorded under."""
-    return f"{widget._meta.label_lower}:{widget.pk}"
+    """The ``app_label.model_name:pk`` of a widget's concrete model, its files' key."""
+    concrete = cast("type[Model]", widget._meta.concrete_model)
+    return f"{concrete._meta.label_lower}:{widget.pk}"
 
 
 def delete_attachments(attachments: Iterable[StoredAttachment]) -> AttachmentDeletion:

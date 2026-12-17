@@ -1,6 +1,12 @@
 from __future__ import annotations
 
+import pytest
 from django.apps import apps
+from django.contrib.auth import get_user_model
+from django.db.models.signals import post_delete
+
+from django_spec_agents.contrib.store.models import StoredConversation
+from tests.widgets.record.testapp.models import TeamWidget, TeamWidgetProxy
 
 LABEL = "django_spec_agents_store"
 
@@ -59,3 +65,13 @@ def test_the_ten_named_indexes_are_derived_from_the_new_tables() -> None:
     ]
     assert len(names) == 10
     assert all(name.startswith("django_spec_") for name in names), names
+
+
+@pytest.mark.parametrize("model", [TeamWidget, TeamWidgetProxy])
+def test_a_widget_model_and_its_proxy_have_a_delete_receiver(model: type) -> None:
+    assert post_delete.has_listeners(model)
+
+
+@pytest.mark.parametrize("model", [get_user_model(), StoredConversation])
+def test_a_model_that_is_no_widget_has_no_delete_receiver(model: type) -> None:
+    assert not post_delete.has_listeners(model)

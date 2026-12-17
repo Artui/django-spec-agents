@@ -15,10 +15,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   `save_widget`, which made the sharer its saver, moved `saved_at` and raised the version, and a
   plain `save(update_fields=["scope"])` asked the policy nothing. Sharing asks `can_write` of the
   stored row and of the result, and `allows_shared_snapshot` of a snapshot. Taking it back asks
-  `can_write` of the stored shared row alone. Each refusal raises `InvalidWidgetError` with field
-  `scope` and says what it refuses: a frozen path, or a button that would answer `unavailable`
-  once shared, because its fixed value is not in the tool's schema or the sharer's tools cannot
-  reach the tool. The message says that saving the widget again as shared, from the chat, may bind
+  `can_write` of the stored shared row alone. A `can_write` or snapshot refusal raises
+  `WidgetWriteRefusedError`; a frozen path, a `keeps_viewer` that answers no, or a button that
+  would answer `unavailable` once shared, because its fixed value is not in the tool's schema or
+  the sharer's tools cannot reach the tool, raises `InvalidWidgetError` with field `scope` and
+  says what it refuses. The message says that saving the widget again as shared, from the chat, may bind
   the button another way. It is async and takes the sharer's `toolsets` and `deps`, as
   `run_widget_action` does, and calls no tool. The row is locked while it is judged again and
   written, and the last of two requests wins. Asking for the scope the widget already has changes
@@ -32,12 +33,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   `DefaultAttachmentStore.keep_for_widget(widget, attachment_ids, request=request)` records the
   files a saved widget shows, and the store now counts them as references. **A saver must call it
   each time it saves a widget**, in the same transaction, with the ids of every attachment the
-  widget shows (an empty list for none): each call replaces the last. An id is resolved only
+  widget shows (an empty list for none): each call replaces the last of the caller's own
+  files, so a colleague saving a shared widget again leaves its first saver's files. An id is resolved only
   against the caller's own attachments; it returns the ids it recorded. Deleting a conversation,
   and `agent_store_prune_attachments`, keep a file a widget refers to. Deleting the widget, as a
   row or a queryset, or saving it again without the file, deletes the file once its transaction
   commits and nothing else refers to it. The store keeps the reference by the widget's
-  `app_label.model_name:pk`, so it never names the host's widget model, and a host model needs no
+  `app_label.model_name:pk` of its concrete model, so a proxy names the same widget and it never names the host's widget model, and a host model needs no
   migration. The store's own migration `0015_widget_attachment` adds the table. A saver that does
   not call it keeps today's behaviour. See
   [Attachment lifecycle](https://artui.github.io/django-spec-agents/storage/#attachment-lifecycle).

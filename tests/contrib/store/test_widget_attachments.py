@@ -18,9 +18,10 @@ from django_spec_agents.contrib.store.default_conversation_store import DefaultC
 from django_spec_agents.contrib.store.models import StoredAttachment, WidgetAttachment
 from django_spec_agents.persistence.types.conversation import Conversation
 from django_spec_agents.widgets.save_widget import save_widget
+from django_spec_agents.widgets.types.widget_scope import WidgetScope
 from tests.contrib.store.rows import stored_attachment
-from tests.widgets.record.testapp.models import TeamPolicy, TeamWidget
-from tests.widgets.record.utils import request_as, snapshot
+from tests.widgets.record.testapp.models import TeamPolicy, TeamWidget, TeamWidgetProxy
+from tests.widgets.record.utils import live, request_as, snapshot
 
 pytestmark = pytest.mark.django_db
 
@@ -228,3 +229,51 @@ def test_pruning_keeps_an_old_file_only_a_widget_shows(
 
     assert f"{verb} 1 attachment row(s)" in out.getvalue()
     assert _kept(shown)
+
+
+@pytest.mark.parametrize("staff_keeps", [[], ["s1"]], ids=["nothing", "their own file"])
+def test_a_staff_save_of_a_shared_widget_keeps_the_files_its_owner_showed(
+    member: AbstractBaseUser, commits: Callable[..., Any], staff_keeps: list[str]
+) -> None:
+    owner = _owner(member)
+    staff = get_user_model().objects.create_user(username="staff", is_staff=True)
+    theirs = stored_attachment("a1", owner_id=owner)
+    stored_attachment("s1", owner_id=_owner(staff))
+    shared = live("/total", "/note", scope=WidgetScope.SHARED)
+    widget = save_widget(TeamPolicy(), request_as(member), shared)
+    DefaultAttachmentStore().keep_for_widget(widget, ["a1"], request=request_as(member))
+
+    with commits():
+        again = save_widget(TeamPolicy(), request_as(staff), shared, widget)
+        DefaultAttachmentStore().keep_for_widget(again, staff_keeps, request=request_as(staff))
+
+    assert _kept(theirs)
+    assert WidgetAttachment.objects.filter(attachment=theirs).exists()
+
+
+@pytest.mark.parametrize(
+    ("keep_with", "delete_with"),
+    [
+        pytest.param(TeamWidget, TeamWidgetProxy, id="kept as the model, deleted as the proxy"),
+        pytest.param(TeamWidgetProxy, TeamWidgetProxy, id="kept and deleted as the proxy"),
+        pytest.param(TeamWidgetProxy, TeamWidget, id="kept as the proxy, deleted as the model"),
+    ],
+)
+def test_a_proxy_and_its_model_name_one_widget_for_its_files(
+    member: AbstractBaseUser,
+    commits: Callable[..., Any],
+    keep_with: type[TeamWidget],
+    delete_with: type[TeamWidget],
+) -> None:
+    owner = _owner(member)
+    row = stored_attachment("a1", owner_id=owner)
+    widget = save_widget(TeamPolicy(), request_as(member), snapshot())
+    DefaultAttachmentStore().keep_for_widget(
+        keep_with.objects.get(pk=widget.pk), ["a1"], request=request_as(member)
+    )
+
+    with commits():
+        delete_with.objects.get(pk=widget.pk).delete()
+
+    assert not _kept(row)
+    assert not WidgetAttachment.objects.exists()

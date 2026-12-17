@@ -122,7 +122,7 @@ class DefaultAttachmentStore(ModelAttachmentStore):
     def _keep_for_widget(
         self, widget: AbstractWidget, attachment_ids: Iterable[str], owner_id: str | None
     ) -> list[str]:
-        """Replace ``widget``'s references with the owner's rows; one dropped goes on commit."""
+        """Replace the caller's own references to ``widget``; a file dropped goes on commit."""
         if widget.pk is None:
             raise ValueError("Save the widget before recording the files it shows.")
         key = widget_key(widget)
@@ -134,7 +134,8 @@ class DefaultAttachmentStore(ModelAttachmentStore):
                 .filter(owner_id=owner_id or "", attachment_id__in=wanted)
                 .order_by("pk")
             )
-            stale = WidgetAttachment.objects.filter(widget_key=key).exclude(attachment__in=rows)
+            held = WidgetAttachment.objects.filter(widget_key=key)
+            stale = held.filter(attachment__owner_id=owner_id or "").exclude(attachment__in=rows)
             dropped = list(stale.values_list("attachment_id", flat=True))
             stale.delete()
             WidgetAttachment.objects.bulk_create(
