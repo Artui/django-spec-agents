@@ -1,12 +1,13 @@
 from __future__ import annotations
 
 import logging
-from collections.abc import Collection
+from collections.abc import Callable, Collection
 from functools import cache
 from importlib.resources import files
 from typing import Any
 
 from asgiref.sync import sync_to_async
+from django.db.models import Model
 from django.http import HttpRequest
 from pydantic_ai import RunContext
 from pydantic_ai.capabilities import AbstractCapability, Capability, CombinedCapability
@@ -29,7 +30,8 @@ class StoredSkills(AbstractCapability[Any]):
     bundled `create-skill` skill, which a visible stored skill of that name shadows.
 
     `exclude` names capabilities the run already has, such as guides: a stored skill of one of
-    those names is left out with a logged warning, and so is the bundled skill."""
+    those names is left out with a logged warning, and so is the bundled skill. `on_write` is
+    passed to `build_skill_tools`."""
 
     def __init__(
         self,
@@ -38,11 +40,13 @@ class StoredSkills(AbstractCapability[Any]):
         *,
         authoring: bool = False,
         exclude: Collection[str] = (),
+        on_write: Callable[[Model], None] | None = None,
     ) -> None:
         self.policy = policy
         self.request = request
         self.authoring = authoring
         self.exclude = frozenset(exclude)
+        self.on_write = on_write
 
     async def for_run(self, ctx: RunContext[Any]) -> AbstractCapability[Any]:
         """One deferred capability per enabled, model-invocable, unflagged skill, plus authoring."""
@@ -66,7 +70,11 @@ class StoredSkills(AbstractCapability[Any]):
             if not taken and all(skill.name != CREATE_SKILL_NAME for skill in skills):
                 draft = _bundled_create_skill()
                 offered.append(SkillCapability(draft.name, draft.description, draft.body))
-            offered.append(Capability(toolsets=[build_skill_tools(self.policy, self.request)]))
+            offered.append(
+                Capability(
+                    toolsets=[build_skill_tools(self.policy, self.request, on_write=self.on_write)]
+                )
+            )
         return CombinedCapability(offered) if offered else self
 
 

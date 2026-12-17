@@ -30,6 +30,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **`WidgetPolicy.keeps_viewer`** says whether anyone would still see a widget once it is taken
   back. Return `False`, for example for a widget whose saver's account is gone, and taking it back
   is refused with field `scope` and a message to delete the widget instead. The default allows it.
+- **The skill and routine tools can report a write.** `build_skill_tools`, `StoredSkills` and
+  `authoring_toolset` take an optional `on_write: Callable[[Model], None]`, called with the saved
+  row after each create, update, disable and enable of a skill and each approved create, update
+  and pause of a routine. It runs in the thread and transaction of the write, so an `on_commit`
+  it registers runs once the write commits; a refusal, a card waiting for approval, an edited
+  approval, a missing name and a routine on another agent call nothing. It lets a host refresh
+  a live view without a `post_save` receiver. Omitted, nothing changes.
 - **A saved widget keeps the files it shows.** A widget outlives its conversation, but deleting
   the conversation used to delete a file the widget showed, leaving it a dead image.
   `DefaultAttachmentStore.keep_for_widget(widget, attachment_ids, request=request)` records the
@@ -48,7 +55,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   by the widget's `app_label.model_name:pk` of its concrete model, so a proxy names the same
   widget; it never names the host's widget model, and a host model needs no migration. The
   store's own migration `0015_widget_attachment` adds the table. A saver that does
-  not call it keeps today's behaviour. See
+  not call `keep_for_widget` keeps today's behaviour. See
   [Attachment lifecycle](https://artui.github.io/django-spec-agents/storage/#attachment-lifecycle).
 
 ## [0.51.0] — 2026-12-16

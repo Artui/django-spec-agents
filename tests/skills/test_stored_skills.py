@@ -213,6 +213,19 @@ async def test_a_create_waits_for_approval_with_the_body_on_the_card(
     assert not await sync_to_async(TenantSkill.objects.exists)()
 
 
+async def test_on_write_reaches_the_authoring_tools(member: AbstractBaseUser) -> None:
+    args = {"name": "triage", "description": "Triage.", "body": "Sort the inbox."}
+    recorder = Recorder(ModelResponse(parts=[ToolCallPart("create_skill", args)]))
+    seen: list[Any] = []
+    skills = StoredSkills(
+        PersonalFirstPolicy(), request_as(member), authoring=True, on_write=seen.append
+    )
+
+    await _run(recorder, skills, guarded=False)
+
+    assert [skill.name for skill in seen] == ["triage"]
+
+
 async def test_with_no_tool_guard_a_create_runs_without_approval(member: AbstractBaseUser) -> None:
     args = {"name": "triage", "description": "Triage.", "body": "Sort the inbox."}
     recorder = Recorder(ModelResponse(parts=[ToolCallPart("create_skill", args)]))
