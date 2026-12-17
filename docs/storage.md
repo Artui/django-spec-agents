@@ -478,8 +478,8 @@ until `agent_store_backfill_hashes` fills them in.
 
 ## Attachment lifecycle
 
-An attachment is reachable as long as a conversation refers to it, and the
-reference is derived, not declared. Saving a conversation reconciles the
+An attachment is reachable as long as a conversation or a saved widget refers to
+it. A conversation's reference is derived, not declared. Saving a conversation reconciles the
 `StoredConversation.attachments` relation from the attachment ids its own
 messages carry — the web component already puts them there, on the user message,
 as an `attachments` array of the refs it uploaded. No wire change and no client
@@ -492,9 +492,39 @@ attachments, so a guessed or copied id links nothing.
 Two consequences:
 
 - **Deleting a conversation deletes the attachments nothing else refers to**, and
-  their bytes. One quoted by a second thread survives untouched.
+  their bytes. One quoted by a second thread, or shown by a saved widget, survives untouched.
 - **An upload that was never sent belongs to no conversation**, so no cascade
   will ever reach it. `agent_store_prune_attachments` is what collects those.
+
+### A saved widget keeps the files it shows
+
+A saved widget outlives its conversation, so it is a reference too. The saver records the
+files a widget shows, by the attachment ids it read them from, each time it saves the widget:
+
+```python
+widget = save_widget(policy, request, draft, widget)
+DefaultAttachmentStore().keep_for_widget(widget, attachment_ids, request=request)
+```
+
+`keep_for_widget` replaces what the widget showed before: pass every file it shows, and an
+empty list when it shows none. Like a conversation's, an id is resolved only against the
+caller's own attachments, so another owner's id or an unknown one records nothing; it returns
+the ids it recorded. The widget is the host's model, which the store never names: a reference
+is kept by the widget's `app_label.model_name:pk`. Call it in the transaction that saved the
+widget, so the two commit together.
+
+A file is deleted when nothing refers to it any more:
+
+- **Deleting a conversation** deletes the files no other conversation and no saved widget
+  refers to. A file a widget shows is kept.
+- **Deleting a widget** (`delete()` on the row or on a queryset, the admin included) drops its
+  references and, once its transaction commits, deletes the files no conversation and no other
+  widget refers to. A rolled-back delete keeps them.
+- **Saving a widget again** with fewer files deletes the ones it dropped that nothing else
+  refers to, once that transaction commits.
+- **`agent_store_prune_attachments`** never collects a file a widget shows.
+- **`DefaultAttachmentStore.delete`** still deletes the one attachment it is asked for,
+  whoever refers to it.
 
 `StoredAttachment.thread_id` is untouched by all of this and stays. It is a loose
 label a project may set; the relation, not the column, is what lifecycle runs on.

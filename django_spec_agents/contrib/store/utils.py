@@ -8,6 +8,7 @@ from typing import Any, cast
 
 from django.core.files.base import File
 from django.core.management.base import CommandError
+from django.db import router, transaction
 from django.db.models import Exists, Field, Model, OuterRef, QuerySet
 from django.http import HttpRequest
 
@@ -63,8 +64,26 @@ def message_digest(message: Any) -> str:
 
 
 def unreferenced_attachments(attachments: QuerySet[StoredAttachment]) -> QuerySet[StoredAttachment]:
-    """Narrow ``attachments`` to those no conversation refers to."""
-    return attachments.filter(conversations__isnull=True)
+    """Narrow ``attachments`` to those no conversation and no saved widget refers to."""
+    return attachments.filter(conversations__isnull=True, widget_links__isnull=True)
+
+
+def delete_unreferenced(pks: Iterable[int]) -> AttachmentDeletion:
+    """Delete the rows of ``pks`` nothing refers to, locked first so a new reference waits."""
+    with transaction.atomic(using=router.db_for_write(StoredAttachment)):
+        locked = list(
+            StoredAttachment.objects.select_for_update()
+            .filter(pk__in=list(pks))
+            .order_by("pk")
+            .values_list("pk", flat=True)
+        )
+        candidates = StoredAttachment.objects.filter(pk__in=locked).order_by("pk")
+        return delete_attachments(unreferenced_attachments(candidates))
+
+
+def widget_key(widget: Model) -> str:
+    """The ``app_label.model_name:pk`` a saved widget's file references are recorded under."""
+    return f"{widget._meta.label_lower}:{widget.pk}"
 
 
 def delete_attachments(attachments: Iterable[StoredAttachment]) -> AttachmentDeletion:
@@ -130,9 +149,11 @@ def stale_run_logs(now: datetime, retention: timedelta) -> QuerySet[StoredRunLog
 __all__ = [
     "check_column_widths",
     "delete_attachments",
+    "delete_unreferenced",
     "hash_file",
     "parse_age",
     "preview_attachment_deletion",
     "stale_run_logs",
     "unreferenced_attachments",
+    "widget_key",
 ]

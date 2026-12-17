@@ -16,9 +16,8 @@ from django_spec_agents.contrib.store.reconcile_conversation_attachments import 
 )
 from django_spec_agents.contrib.store.utils import (
     check_column_widths,
-    delete_attachments,
+    delete_unreferenced,
     message_digest,
-    unreferenced_attachments,
 )
 from django_spec_agents.persistence.model_conversation_store import ModelConversationStore
 from django_spec_agents.persistence.types.child_lineage_record import ChildLineageRecord
@@ -141,9 +140,7 @@ class DefaultConversationStore(ModelConversationStore):
                 .values_list("pk", flat=True)
             )
             rows.delete()
-        delete_attachments(
-            unreferenced_attachments(StoredAttachment.objects.filter(pk__in=referenced))
-        )
+        delete_unreferenced(referenced)
 
     def _list(self, owner_id: str | None, limit: int | None) -> ConversationMetaList:
         rows = (
