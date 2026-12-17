@@ -250,7 +250,8 @@ To react to a write, such as refreshing an open page, pass `on_write`, to `Store
 `build_skill_tools`. It is called with the saved skill after each create, update, disable and
 enable, in the thread and transaction of the write, so a `transaction.on_commit` it registers
 runs once the write commits. A refusal, the cap, a broken draft and an unknown name call
-nothing. The package connects no signal for this.
+nothing. The package connects no signal for this. The row is saved before it runs, so an exception it raises fails the tool call
+but keeps the write: keep it cheap, and catch inside it what may fail.
 
 It also adds the bundled `create-skill` skill, which interviews the user, drafts a name,
 description and body, and calls `create_skill`. A visible stored skill named `create-skill`
