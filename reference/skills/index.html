@@ -4198,7 +4198,8 @@ as <code>create_skill</code> does, and <code>SkillWriteRefusedError</code> when 
 run's <code>capabilities=</code>. With <code>authoring=True</code> the run also gets <code>build_skill_tools</code> and the
 bundled <code>create-skill</code> skill, which a visible stored skill of that name shadows.</p>
 <p><code>exclude</code> names capabilities the run already has, such as guides: a stored skill of one of
-those names is left out with a logged warning, and so is the bundled skill.</p>
+those names is left out with a logged warning, and so is the bundled skill. <code>on_write</code> is
+passed to <code>build_skill_tools</code>.</p>
 
 
 
@@ -4295,13 +4296,16 @@ those names is left out with a logged warning, and so is the bundled skill.</p>
 
 <a href="#django_spec_agents.skills.build_skill_tools.build_skill_tools" class="headerlink" title="Permanent link">&para;</a></h3>
 <div class="language-python doc-signature highlight"><pre><span></span><code><span id="__span-0-1"><a id="__codelineno-0-1" name="__codelineno-0-1" href="#__codelineno-0-1"></a><span class="nf">build_skill_tools</span><span class="p">(</span>
-</span><span id="__span-0-2"><a id="__codelineno-0-2" name="__codelineno-0-2" href="#__codelineno-0-2"></a>    <span class="n">policy</span><span class="p">:</span> <span class="n">SkillPolicy</span><span class="p">[</span><span class="n">Any</span><span class="p">],</span> <span class="n">request</span><span class="p">:</span> <span class="n">HttpRequest</span>
+</span><span id="__span-0-2"><a id="__codelineno-0-2" name="__codelineno-0-2" href="#__codelineno-0-2"></a>    <span class="n">policy</span><span class="p">:</span> <span class="n">SkillPolicy</span><span class="p">[</span><span class="n">Any</span><span class="p">],</span> <span class="n">request</span><span class="p">:</span> <span class="n">HttpRequest</span><span class="p">,</span> <span class="o">*</span><span class="p">,</span> <span class="n">on_write</span><span class="p">:</span> <span class="n">OnWrite</span> <span class="o">|</span> <span class="kc">None</span> <span class="o">=</span> <span class="kc">None</span>
 </span><span id="__span-0-3"><a id="__codelineno-0-3" name="__codelineno-0-3" href="#__codelineno-0-3"></a><span class="p">)</span> <span class="o">-&gt;</span> <span class="n">FunctionToolset</span><span class="p">[</span><span class="n">Any</span><span class="p">]</span>
 </span></code></pre></div>
 
     <div class="doc doc-contents ">
 
         <p>Build a per-request toolset of <code>list_skills</code> and four writes the tool guard gates.</p>
+<p><code>on_write</code>, when given, is called with the saved skill after each create, update, disable
+and enable, in the thread and transaction of the write, so an <code>on_commit</code> it registers runs
+once the write commits. A refusal, the cap, a broken draft or an unknown name calls nothing.</p>
 
 
     </div>

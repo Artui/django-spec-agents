@@ -1972,6 +1972,12 @@ is off by default, and with it off the writes run at once, so pair <code>authori
 <code>ToolGuardConfig(enabled=True)</code>. A draft that breaks a rule is sent back to the model to
 retry. A write the policy refuses is reported to the model as text, and nothing changes,
 and so is a create or an enable by a caller at <code>MAX_VISIBLE_SKILLS</code>: a retry cannot clear it.</p>
+<p>To react to a write, such as refreshing an open page, pass <code>on_write</code>, to <code>StoredSkills</code> or
+<code>build_skill_tools</code>. It is called with the saved skill after each create, update, disable and
+enable, in the thread and transaction of the write, so a <code>transaction.on_commit</code> it registers
+runs once the write commits. A refusal, the cap, a broken draft and an unknown name call
+nothing. The package connects no signal for this. The row is saved before it runs, so an exception it raises fails the tool call
+but keeps the write: keep it cheap, and catch inside it what may fail.</p>
 <p>It also adds the bundled <code>create-skill</code> skill, which interviews the user, drafts a name,
 description and body, and calls <code>create_skill</code>. A visible stored skill named <code>create-skill</code>
 replaces the bundled one, by the same rule that lets a personal skill replace a company one.</p>

@@ -778,6 +778,17 @@
   
 </li>
         
+          <li class="md-nav__item">
+  <a href="#sharing-it-later-and-taking-it-back" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Sharing it later, and taking it back
+      
+    </span>
+  </a>
+  
+</li>
+        
       </ul>
     </nav>
   
@@ -1770,6 +1781,17 @@
   
 </li>
         
+          <li class="md-nav__item">
+  <a href="#sharing-it-later-and-taking-it-back" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Sharing it later, and taking it back
+      
+    </span>
+  </a>
+  
+</li>
+        
       </ul>
     </nav>
   
@@ -2098,6 +2120,10 @@ changes nothing for anyone else.</p>
 <td>whether this caller may share this snapshot: <code>False</code> unless you change it</td>
 </tr>
 <tr>
+<td><code>keeps_viewer</code></td>
+<td>whether anyone would still see this widget once it is <a href="#sharing-it-later-and-taking-it-back">taken back</a>: <code>True</code> unless you change it</td>
+</tr>
+<tr>
 <td><code>refresh_interval</code></td>
 <td>the shortest time between one viewer's refreshes: 60 seconds unless you raise it. Read it through <code>widget_refresh_interval</code>, which never answers less</td>
 </tr>
@@ -2201,9 +2227,10 @@ are not saved. <code>save_widget</code> raises
 caller uses <code>sync_to_async</code>. Saving and loading never evaluate the recipe, which
 <a href="#compiling-a-recipe"><code>compile_recipe</code></a> writes and proves first.</p>
 <ul>
-<li><strong>Write through <code>save_widget</code>.</strong> A plain <code>save()</code> checks the content too, but it cannot ask
-  the policy, so it stores a shared snapshot. <code>QuerySet.update</code> and <code>bulk_create</code> check
-  nothing.</li>
+<li><strong>Write through <code>save_widget</code>, and change the scope through <code>change_widget_scope</code>.</strong> A plain
+  <code>save()</code> checks the content too, but it cannot ask the policy, so it stores a shared snapshot,
+  and <code>save(update_fields=["scope"])</code> shares a widget the policy refuses or whose buttons would
+  stop working. <code>QuerySet.update</code> and <code>bulk_create</code> check nothing.</li>
 <li><strong>Never send one person's saved data to another.</strong> <code>operations</code> holds the values as the
   saver saw them. For any other viewer of a live widget, first empty the recipe's paths, then
   fill them with what that viewer's refresh answered.</li>
@@ -2225,32 +2252,112 @@ caller uses <code>sync_to_async</code>. Saving and loading never evaluate the re
   still loads and can be renamed with <code>save(update_fields=["title"])</code>. Compile its recipe
   again to refresh it.</li>
 </ul>
+<h3 id="sharing-it-later-and-taking-it-back">Sharing it later, and taking it back<a class="headerlink" href="#sharing-it-later-and-taking-it-back" title="Permanent link">&para;</a></h3>
+<p>A person may try a widget on their own first, and share it once it is right. <code>change_widget_scope</code>
+changes the scope of the saved row, and nothing else:</p>
+<div class="language-python highlight"><pre><span></span><code><span id="__span-2-1"><a id="__codelineno-2-1" name="__codelineno-2-1" href="#__codelineno-2-1"></a><span class="kn">from</span><span class="w"> </span><span class="nn">django_spec_agents</span><span class="w"> </span><span class="kn">import</span> <span class="n">AgentDeps</span>
+</span><span id="__span-2-2"><a id="__codelineno-2-2" name="__codelineno-2-2" href="#__codelineno-2-2"></a><span class="kn">from</span><span class="w"> </span><span class="nn">django_spec_agents.widgets.change_widget_scope</span><span class="w"> </span><span class="kn">import</span> <span class="n">change_widget_scope</span>
+</span><span id="__span-2-3"><a id="__codelineno-2-3" name="__codelineno-2-3" href="#__codelineno-2-3"></a>
+</span><span id="__span-2-4"><a id="__codelineno-2-4" name="__codelineno-2-4" href="#__codelineno-2-4"></a>
+</span><span id="__span-2-5"><a id="__codelineno-2-5" name="__codelineno-2-5" href="#__codelineno-2-5"></a><span class="k">async</span> <span class="k">def</span><span class="w"> </span><span class="nf">share</span><span class="p">(</span><span class="n">request</span><span class="p">,</span> <span class="n">widget</span><span class="p">,</span> <span class="o">*</span><span class="p">,</span> <span class="n">toolsets</span><span class="p">):</span>
+</span><span id="__span-2-6"><a id="__codelineno-2-6" name="__codelineno-2-6" href="#__codelineno-2-6"></a>    <span class="k">return</span> <span class="k">await</span> <span class="n">change_widget_scope</span><span class="p">(</span>
+</span><span id="__span-2-7"><a id="__codelineno-2-7" name="__codelineno-2-7" href="#__codelineno-2-7"></a>        <span class="n">AppWidgetPolicy</span><span class="p">(),</span>
+</span><span id="__span-2-8"><a id="__codelineno-2-8" name="__codelineno-2-8" href="#__codelineno-2-8"></a>        <span class="n">request</span><span class="p">,</span>
+</span><span id="__span-2-9"><a id="__codelineno-2-9" name="__codelineno-2-9" href="#__codelineno-2-9"></a>        <span class="n">widget</span><span class="p">,</span>
+</span><span id="__span-2-10"><a id="__codelineno-2-10" name="__codelineno-2-10" href="#__codelineno-2-10"></a>        <span class="n">WidgetScope</span><span class="o">.</span><span class="n">SHARED</span><span class="p">,</span>  <span class="c1"># or WidgetScope.PERSONAL to take it back</span>
+</span><span id="__span-2-11"><a id="__codelineno-2-11" name="__codelineno-2-11" href="#__codelineno-2-11"></a>        <span class="n">toolsets</span><span class="o">=</span><span class="n">toolsets</span><span class="p">,</span>  <span class="c1"># built for the person who shares</span>
+</span><span id="__span-2-12"><a id="__codelineno-2-12" name="__codelineno-2-12" href="#__codelineno-2-12"></a>        <span class="n">deps</span><span class="o">=</span><span class="n">AgentDeps</span><span class="p">(</span><span class="n">user</span><span class="o">=</span><span class="n">request</span><span class="o">.</span><span class="n">user</span><span class="p">),</span>
+</span><span id="__span-2-13"><a id="__codelineno-2-13" name="__codelineno-2-13" href="#__codelineno-2-13"></a>    <span class="p">)</span>
+</span></code></pre></div>
+<p>The widget keeps its id, every viewer's pin, <code>saved_by</code>, <code>saved_at</code> and <code>version</code>: the content
+did not change, and the scope is read again at every refresh and click. Asking for the scope it
+already has changes nothing and gives the same answer. The row is locked while it is judged and
+written, so of two requests at once the last one wins, and one that comes after a delete raises
+the model's <code>DoesNotExist</code>.</p>
+<table>
+<thead>
+<tr>
+<th></th>
+<th>Sharing asks</th>
+<th>Taking it back asks</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>can_write</code></td>
+<td>of the stored row and of the result</td>
+<td>of the stored, shared row alone</td>
+</tr>
+<tr>
+<td><code>allows_shared_snapshot</code></td>
+<td>of a snapshot</td>
+<td>nothing</td>
+</tr>
+<tr>
+<td><code>keeps_viewer</code></td>
+<td>nothing</td>
+<td>of the result</td>
+</tr>
+<tr>
+<td>the content</td>
+<td>no frozen path, and every button reachable and listed</td>
+<td>what any save of the scope checks</td>
+</tr>
+</tbody>
+</table>
+<p><code>WidgetWriteRefusedError</code> says that <code>can_write</code> or the snapshot rule refused. <code>InvalidWidgetError</code>,
+with field <code>scope</code>, names what stops it:</p>
+<ul>
+<li><strong>A frozen path.</strong> A shared live widget cannot freeze one, and compiling again cannot help,
+  since the row keeps no chat to compile from.</li>
+<li><strong>A button that would stop working.</strong> Each button's tool is looked up in <code>toolsets</code>, as a click
+  would, and none is called. A tool the sharer cannot reach refuses too, and so does a fixed value
+  the schema does not list. Saving it again as shared, from the chat, may bind the button another
+  way.</li>
+<li><strong>A widget nobody would see.</strong> Once it is personal, <code>visible</code> decides who sees it, the saver
+  in one app and the owner in another. A widget whose saver's account is gone may be seen by
+  nobody, who then cannot delete it either. Override <code>keeps_viewer</code> to refuse it, and the message
+  says to delete the widget instead. The package decides nothing on <code>saved_by</code>; your policy does.</li>
+</ul>
+<p>A shared widget is <strong>listed, not pinned</strong>, for its viewers: each pins it for themselves. A home
+page that lists only pinned widgets does not show it until they do. Taking it back leaves the
+other viewers' pins in the table, unshown, and they come back if it is shared again.</p>
+<div class="admonition warning">
+<p class="admonition-title">The viewers may be on another mount</p>
+<p>A shared widget is usually seen where it was not designed. There, the mount must offer the same
+toolset ids and tools, name the same read-only tools, and serve the same A2UI catalog.
+Otherwise a button is <code>unavailable</code> and a refresh fails. A widget fed by tools that ask for an
+admin's permissions refreshes for nobody else.</p>
+</div>
+<p>Nothing makes a person review the recipe before it is shared, and the sharer never sees it, so
+let the question you ask before sharing say who will see it and that the title and labels reach
+everyone as written.</p>
 <h2 id="refreshing">Refreshing<a class="headerlink" href="#refreshing" title="Permanent link">&para;</a></h2>
 <p>A refresh replays the widget's calls as the viewer and puts each answer at the place in
 the saved data it belongs to:</p>
-<div class="language-python highlight"><pre><span></span><code><span id="__span-2-1"><a id="__codelineno-2-1" name="__codelineno-2-1" href="#__codelineno-2-1"></a><span class="kn">from</span><span class="w"> </span><span class="nn">django_spec_agents</span><span class="w"> </span><span class="kn">import</span> <span class="n">AgentDeps</span>
-</span><span id="__span-2-2"><a id="__codelineno-2-2" name="__codelineno-2-2" href="#__codelineno-2-2"></a><span class="kn">from</span><span class="w"> </span><span class="nn">django_spec_agents.widgets.apply_path_outcomes</span><span class="w"> </span><span class="kn">import</span> <span class="n">apply_path_outcomes</span>
-</span><span id="__span-2-3"><a id="__codelineno-2-3" name="__codelineno-2-3" href="#__codelineno-2-3"></a><span class="kn">from</span><span class="w"> </span><span class="nn">django_spec_agents.widgets.replay_tool_call</span><span class="w"> </span><span class="kn">import</span> <span class="n">replay_tool_call</span>
-</span><span id="__span-2-4"><a id="__codelineno-2-4" name="__codelineno-2-4" href="#__codelineno-2-4"></a><span class="kn">from</span><span class="w"> </span><span class="nn">django_spec_agents.widgets.types.replay_call</span><span class="w"> </span><span class="kn">import</span> <span class="n">ReplayCall</span>
-</span><span id="__span-2-5"><a id="__codelineno-2-5" name="__codelineno-2-5" href="#__codelineno-2-5"></a><span class="kn">from</span><span class="w"> </span><span class="nn">django_spec_agents.widgets.types.replay_mode</span><span class="w"> </span><span class="kn">import</span> <span class="n">ReplayMode</span>
-</span><span id="__span-2-6"><a id="__codelineno-2-6" name="__codelineno-2-6" href="#__codelineno-2-6"></a>
-</span><span id="__span-2-7"><a id="__codelineno-2-7" name="__codelineno-2-7" href="#__codelineno-2-7"></a>
-</span><span id="__span-2-8"><a id="__codelineno-2-8" name="__codelineno-2-8" href="#__codelineno-2-8"></a><span class="k">async</span> <span class="k">def</span><span class="w"> </span><span class="nf">refresh</span><span class="p">(</span><span class="n">saved_data</span><span class="p">,</span> <span class="n">calls</span><span class="p">,</span> <span class="o">*</span><span class="p">,</span> <span class="n">viewer</span><span class="p">,</span> <span class="n">toolsets</span><span class="p">,</span> <span class="n">audit_logger</span><span class="p">,</span> <span class="n">guard</span><span class="p">):</span>
-</span><span id="__span-2-9"><a id="__codelineno-2-9" name="__codelineno-2-9" href="#__codelineno-2-9"></a>    <span class="n">outcomes</span> <span class="o">=</span> <span class="p">{</span>
-</span><span id="__span-2-10"><a id="__codelineno-2-10" name="__codelineno-2-10" href="#__codelineno-2-10"></a>        <span class="n">pointer</span><span class="p">:</span> <span class="k">await</span> <span class="n">replay_tool_call</span><span class="p">(</span>
-</span><span id="__span-2-11"><a id="__codelineno-2-11" name="__codelineno-2-11" href="#__codelineno-2-11"></a>            <span class="n">toolsets</span><span class="p">,</span>  <span class="c1"># built for this viewer</span>
-</span><span id="__span-2-12"><a id="__codelineno-2-12" name="__codelineno-2-12" href="#__codelineno-2-12"></a>            <span class="n">call</span><span class="p">,</span>
-</span><span id="__span-2-13"><a id="__codelineno-2-13" name="__codelineno-2-13" href="#__codelineno-2-13"></a>            <span class="n">AgentDeps</span><span class="p">(</span><span class="n">user</span><span class="o">=</span><span class="n">viewer</span><span class="p">),</span>
-</span><span id="__span-2-14"><a id="__codelineno-2-14" name="__codelineno-2-14" href="#__codelineno-2-14"></a>            <span class="n">mode</span><span class="o">=</span><span class="n">ReplayMode</span><span class="o">.</span><span class="n">REFRESH</span><span class="p">,</span>
-</span><span id="__span-2-15"><a id="__codelineno-2-15" name="__codelineno-2-15" href="#__codelineno-2-15"></a>            <span class="n">audit_logger</span><span class="o">=</span><span class="n">audit_logger</span><span class="p">,</span>
-</span><span id="__span-2-16"><a id="__codelineno-2-16" name="__codelineno-2-16" href="#__codelineno-2-16"></a>            <span class="n">guard</span><span class="o">=</span><span class="n">guard</span><span class="p">,</span>  <span class="c1"># the ToolGuard the agent's runs use</span>
-</span><span id="__span-2-17"><a id="__codelineno-2-17" name="__codelineno-2-17" href="#__codelineno-2-17"></a>        <span class="p">)</span>
-</span><span id="__span-2-18"><a id="__codelineno-2-18" name="__codelineno-2-18" href="#__codelineno-2-18"></a>        <span class="k">for</span> <span class="n">pointer</span><span class="p">,</span> <span class="n">call</span> <span class="ow">in</span> <span class="n">calls</span><span class="o">.</span><span class="n">items</span><span class="p">()</span>
-</span><span id="__span-2-19"><a id="__codelineno-2-19" name="__codelineno-2-19" href="#__codelineno-2-19"></a>    <span class="p">}</span>
-</span><span id="__span-2-20"><a id="__codelineno-2-20" name="__codelineno-2-20" href="#__codelineno-2-20"></a>    <span class="k">return</span> <span class="n">apply_path_outcomes</span><span class="p">(</span><span class="n">saved_data</span><span class="p">,</span> <span class="n">outcomes</span><span class="p">)</span>
-</span><span id="__span-2-21"><a id="__codelineno-2-21" name="__codelineno-2-21" href="#__codelineno-2-21"></a>
-</span><span id="__span-2-22"><a id="__codelineno-2-22" name="__codelineno-2-22" href="#__codelineno-2-22"></a>
-</span><span id="__span-2-23"><a id="__codelineno-2-23" name="__codelineno-2-23" href="#__codelineno-2-23"></a><span class="n">calls</span> <span class="o">=</span> <span class="p">{</span><span class="s2">"/orders"</span><span class="p">:</span> <span class="n">ReplayCall</span><span class="p">(</span><span class="s2">"specs"</span><span class="p">,</span> <span class="s2">"list_orders"</span><span class="p">,</span> <span class="p">{</span><span class="s2">"limit"</span><span class="p">:</span> <span class="mi">20</span><span class="p">})}</span>
+<div class="language-python highlight"><pre><span></span><code><span id="__span-3-1"><a id="__codelineno-3-1" name="__codelineno-3-1" href="#__codelineno-3-1"></a><span class="kn">from</span><span class="w"> </span><span class="nn">django_spec_agents</span><span class="w"> </span><span class="kn">import</span> <span class="n">AgentDeps</span>
+</span><span id="__span-3-2"><a id="__codelineno-3-2" name="__codelineno-3-2" href="#__codelineno-3-2"></a><span class="kn">from</span><span class="w"> </span><span class="nn">django_spec_agents.widgets.apply_path_outcomes</span><span class="w"> </span><span class="kn">import</span> <span class="n">apply_path_outcomes</span>
+</span><span id="__span-3-3"><a id="__codelineno-3-3" name="__codelineno-3-3" href="#__codelineno-3-3"></a><span class="kn">from</span><span class="w"> </span><span class="nn">django_spec_agents.widgets.replay_tool_call</span><span class="w"> </span><span class="kn">import</span> <span class="n">replay_tool_call</span>
+</span><span id="__span-3-4"><a id="__codelineno-3-4" name="__codelineno-3-4" href="#__codelineno-3-4"></a><span class="kn">from</span><span class="w"> </span><span class="nn">django_spec_agents.widgets.types.replay_call</span><span class="w"> </span><span class="kn">import</span> <span class="n">ReplayCall</span>
+</span><span id="__span-3-5"><a id="__codelineno-3-5" name="__codelineno-3-5" href="#__codelineno-3-5"></a><span class="kn">from</span><span class="w"> </span><span class="nn">django_spec_agents.widgets.types.replay_mode</span><span class="w"> </span><span class="kn">import</span> <span class="n">ReplayMode</span>
+</span><span id="__span-3-6"><a id="__codelineno-3-6" name="__codelineno-3-6" href="#__codelineno-3-6"></a>
+</span><span id="__span-3-7"><a id="__codelineno-3-7" name="__codelineno-3-7" href="#__codelineno-3-7"></a>
+</span><span id="__span-3-8"><a id="__codelineno-3-8" name="__codelineno-3-8" href="#__codelineno-3-8"></a><span class="k">async</span> <span class="k">def</span><span class="w"> </span><span class="nf">refresh</span><span class="p">(</span><span class="n">saved_data</span><span class="p">,</span> <span class="n">calls</span><span class="p">,</span> <span class="o">*</span><span class="p">,</span> <span class="n">viewer</span><span class="p">,</span> <span class="n">toolsets</span><span class="p">,</span> <span class="n">audit_logger</span><span class="p">,</span> <span class="n">guard</span><span class="p">):</span>
+</span><span id="__span-3-9"><a id="__codelineno-3-9" name="__codelineno-3-9" href="#__codelineno-3-9"></a>    <span class="n">outcomes</span> <span class="o">=</span> <span class="p">{</span>
+</span><span id="__span-3-10"><a id="__codelineno-3-10" name="__codelineno-3-10" href="#__codelineno-3-10"></a>        <span class="n">pointer</span><span class="p">:</span> <span class="k">await</span> <span class="n">replay_tool_call</span><span class="p">(</span>
+</span><span id="__span-3-11"><a id="__codelineno-3-11" name="__codelineno-3-11" href="#__codelineno-3-11"></a>            <span class="n">toolsets</span><span class="p">,</span>  <span class="c1"># built for this viewer</span>
+</span><span id="__span-3-12"><a id="__codelineno-3-12" name="__codelineno-3-12" href="#__codelineno-3-12"></a>            <span class="n">call</span><span class="p">,</span>
+</span><span id="__span-3-13"><a id="__codelineno-3-13" name="__codelineno-3-13" href="#__codelineno-3-13"></a>            <span class="n">AgentDeps</span><span class="p">(</span><span class="n">user</span><span class="o">=</span><span class="n">viewer</span><span class="p">),</span>
+</span><span id="__span-3-14"><a id="__codelineno-3-14" name="__codelineno-3-14" href="#__codelineno-3-14"></a>            <span class="n">mode</span><span class="o">=</span><span class="n">ReplayMode</span><span class="o">.</span><span class="n">REFRESH</span><span class="p">,</span>
+</span><span id="__span-3-15"><a id="__codelineno-3-15" name="__codelineno-3-15" href="#__codelineno-3-15"></a>            <span class="n">audit_logger</span><span class="o">=</span><span class="n">audit_logger</span><span class="p">,</span>
+</span><span id="__span-3-16"><a id="__codelineno-3-16" name="__codelineno-3-16" href="#__codelineno-3-16"></a>            <span class="n">guard</span><span class="o">=</span><span class="n">guard</span><span class="p">,</span>  <span class="c1"># the ToolGuard the agent's runs use</span>
+</span><span id="__span-3-17"><a id="__codelineno-3-17" name="__codelineno-3-17" href="#__codelineno-3-17"></a>        <span class="p">)</span>
+</span><span id="__span-3-18"><a id="__codelineno-3-18" name="__codelineno-3-18" href="#__codelineno-3-18"></a>        <span class="k">for</span> <span class="n">pointer</span><span class="p">,</span> <span class="n">call</span> <span class="ow">in</span> <span class="n">calls</span><span class="o">.</span><span class="n">items</span><span class="p">()</span>
+</span><span id="__span-3-19"><a id="__codelineno-3-19" name="__codelineno-3-19" href="#__codelineno-3-19"></a>    <span class="p">}</span>
+</span><span id="__span-3-20"><a id="__codelineno-3-20" name="__codelineno-3-20" href="#__codelineno-3-20"></a>    <span class="k">return</span> <span class="n">apply_path_outcomes</span><span class="p">(</span><span class="n">saved_data</span><span class="p">,</span> <span class="n">outcomes</span><span class="p">)</span>
+</span><span id="__span-3-21"><a id="__codelineno-3-21" name="__codelineno-3-21" href="#__codelineno-3-21"></a>
+</span><span id="__span-3-22"><a id="__codelineno-3-22" name="__codelineno-3-22" href="#__codelineno-3-22"></a>
+</span><span id="__span-3-23"><a id="__codelineno-3-23" name="__codelineno-3-23" href="#__codelineno-3-23"></a><span class="n">calls</span> <span class="o">=</span> <span class="p">{</span><span class="s2">"/orders"</span><span class="p">:</span> <span class="n">ReplayCall</span><span class="p">(</span><span class="s2">"specs"</span><span class="p">,</span> <span class="s2">"list_orders"</span><span class="p">,</span> <span class="p">{</span><span class="s2">"limit"</span><span class="p">:</span> <span class="mi">20</span><span class="p">})}</span>
 </span></code></pre></div>
 <p>A key of <code>calls</code> is a JSON Pointer into the widget's data. <code>apply_path_outcomes</code> fills a
 path whose call answered and empties every other one: it removes an object's key, or sets
@@ -2333,21 +2440,21 @@ a filter, a prefix or an approval, still in force.</p>
 <h3 id="tools-that-a-capability-brings">Tools that a capability brings<a class="headerlink" href="#tools-that-a-capability-brings" title="Permanent link">&para;</a></h3>
 <p><code>agent.toolsets</code> includes the toolsets of the agent's capabilities. Those list their tools only
 where the call names the capability they belong to, so pass the agent's root capability with them:</p>
-<div class="language-python highlight"><pre><span></span><code><span id="__span-3-1"><a id="__codelineno-3-1" name="__codelineno-3-1" href="#__codelineno-3-1"></a><span class="kn">from</span><span class="w"> </span><span class="nn">django_spec_agents</span><span class="w"> </span><span class="kn">import</span> <span class="n">AgentDeps</span>
-</span><span id="__span-3-2"><a id="__codelineno-3-2" name="__codelineno-3-2" href="#__codelineno-3-2"></a><span class="kn">from</span><span class="w"> </span><span class="nn">django_spec_agents.widgets.replay_tool_call</span><span class="w"> </span><span class="kn">import</span> <span class="n">replay_tool_call</span>
-</span><span id="__span-3-3"><a id="__codelineno-3-3" name="__codelineno-3-3" href="#__codelineno-3-3"></a><span class="kn">from</span><span class="w"> </span><span class="nn">django_spec_agents.widgets.types.replay_mode</span><span class="w"> </span><span class="kn">import</span> <span class="n">ReplayMode</span>
-</span><span id="__span-3-4"><a id="__codelineno-3-4" name="__codelineno-3-4" href="#__codelineno-3-4"></a>
-</span><span id="__span-3-5"><a id="__codelineno-3-5" name="__codelineno-3-5" href="#__codelineno-3-5"></a>
-</span><span id="__span-3-6"><a id="__codelineno-3-6" name="__codelineno-3-6" href="#__codelineno-3-6"></a><span class="k">async</span> <span class="k">def</span><span class="w"> </span><span class="nf">replay</span><span class="p">(</span><span class="n">agent</span><span class="p">,</span> <span class="n">call</span><span class="p">,</span> <span class="o">*</span><span class="p">,</span> <span class="n">viewer</span><span class="p">,</span> <span class="n">guard</span><span class="p">,</span> <span class="n">audit_logger</span><span class="p">):</span>
-</span><span id="__span-3-7"><a id="__codelineno-3-7" name="__codelineno-3-7" href="#__codelineno-3-7"></a>    <span class="k">return</span> <span class="k">await</span> <span class="n">replay_tool_call</span><span class="p">(</span>
-</span><span id="__span-3-8"><a id="__codelineno-3-8" name="__codelineno-3-8" href="#__codelineno-3-8"></a>        <span class="n">agent</span><span class="o">.</span><span class="n">toolsets</span><span class="p">,</span>
-</span><span id="__span-3-9"><a id="__codelineno-3-9" name="__codelineno-3-9" href="#__codelineno-3-9"></a>        <span class="n">call</span><span class="p">,</span>
-</span><span id="__span-3-10"><a id="__codelineno-3-10" name="__codelineno-3-10" href="#__codelineno-3-10"></a>        <span class="n">AgentDeps</span><span class="p">(</span><span class="n">user</span><span class="o">=</span><span class="n">viewer</span><span class="p">),</span>
-</span><span id="__span-3-11"><a id="__codelineno-3-11" name="__codelineno-3-11" href="#__codelineno-3-11"></a>        <span class="n">capabilities</span><span class="o">=</span><span class="p">[</span><span class="n">agent</span><span class="o">.</span><span class="n">root_capability</span><span class="p">],</span>
-</span><span id="__span-3-12"><a id="__codelineno-3-12" name="__codelineno-3-12" href="#__codelineno-3-12"></a>        <span class="n">mode</span><span class="o">=</span><span class="n">ReplayMode</span><span class="o">.</span><span class="n">REFRESH</span><span class="p">,</span>
-</span><span id="__span-3-13"><a id="__codelineno-3-13" name="__codelineno-3-13" href="#__codelineno-3-13"></a>        <span class="n">guard</span><span class="o">=</span><span class="n">guard</span><span class="p">,</span>
-</span><span id="__span-3-14"><a id="__codelineno-3-14" name="__codelineno-3-14" href="#__codelineno-3-14"></a>        <span class="n">audit_logger</span><span class="o">=</span><span class="n">audit_logger</span><span class="p">,</span>
-</span><span id="__span-3-15"><a id="__codelineno-3-15" name="__codelineno-3-15" href="#__codelineno-3-15"></a>    <span class="p">)</span>
+<div class="language-python highlight"><pre><span></span><code><span id="__span-4-1"><a id="__codelineno-4-1" name="__codelineno-4-1" href="#__codelineno-4-1"></a><span class="kn">from</span><span class="w"> </span><span class="nn">django_spec_agents</span><span class="w"> </span><span class="kn">import</span> <span class="n">AgentDeps</span>
+</span><span id="__span-4-2"><a id="__codelineno-4-2" name="__codelineno-4-2" href="#__codelineno-4-2"></a><span class="kn">from</span><span class="w"> </span><span class="nn">django_spec_agents.widgets.replay_tool_call</span><span class="w"> </span><span class="kn">import</span> <span class="n">replay_tool_call</span>
+</span><span id="__span-4-3"><a id="__codelineno-4-3" name="__codelineno-4-3" href="#__codelineno-4-3"></a><span class="kn">from</span><span class="w"> </span><span class="nn">django_spec_agents.widgets.types.replay_mode</span><span class="w"> </span><span class="kn">import</span> <span class="n">ReplayMode</span>
+</span><span id="__span-4-4"><a id="__codelineno-4-4" name="__codelineno-4-4" href="#__codelineno-4-4"></a>
+</span><span id="__span-4-5"><a id="__codelineno-4-5" name="__codelineno-4-5" href="#__codelineno-4-5"></a>
+</span><span id="__span-4-6"><a id="__codelineno-4-6" name="__codelineno-4-6" href="#__codelineno-4-6"></a><span class="k">async</span> <span class="k">def</span><span class="w"> </span><span class="nf">replay</span><span class="p">(</span><span class="n">agent</span><span class="p">,</span> <span class="n">call</span><span class="p">,</span> <span class="o">*</span><span class="p">,</span> <span class="n">viewer</span><span class="p">,</span> <span class="n">guard</span><span class="p">,</span> <span class="n">audit_logger</span><span class="p">):</span>
+</span><span id="__span-4-7"><a id="__codelineno-4-7" name="__codelineno-4-7" href="#__codelineno-4-7"></a>    <span class="k">return</span> <span class="k">await</span> <span class="n">replay_tool_call</span><span class="p">(</span>
+</span><span id="__span-4-8"><a id="__codelineno-4-8" name="__codelineno-4-8" href="#__codelineno-4-8"></a>        <span class="n">agent</span><span class="o">.</span><span class="n">toolsets</span><span class="p">,</span>
+</span><span id="__span-4-9"><a id="__codelineno-4-9" name="__codelineno-4-9" href="#__codelineno-4-9"></a>        <span class="n">call</span><span class="p">,</span>
+</span><span id="__span-4-10"><a id="__codelineno-4-10" name="__codelineno-4-10" href="#__codelineno-4-10"></a>        <span class="n">AgentDeps</span><span class="p">(</span><span class="n">user</span><span class="o">=</span><span class="n">viewer</span><span class="p">),</span>
+</span><span id="__span-4-11"><a id="__codelineno-4-11" name="__codelineno-4-11" href="#__codelineno-4-11"></a>        <span class="n">capabilities</span><span class="o">=</span><span class="p">[</span><span class="n">agent</span><span class="o">.</span><span class="n">root_capability</span><span class="p">],</span>
+</span><span id="__span-4-12"><a id="__codelineno-4-12" name="__codelineno-4-12" href="#__codelineno-4-12"></a>        <span class="n">mode</span><span class="o">=</span><span class="n">ReplayMode</span><span class="o">.</span><span class="n">REFRESH</span><span class="p">,</span>
+</span><span id="__span-4-13"><a id="__codelineno-4-13" name="__codelineno-4-13" href="#__codelineno-4-13"></a>        <span class="n">guard</span><span class="o">=</span><span class="n">guard</span><span class="p">,</span>
+</span><span id="__span-4-14"><a id="__codelineno-4-14" name="__codelineno-4-14" href="#__codelineno-4-14"></a>        <span class="n">audit_logger</span><span class="o">=</span><span class="n">audit_logger</span><span class="p">,</span>
+</span><span id="__span-4-15"><a id="__codelineno-4-15" name="__codelineno-4-15" href="#__codelineno-4-15"></a>    <span class="p">)</span>
 </span></code></pre></div>
 <p><code>run_widget_action</code>, <code>compile_recipe</code> and <code>bind_actions</code> take the same <code>capabilities</code>. With them
 the capabilities' tools are found and <a href="#the-hooks-of-a-capability">their hooks</a> run. A write still
@@ -2572,14 +2679,14 @@ starts with <code>widget-</code>. Its <code>call_tool</code> must then pass such
 <p>In a chat, a button names no tool. It sends a name the model made up, such as <code>mark_paid</code>, with
 a few values, and the model then picks the tool. A saved widget has no model to ask, so
 <code>widget.actions</code> records the choice, by the name the button sends:</p>
-<div class="language-json highlight"><pre><span></span><code><span id="__span-4-1"><a id="__codelineno-4-1" name="__codelineno-4-1" href="#__codelineno-4-1"></a><span class="p">{</span>
-</span><span id="__span-4-2"><a id="__codelineno-4-2" name="__codelineno-4-2" href="#__codelineno-4-2"></a><span class="w">  </span><span class="nt">"mark_paid"</span><span class="p">:</span><span class="w"> </span><span class="p">{</span>
-</span><span id="__span-4-3"><a id="__codelineno-4-3" name="__codelineno-4-3" href="#__codelineno-4-3"></a><span class="w">    </span><span class="nt">"tool"</span><span class="p">:</span><span class="w"> </span><span class="s2">"set_invoice_status"</span><span class="p">,</span>
-</span><span id="__span-4-4"><a id="__codelineno-4-4" name="__codelineno-4-4" href="#__codelineno-4-4"></a><span class="w">    </span><span class="nt">"toolset"</span><span class="p">:</span><span class="w"> </span><span class="s2">"specs"</span><span class="p">,</span>
-</span><span id="__span-4-5"><a id="__codelineno-4-5" name="__codelineno-4-5" href="#__codelineno-4-5"></a><span class="w">    </span><span class="nt">"fixed"</span><span class="p">:</span><span class="w"> </span><span class="p">{</span><span class="nt">"status"</span><span class="p">:</span><span class="w"> </span><span class="s2">"paid"</span><span class="p">},</span>
-</span><span id="__span-4-6"><a id="__codelineno-4-6" name="__codelineno-4-6" href="#__codelineno-4-6"></a><span class="w">    </span><span class="nt">"context"</span><span class="p">:</span><span class="w"> </span><span class="p">{</span><span class="nt">"invoice"</span><span class="p">:</span><span class="w"> </span><span class="s2">"/invoice"</span><span class="p">}</span>
-</span><span id="__span-4-7"><a id="__codelineno-4-7" name="__codelineno-4-7" href="#__codelineno-4-7"></a><span class="w">  </span><span class="p">}</span>
-</span><span id="__span-4-8"><a id="__codelineno-4-8" name="__codelineno-4-8" href="#__codelineno-4-8"></a><span class="p">}</span>
+<div class="language-json highlight"><pre><span></span><code><span id="__span-5-1"><a id="__codelineno-5-1" name="__codelineno-5-1" href="#__codelineno-5-1"></a><span class="p">{</span>
+</span><span id="__span-5-2"><a id="__codelineno-5-2" name="__codelineno-5-2" href="#__codelineno-5-2"></a><span class="w">  </span><span class="nt">"mark_paid"</span><span class="p">:</span><span class="w"> </span><span class="p">{</span>
+</span><span id="__span-5-3"><a id="__codelineno-5-3" name="__codelineno-5-3" href="#__codelineno-5-3"></a><span class="w">    </span><span class="nt">"tool"</span><span class="p">:</span><span class="w"> </span><span class="s2">"set_invoice_status"</span><span class="p">,</span>
+</span><span id="__span-5-4"><a id="__codelineno-5-4" name="__codelineno-5-4" href="#__codelineno-5-4"></a><span class="w">    </span><span class="nt">"toolset"</span><span class="p">:</span><span class="w"> </span><span class="s2">"specs"</span><span class="p">,</span>
+</span><span id="__span-5-5"><a id="__codelineno-5-5" name="__codelineno-5-5" href="#__codelineno-5-5"></a><span class="w">    </span><span class="nt">"fixed"</span><span class="p">:</span><span class="w"> </span><span class="p">{</span><span class="nt">"status"</span><span class="p">:</span><span class="w"> </span><span class="s2">"paid"</span><span class="p">},</span>
+</span><span id="__span-5-6"><a id="__codelineno-5-6" name="__codelineno-5-6" href="#__codelineno-5-6"></a><span class="w">    </span><span class="nt">"context"</span><span class="p">:</span><span class="w"> </span><span class="p">{</span><span class="nt">"invoice"</span><span class="p">:</span><span class="w"> </span><span class="s2">"/invoice"</span><span class="p">}</span>
+</span><span id="__span-5-7"><a id="__codelineno-5-7" name="__codelineno-5-7" href="#__codelineno-5-7"></a><span class="w">  </span><span class="p">}</span>
+</span><span id="__span-5-8"><a id="__codelineno-5-8" name="__codelineno-5-8" href="#__codelineno-5-8"></a><span class="p">}</span>
 </span></code></pre></div>
 <table>
 <thead>
@@ -2609,39 +2716,39 @@ either raises <code>InvalidWidgetError</code>.</p>
 <h3 id="binding-the-buttons">Binding the buttons<a class="headerlink" href="#binding-the-buttons" title="Permanent link">&para;</a></h3>
 <p>Where you know the buttons' names, because your prompt or catalog fixes them, write the bindings
 yourself:</p>
-<div class="language-python highlight"><pre><span></span><code><span id="__span-5-1"><a id="__codelineno-5-1" name="__codelineno-5-1" href="#__codelineno-5-1"></a><span class="kn">from</span><span class="w"> </span><span class="nn">django_spec_agents.widgets.actions.types.action_binding</span><span class="w"> </span><span class="kn">import</span> <span class="n">ActionBinding</span>
-</span><span id="__span-5-2"><a id="__codelineno-5-2" name="__codelineno-5-2" href="#__codelineno-5-2"></a>
-</span><span id="__span-5-3"><a id="__codelineno-5-3" name="__codelineno-5-3" href="#__codelineno-5-3"></a><span class="n">actions</span> <span class="o">=</span> <span class="p">{</span>
-</span><span id="__span-5-4"><a id="__codelineno-5-4" name="__codelineno-5-4" href="#__codelineno-5-4"></a>    <span class="s2">"mark_paid"</span><span class="p">:</span> <span class="n">ActionBinding</span><span class="p">(</span>
-</span><span id="__span-5-5"><a id="__codelineno-5-5" name="__codelineno-5-5" href="#__codelineno-5-5"></a>        <span class="n">tool</span><span class="o">=</span><span class="s2">"set_invoice_status"</span><span class="p">,</span>
-</span><span id="__span-5-6"><a id="__codelineno-5-6" name="__codelineno-5-6" href="#__codelineno-5-6"></a>        <span class="n">toolset</span><span class="o">=</span><span class="s2">"specs"</span><span class="p">,</span>
-</span><span id="__span-5-7"><a id="__codelineno-5-7" name="__codelineno-5-7" href="#__codelineno-5-7"></a>        <span class="n">fixed</span><span class="o">=</span><span class="p">{</span><span class="s2">"status"</span><span class="p">:</span> <span class="s2">"paid"</span><span class="p">},</span>
-</span><span id="__span-5-8"><a id="__codelineno-5-8" name="__codelineno-5-8" href="#__codelineno-5-8"></a>        <span class="n">context</span><span class="o">=</span><span class="p">{</span><span class="s2">"invoice"</span><span class="p">:</span> <span class="s2">"/invoice"</span><span class="p">},</span>
-</span><span id="__span-5-9"><a id="__codelineno-5-9" name="__codelineno-5-9" href="#__codelineno-5-9"></a>    <span class="p">)</span>
-</span><span id="__span-5-10"><a id="__codelineno-5-10" name="__codelineno-5-10" href="#__codelineno-5-10"></a><span class="p">}</span>
+<div class="language-python highlight"><pre><span></span><code><span id="__span-6-1"><a id="__codelineno-6-1" name="__codelineno-6-1" href="#__codelineno-6-1"></a><span class="kn">from</span><span class="w"> </span><span class="nn">django_spec_agents.widgets.actions.types.action_binding</span><span class="w"> </span><span class="kn">import</span> <span class="n">ActionBinding</span>
+</span><span id="__span-6-2"><a id="__codelineno-6-2" name="__codelineno-6-2" href="#__codelineno-6-2"></a>
+</span><span id="__span-6-3"><a id="__codelineno-6-3" name="__codelineno-6-3" href="#__codelineno-6-3"></a><span class="n">actions</span> <span class="o">=</span> <span class="p">{</span>
+</span><span id="__span-6-4"><a id="__codelineno-6-4" name="__codelineno-6-4" href="#__codelineno-6-4"></a>    <span class="s2">"mark_paid"</span><span class="p">:</span> <span class="n">ActionBinding</span><span class="p">(</span>
+</span><span id="__span-6-5"><a id="__codelineno-6-5" name="__codelineno-6-5" href="#__codelineno-6-5"></a>        <span class="n">tool</span><span class="o">=</span><span class="s2">"set_invoice_status"</span><span class="p">,</span>
+</span><span id="__span-6-6"><a id="__codelineno-6-6" name="__codelineno-6-6" href="#__codelineno-6-6"></a>        <span class="n">toolset</span><span class="o">=</span><span class="s2">"specs"</span><span class="p">,</span>
+</span><span id="__span-6-7"><a id="__codelineno-6-7" name="__codelineno-6-7" href="#__codelineno-6-7"></a>        <span class="n">fixed</span><span class="o">=</span><span class="p">{</span><span class="s2">"status"</span><span class="p">:</span> <span class="s2">"paid"</span><span class="p">},</span>
+</span><span id="__span-6-8"><a id="__codelineno-6-8" name="__codelineno-6-8" href="#__codelineno-6-8"></a>        <span class="n">context</span><span class="o">=</span><span class="p">{</span><span class="s2">"invoice"</span><span class="p">:</span> <span class="s2">"/invoice"</span><span class="p">},</span>
+</span><span id="__span-6-9"><a id="__codelineno-6-9" name="__codelineno-6-9" href="#__codelineno-6-9"></a>    <span class="p">)</span>
+</span><span id="__span-6-10"><a id="__codelineno-6-10" name="__codelineno-6-10" href="#__codelineno-6-10"></a><span class="p">}</span>
 </span></code></pre></div>
 <p>For names nobody foresaw, <code>bind_actions</code> asks a model, once, when the widget is saved. Run it
 beside <code>compile_recipe</code>, so that both fit the time a person waits:</p>
-<div class="language-python highlight"><pre><span></span><code><span id="__span-6-1"><a id="__codelineno-6-1" name="__codelineno-6-1" href="#__codelineno-6-1"></a><span class="kn">import</span><span class="w"> </span><span class="nn">asyncio</span>
-</span><span id="__span-6-2"><a id="__codelineno-6-2" name="__codelineno-6-2" href="#__codelineno-6-2"></a>
-</span><span id="__span-6-3"><a id="__codelineno-6-3" name="__codelineno-6-3" href="#__codelineno-6-3"></a><span class="kn">from</span><span class="w"> </span><span class="nn">django_spec_agents</span><span class="w"> </span><span class="kn">import</span> <span class="n">AgentDeps</span>
-</span><span id="__span-6-4"><a id="__codelineno-6-4" name="__codelineno-6-4" href="#__codelineno-6-4"></a><span class="kn">from</span><span class="w"> </span><span class="nn">django_spec_agents.widgets.actions.bind_actions</span><span class="w"> </span><span class="kn">import</span> <span class="n">bind_actions</span>
-</span><span id="__span-6-5"><a id="__codelineno-6-5" name="__codelineno-6-5" href="#__codelineno-6-5"></a>
-</span><span id="__span-6-6"><a id="__codelineno-6-6" name="__codelineno-6-6" href="#__codelineno-6-6"></a>
-</span><span id="__span-6-7"><a id="__codelineno-6-7" name="__codelineno-6-7" href="#__codelineno-6-7"></a><span class="k">async</span> <span class="k">def</span><span class="w"> </span><span class="nf">compile_and_bind</span><span class="p">(</span><span class="n">compiling</span><span class="p">,</span> <span class="n">operations</span><span class="p">,</span> <span class="n">scope</span><span class="p">,</span> <span class="o">*</span><span class="p">,</span> <span class="n">saver</span><span class="p">,</span> <span class="n">toolsets</span><span class="p">,</span> <span class="n">audit_logger</span><span class="p">):</span>
-</span><span id="__span-6-8"><a id="__codelineno-6-8" name="__codelineno-6-8" href="#__codelineno-6-8"></a>    <span class="n">compiled</span><span class="p">,</span> <span class="n">bound</span> <span class="o">=</span> <span class="k">await</span> <span class="n">asyncio</span><span class="o">.</span><span class="n">gather</span><span class="p">(</span>
-</span><span id="__span-6-9"><a id="__codelineno-6-9" name="__codelineno-6-9" href="#__codelineno-6-9"></a>        <span class="n">compiling</span><span class="p">,</span>  <span class="c1"># the `compile_recipe` call</span>
-</span><span id="__span-6-10"><a id="__codelineno-6-10" name="__codelineno-6-10" href="#__codelineno-6-10"></a>        <span class="n">bind_actions</span><span class="p">(</span>
-</span><span id="__span-6-11"><a id="__codelineno-6-11" name="__codelineno-6-11" href="#__codelineno-6-11"></a>            <span class="n">operations</span><span class="p">,</span>
-</span><span id="__span-6-12"><a id="__codelineno-6-12" name="__codelineno-6-12" href="#__codelineno-6-12"></a>            <span class="n">action_tools</span><span class="o">=</span><span class="p">[</span><span class="s2">"set_invoice_status"</span><span class="p">,</span> <span class="s2">"send_reminder"</span><span class="p">],</span>
-</span><span id="__span-6-13"><a id="__codelineno-6-13" name="__codelineno-6-13" href="#__codelineno-6-13"></a>            <span class="n">scope</span><span class="o">=</span><span class="n">scope</span><span class="p">,</span>
-</span><span id="__span-6-14"><a id="__codelineno-6-14" name="__codelineno-6-14" href="#__codelineno-6-14"></a>            <span class="n">model</span><span class="o">=</span><span class="s2">"anthropic:claude-sonnet-5-5"</span><span class="p">,</span>
-</span><span id="__span-6-15"><a id="__codelineno-6-15" name="__codelineno-6-15" href="#__codelineno-6-15"></a>            <span class="n">toolsets</span><span class="o">=</span><span class="n">toolsets</span><span class="p">,</span>  <span class="c1"># built for the person who saves</span>
-</span><span id="__span-6-16"><a id="__codelineno-6-16" name="__codelineno-6-16" href="#__codelineno-6-16"></a>            <span class="n">deps</span><span class="o">=</span><span class="n">AgentDeps</span><span class="p">(</span><span class="n">user</span><span class="o">=</span><span class="n">saver</span><span class="p">),</span>
-</span><span id="__span-6-17"><a id="__codelineno-6-17" name="__codelineno-6-17" href="#__codelineno-6-17"></a>            <span class="n">audit_logger</span><span class="o">=</span><span class="n">audit_logger</span><span class="p">,</span>
-</span><span id="__span-6-18"><a id="__codelineno-6-18" name="__codelineno-6-18" href="#__codelineno-6-18"></a>        <span class="p">),</span>
-</span><span id="__span-6-19"><a id="__codelineno-6-19" name="__codelineno-6-19" href="#__codelineno-6-19"></a>    <span class="p">)</span>
-</span><span id="__span-6-20"><a id="__codelineno-6-20" name="__codelineno-6-20" href="#__codelineno-6-20"></a>    <span class="k">return</span> <span class="n">compiled</span><span class="o">.</span><span class="n">recipe</span><span class="p">,</span> <span class="n">bound</span><span class="o">.</span><span class="n">actions</span>  <span class="c1"># `WidgetDraft` takes both</span>
+<div class="language-python highlight"><pre><span></span><code><span id="__span-7-1"><a id="__codelineno-7-1" name="__codelineno-7-1" href="#__codelineno-7-1"></a><span class="kn">import</span><span class="w"> </span><span class="nn">asyncio</span>
+</span><span id="__span-7-2"><a id="__codelineno-7-2" name="__codelineno-7-2" href="#__codelineno-7-2"></a>
+</span><span id="__span-7-3"><a id="__codelineno-7-3" name="__codelineno-7-3" href="#__codelineno-7-3"></a><span class="kn">from</span><span class="w"> </span><span class="nn">django_spec_agents</span><span class="w"> </span><span class="kn">import</span> <span class="n">AgentDeps</span>
+</span><span id="__span-7-4"><a id="__codelineno-7-4" name="__codelineno-7-4" href="#__codelineno-7-4"></a><span class="kn">from</span><span class="w"> </span><span class="nn">django_spec_agents.widgets.actions.bind_actions</span><span class="w"> </span><span class="kn">import</span> <span class="n">bind_actions</span>
+</span><span id="__span-7-5"><a id="__codelineno-7-5" name="__codelineno-7-5" href="#__codelineno-7-5"></a>
+</span><span id="__span-7-6"><a id="__codelineno-7-6" name="__codelineno-7-6" href="#__codelineno-7-6"></a>
+</span><span id="__span-7-7"><a id="__codelineno-7-7" name="__codelineno-7-7" href="#__codelineno-7-7"></a><span class="k">async</span> <span class="k">def</span><span class="w"> </span><span class="nf">compile_and_bind</span><span class="p">(</span><span class="n">compiling</span><span class="p">,</span> <span class="n">operations</span><span class="p">,</span> <span class="n">scope</span><span class="p">,</span> <span class="o">*</span><span class="p">,</span> <span class="n">saver</span><span class="p">,</span> <span class="n">toolsets</span><span class="p">,</span> <span class="n">audit_logger</span><span class="p">):</span>
+</span><span id="__span-7-8"><a id="__codelineno-7-8" name="__codelineno-7-8" href="#__codelineno-7-8"></a>    <span class="n">compiled</span><span class="p">,</span> <span class="n">bound</span> <span class="o">=</span> <span class="k">await</span> <span class="n">asyncio</span><span class="o">.</span><span class="n">gather</span><span class="p">(</span>
+</span><span id="__span-7-9"><a id="__codelineno-7-9" name="__codelineno-7-9" href="#__codelineno-7-9"></a>        <span class="n">compiling</span><span class="p">,</span>  <span class="c1"># the `compile_recipe` call</span>
+</span><span id="__span-7-10"><a id="__codelineno-7-10" name="__codelineno-7-10" href="#__codelineno-7-10"></a>        <span class="n">bind_actions</span><span class="p">(</span>
+</span><span id="__span-7-11"><a id="__codelineno-7-11" name="__codelineno-7-11" href="#__codelineno-7-11"></a>            <span class="n">operations</span><span class="p">,</span>
+</span><span id="__span-7-12"><a id="__codelineno-7-12" name="__codelineno-7-12" href="#__codelineno-7-12"></a>            <span class="n">action_tools</span><span class="o">=</span><span class="p">[</span><span class="s2">"set_invoice_status"</span><span class="p">,</span> <span class="s2">"send_reminder"</span><span class="p">],</span>
+</span><span id="__span-7-13"><a id="__codelineno-7-13" name="__codelineno-7-13" href="#__codelineno-7-13"></a>            <span class="n">scope</span><span class="o">=</span><span class="n">scope</span><span class="p">,</span>
+</span><span id="__span-7-14"><a id="__codelineno-7-14" name="__codelineno-7-14" href="#__codelineno-7-14"></a>            <span class="n">model</span><span class="o">=</span><span class="s2">"anthropic:claude-sonnet-5-5"</span><span class="p">,</span>
+</span><span id="__span-7-15"><a id="__codelineno-7-15" name="__codelineno-7-15" href="#__codelineno-7-15"></a>            <span class="n">toolsets</span><span class="o">=</span><span class="n">toolsets</span><span class="p">,</span>  <span class="c1"># built for the person who saves</span>
+</span><span id="__span-7-16"><a id="__codelineno-7-16" name="__codelineno-7-16" href="#__codelineno-7-16"></a>            <span class="n">deps</span><span class="o">=</span><span class="n">AgentDeps</span><span class="p">(</span><span class="n">user</span><span class="o">=</span><span class="n">saver</span><span class="p">),</span>
+</span><span id="__span-7-17"><a id="__codelineno-7-17" name="__codelineno-7-17" href="#__codelineno-7-17"></a>            <span class="n">audit_logger</span><span class="o">=</span><span class="n">audit_logger</span><span class="p">,</span>
+</span><span id="__span-7-18"><a id="__codelineno-7-18" name="__codelineno-7-18" href="#__codelineno-7-18"></a>        <span class="p">),</span>
+</span><span id="__span-7-19"><a id="__codelineno-7-19" name="__codelineno-7-19" href="#__codelineno-7-19"></a>    <span class="p">)</span>
+</span><span id="__span-7-20"><a id="__codelineno-7-20" name="__codelineno-7-20" href="#__codelineno-7-20"></a>    <span class="k">return</span> <span class="n">compiled</span><span class="o">.</span><span class="n">recipe</span><span class="p">,</span> <span class="n">bound</span><span class="o">.</span><span class="n">actions</span>  <span class="c1"># `WidgetDraft` takes both</span>
 </span></code></pre></div>
 <div class="admonition warning">
 <p class="admonition-title">The model can pick the wrong tool</p>
@@ -2665,25 +2772,26 @@ have the card show everything it is given.</p>
 <h3 id="sharing-a-widget-with-buttons">Sharing a widget with buttons<a class="headerlink" href="#sharing-a-widget-with-buttons" title="Permanent link">&para;</a></h3>
 <p>A fixed value is the saver's, and the card shows it to every viewer. So a shared widget may fix
 only a value that the tool's schema lists: one of an enum, a constant, or true or false.
-<code>bind_actions</code> leaves any other button unbound. <code>run_widget_action</code> checks again at each click,
-which covers bindings you wrote and a widget shared later: such a button is <code>unavailable</code>. A
-personal widget may fix any value.</p>
+<code>bind_actions</code> leaves any other button unbound, and <code>change_widget_scope</code> refuses to share a widget
+with such a button. <code>run_widget_action</code> checks again at each click, which covers bindings you wrote,
+a tool whose schema changed since, and a widget shared another way: such a button is <code>unavailable</code>.
+A personal widget may fix any value.</p>
 <h3 id="taking-a-click">Taking a click<a class="headerlink" href="#taking-a-click" title="Permanent link">&para;</a></h3>
-<div class="language-python highlight"><pre><span></span><code><span id="__span-7-1"><a id="__codelineno-7-1" name="__codelineno-7-1" href="#__codelineno-7-1"></a><span class="kn">from</span><span class="w"> </span><span class="nn">django_spec_agents</span><span class="w"> </span><span class="kn">import</span> <span class="n">AgentDeps</span>
-</span><span id="__span-7-2"><a id="__codelineno-7-2" name="__codelineno-7-2" href="#__codelineno-7-2"></a><span class="kn">from</span><span class="w"> </span><span class="nn">django_spec_agents.widgets.actions.run_widget_action</span><span class="w"> </span><span class="kn">import</span> <span class="n">run_widget_action</span>
-</span><span id="__span-7-3"><a id="__codelineno-7-3" name="__codelineno-7-3" href="#__codelineno-7-3"></a>
-</span><span id="__span-7-4"><a id="__codelineno-7-4" name="__codelineno-7-4" href="#__codelineno-7-4"></a>
-</span><span id="__span-7-5"><a id="__codelineno-7-5" name="__codelineno-7-5" href="#__codelineno-7-5"></a><span class="k">async</span> <span class="k">def</span><span class="w"> </span><span class="nf">click</span><span class="p">(</span><span class="n">widget</span><span class="p">,</span> <span class="n">name</span><span class="p">,</span> <span class="n">context</span><span class="p">,</span> <span class="n">consent</span><span class="p">,</span> <span class="o">*</span><span class="p">,</span> <span class="n">viewer</span><span class="p">,</span> <span class="n">toolsets</span><span class="p">,</span> <span class="n">audit_logger</span><span class="p">):</span>
-</span><span id="__span-7-6"><a id="__codelineno-7-6" name="__codelineno-7-6" href="#__codelineno-7-6"></a>    <span class="n">result</span> <span class="o">=</span> <span class="k">await</span> <span class="n">run_widget_action</span><span class="p">(</span>
-</span><span id="__span-7-7"><a id="__codelineno-7-7" name="__codelineno-7-7" href="#__codelineno-7-7"></a>        <span class="n">widget</span><span class="p">,</span>  <span class="c1"># one that the policy's `visible` returned</span>
-</span><span id="__span-7-8"><a id="__codelineno-7-8" name="__codelineno-7-8" href="#__codelineno-7-8"></a>        <span class="n">name</span><span class="p">,</span>
-</span><span id="__span-7-9"><a id="__codelineno-7-9" name="__codelineno-7-9" href="#__codelineno-7-9"></a>        <span class="n">context</span><span class="p">,</span>
-</span><span id="__span-7-10"><a id="__codelineno-7-10" name="__codelineno-7-10" href="#__codelineno-7-10"></a>        <span class="n">consent</span><span class="o">=</span><span class="n">consent</span><span class="p">,</span>  <span class="c1"># the token the browser sent back, or None</span>
-</span><span id="__span-7-11"><a id="__codelineno-7-11" name="__codelineno-7-11" href="#__codelineno-7-11"></a>        <span class="n">toolsets</span><span class="o">=</span><span class="n">toolsets</span><span class="p">,</span>  <span class="c1"># built for this viewer</span>
-</span><span id="__span-7-12"><a id="__codelineno-7-12" name="__codelineno-7-12" href="#__codelineno-7-12"></a>        <span class="n">deps</span><span class="o">=</span><span class="n">AgentDeps</span><span class="p">(</span><span class="n">user</span><span class="o">=</span><span class="n">viewer</span><span class="p">),</span>
-</span><span id="__span-7-13"><a id="__codelineno-7-13" name="__codelineno-7-13" href="#__codelineno-7-13"></a>        <span class="n">audit_logger</span><span class="o">=</span><span class="n">audit_logger</span><span class="p">,</span>
-</span><span id="__span-7-14"><a id="__codelineno-7-14" name="__codelineno-7-14" href="#__codelineno-7-14"></a>    <span class="p">)</span>
-</span><span id="__span-7-15"><a id="__codelineno-7-15" name="__codelineno-7-15" href="#__codelineno-7-15"></a>    <span class="k">return</span> <span class="n">result</span><span class="o">.</span><span class="n">status</span><span class="p">,</span> <span class="n">result</span><span class="o">.</span><span class="n">consent</span>
+<div class="language-python highlight"><pre><span></span><code><span id="__span-8-1"><a id="__codelineno-8-1" name="__codelineno-8-1" href="#__codelineno-8-1"></a><span class="kn">from</span><span class="w"> </span><span class="nn">django_spec_agents</span><span class="w"> </span><span class="kn">import</span> <span class="n">AgentDeps</span>
+</span><span id="__span-8-2"><a id="__codelineno-8-2" name="__codelineno-8-2" href="#__codelineno-8-2"></a><span class="kn">from</span><span class="w"> </span><span class="nn">django_spec_agents.widgets.actions.run_widget_action</span><span class="w"> </span><span class="kn">import</span> <span class="n">run_widget_action</span>
+</span><span id="__span-8-3"><a id="__codelineno-8-3" name="__codelineno-8-3" href="#__codelineno-8-3"></a>
+</span><span id="__span-8-4"><a id="__codelineno-8-4" name="__codelineno-8-4" href="#__codelineno-8-4"></a>
+</span><span id="__span-8-5"><a id="__codelineno-8-5" name="__codelineno-8-5" href="#__codelineno-8-5"></a><span class="k">async</span> <span class="k">def</span><span class="w"> </span><span class="nf">click</span><span class="p">(</span><span class="n">widget</span><span class="p">,</span> <span class="n">name</span><span class="p">,</span> <span class="n">context</span><span class="p">,</span> <span class="n">consent</span><span class="p">,</span> <span class="o">*</span><span class="p">,</span> <span class="n">viewer</span><span class="p">,</span> <span class="n">toolsets</span><span class="p">,</span> <span class="n">audit_logger</span><span class="p">):</span>
+</span><span id="__span-8-6"><a id="__codelineno-8-6" name="__codelineno-8-6" href="#__codelineno-8-6"></a>    <span class="n">result</span> <span class="o">=</span> <span class="k">await</span> <span class="n">run_widget_action</span><span class="p">(</span>
+</span><span id="__span-8-7"><a id="__codelineno-8-7" name="__codelineno-8-7" href="#__codelineno-8-7"></a>        <span class="n">widget</span><span class="p">,</span>  <span class="c1"># one that the policy's `visible` returned</span>
+</span><span id="__span-8-8"><a id="__codelineno-8-8" name="__codelineno-8-8" href="#__codelineno-8-8"></a>        <span class="n">name</span><span class="p">,</span>
+</span><span id="__span-8-9"><a id="__codelineno-8-9" name="__codelineno-8-9" href="#__codelineno-8-9"></a>        <span class="n">context</span><span class="p">,</span>
+</span><span id="__span-8-10"><a id="__codelineno-8-10" name="__codelineno-8-10" href="#__codelineno-8-10"></a>        <span class="n">consent</span><span class="o">=</span><span class="n">consent</span><span class="p">,</span>  <span class="c1"># the token the browser sent back, or None</span>
+</span><span id="__span-8-11"><a id="__codelineno-8-11" name="__codelineno-8-11" href="#__codelineno-8-11"></a>        <span class="n">toolsets</span><span class="o">=</span><span class="n">toolsets</span><span class="p">,</span>  <span class="c1"># built for this viewer</span>
+</span><span id="__span-8-12"><a id="__codelineno-8-12" name="__codelineno-8-12" href="#__codelineno-8-12"></a>        <span class="n">deps</span><span class="o">=</span><span class="n">AgentDeps</span><span class="p">(</span><span class="n">user</span><span class="o">=</span><span class="n">viewer</span><span class="p">),</span>
+</span><span id="__span-8-13"><a id="__codelineno-8-13" name="__codelineno-8-13" href="#__codelineno-8-13"></a>        <span class="n">audit_logger</span><span class="o">=</span><span class="n">audit_logger</span><span class="p">,</span>
+</span><span id="__span-8-14"><a id="__codelineno-8-14" name="__codelineno-8-14" href="#__codelineno-8-14"></a>    <span class="p">)</span>
+</span><span id="__span-8-15"><a id="__codelineno-8-15" name="__codelineno-8-15" href="#__codelineno-8-15"></a>    <span class="k">return</span> <span class="n">result</span><span class="o">.</span><span class="n">status</span><span class="p">,</span> <span class="n">result</span><span class="o">.</span><span class="n">consent</span>
 </span></code></pre></div>
 <p><strong>Every click asks, unless <a href="#one-click">you say it need not</a>.</strong> The first call runs nothing. It
 answers <code>consent</code> with a card: the tool, its arguments, a <code>prompt</code> where there is one, and a
@@ -2770,27 +2878,27 @@ send, with <code>widget.actions</code>.</p>
 joins two calls. A <strong>recipe</strong> records how: the calls to make again, and for each place in
 the widget's data an expression that computes it from their answers. A refresh runs the
 recipe with no model.</p>
-<div class="language-json highlight"><pre><span></span><code><span id="__span-8-1"><a id="__codelineno-8-1" name="__codelineno-8-1" href="#__codelineno-8-1"></a><span class="p">{</span>
-</span><span id="__span-8-2"><a id="__codelineno-8-2" name="__codelineno-8-2" href="#__codelineno-8-2"></a><span class="w">  </span><span class="nt">"format"</span><span class="p">:</span><span class="w"> </span><span class="s2">"widget-recipe"</span><span class="p">,</span>
-</span><span id="__span-8-3"><a id="__codelineno-8-3" name="__codelineno-8-3" href="#__codelineno-8-3"></a><span class="w">  </span><span class="nt">"version"</span><span class="p">:</span><span class="w"> </span><span class="mi">1</span><span class="p">,</span>
-</span><span id="__span-8-4"><a id="__codelineno-8-4" name="__codelineno-8-4" href="#__codelineno-8-4"></a><span class="w">  </span><span class="nt">"language"</span><span class="p">:</span><span class="w"> </span><span class="s2">"jsonata-2"</span><span class="p">,</span>
-</span><span id="__span-8-5"><a id="__codelineno-8-5" name="__codelineno-8-5" href="#__codelineno-8-5"></a><span class="w">  </span><span class="nt">"timezone"</span><span class="p">:</span><span class="w"> </span><span class="s2">"Europe/London"</span><span class="p">,</span>
-</span><span id="__span-8-6"><a id="__codelineno-8-6" name="__codelineno-8-6" href="#__codelineno-8-6"></a><span class="w">  </span><span class="nt">"parameters"</span><span class="p">:</span><span class="w"> </span><span class="p">{</span><span class="nt">"since"</span><span class="p">:</span><span class="w"> </span><span class="p">{</span><span class="nt">"kind"</span><span class="p">:</span><span class="w"> </span><span class="s2">"month_start"</span><span class="p">}},</span>
-</span><span id="__span-8-7"><a id="__codelineno-8-7" name="__codelineno-8-7" href="#__codelineno-8-7"></a><span class="w">  </span><span class="nt">"calls"</span><span class="p">:</span><span class="w"> </span><span class="p">[</span>
-</span><span id="__span-8-8"><a id="__codelineno-8-8" name="__codelineno-8-8" href="#__codelineno-8-8"></a><span class="w">    </span><span class="p">{</span>
-</span><span id="__span-8-9"><a id="__codelineno-8-9" name="__codelineno-8-9" href="#__codelineno-8-9"></a><span class="w">      </span><span class="nt">"id"</span><span class="p">:</span><span class="w"> </span><span class="s2">"users"</span><span class="p">,</span>
-</span><span id="__span-8-10"><a id="__codelineno-8-10" name="__codelineno-8-10" href="#__codelineno-8-10"></a><span class="w">      </span><span class="nt">"tool"</span><span class="p">:</span><span class="w"> </span><span class="s2">"query_model"</span><span class="p">,</span>
-</span><span id="__span-8-11"><a id="__codelineno-8-11" name="__codelineno-8-11" href="#__codelineno-8-11"></a><span class="w">      </span><span class="nt">"toolset"</span><span class="p">:</span><span class="w"> </span><span class="s2">"admin"</span><span class="p">,</span>
-</span><span id="__span-8-12"><a id="__codelineno-8-12" name="__codelineno-8-12" href="#__codelineno-8-12"></a><span class="w">      </span><span class="nt">"side"</span><span class="p">:</span><span class="w"> </span><span class="s2">"server"</span><span class="p">,</span>
-</span><span id="__span-8-13"><a id="__codelineno-8-13" name="__codelineno-8-13" href="#__codelineno-8-13"></a><span class="w">      </span><span class="nt">"arguments"</span><span class="p">:</span><span class="w"> </span><span class="p">{</span><span class="nt">"model"</span><span class="p">:</span><span class="w"> </span><span class="s2">"user"</span><span class="p">,</span><span class="w"> </span><span class="nt">"filter"</span><span class="p">:</span><span class="w"> </span><span class="p">{</span><span class="nt">"date_joined__gte"</span><span class="p">:</span><span class="w"> </span><span class="s2">"2026-12-01"</span><span class="p">}},</span>
-</span><span id="__span-8-14"><a id="__codelineno-8-14" name="__codelineno-8-14" href="#__codelineno-8-14"></a><span class="w">      </span><span class="nt">"argumentParameters"</span><span class="p">:</span><span class="w"> </span><span class="p">{</span><span class="nt">"/filter/date_joined__gte"</span><span class="p">:</span><span class="w"> </span><span class="s2">"since"</span><span class="p">}</span>
-</span><span id="__span-8-15"><a id="__codelineno-8-15" name="__codelineno-8-15" href="#__codelineno-8-15"></a><span class="w">    </span><span class="p">}</span>
-</span><span id="__span-8-16"><a id="__codelineno-8-16" name="__codelineno-8-16" href="#__codelineno-8-16"></a><span class="w">  </span><span class="p">],</span>
-</span><span id="__span-8-17"><a id="__codelineno-8-17" name="__codelineno-8-17" href="#__codelineno-8-17"></a><span class="w">  </span><span class="nt">"paths"</span><span class="p">:</span><span class="w"> </span><span class="p">{</span>
-</span><span id="__span-8-18"><a id="__codelineno-8-18" name="__codelineno-8-18" href="#__codelineno-8-18"></a><span class="w">    </span><span class="nt">"/newUsers"</span><span class="p">:</span><span class="w"> </span><span class="p">{</span><span class="nt">"calls"</span><span class="p">:</span><span class="w"> </span><span class="p">[</span><span class="s2">"users"</span><span class="p">],</span><span class="w"> </span><span class="nt">"expr"</span><span class="p">:</span><span class="w"> </span><span class="s2">"$count(calls.users)"</span><span class="p">}</span>
-</span><span id="__span-8-19"><a id="__codelineno-8-19" name="__codelineno-8-19" href="#__codelineno-8-19"></a><span class="w">  </span><span class="p">},</span>
-</span><span id="__span-8-20"><a id="__codelineno-8-20" name="__codelineno-8-20" href="#__codelineno-8-20"></a><span class="w">  </span><span class="nt">"frozen"</span><span class="p">:</span><span class="w"> </span><span class="p">[</span><span class="s2">"/title"</span><span class="p">]</span>
-</span><span id="__span-8-21"><a id="__codelineno-8-21" name="__codelineno-8-21" href="#__codelineno-8-21"></a><span class="p">}</span>
+<div class="language-json highlight"><pre><span></span><code><span id="__span-9-1"><a id="__codelineno-9-1" name="__codelineno-9-1" href="#__codelineno-9-1"></a><span class="p">{</span>
+</span><span id="__span-9-2"><a id="__codelineno-9-2" name="__codelineno-9-2" href="#__codelineno-9-2"></a><span class="w">  </span><span class="nt">"format"</span><span class="p">:</span><span class="w"> </span><span class="s2">"widget-recipe"</span><span class="p">,</span>
+</span><span id="__span-9-3"><a id="__codelineno-9-3" name="__codelineno-9-3" href="#__codelineno-9-3"></a><span class="w">  </span><span class="nt">"version"</span><span class="p">:</span><span class="w"> </span><span class="mi">1</span><span class="p">,</span>
+</span><span id="__span-9-4"><a id="__codelineno-9-4" name="__codelineno-9-4" href="#__codelineno-9-4"></a><span class="w">  </span><span class="nt">"language"</span><span class="p">:</span><span class="w"> </span><span class="s2">"jsonata-2"</span><span class="p">,</span>
+</span><span id="__span-9-5"><a id="__codelineno-9-5" name="__codelineno-9-5" href="#__codelineno-9-5"></a><span class="w">  </span><span class="nt">"timezone"</span><span class="p">:</span><span class="w"> </span><span class="s2">"Europe/London"</span><span class="p">,</span>
+</span><span id="__span-9-6"><a id="__codelineno-9-6" name="__codelineno-9-6" href="#__codelineno-9-6"></a><span class="w">  </span><span class="nt">"parameters"</span><span class="p">:</span><span class="w"> </span><span class="p">{</span><span class="nt">"since"</span><span class="p">:</span><span class="w"> </span><span class="p">{</span><span class="nt">"kind"</span><span class="p">:</span><span class="w"> </span><span class="s2">"month_start"</span><span class="p">}},</span>
+</span><span id="__span-9-7"><a id="__codelineno-9-7" name="__codelineno-9-7" href="#__codelineno-9-7"></a><span class="w">  </span><span class="nt">"calls"</span><span class="p">:</span><span class="w"> </span><span class="p">[</span>
+</span><span id="__span-9-8"><a id="__codelineno-9-8" name="__codelineno-9-8" href="#__codelineno-9-8"></a><span class="w">    </span><span class="p">{</span>
+</span><span id="__span-9-9"><a id="__codelineno-9-9" name="__codelineno-9-9" href="#__codelineno-9-9"></a><span class="w">      </span><span class="nt">"id"</span><span class="p">:</span><span class="w"> </span><span class="s2">"users"</span><span class="p">,</span>
+</span><span id="__span-9-10"><a id="__codelineno-9-10" name="__codelineno-9-10" href="#__codelineno-9-10"></a><span class="w">      </span><span class="nt">"tool"</span><span class="p">:</span><span class="w"> </span><span class="s2">"query_model"</span><span class="p">,</span>
+</span><span id="__span-9-11"><a id="__codelineno-9-11" name="__codelineno-9-11" href="#__codelineno-9-11"></a><span class="w">      </span><span class="nt">"toolset"</span><span class="p">:</span><span class="w"> </span><span class="s2">"admin"</span><span class="p">,</span>
+</span><span id="__span-9-12"><a id="__codelineno-9-12" name="__codelineno-9-12" href="#__codelineno-9-12"></a><span class="w">      </span><span class="nt">"side"</span><span class="p">:</span><span class="w"> </span><span class="s2">"server"</span><span class="p">,</span>
+</span><span id="__span-9-13"><a id="__codelineno-9-13" name="__codelineno-9-13" href="#__codelineno-9-13"></a><span class="w">      </span><span class="nt">"arguments"</span><span class="p">:</span><span class="w"> </span><span class="p">{</span><span class="nt">"model"</span><span class="p">:</span><span class="w"> </span><span class="s2">"user"</span><span class="p">,</span><span class="w"> </span><span class="nt">"filter"</span><span class="p">:</span><span class="w"> </span><span class="p">{</span><span class="nt">"date_joined__gte"</span><span class="p">:</span><span class="w"> </span><span class="s2">"2026-12-01"</span><span class="p">}},</span>
+</span><span id="__span-9-14"><a id="__codelineno-9-14" name="__codelineno-9-14" href="#__codelineno-9-14"></a><span class="w">      </span><span class="nt">"argumentParameters"</span><span class="p">:</span><span class="w"> </span><span class="p">{</span><span class="nt">"/filter/date_joined__gte"</span><span class="p">:</span><span class="w"> </span><span class="s2">"since"</span><span class="p">}</span>
+</span><span id="__span-9-15"><a id="__codelineno-9-15" name="__codelineno-9-15" href="#__codelineno-9-15"></a><span class="w">    </span><span class="p">}</span>
+</span><span id="__span-9-16"><a id="__codelineno-9-16" name="__codelineno-9-16" href="#__codelineno-9-16"></a><span class="w">  </span><span class="p">],</span>
+</span><span id="__span-9-17"><a id="__codelineno-9-17" name="__codelineno-9-17" href="#__codelineno-9-17"></a><span class="w">  </span><span class="nt">"paths"</span><span class="p">:</span><span class="w"> </span><span class="p">{</span>
+</span><span id="__span-9-18"><a id="__codelineno-9-18" name="__codelineno-9-18" href="#__codelineno-9-18"></a><span class="w">    </span><span class="nt">"/newUsers"</span><span class="p">:</span><span class="w"> </span><span class="p">{</span><span class="nt">"calls"</span><span class="p">:</span><span class="w"> </span><span class="p">[</span><span class="s2">"users"</span><span class="p">],</span><span class="w"> </span><span class="nt">"expr"</span><span class="p">:</span><span class="w"> </span><span class="s2">"$count(calls.users)"</span><span class="p">}</span>
+</span><span id="__span-9-19"><a id="__codelineno-9-19" name="__codelineno-9-19" href="#__codelineno-9-19"></a><span class="w">  </span><span class="p">},</span>
+</span><span id="__span-9-20"><a id="__codelineno-9-20" name="__codelineno-9-20" href="#__codelineno-9-20"></a><span class="w">  </span><span class="nt">"frozen"</span><span class="p">:</span><span class="w"> </span><span class="p">[</span><span class="s2">"/title"</span><span class="p">]</span>
+</span><span id="__span-9-21"><a id="__codelineno-9-21" name="__codelineno-9-21" href="#__codelineno-9-21"></a><span class="p">}</span>
 </span></code></pre></div>
 <table>
 <thead>
@@ -2827,29 +2935,29 @@ recipe with no model.</p>
 A recipe is never migrated, so compile the widget's recipe again instead. <code>dump_recipe</code>
 writes the document back, and <code>recipe_schema</code> is its JSON Schema.</p>
 <h3 id="evaluating-a-recipe">Evaluating a recipe<a class="headerlink" href="#evaluating-a-recipe" title="Permanent link">&para;</a></h3>
-<div class="language-python highlight"><pre><span></span><code><span id="__span-9-1"><a id="__codelineno-9-1" name="__codelineno-9-1" href="#__codelineno-9-1"></a><span class="kn">import</span><span class="w"> </span><span class="nn">asyncio</span>
-</span><span id="__span-9-2"><a id="__codelineno-9-2" name="__codelineno-9-2" href="#__codelineno-9-2"></a>
-</span><span id="__span-9-3"><a id="__codelineno-9-3" name="__codelineno-9-3" href="#__codelineno-9-3"></a><span class="kn">from</span><span class="w"> </span><span class="nn">django.utils</span><span class="w"> </span><span class="kn">import</span> <span class="n">timezone</span>
-</span><span id="__span-9-4"><a id="__codelineno-9-4" name="__codelineno-9-4" href="#__codelineno-9-4"></a><span class="kn">from</span><span class="w"> </span><span class="nn">django_spec_agents.widgets.apply_path_outcomes</span><span class="w"> </span><span class="kn">import</span> <span class="n">apply_path_outcomes</span>
-</span><span id="__span-9-5"><a id="__codelineno-9-5" name="__codelineno-9-5" href="#__codelineno-9-5"></a><span class="kn">from</span><span class="w"> </span><span class="nn">django_spec_agents.widgets.recipe</span><span class="w"> </span><span class="kn">import</span> <span class="n">RecipeEvaluator</span><span class="p">,</span> <span class="n">parse_recipe</span><span class="p">,</span> <span class="n">resolve_arguments</span>
-</span><span id="__span-9-6"><a id="__codelineno-9-6" name="__codelineno-9-6" href="#__codelineno-9-6"></a><span class="kn">from</span><span class="w"> </span><span class="nn">django_spec_agents.widgets.types.replay_call</span><span class="w"> </span><span class="kn">import</span> <span class="n">ReplayCall</span>
-</span><span id="__span-9-7"><a id="__codelineno-9-7" name="__codelineno-9-7" href="#__codelineno-9-7"></a><span class="kn">from</span><span class="w"> </span><span class="nn">django_spec_agents.widgets.types.replay_status</span><span class="w"> </span><span class="kn">import</span> <span class="n">ReplayStatus</span>
-</span><span id="__span-9-8"><a id="__codelineno-9-8" name="__codelineno-9-8" href="#__codelineno-9-8"></a>
-</span><span id="__span-9-9"><a id="__codelineno-9-9" name="__codelineno-9-9" href="#__codelineno-9-9"></a><span class="n">EVALUATOR</span> <span class="o">=</span> <span class="n">RecipeEvaluator</span><span class="p">()</span>  <span class="c1"># one for the process</span>
-</span><span id="__span-9-10"><a id="__codelineno-9-10" name="__codelineno-9-10" href="#__codelineno-9-10"></a>
-</span><span id="__span-9-11"><a id="__codelineno-9-11" name="__codelineno-9-11" href="#__codelineno-9-11"></a>
-</span><span id="__span-9-12"><a id="__codelineno-9-12" name="__codelineno-9-12" href="#__codelineno-9-12"></a><span class="k">async</span> <span class="k">def</span><span class="w"> </span><span class="nf">refresh</span><span class="p">(</span><span class="n">saved_data</span><span class="p">,</span> <span class="n">document</span><span class="p">,</span> <span class="n">replay</span><span class="p">):</span>
-</span><span id="__span-9-13"><a id="__codelineno-9-13" name="__codelineno-9-13" href="#__codelineno-9-13"></a>    <span class="n">recipe</span><span class="p">,</span> <span class="n">at</span> <span class="o">=</span> <span class="n">parse_recipe</span><span class="p">(</span><span class="n">document</span><span class="p">),</span> <span class="n">timezone</span><span class="o">.</span><span class="n">now</span><span class="p">()</span>
-</span><span id="__span-9-14"><a id="__codelineno-9-14" name="__codelineno-9-14" href="#__codelineno-9-14"></a>    <span class="n">arguments</span> <span class="o">=</span> <span class="n">resolve_arguments</span><span class="p">(</span><span class="n">recipe</span><span class="p">,</span> <span class="n">at</span><span class="o">=</span><span class="n">at</span><span class="p">)</span>
-</span><span id="__span-9-15"><a id="__codelineno-9-15" name="__codelineno-9-15" href="#__codelineno-9-15"></a>    <span class="n">results</span> <span class="o">=</span> <span class="p">{}</span>
-</span><span id="__span-9-16"><a id="__codelineno-9-16" name="__codelineno-9-16" href="#__codelineno-9-16"></a>    <span class="k">for</span> <span class="n">call</span> <span class="ow">in</span> <span class="n">recipe</span><span class="o">.</span><span class="n">calls</span><span class="p">:</span>
-</span><span id="__span-9-17"><a id="__codelineno-9-17" name="__codelineno-9-17" href="#__codelineno-9-17"></a>        <span class="n">replayed</span> <span class="o">=</span> <span class="k">await</span> <span class="n">replay</span><span class="p">(</span><span class="n">ReplayCall</span><span class="p">(</span><span class="n">call</span><span class="o">.</span><span class="n">toolset</span><span class="p">,</span> <span class="n">call</span><span class="o">.</span><span class="n">tool</span><span class="p">,</span> <span class="n">arguments</span><span class="p">[</span><span class="n">call</span><span class="o">.</span><span class="n">id</span><span class="p">],</span> <span class="n">call</span><span class="o">.</span><span class="n">side</span><span class="p">))</span>
-</span><span id="__span-9-18"><a id="__codelineno-9-18" name="__codelineno-9-18" href="#__codelineno-9-18"></a>        <span class="k">if</span> <span class="n">replayed</span><span class="o">.</span><span class="n">status</span> <span class="ow">is</span> <span class="n">ReplayStatus</span><span class="o">.</span><span class="n">OK</span><span class="p">:</span>
-</span><span id="__span-9-19"><a id="__codelineno-9-19" name="__codelineno-9-19" href="#__codelineno-9-19"></a>            <span class="n">results</span><span class="p">[</span><span class="n">call</span><span class="o">.</span><span class="n">id</span><span class="p">]</span> <span class="o">=</span> <span class="n">replayed</span><span class="o">.</span><span class="n">value</span>
-</span><span id="__span-9-20"><a id="__codelineno-9-20" name="__codelineno-9-20" href="#__codelineno-9-20"></a>    <span class="n">outcomes</span> <span class="o">=</span> <span class="k">await</span> <span class="n">asyncio</span><span class="o">.</span><span class="n">to_thread</span><span class="p">(</span><span class="n">EVALUATOR</span><span class="o">.</span><span class="n">evaluate</span><span class="p">,</span> <span class="n">recipe</span><span class="p">,</span> <span class="n">results</span><span class="p">,</span> <span class="n">at</span><span class="o">=</span><span class="n">at</span><span class="p">)</span>
-</span><span id="__span-9-21"><a id="__codelineno-9-21" name="__codelineno-9-21" href="#__codelineno-9-21"></a>    <span class="k">return</span> <span class="n">apply_path_outcomes</span><span class="p">(</span>
-</span><span id="__span-9-22"><a id="__codelineno-9-22" name="__codelineno-9-22" href="#__codelineno-9-22"></a>        <span class="n">saved_data</span><span class="p">,</span> <span class="p">{</span><span class="n">pointer</span><span class="p">:</span> <span class="n">outcome</span><span class="o">.</span><span class="n">result</span> <span class="k">for</span> <span class="n">pointer</span><span class="p">,</span> <span class="n">outcome</span> <span class="ow">in</span> <span class="n">outcomes</span><span class="o">.</span><span class="n">items</span><span class="p">()}</span>
-</span><span id="__span-9-23"><a id="__codelineno-9-23" name="__codelineno-9-23" href="#__codelineno-9-23"></a>    <span class="p">)</span>
+<div class="language-python highlight"><pre><span></span><code><span id="__span-10-1"><a id="__codelineno-10-1" name="__codelineno-10-1" href="#__codelineno-10-1"></a><span class="kn">import</span><span class="w"> </span><span class="nn">asyncio</span>
+</span><span id="__span-10-2"><a id="__codelineno-10-2" name="__codelineno-10-2" href="#__codelineno-10-2"></a>
+</span><span id="__span-10-3"><a id="__codelineno-10-3" name="__codelineno-10-3" href="#__codelineno-10-3"></a><span class="kn">from</span><span class="w"> </span><span class="nn">django.utils</span><span class="w"> </span><span class="kn">import</span> <span class="n">timezone</span>
+</span><span id="__span-10-4"><a id="__codelineno-10-4" name="__codelineno-10-4" href="#__codelineno-10-4"></a><span class="kn">from</span><span class="w"> </span><span class="nn">django_spec_agents.widgets.apply_path_outcomes</span><span class="w"> </span><span class="kn">import</span> <span class="n">apply_path_outcomes</span>
+</span><span id="__span-10-5"><a id="__codelineno-10-5" name="__codelineno-10-5" href="#__codelineno-10-5"></a><span class="kn">from</span><span class="w"> </span><span class="nn">django_spec_agents.widgets.recipe</span><span class="w"> </span><span class="kn">import</span> <span class="n">RecipeEvaluator</span><span class="p">,</span> <span class="n">parse_recipe</span><span class="p">,</span> <span class="n">resolve_arguments</span>
+</span><span id="__span-10-6"><a id="__codelineno-10-6" name="__codelineno-10-6" href="#__codelineno-10-6"></a><span class="kn">from</span><span class="w"> </span><span class="nn">django_spec_agents.widgets.types.replay_call</span><span class="w"> </span><span class="kn">import</span> <span class="n">ReplayCall</span>
+</span><span id="__span-10-7"><a id="__codelineno-10-7" name="__codelineno-10-7" href="#__codelineno-10-7"></a><span class="kn">from</span><span class="w"> </span><span class="nn">django_spec_agents.widgets.types.replay_status</span><span class="w"> </span><span class="kn">import</span> <span class="n">ReplayStatus</span>
+</span><span id="__span-10-8"><a id="__codelineno-10-8" name="__codelineno-10-8" href="#__codelineno-10-8"></a>
+</span><span id="__span-10-9"><a id="__codelineno-10-9" name="__codelineno-10-9" href="#__codelineno-10-9"></a><span class="n">EVALUATOR</span> <span class="o">=</span> <span class="n">RecipeEvaluator</span><span class="p">()</span>  <span class="c1"># one for the process</span>
+</span><span id="__span-10-10"><a id="__codelineno-10-10" name="__codelineno-10-10" href="#__codelineno-10-10"></a>
+</span><span id="__span-10-11"><a id="__codelineno-10-11" name="__codelineno-10-11" href="#__codelineno-10-11"></a>
+</span><span id="__span-10-12"><a id="__codelineno-10-12" name="__codelineno-10-12" href="#__codelineno-10-12"></a><span class="k">async</span> <span class="k">def</span><span class="w"> </span><span class="nf">refresh</span><span class="p">(</span><span class="n">saved_data</span><span class="p">,</span> <span class="n">document</span><span class="p">,</span> <span class="n">replay</span><span class="p">):</span>
+</span><span id="__span-10-13"><a id="__codelineno-10-13" name="__codelineno-10-13" href="#__codelineno-10-13"></a>    <span class="n">recipe</span><span class="p">,</span> <span class="n">at</span> <span class="o">=</span> <span class="n">parse_recipe</span><span class="p">(</span><span class="n">document</span><span class="p">),</span> <span class="n">timezone</span><span class="o">.</span><span class="n">now</span><span class="p">()</span>
+</span><span id="__span-10-14"><a id="__codelineno-10-14" name="__codelineno-10-14" href="#__codelineno-10-14"></a>    <span class="n">arguments</span> <span class="o">=</span> <span class="n">resolve_arguments</span><span class="p">(</span><span class="n">recipe</span><span class="p">,</span> <span class="n">at</span><span class="o">=</span><span class="n">at</span><span class="p">)</span>
+</span><span id="__span-10-15"><a id="__codelineno-10-15" name="__codelineno-10-15" href="#__codelineno-10-15"></a>    <span class="n">results</span> <span class="o">=</span> <span class="p">{}</span>
+</span><span id="__span-10-16"><a id="__codelineno-10-16" name="__codelineno-10-16" href="#__codelineno-10-16"></a>    <span class="k">for</span> <span class="n">call</span> <span class="ow">in</span> <span class="n">recipe</span><span class="o">.</span><span class="n">calls</span><span class="p">:</span>
+</span><span id="__span-10-17"><a id="__codelineno-10-17" name="__codelineno-10-17" href="#__codelineno-10-17"></a>        <span class="n">replayed</span> <span class="o">=</span> <span class="k">await</span> <span class="n">replay</span><span class="p">(</span><span class="n">ReplayCall</span><span class="p">(</span><span class="n">call</span><span class="o">.</span><span class="n">toolset</span><span class="p">,</span> <span class="n">call</span><span class="o">.</span><span class="n">tool</span><span class="p">,</span> <span class="n">arguments</span><span class="p">[</span><span class="n">call</span><span class="o">.</span><span class="n">id</span><span class="p">],</span> <span class="n">call</span><span class="o">.</span><span class="n">side</span><span class="p">))</span>
+</span><span id="__span-10-18"><a id="__codelineno-10-18" name="__codelineno-10-18" href="#__codelineno-10-18"></a>        <span class="k">if</span> <span class="n">replayed</span><span class="o">.</span><span class="n">status</span> <span class="ow">is</span> <span class="n">ReplayStatus</span><span class="o">.</span><span class="n">OK</span><span class="p">:</span>
+</span><span id="__span-10-19"><a id="__codelineno-10-19" name="__codelineno-10-19" href="#__codelineno-10-19"></a>            <span class="n">results</span><span class="p">[</span><span class="n">call</span><span class="o">.</span><span class="n">id</span><span class="p">]</span> <span class="o">=</span> <span class="n">replayed</span><span class="o">.</span><span class="n">value</span>
+</span><span id="__span-10-20"><a id="__codelineno-10-20" name="__codelineno-10-20" href="#__codelineno-10-20"></a>    <span class="n">outcomes</span> <span class="o">=</span> <span class="k">await</span> <span class="n">asyncio</span><span class="o">.</span><span class="n">to_thread</span><span class="p">(</span><span class="n">EVALUATOR</span><span class="o">.</span><span class="n">evaluate</span><span class="p">,</span> <span class="n">recipe</span><span class="p">,</span> <span class="n">results</span><span class="p">,</span> <span class="n">at</span><span class="o">=</span><span class="n">at</span><span class="p">)</span>
+</span><span id="__span-10-21"><a id="__codelineno-10-21" name="__codelineno-10-21" href="#__codelineno-10-21"></a>    <span class="k">return</span> <span class="n">apply_path_outcomes</span><span class="p">(</span>
+</span><span id="__span-10-22"><a id="__codelineno-10-22" name="__codelineno-10-22" href="#__codelineno-10-22"></a>        <span class="n">saved_data</span><span class="p">,</span> <span class="p">{</span><span class="n">pointer</span><span class="p">:</span> <span class="n">outcome</span><span class="o">.</span><span class="n">result</span> <span class="k">for</span> <span class="n">pointer</span><span class="p">,</span> <span class="n">outcome</span> <span class="ow">in</span> <span class="n">outcomes</span><span class="o">.</span><span class="n">items</span><span class="p">()}</span>
+</span><span id="__span-10-23"><a id="__codelineno-10-23" name="__codelineno-10-23" href="#__codelineno-10-23"></a>    <span class="p">)</span>
 </span></code></pre></div>
 <p><code>replay</code> is <code>replay_tool_call</code> with your viewer's toolsets and deps, as above. A call with
 <code>side="client"</code> is not run here: <code>replay</code> answers <code>client</code>. The browser runs it and posts the
@@ -2974,14 +3082,14 @@ every path answers <code>unavailable</code>, and nothing is evaluated in your pr
 <p>A recipe that gives the right answer today can still break tomorrow. JSONata answers a
 single match bare rather than as a list of one, and drops a key whose value is nothing. So
 check a recipe twice before you store it:</p>
-<div class="language-python highlight"><pre><span></span><code><span id="__span-10-1"><a id="__codelineno-10-1" name="__codelineno-10-1" href="#__codelineno-10-1"></a><span class="kn">from</span><span class="w"> </span><span class="nn">django_spec_agents.widgets.recipe</span><span class="w"> </span><span class="kn">import</span> <span class="n">probe_shape</span><span class="p">,</span> <span class="n">same_value</span>
-</span><span id="__span-10-2"><a id="__codelineno-10-2" name="__codelineno-10-2" href="#__codelineno-10-2"></a>
-</span><span id="__span-10-3"><a id="__codelineno-10-3" name="__codelineno-10-3" href="#__codelineno-10-3"></a>
-</span><span id="__span-10-4"><a id="__codelineno-10-4" name="__codelineno-10-4" href="#__codelineno-10-4"></a><span class="k">def</span><span class="w"> </span><span class="nf">check</span><span class="p">(</span><span class="n">evaluator</span><span class="p">,</span> <span class="n">recipe</span><span class="p">,</span> <span class="n">results</span><span class="p">,</span> <span class="n">saved</span><span class="p">,</span> <span class="n">rendered_at</span><span class="p">):</span>
-</span><span id="__span-10-5"><a id="__codelineno-10-5" name="__codelineno-10-5" href="#__codelineno-10-5"></a>    <span class="n">outcomes</span> <span class="o">=</span> <span class="n">evaluator</span><span class="o">.</span><span class="n">evaluate</span><span class="p">(</span><span class="n">recipe</span><span class="p">,</span> <span class="n">results</span><span class="p">,</span> <span class="n">at</span><span class="o">=</span><span class="n">rendered_at</span><span class="p">)</span>
-</span><span id="__span-10-6"><a id="__codelineno-10-6" name="__codelineno-10-6" href="#__codelineno-10-6"></a>    <span class="n">wrong</span> <span class="o">=</span> <span class="p">[</span><span class="n">p</span> <span class="k">for</span> <span class="n">p</span><span class="p">,</span> <span class="n">outcome</span> <span class="ow">in</span> <span class="n">outcomes</span><span class="o">.</span><span class="n">items</span><span class="p">()</span> <span class="k">if</span> <span class="ow">not</span> <span class="n">same_value</span><span class="p">(</span><span class="n">outcome</span><span class="o">.</span><span class="n">value</span><span class="p">,</span> <span class="n">saved</span><span class="p">[</span><span class="n">p</span><span class="p">])]</span>
-</span><span id="__span-10-7"><a id="__codelineno-10-7" name="__codelineno-10-7" href="#__codelineno-10-7"></a>    <span class="n">issues</span> <span class="o">=</span> <span class="n">probe_shape</span><span class="p">(</span><span class="n">evaluator</span><span class="p">,</span> <span class="n">recipe</span><span class="p">,</span> <span class="n">results</span><span class="p">,</span> <span class="n">saved</span><span class="p">,</span> <span class="n">at</span><span class="o">=</span><span class="n">rendered_at</span><span class="p">)</span>
-</span><span id="__span-10-8"><a id="__codelineno-10-8" name="__codelineno-10-8" href="#__codelineno-10-8"></a>    <span class="k">return</span> <span class="n">wrong</span><span class="p">,</span> <span class="n">issues</span>
+<div class="language-python highlight"><pre><span></span><code><span id="__span-11-1"><a id="__codelineno-11-1" name="__codelineno-11-1" href="#__codelineno-11-1"></a><span class="kn">from</span><span class="w"> </span><span class="nn">django_spec_agents.widgets.recipe</span><span class="w"> </span><span class="kn">import</span> <span class="n">probe_shape</span><span class="p">,</span> <span class="n">same_value</span>
+</span><span id="__span-11-2"><a id="__codelineno-11-2" name="__codelineno-11-2" href="#__codelineno-11-2"></a>
+</span><span id="__span-11-3"><a id="__codelineno-11-3" name="__codelineno-11-3" href="#__codelineno-11-3"></a>
+</span><span id="__span-11-4"><a id="__codelineno-11-4" name="__codelineno-11-4" href="#__codelineno-11-4"></a><span class="k">def</span><span class="w"> </span><span class="nf">check</span><span class="p">(</span><span class="n">evaluator</span><span class="p">,</span> <span class="n">recipe</span><span class="p">,</span> <span class="n">results</span><span class="p">,</span> <span class="n">saved</span><span class="p">,</span> <span class="n">rendered_at</span><span class="p">):</span>
+</span><span id="__span-11-5"><a id="__codelineno-11-5" name="__codelineno-11-5" href="#__codelineno-11-5"></a>    <span class="n">outcomes</span> <span class="o">=</span> <span class="n">evaluator</span><span class="o">.</span><span class="n">evaluate</span><span class="p">(</span><span class="n">recipe</span><span class="p">,</span> <span class="n">results</span><span class="p">,</span> <span class="n">at</span><span class="o">=</span><span class="n">rendered_at</span><span class="p">)</span>
+</span><span id="__span-11-6"><a id="__codelineno-11-6" name="__codelineno-11-6" href="#__codelineno-11-6"></a>    <span class="n">wrong</span> <span class="o">=</span> <span class="p">[</span><span class="n">p</span> <span class="k">for</span> <span class="n">p</span><span class="p">,</span> <span class="n">outcome</span> <span class="ow">in</span> <span class="n">outcomes</span><span class="o">.</span><span class="n">items</span><span class="p">()</span> <span class="k">if</span> <span class="ow">not</span> <span class="n">same_value</span><span class="p">(</span><span class="n">outcome</span><span class="o">.</span><span class="n">value</span><span class="p">,</span> <span class="n">saved</span><span class="p">[</span><span class="n">p</span><span class="p">])]</span>
+</span><span id="__span-11-7"><a id="__codelineno-11-7" name="__codelineno-11-7" href="#__codelineno-11-7"></a>    <span class="n">issues</span> <span class="o">=</span> <span class="n">probe_shape</span><span class="p">(</span><span class="n">evaluator</span><span class="p">,</span> <span class="n">recipe</span><span class="p">,</span> <span class="n">results</span><span class="p">,</span> <span class="n">saved</span><span class="p">,</span> <span class="n">at</span><span class="o">=</span><span class="n">rendered_at</span><span class="p">)</span>
+</span><span id="__span-11-8"><a id="__codelineno-11-8" name="__codelineno-11-8" href="#__codelineno-11-8"></a>    <span class="k">return</span> <span class="n">wrong</span><span class="p">,</span> <span class="n">issues</span>
 </span></code></pre></div>
 <p><code>saved</code> is the value at each path as the model drew it, by pointer. <code>same_value</code> compares
 two JSON values: <code>8</code> is <code>8.0</code>, and <code>true</code> is not <code>1</code>. An outcome with an error has no
@@ -3006,31 +3114,31 @@ take many seconds, so do it when a widget is saved and never in a refresh.</p>
 <h2 id="compiling-a-recipe">Compiling a recipe<a class="headerlink" href="#compiling-a-recipe" title="Permanent link">&para;</a></h2>
 <p><code>compile_recipe</code> writes the recipe when a person saves a widget live. It reads the chat,
 asks a model for the expressions and proves each one before it counts.</p>
-<div class="language-python highlight"><pre><span></span><code><span id="__span-11-1"><a id="__codelineno-11-1" name="__codelineno-11-1" href="#__codelineno-11-1"></a><span class="kn">from</span><span class="w"> </span><span class="nn">django_spec_agents</span><span class="w"> </span><span class="kn">import</span> <span class="n">AgentDeps</span>
-</span><span id="__span-11-2"><a id="__codelineno-11-2" name="__codelineno-11-2" href="#__codelineno-11-2"></a><span class="kn">from</span><span class="w"> </span><span class="nn">django_spec_agents.widgets.compiler</span><span class="w"> </span><span class="kn">import</span> <span class="n">compile_recipe</span>
-</span><span id="__span-11-3"><a id="__codelineno-11-3" name="__codelineno-11-3" href="#__codelineno-11-3"></a><span class="kn">from</span><span class="w"> </span><span class="nn">django_spec_agents.widgets.recipe</span><span class="w"> </span><span class="kn">import</span> <span class="n">RecipeEvaluator</span>
-</span><span id="__span-11-4"><a id="__codelineno-11-4" name="__codelineno-11-4" href="#__codelineno-11-4"></a>
-</span><span id="__span-11-5"><a id="__codelineno-11-5" name="__codelineno-11-5" href="#__codelineno-11-5"></a><span class="n">EVALUATOR</span> <span class="o">=</span> <span class="n">RecipeEvaluator</span><span class="p">()</span>  <span class="c1"># one for the process</span>
-</span><span id="__span-11-6"><a id="__codelineno-11-6" name="__codelineno-11-6" href="#__codelineno-11-6"></a>
-</span><span id="__span-11-7"><a id="__codelineno-11-7" name="__codelineno-11-7" href="#__codelineno-11-7"></a>
-</span><span id="__span-11-8"><a id="__codelineno-11-8" name="__codelineno-11-8" href="#__codelineno-11-8"></a><span class="k">async</span> <span class="k">def</span><span class="w"> </span><span class="nf">save</span><span class="p">(</span>
-</span><span id="__span-11-9"><a id="__codelineno-11-9" name="__codelineno-11-9" href="#__codelineno-11-9"></a>    <span class="n">messages</span><span class="p">,</span> <span class="n">render_call_id</span><span class="p">,</span> <span class="n">data</span><span class="p">,</span> <span class="o">*</span><span class="p">,</span> <span class="n">saver</span><span class="p">,</span> <span class="n">toolsets</span><span class="p">,</span> <span class="n">guard</span><span class="p">,</span> <span class="n">audit_logger</span><span class="p">,</span> <span class="n">browser_zone</span>
-</span><span id="__span-11-10"><a id="__codelineno-11-10" name="__codelineno-11-10" href="#__codelineno-11-10"></a><span class="p">):</span>
-</span><span id="__span-11-11"><a id="__codelineno-11-11" name="__codelineno-11-11" href="#__codelineno-11-11"></a>    <span class="n">compiled</span> <span class="o">=</span> <span class="k">await</span> <span class="n">compile_recipe</span><span class="p">(</span>
-</span><span id="__span-11-12"><a id="__codelineno-11-12" name="__codelineno-11-12" href="#__codelineno-11-12"></a>        <span class="n">messages</span><span class="p">,</span>  <span class="c1"># the chat, as pydantic-ai messages</span>
-</span><span id="__span-11-13"><a id="__codelineno-11-13" name="__codelineno-11-13" href="#__codelineno-11-13"></a>        <span class="n">render_call_id</span><span class="p">,</span>  <span class="c1"># the id of the tool call that drew the widget</span>
-</span><span id="__span-11-14"><a id="__codelineno-11-14" name="__codelineno-11-14" href="#__codelineno-11-14"></a>        <span class="n">data</span><span class="p">,</span>
-</span><span id="__span-11-15"><a id="__codelineno-11-15" name="__codelineno-11-15" href="#__codelineno-11-15"></a>        <span class="n">model</span><span class="o">=</span><span class="s2">"anthropic:claude-sonnet-5-5"</span><span class="p">,</span>
-</span><span id="__span-11-16"><a id="__codelineno-11-16" name="__codelineno-11-16" href="#__codelineno-11-16"></a>        <span class="n">evaluator</span><span class="o">=</span><span class="n">EVALUATOR</span><span class="p">,</span>
-</span><span id="__span-11-17"><a id="__codelineno-11-17" name="__codelineno-11-17" href="#__codelineno-11-17"></a>        <span class="n">timezone</span><span class="o">=</span><span class="n">browser_zone</span><span class="p">,</span>
-</span><span id="__span-11-18"><a id="__codelineno-11-18" name="__codelineno-11-18" href="#__codelineno-11-18"></a>        <span class="n">toolsets</span><span class="o">=</span><span class="n">toolsets</span><span class="p">,</span>  <span class="c1"># built for the person who saves</span>
-</span><span id="__span-11-19"><a id="__codelineno-11-19" name="__codelineno-11-19" href="#__codelineno-11-19"></a>        <span class="n">deps</span><span class="o">=</span><span class="n">AgentDeps</span><span class="p">(</span><span class="n">user</span><span class="o">=</span><span class="n">saver</span><span class="p">),</span>
-</span><span id="__span-11-20"><a id="__codelineno-11-20" name="__codelineno-11-20" href="#__codelineno-11-20"></a>        <span class="n">guard</span><span class="o">=</span><span class="n">guard</span><span class="p">,</span>
-</span><span id="__span-11-21"><a id="__codelineno-11-21" name="__codelineno-11-21" href="#__codelineno-11-21"></a>        <span class="n">audit_logger</span><span class="o">=</span><span class="n">audit_logger</span><span class="p">,</span>
-</span><span id="__span-11-22"><a id="__codelineno-11-22" name="__codelineno-11-22" href="#__codelineno-11-22"></a>    <span class="p">)</span>
-</span><span id="__span-11-23"><a id="__codelineno-11-23" name="__codelineno-11-23" href="#__codelineno-11-23"></a>    <span class="k">if</span> <span class="ow">not</span> <span class="n">compiled</span><span class="o">.</span><span class="n">is_live</span><span class="p">:</span>
-</span><span id="__span-11-24"><a id="__codelineno-11-24" name="__codelineno-11-24" href="#__codelineno-11-24"></a>        <span class="o">...</span>  <span class="c1"># nothing refreshes: say so, with compiled.status</span>
-</span><span id="__span-11-25"><a id="__codelineno-11-25" name="__codelineno-11-25" href="#__codelineno-11-25"></a>    <span class="k">return</span> <span class="n">compiled</span><span class="o">.</span><span class="n">recipe</span>
+<div class="language-python highlight"><pre><span></span><code><span id="__span-12-1"><a id="__codelineno-12-1" name="__codelineno-12-1" href="#__codelineno-12-1"></a><span class="kn">from</span><span class="w"> </span><span class="nn">django_spec_agents</span><span class="w"> </span><span class="kn">import</span> <span class="n">AgentDeps</span>
+</span><span id="__span-12-2"><a id="__codelineno-12-2" name="__codelineno-12-2" href="#__codelineno-12-2"></a><span class="kn">from</span><span class="w"> </span><span class="nn">django_spec_agents.widgets.compiler</span><span class="w"> </span><span class="kn">import</span> <span class="n">compile_recipe</span>
+</span><span id="__span-12-3"><a id="__codelineno-12-3" name="__codelineno-12-3" href="#__codelineno-12-3"></a><span class="kn">from</span><span class="w"> </span><span class="nn">django_spec_agents.widgets.recipe</span><span class="w"> </span><span class="kn">import</span> <span class="n">RecipeEvaluator</span>
+</span><span id="__span-12-4"><a id="__codelineno-12-4" name="__codelineno-12-4" href="#__codelineno-12-4"></a>
+</span><span id="__span-12-5"><a id="__codelineno-12-5" name="__codelineno-12-5" href="#__codelineno-12-5"></a><span class="n">EVALUATOR</span> <span class="o">=</span> <span class="n">RecipeEvaluator</span><span class="p">()</span>  <span class="c1"># one for the process</span>
+</span><span id="__span-12-6"><a id="__codelineno-12-6" name="__codelineno-12-6" href="#__codelineno-12-6"></a>
+</span><span id="__span-12-7"><a id="__codelineno-12-7" name="__codelineno-12-7" href="#__codelineno-12-7"></a>
+</span><span id="__span-12-8"><a id="__codelineno-12-8" name="__codelineno-12-8" href="#__codelineno-12-8"></a><span class="k">async</span> <span class="k">def</span><span class="w"> </span><span class="nf">save</span><span class="p">(</span>
+</span><span id="__span-12-9"><a id="__codelineno-12-9" name="__codelineno-12-9" href="#__codelineno-12-9"></a>    <span class="n">messages</span><span class="p">,</span> <span class="n">render_call_id</span><span class="p">,</span> <span class="n">data</span><span class="p">,</span> <span class="o">*</span><span class="p">,</span> <span class="n">saver</span><span class="p">,</span> <span class="n">toolsets</span><span class="p">,</span> <span class="n">guard</span><span class="p">,</span> <span class="n">audit_logger</span><span class="p">,</span> <span class="n">browser_zone</span>
+</span><span id="__span-12-10"><a id="__codelineno-12-10" name="__codelineno-12-10" href="#__codelineno-12-10"></a><span class="p">):</span>
+</span><span id="__span-12-11"><a id="__codelineno-12-11" name="__codelineno-12-11" href="#__codelineno-12-11"></a>    <span class="n">compiled</span> <span class="o">=</span> <span class="k">await</span> <span class="n">compile_recipe</span><span class="p">(</span>
+</span><span id="__span-12-12"><a id="__codelineno-12-12" name="__codelineno-12-12" href="#__codelineno-12-12"></a>        <span class="n">messages</span><span class="p">,</span>  <span class="c1"># the chat, as pydantic-ai messages</span>
+</span><span id="__span-12-13"><a id="__codelineno-12-13" name="__codelineno-12-13" href="#__codelineno-12-13"></a>        <span class="n">render_call_id</span><span class="p">,</span>  <span class="c1"># the id of the tool call that drew the widget</span>
+</span><span id="__span-12-14"><a id="__codelineno-12-14" name="__codelineno-12-14" href="#__codelineno-12-14"></a>        <span class="n">data</span><span class="p">,</span>
+</span><span id="__span-12-15"><a id="__codelineno-12-15" name="__codelineno-12-15" href="#__codelineno-12-15"></a>        <span class="n">model</span><span class="o">=</span><span class="s2">"anthropic:claude-sonnet-5-5"</span><span class="p">,</span>
+</span><span id="__span-12-16"><a id="__codelineno-12-16" name="__codelineno-12-16" href="#__codelineno-12-16"></a>        <span class="n">evaluator</span><span class="o">=</span><span class="n">EVALUATOR</span><span class="p">,</span>
+</span><span id="__span-12-17"><a id="__codelineno-12-17" name="__codelineno-12-17" href="#__codelineno-12-17"></a>        <span class="n">timezone</span><span class="o">=</span><span class="n">browser_zone</span><span class="p">,</span>
+</span><span id="__span-12-18"><a id="__codelineno-12-18" name="__codelineno-12-18" href="#__codelineno-12-18"></a>        <span class="n">toolsets</span><span class="o">=</span><span class="n">toolsets</span><span class="p">,</span>  <span class="c1"># built for the person who saves</span>
+</span><span id="__span-12-19"><a id="__codelineno-12-19" name="__codelineno-12-19" href="#__codelineno-12-19"></a>        <span class="n">deps</span><span class="o">=</span><span class="n">AgentDeps</span><span class="p">(</span><span class="n">user</span><span class="o">=</span><span class="n">saver</span><span class="p">),</span>
+</span><span id="__span-12-20"><a id="__codelineno-12-20" name="__codelineno-12-20" href="#__codelineno-12-20"></a>        <span class="n">guard</span><span class="o">=</span><span class="n">guard</span><span class="p">,</span>
+</span><span id="__span-12-21"><a id="__codelineno-12-21" name="__codelineno-12-21" href="#__codelineno-12-21"></a>        <span class="n">audit_logger</span><span class="o">=</span><span class="n">audit_logger</span><span class="p">,</span>
+</span><span id="__span-12-22"><a id="__codelineno-12-22" name="__codelineno-12-22" href="#__codelineno-12-22"></a>    <span class="p">)</span>
+</span><span id="__span-12-23"><a id="__codelineno-12-23" name="__codelineno-12-23" href="#__codelineno-12-23"></a>    <span class="k">if</span> <span class="ow">not</span> <span class="n">compiled</span><span class="o">.</span><span class="n">is_live</span><span class="p">:</span>
+</span><span id="__span-12-24"><a id="__codelineno-12-24" name="__codelineno-12-24" href="#__codelineno-12-24"></a>        <span class="o">...</span>  <span class="c1"># nothing refreshes: say so, with compiled.status</span>
+</span><span id="__span-12-25"><a id="__codelineno-12-25" name="__codelineno-12-25" href="#__codelineno-12-25"></a>    <span class="k">return</span> <span class="n">compiled</span><span class="o">.</span><span class="n">recipe</span>
 </span></code></pre></div>
 <p>It works in four steps:</p>
 <ol>
@@ -3122,20 +3230,20 @@ order with no error. Have the chat ask for the values without formatting: a tool
 <a href="../spec-tools/quickstart/#raw-values-to-compute-from">opted in</a> takes <code>raw_values</code>, and the model
 is told to send <code>true</code> before it draws a widget. The argument is part of the recipe's call, so every
 refresh asks for the same values:</p>
-<div class="language-json highlight"><pre><span></span><code><span id="__span-12-1"><a id="__codelineno-12-1" name="__codelineno-12-1" href="#__codelineno-12-1"></a><span class="p">{</span>
-</span><span id="__span-12-2"><a id="__codelineno-12-2" name="__codelineno-12-2" href="#__codelineno-12-2"></a><span class="w">  </span><span class="nt">"calls"</span><span class="p">:</span><span class="w"> </span><span class="p">[</span>
-</span><span id="__span-12-3"><a id="__codelineno-12-3" name="__codelineno-12-3" href="#__codelineno-12-3"></a><span class="w">    </span><span class="p">{</span>
-</span><span id="__span-12-4"><a id="__codelineno-12-4" name="__codelineno-12-4" href="#__codelineno-12-4"></a><span class="w">      </span><span class="nt">"id"</span><span class="p">:</span><span class="w"> </span><span class="s2">"c1"</span><span class="p">,</span>
-</span><span id="__span-12-5"><a id="__codelineno-12-5" name="__codelineno-12-5" href="#__codelineno-12-5"></a><span class="w">      </span><span class="nt">"tool"</span><span class="p">:</span><span class="w"> </span><span class="s2">"invoices"</span><span class="p">,</span>
-</span><span id="__span-12-6"><a id="__codelineno-12-6" name="__codelineno-12-6" href="#__codelineno-12-6"></a><span class="w">      </span><span class="nt">"toolset"</span><span class="p">:</span><span class="w"> </span><span class="s2">"spec-tools"</span><span class="p">,</span>
-</span><span id="__span-12-7"><a id="__codelineno-12-7" name="__codelineno-12-7" href="#__codelineno-12-7"></a><span class="w">      </span><span class="nt">"side"</span><span class="p">:</span><span class="w"> </span><span class="s2">"server"</span><span class="p">,</span>
-</span><span id="__span-12-8"><a id="__codelineno-12-8" name="__codelineno-12-8" href="#__codelineno-12-8"></a><span class="w">      </span><span class="nt">"arguments"</span><span class="p">:</span><span class="w"> </span><span class="p">{</span><span class="nt">"raw_values"</span><span class="p">:</span><span class="w"> </span><span class="kc">true</span><span class="p">}</span>
-</span><span id="__span-12-9"><a id="__codelineno-12-9" name="__codelineno-12-9" href="#__codelineno-12-9"></a><span class="w">    </span><span class="p">}</span>
-</span><span id="__span-12-10"><a id="__codelineno-12-10" name="__codelineno-12-10" href="#__codelineno-12-10"></a><span class="w">  </span><span class="p">],</span>
-</span><span id="__span-12-11"><a id="__codelineno-12-11" name="__codelineno-12-11" href="#__codelineno-12-11"></a><span class="w">  </span><span class="nt">"paths"</span><span class="p">:</span><span class="w"> </span><span class="p">{</span>
-</span><span id="__span-12-12"><a id="__codelineno-12-12" name="__codelineno-12-12" href="#__codelineno-12-12"></a><span class="w">    </span><span class="nt">"/total"</span><span class="p">:</span><span class="w"> </span><span class="p">{</span><span class="nt">"calls"</span><span class="p">:</span><span class="w"> </span><span class="p">[</span><span class="s2">"c1"</span><span class="p">],</span><span class="w"> </span><span class="nt">"expr"</span><span class="p">:</span><span class="w"> </span><span class="s2">"$sum([calls.c1.items.$number(amount)])"</span><span class="p">}</span>
-</span><span id="__span-12-13"><a id="__codelineno-12-13" name="__codelineno-12-13" href="#__codelineno-12-13"></a><span class="w">  </span><span class="p">}</span>
-</span><span id="__span-12-14"><a id="__codelineno-12-14" name="__codelineno-12-14" href="#__codelineno-12-14"></a><span class="p">}</span>
+<div class="language-json highlight"><pre><span></span><code><span id="__span-13-1"><a id="__codelineno-13-1" name="__codelineno-13-1" href="#__codelineno-13-1"></a><span class="p">{</span>
+</span><span id="__span-13-2"><a id="__codelineno-13-2" name="__codelineno-13-2" href="#__codelineno-13-2"></a><span class="w">  </span><span class="nt">"calls"</span><span class="p">:</span><span class="w"> </span><span class="p">[</span>
+</span><span id="__span-13-3"><a id="__codelineno-13-3" name="__codelineno-13-3" href="#__codelineno-13-3"></a><span class="w">    </span><span class="p">{</span>
+</span><span id="__span-13-4"><a id="__codelineno-13-4" name="__codelineno-13-4" href="#__codelineno-13-4"></a><span class="w">      </span><span class="nt">"id"</span><span class="p">:</span><span class="w"> </span><span class="s2">"c1"</span><span class="p">,</span>
+</span><span id="__span-13-5"><a id="__codelineno-13-5" name="__codelineno-13-5" href="#__codelineno-13-5"></a><span class="w">      </span><span class="nt">"tool"</span><span class="p">:</span><span class="w"> </span><span class="s2">"invoices"</span><span class="p">,</span>
+</span><span id="__span-13-6"><a id="__codelineno-13-6" name="__codelineno-13-6" href="#__codelineno-13-6"></a><span class="w">      </span><span class="nt">"toolset"</span><span class="p">:</span><span class="w"> </span><span class="s2">"spec-tools"</span><span class="p">,</span>
+</span><span id="__span-13-7"><a id="__codelineno-13-7" name="__codelineno-13-7" href="#__codelineno-13-7"></a><span class="w">      </span><span class="nt">"side"</span><span class="p">:</span><span class="w"> </span><span class="s2">"server"</span><span class="p">,</span>
+</span><span id="__span-13-8"><a id="__codelineno-13-8" name="__codelineno-13-8" href="#__codelineno-13-8"></a><span class="w">      </span><span class="nt">"arguments"</span><span class="p">:</span><span class="w"> </span><span class="p">{</span><span class="nt">"raw_values"</span><span class="p">:</span><span class="w"> </span><span class="kc">true</span><span class="p">}</span>
+</span><span id="__span-13-9"><a id="__codelineno-13-9" name="__codelineno-13-9" href="#__codelineno-13-9"></a><span class="w">    </span><span class="p">}</span>
+</span><span id="__span-13-10"><a id="__codelineno-13-10" name="__codelineno-13-10" href="#__codelineno-13-10"></a><span class="w">  </span><span class="p">],</span>
+</span><span id="__span-13-11"><a id="__codelineno-13-11" name="__codelineno-13-11" href="#__codelineno-13-11"></a><span class="w">  </span><span class="nt">"paths"</span><span class="p">:</span><span class="w"> </span><span class="p">{</span>
+</span><span id="__span-13-12"><a id="__codelineno-13-12" name="__codelineno-13-12" href="#__codelineno-13-12"></a><span class="w">    </span><span class="nt">"/total"</span><span class="p">:</span><span class="w"> </span><span class="p">{</span><span class="nt">"calls"</span><span class="p">:</span><span class="w"> </span><span class="p">[</span><span class="s2">"c1"</span><span class="p">],</span><span class="w"> </span><span class="nt">"expr"</span><span class="p">:</span><span class="w"> </span><span class="s2">"$sum([calls.c1.items.$number(amount)])"</span><span class="p">}</span>
+</span><span id="__span-13-13"><a id="__codelineno-13-13" name="__codelineno-13-13" href="#__codelineno-13-13"></a><span class="w">  </span><span class="p">}</span>
+</span><span id="__span-13-14"><a id="__codelineno-13-14" name="__codelineno-13-14" href="#__codelineno-13-14"></a><span class="p">}</span>
 </span></code></pre></div>
 <ul>
 <li><strong>A <code>Decimal</code> arrives as a string</strong>, such as <code>"12345.67"</code>, so the expression needs <code>$number</code>. The
@@ -3155,14 +3263,14 @@ refresh asks for the same values:</p>
 ninth is frozen, so a widget fed by more calls keeps part of its data as it was saved. Pass
 <code>call_limit</code> to allow more, from 1 to 50 (<code>MAX_CALL_LIMIT</code>). Any other number raises <code>ValueError</code>.
 Both names can be imported, so that a host can check its own setting at startup:</p>
-<div class="language-python highlight"><pre><span></span><code><span id="__span-13-1"><a id="__codelineno-13-1" name="__codelineno-13-1" href="#__codelineno-13-1"></a><span class="kn">from</span><span class="w"> </span><span class="nn">django_spec_agents.widgets.recipe.types.default_call_limit</span><span class="w"> </span><span class="kn">import</span> <span class="n">DEFAULT_CALL_LIMIT</span>
-</span><span id="__span-13-2"><a id="__codelineno-13-2" name="__codelineno-13-2" href="#__codelineno-13-2"></a><span class="kn">from</span><span class="w"> </span><span class="nn">django_spec_agents.widgets.recipe.types.max_call_limit</span><span class="w"> </span><span class="kn">import</span> <span class="n">MAX_CALL_LIMIT</span>
-</span><span id="__span-13-3"><a id="__codelineno-13-3" name="__codelineno-13-3" href="#__codelineno-13-3"></a>
-</span><span id="__span-13-4"><a id="__codelineno-13-4" name="__codelineno-13-4" href="#__codelineno-13-4"></a>
-</span><span id="__span-13-5"><a id="__codelineno-13-5" name="__codelineno-13-5" href="#__codelineno-13-5"></a><span class="k">def</span><span class="w"> </span><span class="nf">checked_call_limit</span><span class="p">(</span><span class="n">limit</span><span class="p">:</span> <span class="nb">int</span> <span class="o">=</span> <span class="n">DEFAULT_CALL_LIMIT</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">int</span><span class="p">:</span>
-</span><span id="__span-13-6"><a id="__codelineno-13-6" name="__codelineno-13-6" href="#__codelineno-13-6"></a>    <span class="k">if</span> <span class="ow">not</span> <span class="mi">1</span> <span class="o">&lt;=</span> <span class="n">limit</span> <span class="o">&lt;=</span> <span class="n">MAX_CALL_LIMIT</span><span class="p">:</span>
-</span><span id="__span-13-7"><a id="__codelineno-13-7" name="__codelineno-13-7" href="#__codelineno-13-7"></a>        <span class="k">raise</span> <span class="ne">ValueError</span><span class="p">(</span><span class="sa">f</span><span class="s2">"The call limit must be from 1 to </span><span class="si">{</span><span class="n">MAX_CALL_LIMIT</span><span class="si">}</span><span class="s2">."</span><span class="p">)</span>
-</span><span id="__span-13-8"><a id="__codelineno-13-8" name="__codelineno-13-8" href="#__codelineno-13-8"></a>    <span class="k">return</span> <span class="n">limit</span>
+<div class="language-python highlight"><pre><span></span><code><span id="__span-14-1"><a id="__codelineno-14-1" name="__codelineno-14-1" href="#__codelineno-14-1"></a><span class="kn">from</span><span class="w"> </span><span class="nn">django_spec_agents.widgets.recipe.types.default_call_limit</span><span class="w"> </span><span class="kn">import</span> <span class="n">DEFAULT_CALL_LIMIT</span>
+</span><span id="__span-14-2"><a id="__codelineno-14-2" name="__codelineno-14-2" href="#__codelineno-14-2"></a><span class="kn">from</span><span class="w"> </span><span class="nn">django_spec_agents.widgets.recipe.types.max_call_limit</span><span class="w"> </span><span class="kn">import</span> <span class="n">MAX_CALL_LIMIT</span>
+</span><span id="__span-14-3"><a id="__codelineno-14-3" name="__codelineno-14-3" href="#__codelineno-14-3"></a>
+</span><span id="__span-14-4"><a id="__codelineno-14-4" name="__codelineno-14-4" href="#__codelineno-14-4"></a>
+</span><span id="__span-14-5"><a id="__codelineno-14-5" name="__codelineno-14-5" href="#__codelineno-14-5"></a><span class="k">def</span><span class="w"> </span><span class="nf">checked_call_limit</span><span class="p">(</span><span class="n">limit</span><span class="p">:</span> <span class="nb">int</span> <span class="o">=</span> <span class="n">DEFAULT_CALL_LIMIT</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">int</span><span class="p">:</span>
+</span><span id="__span-14-6"><a id="__codelineno-14-6" name="__codelineno-14-6" href="#__codelineno-14-6"></a>    <span class="k">if</span> <span class="ow">not</span> <span class="mi">1</span> <span class="o">&lt;=</span> <span class="n">limit</span> <span class="o">&lt;=</span> <span class="n">MAX_CALL_LIMIT</span><span class="p">:</span>
+</span><span id="__span-14-7"><a id="__codelineno-14-7" name="__codelineno-14-7" href="#__codelineno-14-7"></a>        <span class="k">raise</span> <span class="ne">ValueError</span><span class="p">(</span><span class="sa">f</span><span class="s2">"The call limit must be from 1 to </span><span class="si">{</span><span class="n">MAX_CALL_LIMIT</span><span class="si">}</span><span class="s2">."</span><span class="p">)</span>
+</span><span id="__span-14-8"><a id="__codelineno-14-8" name="__codelineno-14-8" href="#__codelineno-14-8"></a>    <span class="k">return</span> <span class="n">limit</span>
 </span></code></pre></div>
 <p>Before you raise it:</p>
 <ul>

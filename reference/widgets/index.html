@@ -1319,6 +1319,17 @@
 </li>
         
           <li class="md-nav__item">
+  <a href="#django_spec_agents.widgets.types.widget_policy.WidgetPolicy.keeps_viewer" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        keeps_viewer
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
   <a href="#django_spec_agents.widgets.types.widget_policy.WidgetPolicy.refresh_interval" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -1350,6 +1361,28 @@
     <span class="md-ellipsis">
       
         save_widget
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#widgetschange_widget_scopechange_widget_scope" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        widgets.change_widget_scope.change_widget_scope
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#django_spec_agents.widgets.change_widget_scope.change_widget_scope" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        change_widget_scope
       
     </span>
   </a>
@@ -3018,6 +3051,17 @@
 </li>
         
           <li class="md-nav__item">
+  <a href="#django_spec_agents.widgets.types.widget_policy.WidgetPolicy.keeps_viewer" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        keeps_viewer
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
   <a href="#django_spec_agents.widgets.types.widget_policy.WidgetPolicy.refresh_interval" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -3049,6 +3093,28 @@
     <span class="md-ellipsis">
       
         save_widget
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#widgetschange_widget_scopechange_widget_scope" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        widgets.change_widget_scope.change_widget_scope
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#django_spec_agents.widgets.change_widget_scope.change_widget_scope" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        change_widget_scope
       
     </span>
   </a>
@@ -4480,7 +4546,7 @@ inherits this one, which allows one pin per viewer and widget.</p>
 
 
         <p>Who sees which widgets, and who may save what: the consumer's, never a default.</p>
-<p>Subclass it: the first three methods are yours to write, and the last two have an
+<p>Subclass it: the first three methods are yours to write, and the other three have an
 answer you may change.</p>
 
 
@@ -4599,6 +4665,26 @@ answer you may change.</p>
 <div class="doc doc-object doc-function">
 
 
+<h3 id="django_spec_agents.widgets.types.widget_policy.WidgetPolicy.keeps_viewer" class="doc doc-heading">
+            <span class="doc doc-object-name doc-function-name">keeps_viewer</span>
+
+
+<a href="#django_spec_agents.widgets.types.widget_policy.WidgetPolicy.keeps_viewer" class="headerlink" title="Permanent link">&para;</a></h3>
+<div class="language-python doc-signature highlight"><pre><span></span><code><span id="__span-0-1"><a id="__codelineno-0-1" name="__codelineno-0-1" href="#__codelineno-0-1"></a><span class="nf">keeps_viewer</span><span class="p">(</span><span class="n">request</span><span class="p">:</span> <span class="n">HttpRequest</span><span class="p">,</span> <span class="n">widget</span><span class="p">:</span> <span class="n">_WidgetT</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">bool</span>
+</span></code></pre></div>
+
+    <div class="doc doc-contents ">
+
+        <p>Whether anyone would still see <code>widget</code>, taken back as personal; no says delete it.</p>
+
+
+    </div>
+
+</div>
+
+<div class="doc doc-object doc-function">
+
+
 <h3 id="django_spec_agents.widgets.types.widget_policy.WidgetPolicy.refresh_interval" class="doc doc-heading">
             <span class="doc doc-object-name doc-function-name">refresh_interval</span>
 
@@ -4653,6 +4739,52 @@ with one, a value the recipe neither binds nor freezes, a shared live widget wit
 path, or an action that is on a snapshot or that no component sends. Raises
 <code>WidgetWriteRefusedError</code> when the policy refuses, which includes a shared snapshot unless
 <code>allows_shared_snapshot</code> says otherwise, and when the row of <code>widget</code> is gone.</p>
+
+
+    </div>
+
+</div><h2 id="widgetschange_widget_scopechange_widget_scope"><code>widgets.change_widget_scope.change_widget_scope</code><a class="headerlink" href="#widgetschange_widget_scopechange_widget_scope" title="Permanent link">&para;</a></h2>
+
+
+<div class="doc doc-object doc-function">
+
+
+<h2 id="django_spec_agents.widgets.change_widget_scope.change_widget_scope" class="doc doc-heading">
+            <span class="doc doc-object-name doc-function-name">change_widget_scope</span>
+
+
+  <span class="doc doc-labels">
+      <small class="doc doc-label doc-label-async"><code>async</code></small>
+  </span>
+
+<a href="#django_spec_agents.widgets.change_widget_scope.change_widget_scope" class="headerlink" title="Permanent link">&para;</a></h2>
+<div class="language-python doc-signature highlight"><pre><span></span><code><span id="__span-0-1"><a id="__codelineno-0-1" name="__codelineno-0-1" href="#__codelineno-0-1"></a><span class="nf">change_widget_scope</span><span class="p">(</span>
+</span><span id="__span-0-2"><a id="__codelineno-0-2" name="__codelineno-0-2" href="#__codelineno-0-2"></a>    <span class="n">policy</span><span class="p">:</span> <span class="n">WidgetPolicy</span><span class="p">[</span><span class="n">WidgetT</span><span class="p">],</span>
+</span><span id="__span-0-3"><a id="__codelineno-0-3" name="__codelineno-0-3" href="#__codelineno-0-3"></a>    <span class="n">request</span><span class="p">:</span> <span class="n">HttpRequest</span><span class="p">,</span>
+</span><span id="__span-0-4"><a id="__codelineno-0-4" name="__codelineno-0-4" href="#__codelineno-0-4"></a>    <span class="n">widget</span><span class="p">:</span> <span class="n">WidgetT</span><span class="p">,</span>
+</span><span id="__span-0-5"><a id="__codelineno-0-5" name="__codelineno-0-5" href="#__codelineno-0-5"></a>    <span class="n">scope</span><span class="p">:</span> <span class="n">WidgetScope</span><span class="p">,</span>
+</span><span id="__span-0-6"><a id="__codelineno-0-6" name="__codelineno-0-6" href="#__codelineno-0-6"></a>    <span class="o">*</span><span class="p">,</span>
+</span><span id="__span-0-7"><a id="__codelineno-0-7" name="__codelineno-0-7" href="#__codelineno-0-7"></a>    <span class="n">toolsets</span><span class="p">:</span> <span class="n">Iterable</span><span class="p">[</span><span class="n">AbstractToolset</span><span class="p">[</span><span class="n">Any</span><span class="p">]],</span>
+</span><span id="__span-0-8"><a id="__codelineno-0-8" name="__codelineno-0-8" href="#__codelineno-0-8"></a>    <span class="n">deps</span><span class="p">:</span> <span class="n">Any</span><span class="p">,</span>
+</span><span id="__span-0-9"><a id="__codelineno-0-9" name="__codelineno-0-9" href="#__codelineno-0-9"></a>    <span class="n">capabilities</span><span class="p">:</span> <span class="n">Iterable</span><span class="p">[</span><span class="n">AgentCapability</span><span class="p">[</span><span class="n">Any</span><span class="p">]]</span> <span class="o">=</span> <span class="p">(),</span>
+</span><span id="__span-0-10"><a id="__codelineno-0-10" name="__codelineno-0-10" href="#__codelineno-0-10"></a><span class="p">)</span> <span class="o">-&gt;</span> <span class="n">WidgetT</span>
+</span></code></pre></div>
+
+    <div class="doc doc-contents first">
+
+        <p>Share <code>widget</code> or take it back, changing nothing but its scope, and return that row.</p>
+<p>The row keeps its id, its pins, <code>saved_by</code>, <code>saved_at</code> and <code>version</code>. The <code>widget</code> passed
+in only names the row, and is left as it was. The scope it already has changes nothing and
+is answered as a change would be, after <code>can_write</code> of the row.</p>
+<p>To share, <code>can_write</code> is asked of the stored row and of the result, and
+<code>allows_shared_snapshot</code> of a snapshot. Each button is then looked up in <code>toolsets</code>, built
+for the sharer as for <code>run_widget_action</code>, and none is called. To take it back, <code>can_write</code>
+is asked of the stored shared row alone, and <code>keeps_viewer</code> of the result. The row is
+locked while it is judged again and written, after the buttons were checked.</p>
+<p>Raises <code>WidgetWriteRefusedError</code> when <code>can_write</code> or the snapshot rule refuses, and
+<code>InvalidWidgetError</code> with field <code>scope</code> for a frozen path, a button that would stop working
+once shared, or a <code>keeps_viewer</code> that answers no. Raises the model's <code>DoesNotExist</code> when the
+row is gone. The database work runs in a thread, so a sync caller uses <code>async_to_sync</code>.</p>
 
 
     </div>

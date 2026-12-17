@@ -2571,6 +2571,34 @@
     </span>
   </a>
   
+    <nav class="md-nav" aria-label="DefaultAttachmentStore">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#django_spec_agents.contrib.store.default_attachment_store.DefaultAttachmentStore.keep_for_widget" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        keep_for_widget
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#django_spec_agents.contrib.store.default_attachment_store.DefaultAttachmentStore.release_widget" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        release_widget
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
 </li>
       
         <li class="md-nav__item">
@@ -4951,6 +4979,34 @@
       
     </span>
   </a>
+  
+    <nav class="md-nav" aria-label="DefaultAttachmentStore">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#django_spec_agents.contrib.store.default_attachment_store.DefaultAttachmentStore.keep_for_widget" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        keep_for_widget
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#django_spec_agents.contrib.store.default_attachment_store.DefaultAttachmentStore.release_widget" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        release_widget
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
   
 </li>
       
@@ -8598,6 +8654,48 @@ composer showed. The blob goes when the last row pointing at it does.</p>
 
 
 
+
+<div class="doc doc-object doc-function">
+
+
+<h3 id="django_spec_agents.contrib.store.default_attachment_store.DefaultAttachmentStore.keep_for_widget" class="doc doc-heading">
+            <span class="doc doc-object-name doc-function-name">keep_for_widget</span>
+
+
+<a href="#django_spec_agents.contrib.store.default_attachment_store.DefaultAttachmentStore.keep_for_widget" class="headerlink" title="Permanent link">&para;</a></h3>
+<div class="language-python doc-signature highlight"><pre><span></span><code><span id="__span-0-1"><a id="__codelineno-0-1" name="__codelineno-0-1" href="#__codelineno-0-1"></a><span class="nf">keep_for_widget</span><span class="p">(</span>
+</span><span id="__span-0-2"><a id="__codelineno-0-2" name="__codelineno-0-2" href="#__codelineno-0-2"></a>    <span class="n">widget</span><span class="p">:</span> <span class="n">AbstractWidget</span><span class="p">,</span> <span class="n">attachment_ids</span><span class="p">:</span> <span class="n">Iterable</span><span class="p">[</span><span class="nb">str</span><span class="p">],</span> <span class="o">*</span><span class="p">,</span> <span class="n">request</span><span class="p">:</span> <span class="n">HttpRequest</span>
+</span><span id="__span-0-3"><a id="__codelineno-0-3" name="__codelineno-0-3" href="#__codelineno-0-3"></a><span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">list</span><span class="p">[</span><span class="nb">str</span><span class="p">]</span>
+</span></code></pre></div>
+
+    <div class="doc doc-contents ">
+
+        <p>Record the caller's <code>attachment_ids</code> as all the files a saved <code>widget</code> shows.</p>
+
+
+    </div>
+
+</div>
+
+<div class="doc doc-object doc-function">
+
+
+<h3 id="django_spec_agents.contrib.store.default_attachment_store.DefaultAttachmentStore.release_widget" class="doc doc-heading">
+            <span class="doc doc-object-name doc-function-name">release_widget</span>
+
+
+<a href="#django_spec_agents.contrib.store.default_attachment_store.DefaultAttachmentStore.release_widget" class="headerlink" title="Permanent link">&para;</a></h3>
+<div class="language-python doc-signature highlight"><pre><span></span><code><span id="__span-0-1"><a id="__codelineno-0-1" name="__codelineno-0-1" href="#__codelineno-0-1"></a><span class="nf">release_widget</span><span class="p">(</span><span class="n">widget</span><span class="p">:</span> <span class="n">AbstractWidget</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="kc">None</span>
+</span></code></pre></div>
+
+    <div class="doc doc-contents ">
+
+        <p>Drop every reference <code>widget</code> holds; call it before deleting the widget, atomically.</p>
+
+
+    </div>
+
+</div>
 
 
 

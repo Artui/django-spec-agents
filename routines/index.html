@@ -1926,6 +1926,11 @@ the <code>ToolGuard</code> the agent runs with, and pass it in the run's toolset
   name or a schedule outside the vocabulary is sent back to the model as a retry, before
   the user sees a card.</li>
 </ul>
+<p>To react to a write, pass <code>on_write=</code>: it is called with the saved routine after each
+approved create, update and pause, in the thread and transaction of the write, so a
+<code>transaction.on_commit</code> it registers runs once the write commits. A card waiting for the user,
+an approval with edited arguments, a refusal and a routine on another agent call nothing. The row is saved before it runs, so an exception it raises fails the tool call
+but keeps the write: keep it cheap, and catch inside it what may fail.</p>
 <p>Compose it into browser runs only. A routine's firing hides all four
 (<code>ROUTINE_AUTHORING_TOOLS</code>), whatever its mount offers, and a headless run has nobody to
 answer the card.</p>
