@@ -1,13 +1,12 @@
 from __future__ import annotations
 
 import logging
-from collections.abc import Callable, Collection
+from collections.abc import Collection
 from functools import cache
 from importlib.resources import files
 from typing import Any
 
 from asgiref.sync import sync_to_async
-from django.db.models import Model
 from django.http import HttpRequest
 from pydantic_ai import RunContext
 from pydantic_ai.capabilities import AbstractCapability, Capability, CombinedCapability
@@ -20,6 +19,7 @@ from django_spec_agents.skills.types.create_skill_name import CREATE_SKILL_NAME
 from django_spec_agents.skills.types.skill_draft import SkillDraft
 from django_spec_agents.skills.types.skill_policy import SkillPolicy
 from django_spec_agents.skills.utils import scan_skill
+from django_spec_agents.utils import OnWrite
 
 logger = logging.getLogger(__name__)
 
@@ -40,7 +40,7 @@ class StoredSkills(AbstractCapability[Any]):
         *,
         authoring: bool = False,
         exclude: Collection[str] = (),
-        on_write: Callable[[Model], None] | None = None,
+        on_write: OnWrite | None = None,
     ) -> None:
         self.policy = policy
         self.request = request

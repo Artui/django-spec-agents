@@ -4,7 +4,6 @@ from collections.abc import Callable
 from typing import Any
 
 from asgiref.sync import sync_to_async
-from django.db.models import Model
 from django.http import HttpRequest
 from pydantic_ai import ModelRetry
 from pydantic_ai.tools import Tool
@@ -23,6 +22,7 @@ from django_spec_agents.skills.types.skill_policy import SkillPolicy
 from django_spec_agents.skills.update_skill import update_skill
 from django_spec_agents.skills.utils import scan_skill
 from django_spec_agents.types.destructive_metadata_key import DESTRUCTIVE_METADATA_KEY
+from django_spec_agents.utils import OnWrite, call_on_write
 
 _GATED = {DESTRUCTIVE_METADATA_KEY: True}
 
@@ -51,7 +51,7 @@ def build_skill_tools(
     policy: SkillPolicy[Any],
     request: HttpRequest,
     *,
-    on_write: Callable[[Model], None] | None = None,
+    on_write: OnWrite | None = None,
 ) -> FunctionToolset[Any]:
     """Build a per-request toolset of `list_skills` and four writes the tool guard gates.
 
@@ -129,9 +129,9 @@ def _created(
     policy: SkillPolicy[Any],
     request: HttpRequest,
     draft: SkillDraft,
-    on_write: Callable[[Model], None] | None,
+    on_write: OnWrite | None,
 ) -> str:
-    _wrote(on_write, create_skill(policy, request, draft))
+    call_on_write(on_write, create_skill(policy, request, draft))
     return f"Created the skill {draft.name!r}."
 
 
@@ -141,16 +141,16 @@ def _on_reached(
     name: str,
     verb: str,
     draft: SkillDraft | None,
-    on_write: Callable[[Model], None] | None,
+    on_write: OnWrite | None,
 ) -> str:
     """Update `name` with `draft`, or disable it when there is none."""
     skill = resolve_skill(policy, request, name)
     if skill is None:
         return f"No skill named {name!r} is visible to this user."
     if draft is None:
-        _wrote(on_write, disable_skill(policy, request, skill))
+        call_on_write(on_write, disable_skill(policy, request, skill))
     else:
-        _wrote(on_write, update_skill(policy, request, skill, draft))
+        call_on_write(on_write, update_skill(policy, request, skill, draft))
     return f"{verb} the skill {name!r}."
 
 
@@ -158,15 +158,10 @@ def _enabled(
     policy: SkillPolicy[Any],
     request: HttpRequest,
     name: str,
-    on_write: Callable[[Model], None] | None,
+    on_write: OnWrite | None,
 ) -> str:
     skill = next((s for s in policy.visible(request) if s.name == name and not s.enabled), None)
     if skill is None:
         return f"No disabled skill named {name!r} is visible to this user."
-    _wrote(on_write, enable_skill(policy, request, skill))
+    call_on_write(on_write, enable_skill(policy, request, skill))
     return f"Enabled the skill {name!r}."
-
-
-def _wrote(on_write: Callable[[Model], None] | None, row: Model) -> None:
-    if on_write is not None:
-        on_write(row)

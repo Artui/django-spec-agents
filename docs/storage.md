@@ -515,6 +515,12 @@ the host's model, which the store never names: a reference is kept by the widget
 `app_label.model_name:pk`, of its concrete model, so a proxy names the same widget. Call it in the transaction that saved the
 widget, so the two commit together.
 
+`keep_for_widget` and `release_widget` are methods of `DefaultAttachmentStore`, not of the
+`AttachmentStore` protocol. The protocol is `runtime_checkable`, so a new member would make
+`isinstance` refuse every store a project wrote against it, and its methods are async and
+scoped to one owner, while a widget's references span owners and live in this app's own table.
+A store of your own keeps the files its widgets show as it sees fit.
+
 A file is deleted when nothing refers to it any more:
 
 - **Deleting a conversation** deletes the files no other conversation and no saved widget

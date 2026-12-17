@@ -33,7 +33,11 @@ from django_spec_agents.agent.types.agent_deps import AgentDeps
 from django_spec_agents.policy.guard.tool_guard import ToolGuard
 from django_spec_agents.policy.guard.types.tool_guard_config import ToolGuardConfig
 from django_spec_agents.registry.tool_registry import ToolRegistry
-from django_spec_agents.routines import ROUTINE_AUTHORING_TOOLS, authoring_toolset
+from django_spec_agents.routines import (
+    MAX_ROUTINES_PER_USER,
+    ROUTINE_AUTHORING_TOOLS,
+    authoring_toolset,
+)
 from django_spec_agents.types.destructive_metadata_key import DESTRUCTIVE_METADATA_KEY
 from django_spec_agents.types.x_confirm_key import X_CONFIRM_KEY
 from tests.routines.conftest import request_as
@@ -548,6 +552,7 @@ async def test_no_write_calls_no_on_write(
         ("update_routine", _update_args(theirs.pk), {}),
         ("pause_routine", {"routine_id": str(theirs.pk)}, {}),
         ("pause_routine", {"routine_id": str(held.pk)}, {"policy": RefusesWrites()}),
+        ("create_routine", _create_args(timezone="Mars/Olympus"), {}),
     ]:
         await _call(member, name, args, on_write=seen.append, **options)
     waiting = await _call(member, "create_routine", _create_args(), on_write=seen.append)
@@ -556,6 +561,18 @@ async def test_no_write_calls_no_on_write(
     waiting = await _call(member, "pause_routine", {"routine_id": str(held.pk)})
     await _approve(member, waiting, policy=RefusesWrites(), on_write=seen.append)
 
+    assert seen == []
+
+
+async def test_a_draft_broken_at_approval_calls_no_on_write(member: AbstractBaseUser) -> None:
+    seen: list[Any] = []
+    waiting = await _call(member, "create_routine", _create_args())
+    for _ in range(MAX_ROUTINES_PER_USER):
+        await _routine(member)
+
+    result = await _approve(member, waiting, on_write=seen.append)
+
+    assert result.output == f"A user holds at most {MAX_ROUTINES_PER_USER} routines."
     assert seen == []
 
 

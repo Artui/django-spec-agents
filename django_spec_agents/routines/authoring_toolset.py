@@ -4,7 +4,6 @@ from collections.abc import Callable, Iterable
 from typing import Any, Literal
 
 from asgiref.sync import sync_to_async
-from django.db.models import Model
 from django.http import HttpRequest
 from pydantic import ConfigDict, with_config
 from pydantic_ai import ModelRetry, RunContext
@@ -32,6 +31,7 @@ from django_spec_agents.routines.update_routine import update_routine
 from django_spec_agents.routines.utils import clean_draft, pin_grant, require_user, require_write
 from django_spec_agents.types.self_gated_metadata_key import SELF_GATED_METADATA_KEY
 from django_spec_agents.types.x_confirm_key import X_CONFIRM_KEY
+from django_spec_agents.utils import OnWrite, call_on_write
 
 _SELF_GATED = {SELF_GATED_METADATA_KEY: True}
 _CREATE_DEFAULTS: dict[str, Any] = {"preapproved_tools": None}
@@ -86,7 +86,7 @@ def authoring_toolset(
     *,
     agent_id: str,
     guard: ToolGuard,
-    on_write: Callable[[Model], None] | None = None,
+    on_write: OnWrite | None = None,
 ) -> FunctionToolset[Any]:
     """The routine tools for a run on the agent `agent_id`, as the user `request` carries.
 
@@ -133,7 +133,7 @@ def authoring_toolset(
                 grant = pin_grant(policy.new_routine(request), cleaned, guard, defs)
                 _ask(f"Create the routine {cleaned.name!r}", user, cleaned, grant)
             routine = create_routine(policy, request, draft, guard=guard, tool_defs=defs)
-            _wrote(on_write, routine)
+            call_on_write(on_write, routine)
             return f"Created the routine {routine.name!r}, id {routine.pk}."
 
         return await _run(write)
@@ -169,7 +169,7 @@ def authoring_toolset(
                 grant = pin_grant(routine, cleaned, guard, defs)
                 verb = f"Update the routine {routine.name!r} (id {routine.pk})"
                 _ask(verb, routine.principal, cleaned, grant)
-            _wrote(
+            call_on_write(
                 on_write,
                 update_routine(policy, request, routine, draft, guard=guard, tool_defs=defs),
             )
@@ -189,7 +189,7 @@ def authoring_toolset(
                     f"{_who(routine.principal)} on the agent {routine.agent_id!r}?"
                 )
                 raise ApprovalRequired(metadata={X_CONFIRM_KEY: card})
-            _wrote(on_write, pause_routine(policy, request, routine))
+            call_on_write(on_write, pause_routine(policy, request, routine))
             return f"Paused the routine {routine.name!r}, id {routine.pk}."
 
         return await _run(write)
@@ -203,11 +203,6 @@ def authoring_toolset(
         ],
         id="django-spec-agents-routine-tools",
     )
-
-
-def _wrote(on_write: Callable[[Model], None] | None, row: Model) -> None:
-    if on_write is not None:
-        on_write(row)
 
 
 class _NotYours(Exception):
