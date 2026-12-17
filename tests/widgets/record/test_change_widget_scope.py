@@ -217,14 +217,14 @@ def test_a_button_whose_fixed_value_the_schema_lists_is_shared(member: AbstractB
     assert ledger.calls == []
 
 
+@pytest.mark.parametrize("writes", [SHARED, PERSONAL], ids=["stored-row", "result"])
 def test_a_caller_the_policy_refuses_for_the_stored_row_or_the_result_is_refused(
-    member: AbstractBaseUser,
+    writes: WidgetScope, member: AbstractBaseUser
 ) -> None:
     widget = _saved(TeamPolicy(), member, live("/total", frozen=("/note",)))
 
-    for policy in (_OneScope(PERSONAL), _OneScope(SHARED)):
-        with pytest.raises(WidgetWriteRefusedError):
-            _change(policy, member, widget, SHARED)
+    with pytest.raises(WidgetWriteRefusedError):
+        _change(_OneScope(writes), member, widget, SHARED)
 
     assert TeamWidget.objects.get().scope == PERSONAL
 

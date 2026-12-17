@@ -11,9 +11,9 @@ from pydantic_ai.capabilities import AgentCapability
 from pydantic_ai.toolsets import AbstractToolset
 
 from django_spec_agents.widgets.actions.types.action_binding import ActionBinding
-from django_spec_agents.widgets.actions.utils import NOTHING_RUNS, binding_fault, parse_binding
+from django_spec_agents.widgets.actions.utils import binding_fault, parse_binding
 from django_spec_agents.widgets.invalid_widget_error import InvalidWidgetError
-from django_spec_agents.widgets.replay_tool_call import _replay
+from django_spec_agents.widgets.replay_tool_call import _NOTHING_RUNS, _replay
 from django_spec_agents.widgets.types.replay_call import ReplayCall
 from django_spec_agents.widgets.types.widget_mode import WidgetMode
 from django_spec_agents.widgets.types.widget_policy import WidgetPolicy
@@ -134,7 +134,7 @@ async def _check_buttons(
     """Refuses the first button a viewer's click would find `unavailable`, by its name."""
     for name, binding in bindings.items():
         call = ReplayCall(binding.toolset, binding.tool)
-        found = await _replay(toolsets, capabilities, call, deps, NOTHING_RUNS)
+        found = await _replay(toolsets, capabilities, call, deps, _NOTHING_RUNS)
         if found.definitions is None:
             fault = "its tool cannot be reached with your tools"
         else:

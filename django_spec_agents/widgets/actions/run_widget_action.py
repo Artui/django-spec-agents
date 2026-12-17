@@ -20,14 +20,10 @@ from django_spec_agents.widgets.actions.types.action_binding import ActionBindin
 from django_spec_agents.widgets.actions.types.action_consent import ActionConsent
 from django_spec_agents.widgets.actions.types.action_result import ActionResult
 from django_spec_agents.widgets.actions.types.action_status import ActionStatus
-from django_spec_agents.widgets.actions.utils import (
-    NOTHING_RUNS,
-    binding_fault,
-    parse_binding,
-    typed_argument,
-)
+from django_spec_agents.widgets.actions.utils import binding_fault, parse_binding, typed_argument
 from django_spec_agents.widgets.recipe.utils import find_pointer
 from django_spec_agents.widgets.replay_tool_call import (
+    _NOTHING_RUNS,
     _audit_event,
     _Outcome,
     _record,
@@ -85,7 +81,7 @@ async def run_widget_action(
     toolsets, capabilities = list(toolsets), list(capabilities)
     started = time.perf_counter()
     call = ReplayCall(binding.toolset, binding.tool)
-    found = await _replay(toolsets, capabilities, call, deps, NOTHING_RUNS)
+    found = await _replay(toolsets, capabilities, call, deps, _NOTHING_RUNS)
     shared = widget.scope != WidgetScope.PERSONAL
     plan = _planned(binding, context, found, shared=shared)
     if isinstance(plan, _Outcome):
