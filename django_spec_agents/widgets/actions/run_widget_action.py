@@ -23,11 +23,11 @@ from django_spec_agents.widgets.actions.types.action_status import ActionStatus
 from django_spec_agents.widgets.actions.utils import binding_fault, parse_binding, typed_argument
 from django_spec_agents.widgets.recipe.utils import find_pointer
 from django_spec_agents.widgets.replay_tool_call import (
+    _NOTHING_RUNS,
     _audit_event,
     _Outcome,
     _record,
     _replay,
-    _Rules,
     replay_tool_call,
 )
 from django_spec_agents.widgets.types.replay_call import ReplayCall
@@ -114,16 +114,6 @@ class _Unasked:
 
     def record(self, event: AuditEvent) -> None:
         _record(self._audit_logger, replace(event, answered_by=_ANSWERED_BY_HOST))
-
-
-class _Nothing(_Rules):
-    """Allows no call, so that a replay under it only finds the tool."""
-
-    def allow(self, tool_def: ToolDefinition) -> bool:
-        return False
-
-
-_NOTHING_RUNS = _Nothing(consented=False, read_only_tools=frozenset(), guard=None)
 
 
 def _binding(widget: AbstractWidget, name: str) -> ActionBinding | None:

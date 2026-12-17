@@ -19,6 +19,7 @@ from django_spec_agents.skills.types.create_skill_name import CREATE_SKILL_NAME
 from django_spec_agents.skills.types.skill_draft import SkillDraft
 from django_spec_agents.skills.types.skill_policy import SkillPolicy
 from django_spec_agents.skills.utils import scan_skill
+from django_spec_agents.utils import OnWrite
 
 logger = logging.getLogger(__name__)
 
@@ -29,7 +30,8 @@ class StoredSkills(AbstractCapability[Any]):
     bundled `create-skill` skill, which a visible stored skill of that name shadows.
 
     `exclude` names capabilities the run already has, such as guides: a stored skill of one of
-    those names is left out with a logged warning, and so is the bundled skill."""
+    those names is left out with a logged warning, and so is the bundled skill. `on_write` is
+    passed to `build_skill_tools`."""
 
     def __init__(
         self,
@@ -38,11 +40,13 @@ class StoredSkills(AbstractCapability[Any]):
         *,
         authoring: bool = False,
         exclude: Collection[str] = (),
+        on_write: OnWrite | None = None,
     ) -> None:
         self.policy = policy
         self.request = request
         self.authoring = authoring
         self.exclude = frozenset(exclude)
+        self.on_write = on_write
 
     async def for_run(self, ctx: RunContext[Any]) -> AbstractCapability[Any]:
         """One deferred capability per enabled, model-invocable, unflagged skill, plus authoring."""
@@ -66,7 +70,11 @@ class StoredSkills(AbstractCapability[Any]):
             if not taken and all(skill.name != CREATE_SKILL_NAME for skill in skills):
                 draft = _bundled_create_skill()
                 offered.append(SkillCapability(draft.name, draft.description, draft.body))
-            offered.append(Capability(toolsets=[build_skill_tools(self.policy, self.request)]))
+            offered.append(
+                Capability(
+                    toolsets=[build_skill_tools(self.policy, self.request, on_write=self.on_write)]
+                )
+            )
         return CombinedCapability(offered) if offered else self
 
 

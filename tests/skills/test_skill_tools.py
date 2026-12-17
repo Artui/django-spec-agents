@@ -1,10 +1,12 @@
 from __future__ import annotations
 
+import contextlib
 from typing import Any
 
 import pytest
-from asgiref.sync import sync_to_async
+from asgiref.sync import async_to_sync, sync_to_async
 from django.contrib.auth.models import AbstractBaseUser
+from django.db import transaction
 from pydantic_ai import ModelRetry
 from pydantic_ai.toolsets.function import FunctionToolset
 
@@ -254,3 +256,74 @@ async def test_list_carries_no_body_and_says_what_the_caller_may_write(
             "writable": False,
         },
     ]
+
+
+def _watched(user: AbstractBaseUser, seen: list[Any]) -> FunctionToolset[Any]:
+    return build_skill_tools(PersonalFirstPolicy(), request_as(user), on_write=seen.append)
+
+
+async def test_each_write_calls_on_write_once_with_the_saved_skill(
+    member: AbstractBaseUser,
+) -> None:
+    seen: list[Any] = []
+    toolset = _watched(member, seen)
+
+    await _call(toolset, "create_skill", name="triage", description="d", body="b")
+    await _call(toolset, "update_skill", name="triage", description="New.", body="b")
+    await _call(toolset, "disable_skill", name="triage")
+    await _call(toolset, "enable_skill", name="triage")
+
+    row = await _row(name="triage")
+    assert [(s.pk, s.description, s.enabled) for s in seen] == [
+        (row.pk, "d", True),
+        (row.pk, "New.", True),
+        (row.pk, "New.", False),
+        (row.pk, "New.", True),
+    ]
+    assert all(isinstance(s, TenantSkill) for s in seen)
+
+
+async def test_a_refused_or_missing_write_calls_no_on_write(member: AbstractBaseUser) -> None:
+    company = await _company("standup")
+    seen: list[Any] = []
+    toolset = _watched(member, seen)
+
+    await _call(toolset, "update_skill", name="standup", description="d", body="b")
+    await _call(toolset, "disable_skill", name="standup")
+    await _call(toolset, "update_skill", name="missing", description="d", body="b")
+    await _call(toolset, "disable_skill", name="missing")
+    await _call(toolset, "enable_skill", name="missing")
+    await sync_to_async(TenantSkill.objects.filter(pk=company.pk).update)(enabled=False)
+    await _call(toolset, "enable_skill", name="standup")
+    with pytest.raises(ModelRetry):
+        await _call(toolset, "create_skill", name="Bad Name", description="d", body="b")
+    await sync_to_async(TenantSkill.objects.bulk_create)(
+        TenantSkill(owner=member, name=f"s{index}", description="d", body="b")
+        for index in range(MAX_VISIBLE_SKILLS)
+    )
+    await _call(toolset, "create_skill", name="more", description="d", body="b")
+
+    assert seen == []
+
+
+@pytest.mark.parametrize("commits", [True, False], ids=["committed", "rolled back"])
+def test_an_on_commit_registered_in_on_write_runs_only_when_the_write_commits(
+    member: AbstractBaseUser, commits: bool
+) -> None:
+    fired: list[str] = []
+    toolset = build_skill_tools(
+        PersonalFirstPolicy(),
+        request_as(member),
+        on_write=lambda skill: transaction.on_commit(lambda: fired.append(skill.name)),
+    )
+
+    with contextlib.suppress(_Rollback), transaction.atomic():
+        async_to_sync(_call)(toolset, "create_skill", name="triage", description="d", body="b")
+        assert fired == []
+        if not commits:
+            raise _Rollback
+
+    assert fired == (["triage"] if commits else [])
+
+
+class _Rollback(Exception): ...

@@ -2,19 +2,26 @@ from __future__ import annotations
 
 import logging
 from collections.abc import Iterable
+from functools import partial
 from uuid import uuid4
 
 from django.core.files.uploadedfile import UploadedFile
+from django.db import router, transaction
+from django.http import HttpRequest
 
-from django_spec_agents.contrib.store.models import StoredAttachment
+from django_spec_agents.contrib.store.models import StoredAttachment, WidgetAttachment
 from django_spec_agents.contrib.store.utils import (
     check_column_widths,
     delete_attachments,
+    delete_unreferenced,
     hash_file,
+    widget_key,
 )
 from django_spec_agents.persistence.model_attachment_store import ModelAttachmentStore
 from django_spec_agents.persistence.types.attachment_ref import AttachmentRef
 from django_spec_agents.persistence.types.opened_attachment import OpenedAttachment
+from django_spec_agents.persistence.utils import resolve_owner_id
+from django_spec_agents.widgets.abstract_widget import AbstractWidget
 
 logger = logging.getLogger(__name__)
 
@@ -104,6 +111,51 @@ class DefaultAttachmentStore(ModelAttachmentStore):
         if row is None:
             return
         delete_attachments([row])
+
+    def keep_for_widget(
+        self, widget: AbstractWidget, attachment_ids: Iterable[str], *, request: HttpRequest
+    ) -> list[str]:
+        """Record the caller's ``attachment_ids`` as all the files a saved ``widget`` shows."""
+        owner_id = resolve_owner_id(request, allow_anonymous=self._allow_anonymous)
+        return self._keep_for_widget(widget, attachment_ids, owner_id)
+
+    def _keep_for_widget(
+        self, widget: AbstractWidget, attachment_ids: Iterable[str], owner_id: str | None
+    ) -> list[str]:
+        """Replace the caller's own references to ``widget``; a file dropped goes on commit."""
+        if widget.pk is None:
+            raise ValueError("Save the widget before recording the files it shows.")
+        key = widget_key(widget)
+        wanted = set(attachment_ids)
+        using = router.db_for_write(WidgetAttachment)
+        with transaction.atomic(using=using):
+            rows = list(
+                StoredAttachment.objects.select_for_update()
+                .filter(owner_id=owner_id or "", attachment_id__in=wanted)
+                .order_by("pk")
+            )
+            held = WidgetAttachment.objects.filter(widget_key=key)
+            stale = held.filter(attachment__owner_id=owner_id or "").exclude(attachment__in=rows)
+            dropped = list(stale.values_list("attachment_id", flat=True))
+            stale.delete()
+            WidgetAttachment.objects.bulk_create(
+                [WidgetAttachment(widget_key=key, attachment=row) for row in rows],
+                ignore_conflicts=True,
+            )
+            transaction.on_commit(partial(delete_unreferenced, dropped), using=using)
+        return sorted(row.attachment_id for row in rows)
+
+    def release_widget(self, widget: AbstractWidget) -> None:
+        """Drop every reference ``widget`` holds; call it before deleting the widget, atomically."""
+        if widget.pk is None:
+            raise ValueError("Release a widget's files before deleting it, while it has its pk.")
+        using = router.db_for_write(WidgetAttachment)
+        with transaction.atomic(using=using):
+            links = WidgetAttachment.objects.filter(widget_key=widget_key(widget))
+            released = list(links.values_list("attachment_id", flat=True))
+            links.delete()
+            if released:
+                transaction.on_commit(partial(delete_unreferenced, released), using=using)
 
 
 def _owned_row(attachment_id: str, owner_id: str | None) -> StoredAttachment | None:

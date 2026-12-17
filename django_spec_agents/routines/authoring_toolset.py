@@ -31,6 +31,7 @@ from django_spec_agents.routines.update_routine import update_routine
 from django_spec_agents.routines.utils import clean_draft, pin_grant, require_user, require_write
 from django_spec_agents.types.self_gated_metadata_key import SELF_GATED_METADATA_KEY
 from django_spec_agents.types.x_confirm_key import X_CONFIRM_KEY
+from django_spec_agents.utils import OnWrite, call_on_write
 
 _SELF_GATED = {SELF_GATED_METADATA_KEY: True}
 _CREATE_DEFAULTS: dict[str, Any] = {"preapproved_tools": None}
@@ -80,7 +81,12 @@ _ScheduleArg = _WeeklyArg | _IntervalArg
 
 
 def authoring_toolset(
-    policy: RoutinePolicy[Any], request: HttpRequest, *, agent_id: str, guard: ToolGuard
+    policy: RoutinePolicy[Any],
+    request: HttpRequest,
+    *,
+    agent_id: str,
+    guard: ToolGuard,
+    on_write: OnWrite | None = None,
 ) -> FunctionToolset[Any]:
     """The routine tools for a run on the agent `agent_id`, as the user `request` carries.
 
@@ -96,7 +102,9 @@ def authoring_toolset(
     caller; every write still goes through the policy's `can_write`. Each granted name is
     pinned through `guard` against the run's own tools, client tools and these four left out.
     Compose it into a browser run only: a routine's firing hides these tools, and a headless
-    run has nobody to show the card to.
+    run has nobody to show the card to. `on_write`, when given, is called with the saved
+    routine after each approved create, update and pause, in the thread and transaction of the
+    write, so an `on_commit` it registers runs once the write commits; nothing else calls it.
     """
 
     async def list_tool() -> list[dict[str, Any]]:
@@ -125,6 +133,7 @@ def authoring_toolset(
                 grant = pin_grant(policy.new_routine(request), cleaned, guard, defs)
                 _ask(f"Create the routine {cleaned.name!r}", user, cleaned, grant)
             routine = create_routine(policy, request, draft, guard=guard, tool_defs=defs)
+            call_on_write(on_write, routine)
             return f"Created the routine {routine.name!r}, id {routine.pk}."
 
         return await _run(write)
@@ -160,7 +169,10 @@ def authoring_toolset(
                 grant = pin_grant(routine, cleaned, guard, defs)
                 verb = f"Update the routine {routine.name!r} (id {routine.pk})"
                 _ask(verb, routine.principal, cleaned, grant)
-            update_routine(policy, request, routine, draft, guard=guard, tool_defs=defs)
+            call_on_write(
+                on_write,
+                update_routine(policy, request, routine, draft, guard=guard, tool_defs=defs),
+            )
             return f"Updated the routine {routine.name!r}, id {routine.pk}."
 
         return await _run(write)
@@ -177,7 +189,7 @@ def authoring_toolset(
                     f"{_who(routine.principal)} on the agent {routine.agent_id!r}?"
                 )
                 raise ApprovalRequired(metadata={X_CONFIRM_KEY: card})
-            pause_routine(policy, request, routine)
+            call_on_write(on_write, pause_routine(policy, request, routine))
             return f"Paused the routine {routine.name!r}, id {routine.pk}."
 
         return await _run(write)

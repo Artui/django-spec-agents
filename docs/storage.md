@@ -478,8 +478,8 @@ until `agent_store_backfill_hashes` fills them in.
 
 ## Attachment lifecycle
 
-An attachment is reachable as long as a conversation refers to it, and the
-reference is derived, not declared. Saving a conversation reconciles the
+An attachment is reachable as long as a conversation or a saved widget refers to
+it. A conversation's reference is derived, not declared. Saving a conversation reconciles the
 `StoredConversation.attachments` relation from the attachment ids its own
 messages carry — the web component already puts them there, on the user message,
 as an `attachments` array of the refs it uploaded. No wire change and no client
@@ -492,9 +492,59 @@ attachments, so a guessed or copied id links nothing.
 Two consequences:
 
 - **Deleting a conversation deletes the attachments nothing else refers to**, and
-  their bytes. One quoted by a second thread survives untouched.
+  their bytes. One quoted by a second thread, or shown by a saved widget, survives untouched.
 - **An upload that was never sent belongs to no conversation**, so no cascade
   will ever reach it. `agent_store_prune_attachments` is what collects those.
+
+### A saved widget keeps the files it shows
+
+A saved widget outlives its conversation, so it is a reference too. The saver records the
+files a widget shows, by the attachment ids it read them from, each time it saves the widget:
+
+```python
+widget = save_widget(policy, request, draft, widget)
+DefaultAttachmentStore().keep_for_widget(widget, attachment_ids, request=request)
+```
+
+`keep_for_widget` replaces what the widget showed before: pass every file it shows, and an
+empty list when it shows none. It replaces only the references to the caller's own files, so a
+shared widget a colleague saved again keeps the files its first saver showed. Like a
+conversation's, an id is resolved only against the caller's own attachments, so another
+owner's id or an unknown one records nothing; it returns the ids it recorded. The widget is
+the host's model, which the store never names: a reference is kept by the widget's
+`app_label.model_name:pk`, of its concrete model, so a proxy names the same widget. Call it in the transaction that saved the
+widget, so the two commit together.
+
+`keep_for_widget` and `release_widget` are methods of `DefaultAttachmentStore`, not of the
+`AttachmentStore` protocol. The protocol is `runtime_checkable`, so a new member would make
+`isinstance` refuse every store a project wrote against it, and its methods are async and
+scoped to one owner, while a widget's references span owners and live in this app's own table.
+A store of your own keeps the files its widgets show as it sees fit.
+
+A file is deleted when nothing refers to it any more:
+
+- **Deleting a conversation** deletes the files no other conversation and no saved widget
+  refers to. A file a widget shows is kept.
+- **Deleting a widget** is two calls in one transaction: release its files, then delete it.
+
+  ```python
+  with transaction.atomic():
+      DefaultAttachmentStore().release_widget(widget)
+      widget.delete()
+  ```
+
+  `release_widget` drops every reference the widget holds and, once the transaction commits,
+  deletes the files no conversation and no other widget refers to. A rolled-back delete keeps
+  them. The store connects no signal, so a delete that skips `release_widget` (a queryset
+  `delete()`, the admin, a cascade from a deleted user) leaves its references behind; the prune
+  command releases them.
+- **Saving a widget again** with fewer files deletes the ones it dropped, of the caller's own,
+  that nothing else refers to, once that transaction commits.
+- **`agent_store_prune_attachments`** never collects a file a widget shows. It first releases
+  the references of widgets that no longer exist (the row gone, or its model), then deletes the
+  files left unreferenced and older than `--older-than`.
+- **`DefaultAttachmentStore.delete`** still deletes the one attachment it is asked for,
+  whoever refers to it.
 
 `StoredAttachment.thread_id` is untouched by all of this and stays. It is a loose
 label a project may set; the relation, not the column, is what lifecycle runs on.

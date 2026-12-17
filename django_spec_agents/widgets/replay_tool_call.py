@@ -119,6 +119,16 @@ class _Outcome:
     definitions: Definitions | None = None
 
 
+class _Nothing(_Rules):
+    """Allows no call, so that a replay under it only finds the tool."""
+
+    def allow(self, tool_def: ToolDefinition) -> bool:
+        return False
+
+
+_NOTHING_RUNS = _Nothing(consented=False, read_only_tools=frozenset(), guard=None)
+
+
 async def _replay(
     toolsets: list[AbstractToolset[Any]],
     capabilities: list[AgentCapability[Any]],

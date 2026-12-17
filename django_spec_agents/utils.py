@@ -13,6 +13,7 @@ from typing import Any
 # function for this one and flags it as deprecated whatever Python it targets, so
 # the two calls below carry an ignore for that and nothing else.
 from asgiref.sync import async_to_sync, iscoroutinefunction, sync_to_async
+from django.db.models import Model
 from django.http import HttpRequest, JsonResponse
 
 # The ``get_user`` hook: sync or async, returning the acting user. Sync hooks may
@@ -24,6 +25,8 @@ GetUser = Callable[[HttpRequest], Any] | Callable[[HttpRequest], Awaitable[Any]]
 # forbidden), as distinct from ``require_authenticated``'s 401 (no user at all).
 # The async caller runs it off the event loop, so reading the ORM stays safe.
 AuthorizePredicate = Callable[[HttpRequest], bool]
+
+OnWrite = Callable[[Model], None]
 
 
 async def acall_get_user(hook: GetUser, request: HttpRequest) -> Any:
@@ -99,3 +102,9 @@ def auth_error_response(status: int) -> JsonResponse:
     """The JSON deny response for an ``authorize`` / ``aauthorize`` status."""
     message = "authentication required" if status == 401 else "forbidden"
     return JsonResponse({"error": message}, status=status)
+
+
+def call_on_write(on_write: OnWrite | None, row: Model) -> None:
+    """Hand ``row``, just saved by a tool, to the host's ``on_write`` callback when there is one."""
+    if on_write is not None:
+        on_write(row)

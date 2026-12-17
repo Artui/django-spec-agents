@@ -18,7 +18,7 @@ _WidgetT = TypeVar("_WidgetT", bound=models.Model)
 class WidgetPolicy(Protocol, Generic[_WidgetT]):
     """Who sees which widgets, and who may save what: the consumer's, never a default.
 
-    Subclass it: the first three methods are yours to write, and the last two have an
+    Subclass it: the first three methods are yours to write, and the other three have an
     answer you may change.
     """
 
@@ -40,6 +40,10 @@ class WidgetPolicy(Protocol, Generic[_WidgetT]):
     def allows_shared_snapshot(self, request: HttpRequest, widget: _WidgetT) -> bool:
         """Whether the caller may share this snapshot, whose viewers all see the saver's data."""
         return False
+
+    def keeps_viewer(self, request: HttpRequest, widget: _WidgetT) -> bool:
+        """Whether anyone would still see `widget`, taken back as personal; no says delete it."""
+        return True
 
     def refresh_interval(self, request: HttpRequest, widget: _WidgetT) -> timedelta:
         """The shortest time between one viewer's refreshes; under 60 seconds counts as 60."""

@@ -166,6 +166,12 @@ toolset = authoring_toolset(
   name or a schedule outside the vocabulary is sent back to the model as a retry, before
   the user sees a card.
 
+To react to a write, pass `on_write=`: it is called with the saved routine after each
+approved create, update and pause, in the thread and transaction of the write, so a
+`transaction.on_commit` it registers runs once the write commits. A card waiting for the user,
+an approval with edited arguments, a refusal and a routine on another agent call nothing. The row is saved before it runs, so an exception it raises fails the tool call
+but keeps the write: keep it cheap, and catch inside it what may fail.
+
 Compose it into browser runs only. A routine's firing hides all four
 (`ROUTINE_AUTHORING_TOOLS`), whatever its mount offers, and a headless run has nobody to
 answer the card.

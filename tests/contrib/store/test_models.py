@@ -18,6 +18,7 @@ from django_spec_agents.contrib.store.models import (
     StoredStepEvent,
     StoredThreadRun,
     StoredToolEffect,
+    WidgetAttachment,
 )
 
 
@@ -49,6 +50,12 @@ from django_spec_agents.contrib.store.models import (
         (StoredInboundMessage(id=5, thread_id="t1"), ":t1#5"),
         (StoredInboxClaim(scope="a", thread_id="t1", run_id="r1"), "a:t1@r1"),
         (StoredInboxClaim(thread_id="t1", run_id="r1"), ":t1@r1"),
+        (
+            WidgetAttachment(
+                widget_key="app.widget:4", attachment=StoredAttachment(attachment_id="a1")
+            ),
+            "app.widget:4:a1",
+        ),
     ],
     ids=[
         "conversation-title",
@@ -70,6 +77,7 @@ from django_spec_agents.contrib.store.models import (
         "inbound-message-absent-scope",
         "inbox-claim-scope-thread-and-run",
         "inbox-claim-absent-scope",
+        "widget-attachment-link",
     ],
 )
 def test_str_names_the_row(instance: object, expected: str) -> None:

@@ -1,12 +1,14 @@
 from __future__ import annotations
 
+import contextlib
 from collections.abc import Iterable
 from typing import Any
 
 import pytest
-from asgiref.sync import sync_to_async
+from asgiref.sync import async_to_sync, sync_to_async
 from django.contrib.auth.base_user import AbstractBaseUser
 from django.contrib.auth.models import AnonymousUser
+from django.db import transaction
 from django.http import HttpRequest
 from pydantic_ai import DeferredToolRequests, DeferredToolResults, RunContext, ToolApproved
 from pydantic_ai.messages import (
@@ -31,7 +33,11 @@ from django_spec_agents.agent.types.agent_deps import AgentDeps
 from django_spec_agents.policy.guard.tool_guard import ToolGuard
 from django_spec_agents.policy.guard.types.tool_guard_config import ToolGuardConfig
 from django_spec_agents.registry.tool_registry import ToolRegistry
-from django_spec_agents.routines import ROUTINE_AUTHORING_TOOLS, authoring_toolset
+from django_spec_agents.routines import (
+    MAX_ROUTINES_PER_USER,
+    ROUTINE_AUTHORING_TOOLS,
+    authoring_toolset,
+)
 from django_spec_agents.types.destructive_metadata_key import DESTRUCTIVE_METADATA_KEY
 from django_spec_agents.types.x_confirm_key import X_CONFIRM_KEY
 from tests.routines.conftest import request_as
@@ -68,7 +74,12 @@ def search(query: str) -> str:
 
 
 def _agent(
-    user: Any, policy: Any = None, *, exempt: Iterable[str] = WRITES, require: Iterable[str] = ()
+    user: Any,
+    policy: Any = None,
+    *,
+    exempt: Iterable[str] = WRITES,
+    require: Iterable[str] = (),
+    on_write: Any = None,
 ) -> Any:
     config = ToolGuardConfig(
         enabled=True, exempt=frozenset(exempt), require_approval=frozenset(require)
@@ -78,6 +89,7 @@ def _agent(
         request_as(user),
         agent_id="assistant",
         guard=ToolGuard(ToolRegistry(), config=config),
+        on_write=on_write,
     )
     others = FunctionToolset(
         [
@@ -500,3 +512,87 @@ def test_the_toolset_offers_exactly_the_authoring_tools() -> None:
 
 def _external(tool_def: ToolDefinition) -> ExternalToolset[Any]:
     return ExternalToolset([tool_def])
+
+
+async def test_each_approved_write_calls_on_write_once_with_the_saved_routine(
+    member: AbstractBaseUser,
+) -> None:
+    seen: list[Any] = []
+    created = await _call(member, "create_routine", _create_args(), on_write=seen.append)
+    await _approve(member, created, on_write=seen.append)
+    [row] = await _rows()
+    updated = await _call(
+        member, "update_routine", _update_args(row.pk, prompt="new"), on_write=seen.append
+    )
+    await _approve(member, updated, on_write=seen.append)
+    paused = await _call(member, "pause_routine", {"routine_id": str(row.pk)}, on_write=seen.append)
+    await _approve(member, paused, on_write=seen.append)
+
+    assert [(r.pk, r.prompt, r.enabled) for r in seen] == [
+        (row.pk, "tell me what is overdue", True),
+        (row.pk, "new", True),
+        (row.pk, "new", False),
+    ]
+    assert all(isinstance(r, TeamRoutine) for r in seen)
+
+
+async def test_no_write_calls_no_on_write(
+    member: AbstractBaseUser, other: AbstractBaseUser
+) -> None:
+    seen: list[Any] = []
+    held = await _routine(member)
+    elsewhere = await _routine(member, agent_id="billing")
+    theirs = await _routine(other)
+
+    for name, args, options in [
+        ("create_routine", _create_args(), {}),
+        ("update_routine", _update_args(held.pk), {}),
+        ("pause_routine", {"routine_id": str(held.pk)}, {}),
+        ("update_routine", _update_args(elsewhere.pk), {}),
+        ("update_routine", _update_args(theirs.pk), {}),
+        ("pause_routine", {"routine_id": str(theirs.pk)}, {}),
+        ("pause_routine", {"routine_id": str(held.pk)}, {"policy": RefusesWrites()}),
+        ("create_routine", _create_args(timezone="Mars/Olympus"), {}),
+    ]:
+        await _call(member, name, args, on_write=seen.append, **options)
+    waiting = await _call(member, "create_routine", _create_args(), on_write=seen.append)
+    edited = _create_args(preapproved_tools=["send_email"])
+    await _approve(member, waiting, override=edited, on_write=seen.append)
+    waiting = await _call(member, "pause_routine", {"routine_id": str(held.pk)})
+    await _approve(member, waiting, policy=RefusesWrites(), on_write=seen.append)
+
+    assert seen == []
+
+
+async def test_a_draft_broken_at_approval_calls_no_on_write(member: AbstractBaseUser) -> None:
+    seen: list[Any] = []
+    waiting = await _call(member, "create_routine", _create_args())
+    for _ in range(MAX_ROUTINES_PER_USER):
+        await _routine(member)
+
+    result = await _approve(member, waiting, on_write=seen.append)
+
+    assert result.output == f"A user holds at most {MAX_ROUTINES_PER_USER} routines."
+    assert seen == []
+
+
+@pytest.mark.parametrize("commits", [True, False], ids=["committed", "rolled back"])
+def test_an_on_commit_registered_in_on_write_runs_only_when_the_write_commits(
+    member: AbstractBaseUser, commits: bool
+) -> None:
+    fired: list[str] = []
+
+    def on_write(row: Any) -> None:
+        transaction.on_commit(lambda: fired.append(row.name))
+
+    waiting = async_to_sync(_call)(member, "create_routine", _create_args())
+    with contextlib.suppress(_Rollback), transaction.atomic():
+        async_to_sync(_approve)(member, waiting, on_write=on_write)
+        assert fired == []
+        if not commits:
+            raise _Rollback
+
+    assert fired == (["Digest"] if commits else [])
+
+
+class _Rollback(Exception): ...

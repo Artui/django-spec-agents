@@ -23,6 +23,11 @@ class TeamWidget(AbstractWidget):
         return TeamPolicy()
 
 
+class TeamWidgetProxy(TeamWidget):
+    class Meta:
+        proxy = True
+
+
 class TeamWidgetPin(AbstractWidgetPin):
     widget = models.ForeignKey(TeamWidget, on_delete=models.CASCADE, related_name="pins")
 

@@ -7,6 +7,57 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.52.0] — 2026-12-17
+
+### Added
+
+- **A saved widget can be shared after it was saved, and taken back.** `change_widget_scope`
+  changes only the scope of the saved row. The widget keeps its id, every viewer's pin,
+  `saved_by`, `saved_at` and `version`. Before, sharing meant saving it again through
+  `save_widget`, which made the sharer its saver, moved `saved_at` and raised the version, and a
+  plain `save(update_fields=["scope"])` asked the policy nothing. Sharing asks `can_write` of the
+  stored row and of the result, and `allows_shared_snapshot` of a snapshot. Taking it back asks
+  `can_write` of the stored shared row alone. A `can_write` or snapshot refusal raises
+  `WidgetWriteRefusedError`; a frozen path, a `keeps_viewer` that answers no, or a button that
+  would answer `unavailable` once shared, because its fixed value is not in the tool's schema or
+  the sharer's tools cannot reach the tool, raises `InvalidWidgetError` with field `scope` and
+  says what it refuses. The message says that saving the widget again as shared, from the chat, may bind
+  the button another way. It is async and takes the sharer's `toolsets` and `deps`, as
+  `run_widget_action` does, and calls no tool. The row is locked while it is judged again and
+  written, and the last of two requests wins. Asking for the scope the widget already has changes
+  nothing and gives the same answer. A row deleted first raises the model's `DoesNotExist`. See
+  [sharing it later](https://artui.github.io/django-spec-agents/widgets/#sharing-it-later-and-taking-it-back).
+- **`WidgetPolicy.keeps_viewer`** says whether anyone would still see a widget once it is taken
+  back. Return `False`, for example for a widget whose saver's account is gone, and taking it back
+  is refused with field `scope` and a message to delete the widget instead. The default allows it.
+- **The skill and routine tools can report a write.** `build_skill_tools`, `StoredSkills` and
+  `authoring_toolset` take an optional `on_write: Callable[[Model], None]`, called with the saved
+  row after each create, update, disable and enable of a skill and each approved create, update
+  and pause of a routine. It runs in the thread and transaction of the write, so an `on_commit`
+  it registers runs once the write commits; a refusal, a card waiting for approval, an edited
+  approval, a missing name and a routine on another agent call nothing. It lets a host refresh
+  a live view without a `post_save` receiver. Omitted, nothing changes.
+- **A saved widget keeps the files it shows.** A widget outlives its conversation, but deleting
+  the conversation used to delete a file the widget showed, leaving it a dead image.
+  `DefaultAttachmentStore.keep_for_widget(widget, attachment_ids, request=request)` records the
+  files a saved widget shows, and the store now counts them as references. **A saver must call it
+  each time it saves a widget**, in the same transaction, with the ids of every attachment the
+  widget shows (an empty list for none): each call replaces the last of the caller's own
+  files, so a colleague saving a shared widget again leaves its first saver's files. An id is resolved only
+  against the caller's own attachments; it returns the ids it recorded. Deleting a conversation,
+  and `agent_store_prune_attachments`, keep a file a widget refers to. **A deleter must call
+  `DefaultAttachmentStore.release_widget(widget)` before `widget.delete()`**, in the same
+  transaction: it drops the widget's references and, once that commits, deletes the files nothing
+  else refers to. Saving it again without a file does the same for that file. The store connects
+  no signal, so a delete that skips `release_widget` (a queryset `delete()`, the admin, a cascade)
+  leaves its references until `agent_store_prune_attachments` runs: the command now first releases
+  the references of widgets whose row, or model, no longer exists. The store keeps the reference
+  by the widget's `app_label.model_name:pk` of its concrete model, so a proxy names the same
+  widget; it never names the host's widget model, and a host model needs no migration. The
+  store's own migration `0015_widget_attachment` adds the table. A saver that does
+  not call `keep_for_widget` keeps today's behaviour. See
+  [Attachment lifecycle](https://artui.github.io/django-spec-agents/storage/#attachment-lifecycle).
+
 ## [0.51.0] — 2026-12-16
 
 ### Added
@@ -2593,7 +2644,8 @@ starts at [Moving from the old packages](https://artui.github.io/django-spec-age
   and `UrlKwarg` from `rest_framework_services`; the `spec_tools.types` modules for
   them are gone.
 
-[Unreleased]: https://github.com/Artui/django-spec-agents/compare/v0.51.0...HEAD
+[Unreleased]: https://github.com/Artui/django-spec-agents/compare/v0.52.0...HEAD
+[0.52.0]: https://github.com/Artui/django-spec-agents/compare/v0.51.0...v0.52.0
 [0.51.0]: https://github.com/Artui/django-spec-agents/compare/v0.50.1...v0.51.0
 [0.50.1]: https://github.com/Artui/django-spec-agents/compare/v0.50.0...v0.50.1
 [0.50.0]: https://github.com/Artui/django-spec-agents/compare/v0.49.0...v0.50.0
