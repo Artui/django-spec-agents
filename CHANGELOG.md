@@ -9,6 +9,24 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- **A saved widget can be shared after it was saved, and taken back.** `change_widget_scope`
+  changes only the scope of the saved row. The widget keeps its id, every viewer's pin,
+  `saved_by`, `saved_at` and `version`. Before, sharing meant saving it again through
+  `save_widget`, which made the sharer its saver, moved `saved_at` and raised the version, and a
+  plain `save(update_fields=["scope"])` asked the policy nothing. Sharing asks `can_write` of the
+  stored row and of the result, and `allows_shared_snapshot` of a snapshot. Taking it back asks
+  `can_write` of the stored shared row alone. Each refusal raises `InvalidWidgetError` with field
+  `scope` and says what it refuses: a frozen path, or a button that would answer `unavailable`
+  once shared, because its fixed value is not in the tool's schema or the sharer's tools cannot
+  reach the tool. The message says that saving the widget again as shared, from the chat, may bind
+  the button another way. It is async and takes the sharer's `toolsets` and `deps`, as
+  `run_widget_action` does, and calls no tool. The row is locked while it is judged again and
+  written, and the last of two requests wins. Asking for the scope the widget already has changes
+  nothing and gives the same answer. A row deleted first raises the model's `DoesNotExist`. See
+  [sharing it later](https://artui.github.io/django-spec-agents/widgets/#sharing-it-later-and-taking-it-back).
+- **`WidgetPolicy.keeps_viewer`** says whether anyone would still see a widget once it is taken
+  back. Return `False`, for example for a widget whose saver's account is gone, and taking it back
+  is refused with field `scope` and a message to delete the widget instead. The default allows it.
 - **A saved widget keeps the files it shows.** A widget outlives its conversation, but deleting
   the conversation used to delete a file the widget showed, leaving it a dead image.
   `DefaultAttachmentStore.keep_for_widget(widget, attachment_ids, request=request)` records the
