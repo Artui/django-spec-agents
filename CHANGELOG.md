@@ -7,6 +7,23 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- **A saved widget keeps the files it shows.** A widget outlives its conversation, but deleting
+  the conversation used to delete a file the widget showed, leaving it a dead image.
+  `DefaultAttachmentStore.keep_for_widget(widget, attachment_ids, request=request)` records the
+  files a saved widget shows, and the store now counts them as references. **A saver must call it
+  each time it saves a widget**, in the same transaction, with the ids of every attachment the
+  widget shows (an empty list for none): each call replaces the last. An id is resolved only
+  against the caller's own attachments; it returns the ids it recorded. Deleting a conversation,
+  and `agent_store_prune_attachments`, keep a file a widget refers to. Deleting the widget, as a
+  row or a queryset, or saving it again without the file, deletes the file once its transaction
+  commits and nothing else refers to it. The store keeps the reference by the widget's
+  `app_label.model_name:pk`, so it never names the host's widget model, and a host model needs no
+  migration. The store's own migration `0015_widget_attachment` adds the table. A saver that does
+  not call it keeps today's behaviour. See
+  [Attachment lifecycle](https://artui.github.io/django-spec-agents/storage/#attachment-lifecycle).
+
 ## [0.51.0] — 2026-12-16
 
 ### Added
