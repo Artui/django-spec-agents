@@ -6,13 +6,19 @@ from collections.abc import Iterable
 from datetime import datetime, timedelta
 from typing import Any, cast
 
+from django.apps import apps
 from django.core.files.base import File
 from django.core.management.base import CommandError
 from django.db import router, transaction
 from django.db.models import Exists, Field, Model, OuterRef, QuerySet
 from django.http import HttpRequest
 
-from django_spec_agents.contrib.store.models import StoredAttachment, StoredRunLog, StoredThreadRun
+from django_spec_agents.contrib.store.models import (
+    StoredAttachment,
+    StoredRunLog,
+    StoredThreadRun,
+    WidgetAttachment,
+)
 from django_spec_agents.contrib.store.types.attachment_deletion import AttachmentDeletion
 from django_spec_agents.persistence.anonymous_operation_error import AnonymousOperationError
 from django_spec_agents.persistence.identifier_too_long_error import IdentifierTooLongError
@@ -63,9 +69,33 @@ def message_digest(message: Any) -> str:
     return hashlib.sha256(text.encode()).hexdigest()
 
 
-def unreferenced_attachments(attachments: QuerySet[StoredAttachment]) -> QuerySet[StoredAttachment]:
-    """Narrow ``attachments`` to those no conversation and no saved widget refers to."""
-    return attachments.filter(conversations__isnull=True, widget_links__isnull=True)
+def unreferenced_attachments(
+    attachments: QuerySet[StoredAttachment], *, ignoring: Iterable[int] = ()
+) -> QuerySet[StoredAttachment]:
+    """Narrow ``attachments`` to those no conversation and no widget link but ``ignoring`` holds."""
+    links = WidgetAttachment.objects.filter(attachment=OuterRef("pk")).exclude(
+        pk__in=list(ignoring)
+    )
+    return attachments.filter(conversations__isnull=True).exclude(Exists(links))
+
+
+def orphaned_widget_links() -> list[int]:
+    """The widget links whose widget row, or whose widget model, no longer exists."""
+    by_label: dict[str, dict[str, list[int]]] = {}
+    for pk, key in WidgetAttachment.objects.values_list("pk", "widget_key"):
+        label, _, widget_pk = key.rpartition(":")
+        by_label.setdefault(label, {}).setdefault(widget_pk, []).append(pk)
+    orphans: list[int] = []
+    for label, links in by_label.items():
+        try:
+            model = apps.get_model(label)
+        except LookupError:
+            alive: set[str] = set()
+        else:
+            rows = model._base_manager.filter(pk__in=list(links)).values_list("pk", flat=True)
+            alive = {str(pk) for pk in rows}
+        orphans += [pk for widget_pk, pks in links.items() if widget_pk not in alive for pk in pks]
+    return sorted(orphans)
 
 
 def delete_unreferenced(pks: Iterable[int]) -> AttachmentDeletion:
@@ -152,6 +182,7 @@ __all__ = [
     "delete_attachments",
     "delete_unreferenced",
     "hash_file",
+    "orphaned_widget_links",
     "parse_age",
     "preview_attachment_deletion",
     "stale_run_logs",

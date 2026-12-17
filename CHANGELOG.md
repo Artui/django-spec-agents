@@ -38,11 +38,16 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   widget shows (an empty list for none): each call replaces the last of the caller's own
   files, so a colleague saving a shared widget again leaves its first saver's files. An id is resolved only
   against the caller's own attachments; it returns the ids it recorded. Deleting a conversation,
-  and `agent_store_prune_attachments`, keep a file a widget refers to. Deleting the widget, as a
-  row or a queryset, or saving it again without the file, deletes the file once its transaction
-  commits and nothing else refers to it. The store keeps the reference by the widget's
-  `app_label.model_name:pk` of its concrete model, so a proxy names the same widget and it never names the host's widget model, and a host model needs no
-  migration. The store's own migration `0015_widget_attachment` adds the table. A saver that does
+  and `agent_store_prune_attachments`, keep a file a widget refers to. **A deleter must call
+  `DefaultAttachmentStore.release_widget(widget)` before `widget.delete()`**, in the same
+  transaction: it drops the widget's references and, once that commits, deletes the files nothing
+  else refers to. Saving it again without a file does the same for that file. The store connects
+  no signal, so a delete that skips `release_widget` (a queryset `delete()`, the admin, a cascade)
+  leaves its references until `agent_store_prune_attachments` runs: the command now first releases
+  the references of widgets whose row, or model, no longer exists. The store keeps the reference
+  by the widget's `app_label.model_name:pk` of its concrete model, so a proxy names the same
+  widget; it never names the host's widget model, and a host model needs no migration. The
+  store's own migration `0015_widget_attachment` adds the table. A saver that does
   not call it keeps today's behaviour. See
   [Attachment lifecycle](https://artui.github.io/django-spec-agents/storage/#attachment-lifecycle).
 

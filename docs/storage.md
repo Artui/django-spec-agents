@@ -519,12 +519,24 @@ A file is deleted when nothing refers to it any more:
 
 - **Deleting a conversation** deletes the files no other conversation and no saved widget
   refers to. A file a widget shows is kept.
-- **Deleting a widget** (`delete()` on the row or on a queryset, the admin included) drops its
-  references and, once its transaction commits, deletes the files no conversation and no other
-  widget refers to. A rolled-back delete keeps them.
+- **Deleting a widget** is two calls in one transaction: release its files, then delete it.
+
+  ```python
+  with transaction.atomic():
+      DefaultAttachmentStore().release_widget(widget)
+      widget.delete()
+  ```
+
+  `release_widget` drops every reference the widget holds and, once the transaction commits,
+  deletes the files no conversation and no other widget refers to. A rolled-back delete keeps
+  them. The store connects no signal, so a delete that skips `release_widget` (a queryset
+  `delete()`, the admin, a cascade from a deleted user) leaves its references behind; the prune
+  command releases them.
 - **Saving a widget again** with fewer files deletes the ones it dropped, of the caller's own,
   that nothing else refers to, once that transaction commits.
-- **`agent_store_prune_attachments`** never collects a file a widget shows.
+- **`agent_store_prune_attachments`** never collects a file a widget shows. It first releases
+  the references of widgets that no longer exist (the row gone, or its model), then deletes the
+  files left unreferenced and older than `--older-than`.
 - **`DefaultAttachmentStore.delete`** still deletes the one attachment it is asked for,
   whoever refers to it.
 

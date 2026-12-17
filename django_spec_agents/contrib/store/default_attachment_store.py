@@ -145,6 +145,18 @@ class DefaultAttachmentStore(ModelAttachmentStore):
             transaction.on_commit(partial(delete_unreferenced, dropped), using=using)
         return sorted(row.attachment_id for row in rows)
 
+    def release_widget(self, widget: AbstractWidget) -> None:
+        """Drop every reference ``widget`` holds; call it before deleting the widget, atomically."""
+        if widget.pk is None:
+            raise ValueError("Release a widget's files before deleting it, while it has its pk.")
+        using = router.db_for_write(WidgetAttachment)
+        with transaction.atomic(using=using):
+            links = WidgetAttachment.objects.filter(widget_key=widget_key(widget))
+            released = list(links.values_list("attachment_id", flat=True))
+            links.delete()
+            if released:
+                transaction.on_commit(partial(delete_unreferenced, released), using=using)
+
 
 def _owned_row(attachment_id: str, owner_id: str | None) -> StoredAttachment | None:
     """The owner's row for ``attachment_id``; anonymous is stored as ``""``."""

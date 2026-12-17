@@ -67,11 +67,8 @@ def test_the_ten_named_indexes_are_derived_from_the_new_tables() -> None:
     assert all(name.startswith("django_spec_") for name in names), names
 
 
-@pytest.mark.parametrize("model", [TeamWidget, TeamWidgetProxy])
-def test_a_widget_model_and_its_proxy_have_a_delete_receiver(model: type) -> None:
-    assert post_delete.has_listeners(model)
-
-
-@pytest.mark.parametrize("model", [get_user_model(), StoredConversation])
-def test_a_model_that_is_no_widget_has_no_delete_receiver(model: type) -> None:
+@pytest.mark.parametrize(
+    "model", [TeamWidget, TeamWidgetProxy, get_user_model(), StoredConversation]
+)
+def test_the_store_connects_no_delete_receiver(model: type) -> None:
     assert not post_delete.has_listeners(model)

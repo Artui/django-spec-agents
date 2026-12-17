@@ -50,6 +50,19 @@ def _widget(user: AbstractBaseUser, *attachment_ids: str) -> TeamWidget:
     return widget
 
 
+def _delete(widget: TeamWidget) -> None:
+    """Delete ``widget`` as a host deletes one: its files released first, in one transaction."""
+    with transaction.atomic():
+        DefaultAttachmentStore().release_widget(widget)
+        widget.delete()
+
+
+def _prune(*args: str) -> str:
+    out = StringIO()
+    call_command("agent_store_prune_attachments", *args, stdout=out)
+    return out.getvalue()
+
+
 def _conversation(owner_id: str, *attachment_ids: str, thread_id: str = "t1") -> None:
     message = {
         "id": "u1",
@@ -81,15 +94,8 @@ def test_deleting_a_conversation_keeps_a_file_a_saved_widget_shows(
     assert _kept(row)
 
 
-@pytest.mark.parametrize(
-    "delete",
-    [
-        pytest.param(lambda widget: widget.delete(), id="instance"),
-        pytest.param(lambda widget: TeamWidget.objects.filter(pk=widget.pk).delete(), id="query"),
-    ],
-)
 def test_deleting_the_last_widget_deletes_a_file_no_conversation_uses(
-    member: AbstractBaseUser, commits: Callable[..., Any], delete: Callable[[TeamWidget], Any]
+    member: AbstractBaseUser, commits: Callable[..., Any]
 ) -> None:
     owner = _owner(member)
     row = stored_attachment("a1", owner_id=owner)
@@ -99,10 +105,54 @@ def test_deleting_the_last_widget_deletes_a_file_no_conversation_uses(
         DefaultConversationStore()._remove("t1", owner)
 
     with commits():
-        delete(widget)
+        _delete(widget)
 
     assert not _kept(row)
     assert not WidgetAttachment.objects.exists()
+
+
+@pytest.mark.parametrize(
+    "delete",
+    [
+        pytest.param(lambda widget: widget.delete(), id="instance"),
+        pytest.param(lambda widget: TeamWidget.objects.filter(pk=widget.pk).delete(), id="query"),
+        pytest.param(lambda widget: widget.owner.delete(), id="cascade"),
+    ],
+)
+def test_a_widget_deleted_without_its_release_frees_its_file_at_the_next_prune(
+    member: AbstractBaseUser, delete: Callable[[TeamWidget], Any]
+) -> None:
+    owner = _owner(member)
+    row = stored_attachment("a1", owner_id=owner)
+    shown = stored_attachment("a2", owner_id=owner)
+    widget = _widget(member, "a1", "a2")
+    _conversation(owner, "a2")
+    StoredAttachment.objects.update(created_at=timezone.now() - timedelta(days=3))
+    delete(widget)
+    assert _kept(row)
+
+    previewed = _prune("--dry-run")
+    output = _prune()
+
+    assert "Would release 2 file reference(s)" in previewed
+    assert "Would delete 1 attachment row(s)" in previewed
+    assert "Released 2 file reference(s)" in output
+    assert not _kept(row)
+    assert _kept(shown)
+    assert not WidgetAttachment.objects.exists()
+
+
+def test_a_reference_whose_widget_model_is_gone_is_released_by_the_prune(
+    member: AbstractBaseUser,
+) -> None:
+    row = stored_attachment("a1", owner_id=_owner(member))
+    WidgetAttachment.objects.create(widget_key="gone_app.widget:1", attachment=row)
+    StoredAttachment.objects.update(created_at=timezone.now() - timedelta(days=3))
+
+    output = _prune()
+
+    assert "Released 1 file reference(s)" in output
+    assert not _kept(row)
 
 
 def test_deleting_a_widget_keeps_a_file_another_widget_or_a_conversation_shows(
@@ -116,7 +166,7 @@ def test_deleting_a_widget_keeps_a_file_another_widget_or_a_conversation_shows(
     _widget(member, "a1")
 
     with commits():
-        first.delete()
+        _delete(first)
 
     assert _kept(shared)
     assert _kept(talked)
@@ -145,7 +195,7 @@ def test_deleting_a_widget_that_shows_no_file_deletes_none(
     widget = _widget(member)
 
     with commits() as callbacks:
-        widget.delete()
+        _delete(widget)
 
     assert callbacks == []
     assert _kept(row)
@@ -159,7 +209,7 @@ def test_a_rolled_back_widget_delete_keeps_its_file_and_reference(
     widget = _widget(member, "a1")
 
     with commits(), pytest.raises(RuntimeError), transaction.atomic():
-        widget.delete()
+        _delete(widget)
         raise RuntimeError
 
     assert _kept(row)
@@ -210,6 +260,8 @@ def test_an_unsaved_widget_is_refused(member: AbstractBaseUser) -> None:
         DefaultAttachmentStore().keep_for_widget(
             TeamWidget(owner=member), ["a1"], request=request_as(member)
         )
+    with pytest.raises(ValueError, match="before deleting it"):
+        DefaultAttachmentStore().release_widget(TeamWidget(owner=member))
 
 
 @pytest.mark.parametrize(
@@ -273,7 +325,7 @@ def test_a_proxy_and_its_model_name_one_widget_for_its_files(
     )
 
     with commits():
-        delete_with.objects.get(pk=widget.pk).delete()
+        _delete(delete_with.objects.get(pk=widget.pk))
 
     assert not _kept(row)
     assert not WidgetAttachment.objects.exists()
