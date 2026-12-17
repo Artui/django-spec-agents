@@ -21,6 +21,10 @@ heading gives.
 
 ::: django_spec_agents.widgets.save_widget.save_widget
 
+## `widgets.change_widget_scope.change_widget_scope`
+
+::: django_spec_agents.widgets.change_widget_scope.change_widget_scope
+
 ## `widgets.types.widget_draft.WidgetDraft`
 
 ::: django_spec_agents.widgets.types.widget_draft.WidgetDraft

@@ -10,9 +10,20 @@ from pydantic_ai.tools import ToolDefinition
 from django_spec_agents.widgets.actions.types.action_binding import ActionBinding
 from django_spec_agents.widgets.recipe.same_value import same_value
 from django_spec_agents.widgets.recipe.utils import find_pointer, pointer_tokens
+from django_spec_agents.widgets.replay_tool_call import _Rules
 
 _INTEGER = re.compile(r"-?[0-9]{1,15}")
 _NUMBER = re.compile(r"-?[0-9]{1,15}(\.[0-9]{1,15})?")
+
+
+class _Nothing(_Rules):
+    """Allows no call, so that a replay under it only finds the tool."""
+
+    def allow(self, tool_def: ToolDefinition) -> bool:
+        return False
+
+
+NOTHING_RUNS = _Nothing(consented=False, read_only_tools=frozenset(), guard=None)
 
 
 def dump_binding(binding: ActionBinding) -> dict[str, Any]:

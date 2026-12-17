@@ -63,6 +63,7 @@ changes nothing for anyone else.
 | `can_write` | whether this caller may save this widget |
 | `new_widget` | an unsaved widget with your own fields set |
 | `allows_shared_snapshot` | whether this caller may share this snapshot: `False` unless you change it |
+| `keeps_viewer` | whether anyone would still see this widget once it is [taken back](#sharing-it-later-and-taking-it-back): `True` unless you change it |
 | `refresh_interval` | the shortest time between one viewer's refreshes: 60 seconds unless you raise it. Read it through `widget_refresh_interval`, which never answers less |
 
 Add the package's opt-in app to `INSTALLED_APPS`, as for
@@ -125,9 +126,10 @@ are not saved. `save_widget` raises
 caller uses `sync_to_async`. Saving and loading never evaluate the recipe, which
 [`compile_recipe`](#compiling-a-recipe) writes and proves first.
 
-- **Write through `save_widget`.** A plain `save()` checks the content too, but it cannot ask
-  the policy, so it stores a shared snapshot. `QuerySet.update` and `bulk_create` check
-  nothing.
+- **Write through `save_widget`, and change the scope through `change_widget_scope`.** A plain
+  `save()` checks the content too, but it cannot ask the policy, so it stores a shared snapshot,
+  and `save(update_fields=["scope"])` shares a widget the policy refuses or whose buttons would
+  stop working. `QuerySet.update` and `bulk_create` check nothing.
 - **Never send one person's saved data to another.** `operations` holds the values as the
   saver saw them. For any other viewer of a live widget, first empty the recipe's paths, then
   fill them with what that viewer's refresh answered.
@@ -148,6 +150,68 @@ caller uses `sync_to_async`. Saving and loading never evaluate the recipe, which
 - **A recipe this release cannot read** raises `RecipeError` from `get_recipe()`. The widget
   still loads and can be renamed with `save(update_fields=["title"])`. Compile its recipe
   again to refresh it.
+
+### Sharing it later, and taking it back
+
+A person may try a widget on their own first, and share it once it is right. `change_widget_scope`
+changes the scope of the saved row, and nothing else:
+
+```python
+from django_spec_agents import AgentDeps
+from django_spec_agents.widgets.change_widget_scope import change_widget_scope
+
+
+async def share(request, widget, *, toolsets):
+    return await change_widget_scope(
+        AppWidgetPolicy(),
+        request,
+        widget,
+        WidgetScope.SHARED,  # or WidgetScope.PERSONAL to take it back
+        toolsets=toolsets,  # built for the person who shares
+        deps=AgentDeps(user=request.user),
+    )
+```
+
+The widget keeps its id, every viewer's pin, `saved_by`, `saved_at` and `version`: the content
+did not change, and the scope is read again at every refresh and click. Asking for the scope it
+already has changes nothing and gives the same answer. The row is locked while it is judged and
+written, so of two requests at once the last one wins, and one that comes after a delete raises
+the model's `DoesNotExist`.
+
+| | Sharing asks | Taking it back asks |
+| --- | --- | --- |
+| `can_write` | of the stored row and of the result | of the stored, shared row alone |
+| `allows_shared_snapshot` | of a snapshot | nothing |
+| `keeps_viewer` | nothing | of the result |
+| the content | no frozen path, and every button reachable and listed | what any save of the scope checks |
+
+`WidgetWriteRefusedError` says that `can_write` or the snapshot rule refused. `InvalidWidgetError`,
+with field `scope`, names what stops it:
+
+- **A frozen path.** A shared live widget cannot freeze one, and compiling again cannot help,
+  since the row keeps no chat to compile from.
+- **A button that would stop working.** Each button's tool is looked up in `toolsets`, as a click
+  would, and none is called. A tool the sharer cannot reach refuses too, and so does a fixed value
+  the schema does not list. Saving it again as shared, from the chat, may bind the button another
+  way.
+- **A widget nobody would see.** Once it is personal, `visible` decides who sees it, the saver
+  in one app and the owner in another. A widget whose saver's account is gone may be seen by
+  nobody, who then cannot delete it either. Override `keeps_viewer` to refuse it, and the message
+  says to delete the widget instead. The package decides nothing on `saved_by`; your policy does.
+
+A shared widget is **listed, not pinned**, for its viewers: each pins it for themselves. A home
+page that lists only pinned widgets does not show it until they do. Taking it back leaves the
+other viewers' pins in the table, unshown, and they come back if it is shared again.
+
+!!! warning "The viewers may be on another mount"
+    A shared widget is usually seen where it was not designed. There, the mount must offer the same
+    toolset ids and tools, name the same read-only tools, and serve the same A2UI catalog.
+    Otherwise a button is `unavailable` and a refresh fails. A widget fed by tools that ask for an
+    admin's permissions refreshes for nobody else.
+
+Nothing makes a person review the recipe before it is shared, and the sharer never sees it, so
+let the question you ask before sharing say who will see it and that the title and labels reach
+everyone as written.
 
 ## Refreshing
 
@@ -467,9 +531,10 @@ async def compile_and_bind(compiling, operations, scope, *, saver, toolsets, aud
 
 A fixed value is the saver's, and the card shows it to every viewer. So a shared widget may fix
 only a value that the tool's schema lists: one of an enum, a constant, or true or false.
-`bind_actions` leaves any other button unbound. `run_widget_action` checks again at each click,
-which covers bindings you wrote and a widget shared later: such a button is `unavailable`. A
-personal widget may fix any value.
+`bind_actions` leaves any other button unbound, and `change_widget_scope` refuses to share a widget
+with such a button. `run_widget_action` checks again at each click, which covers bindings you wrote,
+a tool whose schema changed since, and a widget shared another way: such a button is `unavailable`.
+A personal widget may fix any value.
 
 ### Taking a click
 
