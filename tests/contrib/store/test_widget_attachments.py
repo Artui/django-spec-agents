@@ -10,7 +10,7 @@ from django.contrib.auth import get_user_model
 from django.contrib.auth.models import AbstractBaseUser
 from django.core.files.storage import default_storage
 from django.core.management import call_command
-from django.db import transaction
+from django.db import models, transaction
 from django.utils import timezone
 
 from django_spec_agents.contrib.store.default_attachment_store import DefaultAttachmentStore
@@ -153,6 +153,27 @@ def test_a_reference_whose_widget_model_is_gone_is_released_by_the_prune(
 
     assert "Released 1 file reference(s)" in output
     assert not _kept(row)
+
+
+def test_a_widget_its_default_manager_hides_is_not_taken_for_deleted(
+    member: AbstractBaseUser, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    row = stored_attachment("a1", owner_id=_owner(member))
+    _widget(member, "a1")
+    StoredAttachment.objects.update(created_at=timezone.now() - timedelta(days=3))
+    hiding = _HidesEverything()
+    hiding.model = TeamWidget
+    monkeypatch.setitem(TeamWidget._meta.__dict__, "default_manager", hiding)
+
+    output = _prune()
+
+    assert "Released" not in output
+    assert _kept(row)
+
+
+class _HidesEverything(models.Manager):
+    def get_queryset(self) -> models.QuerySet:
+        return super().get_queryset().none()
 
 
 def test_deleting_a_widget_keeps_a_file_another_widget_or_a_conversation_shows(
