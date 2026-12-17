@@ -176,6 +176,21 @@ def test_a_frozen_path_is_refused_by_name_and_the_widget_stays_personal(
     assert TeamWidget.objects.get().scope == PERSONAL
 
 
+def test_a_frozen_path_is_refused_before_a_button_is_looked_up(member: AbstractBaseUser) -> None:
+    toolset: FunctionToolset[Any] = FunctionToolset(id="tools")
+
+    def set_status(invoice: int, status: str) -> str:
+        raise AssertionError("a share calls no tool")
+
+    toolset.add_function(set_status)
+    draft = replace(_invoices(), recipe=recipe("/total", frozen=("/note",)))
+    draft = replace(draft, operations=surface(button(), data={"total": 3, "note": "x"}))
+    widget = _saved(TeamPolicy(), member, draft)
+
+    with pytest.raises(InvalidWidgetError, match='freeze "/note"'):
+        _change(TeamPolicy(), member, widget, SHARED, [toolset])
+
+
 def test_a_button_whose_fixed_value_the_schema_does_not_list_is_refused_by_name(
     member: AbstractBaseUser,
 ) -> None:

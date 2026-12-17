@@ -507,10 +507,12 @@ DefaultAttachmentStore().keep_for_widget(widget, attachment_ids, request=request
 ```
 
 `keep_for_widget` replaces what the widget showed before: pass every file it shows, and an
-empty list when it shows none. Like a conversation's, an id is resolved only against the
-caller's own attachments, so another owner's id or an unknown one records nothing; it returns
-the ids it recorded. The widget is the host's model, which the store never names: a reference
-is kept by the widget's `app_label.model_name:pk`. Call it in the transaction that saved the
+empty list when it shows none. It replaces only the references to the caller's own files, so a
+shared widget a colleague saved again keeps the files its first saver showed. Like a
+conversation's, an id is resolved only against the caller's own attachments, so another
+owner's id or an unknown one records nothing; it returns the ids it recorded. The widget is
+the host's model, which the store never names: a reference is kept by the widget's
+`app_label.model_name:pk`, of its concrete model, so a proxy names the same widget. Call it in the transaction that saved the
 widget, so the two commit together.
 
 A file is deleted when nothing refers to it any more:
@@ -520,8 +522,8 @@ A file is deleted when nothing refers to it any more:
 - **Deleting a widget** (`delete()` on the row or on a queryset, the admin included) drops its
   references and, once its transaction commits, deletes the files no conversation and no other
   widget refers to. A rolled-back delete keeps them.
-- **Saving a widget again** with fewer files deletes the ones it dropped that nothing else
-  refers to, once that transaction commits.
+- **Saving a widget again** with fewer files deletes the ones it dropped, of the caller's own,
+  that nothing else refers to, once that transaction commits.
 - **`agent_store_prune_attachments`** never collects a file a widget shows.
 - **`DefaultAttachmentStore.delete`** still deletes the one attachment it is asked for,
   whoever refers to it.

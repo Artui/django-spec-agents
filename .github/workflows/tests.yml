@@ -276,6 +276,17 @@ jobs:
           uv run --no-sync pytest -q --no-cov \
             --ds tests.routines.postgresql_settings \
             tests/routines/test_due_routines_concurrency.py
+      - name: pytest (saved widget files and scope)
+        env:
+          STORE_UPGRADE_DATABASE: store_upgrade
+          STORE_UPGRADE_HOST: localhost
+          STORE_UPGRADE_USER: postgres
+        run: |
+          uv run --no-sync pytest -q --no-cov \
+            --ds tests.widgets.record.postgresql_settings \
+            tests/contrib/store/test_widget_attachments.py \
+            tests/widgets/record/test_change_widget_scope.py \
+            tests/widgets/record/test_widget_races.py
 
   test:
     name: ${{ matrix.python-version }} / Django ${{ matrix.django-version }}
