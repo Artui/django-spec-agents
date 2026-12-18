@@ -7,6 +7,21 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Changed
+
+- **An MCP server's `permission_denied` result fails the call, and the run goes on.**
+  django-spec-mcp 0.23.0 can answer a refusal after its `scopes` check as an `isError` result
+  of type `permission_denied` instead of JSON-RPC `-32006`, when the server opts in with
+  `SPEC_MCP["DENIALS_AS_TOOL_ERRORS"]` or `register_tool(denials_as_tool_errors=True)`.
+  `MCPToolset` now names that type: it raises `ToolFailed` worded as `ToolFailurePolicy` words a
+  denial of the caller in process, `The <tool> tool refused the call: <the refusal's message>`,
+  so a refused spec reads the same to the model through `[mcp]` and `[specs]`. Before, the call
+  also failed and the run went on, but the model read the bare message. `-32006` still raises
+  `PermissionDenied` and ends the run. A `PermissionDenied` the service raises itself ends the
+  run in process, and fails only the call over a server answering denials as results.
+- **The `[mcp]` extra requires django-spec-mcp 0.23.0.** It brings `django-service-specs>=0.47.0`
+  with it.
+
 ## [0.52.0] — 2026-12-17
 
 ### Added

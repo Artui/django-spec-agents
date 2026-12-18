@@ -239,6 +239,17 @@ model gets to recover:
   passes through by default, so the run ends. The wire carries no stage, so a
   refusal of the caller cannot be told from one of a row, and converted, a
   refusal would leave the model free to try the next id;
+- a tool-level `permission_denied` result → `ToolFailed`, so the call fails,
+  the run goes on, and the model reads the refusal's own message as the
+  tool-failure policy words a denial of the caller in process:
+  `The close_books tool refused the call: Only the treasurer may close the books.`
+  django-spec-mcp (0.23.0 on) sends this result instead of `-32006` for a
+  refusal after the `scopes` check when the server opts in, with
+  `SPEC_MCP["DENIALS_AS_TOOL_ERRORS"]`, `build_mcp_config(denials_as_tool_errors=True)`
+  or `register_tool(denials_as_tool_errors=True)` for one tool. The server's
+  choice decides for the agent: a refusal of a row then fails the call rather
+  than ending the run, and so does a `PermissionDenied` the service raises
+  itself, which `[specs]` lets end the run;
 - every other protocol fault → `RuntimeError`: nothing the model can rewrite
   its way out of. These are auth, rate limits, and an internal error
   (`-32603`). The last is also the answer to a service asking, through
