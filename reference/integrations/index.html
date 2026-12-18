@@ -2204,7 +2204,7 @@ those are not offered that step, and the instructions name
 each with its <code>reason</code>, so a model asked for one can say why rather than
 guess or deny the operation exists. A server declaring no such condition
 answers that without leaving the event loop.</p>
-<p>Failures split four ways, along MCP's protocol-vs-tool boundary:</p>
+<p>Failures split five ways, along MCP's protocol-vs-tool boundary:</p>
 <ul>
 <li>JSON-RPC <code>-32602</code> and tool-level <code>validation_error</code> and
   <code>input_required</code> results raise <code>pydantic_ai.ModelRetry</code>, so the model
@@ -2213,6 +2213,10 @@ answers that without leaving the event loop.</p>
 <li>every other tool-level failure (<code>service_error</code>, <code>not_found</code>, a
   timeout, an oversized result) raises <code>pydantic_ai.ToolFailed</code>, so the
   model reads the sentence and the call is recorded <code>outcome="failed"</code>;</li>
+<li>a <code>permission_denied</code> result, which a server opted into
+  <code>DENIALS_AS_TOOL_ERRORS</code> sends for a refusal after its <code>scopes</code> check,
+  raises <code>ToolFailed</code> worded as <code>ToolFailurePolicy</code> words a denial of
+  the caller in process, so the call fails and the run goes on;</li>
 <li>a permission refusing the user (<code>-32006</code>) raises Django's
   <code>PermissionDenied</code>, which <code>ToolFailurePolicy</code> passes through by
   default, so the run ends: the wire carries no stage, so a refusal of the
@@ -2230,7 +2234,9 @@ as <code>input_required</code>.</p>
 in process, except for a selector's <code>AdditionalInputRequired</code>:
 django-spec-mcp builds no input round for a selector, so it arrives as a
 service error and raises <code>ToolFailed</code>, where <code>spec_tools</code> raises
-<code>ModelRetry</code>. A refusal reads identically through both:
+<code>ModelRetry</code>; and for a <code>PermissionDenied</code> the service raises, which
+ends the run in process but arrives as <code>permission_denied</code> from a server
+answering denials as results. A refusal reads identically through both:
 <code>The books are closed. (code: books_closed)</code>.</p>
 
 
