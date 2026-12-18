@@ -4,6 +4,8 @@ import json
 from typing import Any
 
 import pytest
+from asgiref.sync import sync_to_async
+from django.contrib.auth import get_user_model
 from django.contrib.auth.models import AnonymousUser
 from django.core.exceptions import ImproperlyConfigured, PermissionDenied
 from django.http import HttpRequest
@@ -485,6 +487,15 @@ async def test_a_services_own_denial_answered_as_a_result_lets_the_run_go_on() -
     assert answers == [
         ("failed", "The treasury tool refused the call: Only the treasurer may open the treasury.")
     ]
+
+
+@pytest.mark.django_db(transaction=True)
+async def test_a_deactivated_caller_is_refused_with_minus_32006_even_when_opted_in() -> None:
+    user = await sync_to_async(get_user_model().objects.create)(username="u", is_active=False)
+    request = RequestFactory().post("/agent/")
+    request.user = user  # type: ignore[attr-defined]
+    with pytest.raises(PermissionDenied):
+        await MCPToolset(server, request).call_tool("treasury", {}, None, None)
 
 
 async def test_a_read_the_spec_does_not_declare_raises_runtime_error() -> None:

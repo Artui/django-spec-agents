@@ -246,10 +246,13 @@ model gets to recover:
   django-spec-mcp (0.23.0 on) sends this result instead of `-32006` for a
   refusal after the `scopes` check when the server opts in, with
   `SPEC_MCP["DENIALS_AS_TOOL_ERRORS"]`, `build_mcp_config(denials_as_tool_errors=True)`
-  or `register_tool(denials_as_tool_errors=True)` for one tool. The server's
-  choice decides for the agent: a refusal of a row then fails the call rather
-  than ending the run, and so does a `PermissionDenied` the service raises
-  itself, which `[specs]` lets end the run;
+  or `register_tool(denials_as_tool_errors=True)` for one tool. A deactivated
+  or unavailable caller is still answered `-32006`, so that run still ends. The
+  server's choice decides for the agent: a refusal of a row then fails the call
+  rather than ending the run, and so does a `PermissionDenied` the service
+  raises itself, which `[specs]` lets end the run. A policy `reraise` naming a
+  denial class does not reach this result either, since it arrives as
+  `ToolFailed`;
 - every other protocol fault → `RuntimeError`: nothing the model can rewrite
   its way out of. These are auth, rate limits, and an internal error
   (`-32603`). The last is also the answer to a service asking, through
