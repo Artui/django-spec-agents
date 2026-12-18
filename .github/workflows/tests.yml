@@ -143,14 +143,14 @@ jobs:
           PY
 
       # ``[mcp]`` alone: the catalog reads the kernel for an MCP server's tools, and the
-      # all-extras step above lets ``[specs]`` hold the kernel above ``[mcp]``'s own floor.
+      # all-extras step above lets ``[specs]`` mask ``[mcp]``'s own kernel line.
       # lowest-direct floats a transitive kernel to its newest, so a missing ``[mcp]``
       # kernel line shows only as a resolve that admits a kernel below the catalog's.
       - name: Build an MCP tool's catalog entry with [mcp] installed alone, at its floors
         run: |
           uv venv --python 3.11 .venv-mcp-floor
-          if uv pip install --dry-run --python .venv-mcp-floor/bin/python --refresh -e ".[mcp]" "django-service-specs==0.44.0"; then
-            echo "[mcp] resolves beside kernel 0.44.0, below its declared floor"
+          if uv pip install --dry-run --python .venv-mcp-floor/bin/python --refresh -e ".[mcp]" "django-service-specs==0.47.0"; then
+            echo "[mcp] resolves beside kernel 0.47.0, below its declared floor"
             exit 1
           fi
           uv pip install --python .venv-mcp-floor/bin/python --resolution lowest-direct --refresh -e ".[mcp]"

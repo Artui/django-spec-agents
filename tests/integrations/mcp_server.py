@@ -2,7 +2,7 @@ from __future__ import annotations
 
 from typing import Any
 
-from django.core.exceptions import ObjectDoesNotExist
+from django.core.exceptions import ObjectDoesNotExist, PermissionDenied
 from django_service_specs import (
     AdditionalInputRequired,
     Affordance,
@@ -62,6 +62,11 @@ def ask_which_row() -> dict[str, Any]:
     raise AdditionalInputRequired("Say which row.", schema={"reason": {"type": "string"}})
 
 
+def keep_the_treasury_closed() -> dict[str, Any]:
+    """Refuse the caller from inside the service, with Django's own exception."""
+    raise PermissionDenied("Only the treasurer may open the treasury.")
+
+
 def refuse_to_dispatch() -> dict[str, Any]:
     """Raise a bare dispatch error."""
     raise DispatchError("The call could not be dispatched.")
@@ -73,7 +78,7 @@ def missing_row(*, pk: int) -> dict[str, Any]:
 
 
 class _Refuse(PermissionCheck):
-    """Nobody may run the spec, so django-spec-mcp answers JSON-RPC ``-32006``."""
+    """Nobody may run the spec: JSON-RPC ``-32006``, or ``permission_denied`` where opted in."""
 
     def has_permission(self, principal: Any, spec: Any) -> bool:
         return False
@@ -95,6 +100,11 @@ REFUSED_SPEC = ServiceSpec(
     affordances=[
         Affordance(code="books_closed", reason="The books are closed.", when=lambda: BOOKS["open"])
     ],
+)
+
+# Refused by its permission check. Shared with the spec-tools route, as REFUSED_SPEC is.
+DENIED_SPEC = ServiceSpec(
+    service=add_numbers, reads=_TWO_NUMBERS, permissions=[_Refuse()], atomic=False
 )
 
 # A selector asking for input, which django-spec-mcp never asks a client for: it
@@ -143,10 +153,19 @@ server.register_tool(
     name="undeclared_input",
     description="Close the books, asking for a reason it does not take.",
 )
+server.register_tool(DENIED_SPEC, name="forbidden", description="Add two numbers, for nobody.")
+# The same refusal, and one the service raises, answered as ``permission_denied`` results.
 server.register_tool(
-    ServiceSpec(service=add_numbers, reads=_TWO_NUMBERS, permissions=[_Refuse()], atomic=False),
-    name="forbidden",
-    description="Add two numbers, for nobody.",
+    DENIED_SPEC,
+    name="refused_caller",
+    description="Add two numbers, for nobody, saying so.",
+    denials_as_tool_errors=True,
+)
+server.register_tool(
+    ServiceSpec(service=keep_the_treasury_closed, permissions=_OPEN, atomic=False),
+    name="treasury",
+    description="Open the treasury.",
+    denials_as_tool_errors=True,
 )
 server.register_tool(
     ServiceSpec(service=refuse_to_dispatch, permissions=_OPEN, atomic=False),

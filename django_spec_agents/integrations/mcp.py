@@ -177,7 +177,7 @@ class MCPToolset(AbstractToolset[Any]):
     guess or deny the operation exists. A server declaring no such condition
     answers that without leaving the event loop.
 
-    Failures split four ways, along MCP's protocol-vs-tool boundary:
+    Failures split five ways, along MCP's protocol-vs-tool boundary:
 
     - JSON-RPC ``-32602`` and tool-level ``validation_error`` and
       ``input_required`` results raise ``pydantic_ai.ModelRetry``, so the model
@@ -186,6 +186,10 @@ class MCPToolset(AbstractToolset[Any]):
     - every other tool-level failure (``service_error``, ``not_found``, a
       timeout, an oversized result) raises ``pydantic_ai.ToolFailed``, so the
       model reads the sentence and the call is recorded ``outcome="failed"``;
+    - a ``permission_denied`` result, which a server opted into
+      ``DENIALS_AS_TOOL_ERRORS`` sends for a refusal after its ``scopes`` check,
+      raises ``ToolFailed`` worded as ``ToolFailurePolicy`` words a denial of
+      the caller in process, so the call fails and the run goes on;
     - a permission refusing the user (``-32006``) raises Django's
       ``PermissionDenied``, which ``ToolFailurePolicy`` passes through by
       default, so the run ends: the wire carries no stage, so a refusal of the
@@ -204,7 +208,9 @@ class MCPToolset(AbstractToolset[Any]):
     in process, except for a selector's ``AdditionalInputRequired``:
     django-spec-mcp builds no input round for a selector, so it arrives as a
     service error and raises ``ToolFailed``, where ``spec_tools`` raises
-    ``ModelRetry``. A refusal reads identically through both:
+    ``ModelRetry``; and for a ``PermissionDenied`` the service raises, which
+    ends the run in process but arrives as ``permission_denied`` from a server
+    answering denials as results. A refusal reads identically through both:
     ``The books are closed. (code: books_closed)``.
 
     Args:
@@ -361,6 +367,8 @@ class MCPToolset(AbstractToolset[Any]):
             if error_type == "input_required":
                 prompt = _missing_input_prompt(error)
                 raise ModelRetry(prompt)
+            if error_type == "permission_denied":
+                raise ToolFailed(f"The {name} tool refused the call: {_failure_message(error)}")
             failure = _failure_message(error)
             raise ToolFailed(failure)
         value = _tool_value(result)

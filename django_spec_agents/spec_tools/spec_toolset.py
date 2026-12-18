@@ -54,6 +54,7 @@ from django_service_specs import (
     audience_projection_for_spec,
     build_call_context,
     check_server_arguments,
+    check_sources,
     dispatch,
     file_output,
     kernel_spec,
@@ -1579,16 +1580,16 @@ def _takes_any_name(condition: Any) -> bool:
 def _validate_context_arguments(
     tool_name: str, spec: Spec, *, seeds: PoolSeeds, server_names: frozenset[str]
 ) -> None:
-    """Refuse a context argument under a name the toolset, the server or a pool seed fills."""
+    """Refuse a context argument named like a seed or server name (the kernel's), or paging."""
+    with _refusals_name_the_tool(tool_name):
+        check_sources(spec, server_owned=seeds.reserved | server_names)
     paging = _RESERVED_PARAM_NAMES if _is_list_selector(spec) else frozenset()
-    names = {parameter.name for parameter in _context_parameters(spec)}
-    taken = sorted(names & (seeds.reserved | server_names | paging))
+    taken = sorted({parameter.name for parameter in _context_parameters(spec)} & paging)
     if taken:
         raise ImproperlyConfigured(
             f"SpecToolset tool {tool_name!r}: context argument name(s) {taken} are filled "
-            "without the model: by a pool seed, by tool_server_arguments, or, on a list tool, "
-            "as the toolset's own page, limit and ordering. Rename them, or have the spec's "
-            "ContextArguments.build read a value the server knows itself."
+            "without the model, as the toolset's own page, limit and ordering on a list tool. "
+            "Rename them."
         )
 
 

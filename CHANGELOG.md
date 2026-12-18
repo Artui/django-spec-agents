@@ -7,6 +7,36 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.53.0] — 2026-12-18
+
+### Changed
+
+- **An MCP server's `permission_denied` result fails the call, and the run goes on.**
+  django-spec-mcp 0.23.0 can answer a refusal after its `scopes` check as an `isError` result
+  of type `permission_denied` instead of JSON-RPC `-32006`, when the server opts in with
+  `SPEC_MCP["DENIALS_AS_TOOL_ERRORS"]` or `register_tool(denials_as_tool_errors=True)`.
+  `MCPToolset` now names that type: it raises `ToolFailed` worded as `ToolFailurePolicy` words a
+  denial of the caller in process, `The <tool> tool refused the call: <the refusal's message>`,
+  so a refused spec reads the same to the model through `[mcp]` and `[specs]`. Before, the call
+  also failed and the run went on, but the model read the bare message. `-32006` still raises
+  `PermissionDenied` and ends the run. A `PermissionDenied` the service raises itself ends the
+  run in process, and fails only the call over a server answering denials as results.
+- **`SpecToolset` refuses a context argument named like a seed or a server-filled name through
+  the kernel's `check_sources`.** The rule (a context argument named like a pool seed or a
+  `tool_server_arguments` name is refused when the toolset is built) is the family's
+  argument-source rule, now one kernel function every mount calls, so the refusal reads in the
+  kernel's words, prefixed with the tool's name. What is refused is unchanged. A read, shape or
+  `many_argument` named like a seed, `pool_seeds` registering `request` or `view`, and the
+  toolset's own `page`, `limit`, `ordering` and `raw_values` stay the toolset's refusals: the
+  kernel's `reserved` rule also covers Validator fields, which a seed's name leaves the model's to
+  send here. A context argument named `transport` is now refused by the kernel's
+  `ContextArguments`, as one named `action` is.
+- **The `[mcp]` extra requires django-spec-mcp 0.23.0, and every kernel floor is 0.48.0.**
+  django-spec-mcp 0.23.0 requires `django-service-specs>=0.47.0`, and `check_sources` is new in
+  0.48.0, so `[mcp]`, `[specs]` and the dev group declare 0.48.0: one kernel floor across the
+  package, which the lowest-declared-versions job tests. A `[specs]`-only install that held the
+  kernel below 0.48.0 moves to it.
+
 ## [0.52.0] — 2026-12-17
 
 ### Added
@@ -2644,7 +2674,8 @@ starts at [Moving from the old packages](https://artui.github.io/django-spec-age
   and `UrlKwarg` from `rest_framework_services`; the `spec_tools.types` modules for
   them are gone.
 
-[Unreleased]: https://github.com/Artui/django-spec-agents/compare/v0.52.0...HEAD
+[Unreleased]: https://github.com/Artui/django-spec-agents/compare/v0.53.0...HEAD
+[0.53.0]: https://github.com/Artui/django-spec-agents/compare/v0.52.0...v0.53.0
 [0.52.0]: https://github.com/Artui/django-spec-agents/compare/v0.51.0...v0.52.0
 [0.51.0]: https://github.com/Artui/django-spec-agents/compare/v0.50.1...v0.51.0
 [0.50.1]: https://github.com/Artui/django-spec-agents/compare/v0.50.0...v0.50.1

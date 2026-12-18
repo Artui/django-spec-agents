@@ -4,6 +4,8 @@ import json
 from typing import Any
 
 import pytest
+from asgiref.sync import sync_to_async
+from django.contrib.auth import get_user_model
 from django.contrib.auth.models import AnonymousUser
 from django.core.exceptions import ImproperlyConfigured, PermissionDenied
 from django.http import HttpRequest
@@ -35,6 +37,7 @@ from tests.integrations.helpers import LOOKUP_CALLS, run_context, run_omission_t
 from tests.integrations.kernel_specs import LIST_CALLS, LIST_SPECS, LOOKUP_SPECS
 from tests.integrations.mcp_server import (
     BOOKS,
+    DENIED_SPEC,
     REFUSED_SPEC,
     SELECTOR_ASKS_SPEC,
     bare_server,
@@ -422,6 +425,77 @@ async def test_a_refusing_permission_is_forbidden_on_the_wire() -> None:
     result = await server.acall_tool("forbidden", {"a": 1, "b": 2}, user=AnonymousUser())
     assert isinstance(result, JsonRpcError)
     assert result.code == JsonRpcErrorCode.FORBIDDEN
+
+
+async def test_a_denial_answered_as_a_result_is_permission_denied_on_the_wire() -> None:
+    # The type the tests below rest on, read off the real server with the option on.
+    result = await server.acall_tool("refused_caller", {"a": 1, "b": 2}, user=AnonymousUser())
+    assert _error_of(result) == {
+        "type": "permission_denied",
+        "message": "You do not have permission to perform this action.",
+    }
+
+
+async def test_a_permission_denied_result_fails_the_call() -> None:
+    with pytest.raises(ToolFailed) as caught:
+        await MCPToolset(server, _request()).call_tool(
+            "refused_caller", {"a": 1, "b": 2}, None, None
+        )
+    assert caught.value.message == (
+        "The refused_caller tool refused the call: "
+        "You do not have permission to perform this action."
+    )
+
+
+async def _answers_of_one_call(name: str, args: dict[str, Any], **config: Any) -> list[Any]:
+    """Run ``build_agent`` calling ``name`` once; the call's ``(outcome, content)``."""
+    agent = build_agent(ToolRegistry(), AgentConfig(model=_calling_once(name, args), **config))
+    result = await agent.run("add", deps=AgentDeps(user=AnonymousUser()))
+    assert result.output == "done"
+    return [(part.outcome, part.content) for part in tool_answers(result.all_messages())]
+
+
+async def test_a_permission_denied_result_ends_the_call_not_the_run() -> None:
+    answers = await _answers_of_one_call(
+        "refused_caller", {"a": 1, "b": 2}, toolsets=[MCPToolset(server, _request())]
+    )
+    assert answers == [
+        (
+            "failed",
+            "The refused_caller tool refused the call: "
+            "You do not have permission to perform this action.",
+        )
+    ]
+
+
+async def test_a_permission_denied_result_reads_as_the_in_process_denial() -> None:
+    """The same refused kernel spec, run in process and over the bridge."""
+    in_process = await _answers_of_one_call(
+        "refused_caller",
+        {"a": 1, "b": 2},
+        capabilities=[build_spec_capability({"refused_caller": DENIED_SPEC})],
+    )
+    bridged = await _answers_of_one_call(
+        "refused_caller", {"a": 1, "b": 2}, toolsets=[MCPToolset(server, _request())]
+    )
+    assert bridged == in_process
+
+
+async def test_a_services_own_denial_answered_as_a_result_lets_the_run_go_on() -> None:
+    # In process the same ``PermissionDenied`` ends the run; the server's option decides here.
+    answers = await _answers_of_one_call("treasury", {}, toolsets=[MCPToolset(server, _request())])
+    assert answers == [
+        ("failed", "The treasury tool refused the call: Only the treasurer may open the treasury.")
+    ]
+
+
+@pytest.mark.django_db(transaction=True)
+async def test_a_deactivated_caller_is_refused_with_minus_32006_even_when_opted_in() -> None:
+    user = await sync_to_async(get_user_model().objects.create)(username="u", is_active=False)
+    request = RequestFactory().post("/agent/")
+    request.user = user  # type: ignore[attr-defined]
+    with pytest.raises(PermissionDenied):
+        await MCPToolset(server, request).call_tool("treasury", {}, None, None)
 
 
 async def test_a_read_the_spec_does_not_declare_raises_runtime_error() -> None:
