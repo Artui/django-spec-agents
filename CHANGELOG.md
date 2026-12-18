@@ -21,8 +21,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   also failed and the run went on, but the model read the bare message. `-32006` still raises
   `PermissionDenied` and ends the run. A `PermissionDenied` the service raises itself ends the
   run in process, and fails only the call over a server answering denials as results.
-- **The `[mcp]` extra requires django-spec-mcp 0.23.0.** It brings `django-service-specs>=0.47.0`
-  with it.
+- **The `[mcp]` extra requires django-spec-mcp 0.23.0, and every kernel floor is 0.47.0.**
+  django-spec-mcp 0.23.0 already requires `django-service-specs>=0.47.0`, so `[mcp]`, `[specs]`
+  and the dev group now declare 0.47.0 too: one kernel floor across the package, which the
+  lowest-declared-versions job can test. A `[specs]`-only install that held the kernel at 0.45.0
+  or 0.46.0 moves to 0.47.0.
 
 ## [0.52.0] — 2026-12-17
 
