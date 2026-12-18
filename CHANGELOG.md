@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.53.0] — 2026-12-18
+
 ### Changed
 
 - **An MCP server's `permission_denied` result fails the call, and the run goes on.**
@@ -2659,7 +2661,8 @@ starts at [Moving from the old packages](https://artui.github.io/django-spec-age
   and `UrlKwarg` from `rest_framework_services`; the `spec_tools.types` modules for
   them are gone.
 
-[Unreleased]: https://github.com/Artui/django-spec-agents/compare/v0.52.0...HEAD
+[Unreleased]: https://github.com/Artui/django-spec-agents/compare/v0.53.0...HEAD
+[0.53.0]: https://github.com/Artui/django-spec-agents/compare/v0.52.0...v0.53.0
 [0.52.0]: https://github.com/Artui/django-spec-agents/compare/v0.51.0...v0.52.0
 [0.51.0]: https://github.com/Artui/django-spec-agents/compare/v0.50.1...v0.51.0
 [0.50.1]: https://github.com/Artui/django-spec-agents/compare/v0.50.0...v0.50.1
