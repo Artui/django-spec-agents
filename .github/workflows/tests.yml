@@ -149,8 +149,8 @@ jobs:
       - name: Build an MCP tool's catalog entry with [mcp] installed alone, at its floors
         run: |
           uv venv --python 3.11 .venv-mcp-floor
-          if uv pip install --dry-run --python .venv-mcp-floor/bin/python --refresh -e ".[mcp]" "django-service-specs==0.46.0"; then
-            echo "[mcp] resolves beside kernel 0.46.0, below its declared floor"
+          if uv pip install --dry-run --python .venv-mcp-floor/bin/python --refresh -e ".[mcp]" "django-service-specs==0.47.0"; then
+            echo "[mcp] resolves beside kernel 0.47.0, below its declared floor"
             exit 1
           fi
           uv pip install --python .venv-mcp-floor/bin/python --resolution lowest-direct --refresh -e ".[mcp]"
