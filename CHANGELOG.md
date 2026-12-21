@@ -7,6 +7,26 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.54.0] — 2026-12-21
+
+### Added
+
+- **The tool catalog describes nested arguments.** An `arguments` node of `build_tool_catalog`
+  now carries `properties`, the same description of each of an object's fields, and `items`, that
+  of a list's elements, so a client can label a nested value as it labels a top-level one. Before,
+  only top-level arguments were described, and an object or a list of objects had no entry unless
+  it had a title or a flag of its own. A list of plain values gains `items` too, when its elements
+  have a format or labelled choices, as a multiple-choice filter's do. A `$ref`, one that leads to
+  another included, and a nullable union are read through on the server, so no `$ref`, `$defs`,
+  `type` or `required` is sent. A nested title is the field's own, never the referred model's.
+  Fields are read to three levels, the arguments being the first, which is also where a model
+  that refers to itself ends. A `@tool` with a pydantic model parameter needs
+  `SchemaStrategy.PYDANTIC` for this: the hand-built schema states nothing about a model's fields.
+  The `title`, `format`, `oneOf` and `x-hidden` a top-level argument already carried are
+  unchanged, and one whose `$ref` leads to another, or to a nullable union, may gain a `format` or
+  labels it was missing. See [argument
+  display](https://artui.github.io/django-spec-agents/tools/#argument-display).
+
 ## [0.53.0] — 2026-12-18
 
 ### Changed
@@ -2674,7 +2694,8 @@ starts at [Moving from the old packages](https://artui.github.io/django-spec-age
   and `UrlKwarg` from `rest_framework_services`; the `spec_tools.types` modules for
   them are gone.
 
-[Unreleased]: https://github.com/Artui/django-spec-agents/compare/v0.53.0...HEAD
+[Unreleased]: https://github.com/Artui/django-spec-agents/compare/v0.54.0...HEAD
+[0.54.0]: https://github.com/Artui/django-spec-agents/compare/v0.53.0...v0.54.0
 [0.53.0]: https://github.com/Artui/django-spec-agents/compare/v0.52.0...v0.53.0
 [0.52.0]: https://github.com/Artui/django-spec-agents/compare/v0.51.0...v0.52.0
 [0.51.0]: https://github.com/Artui/django-spec-agents/compare/v0.50.1...v0.51.0
