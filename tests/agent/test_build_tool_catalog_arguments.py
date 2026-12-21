@@ -445,7 +445,7 @@ def test_a_boolean_schema_in_a_union_or_behind_a_ref_projects_nothing() -> None:
         """Loosen."""
 
     # Pydantic writes ``Any`` as ``{}``, so the entry is made a boolean here.
-    reg.get("loosen").input_schema["$defs"]["_Home"] = True
+    reg.get("loosen").input_schema["$defs"]["_Home"] = False
 
     assert _arguments(build_tool_catalog(reg), "loosen") == {
         "loose": {"properties": {"day": {"format": "date"}}}

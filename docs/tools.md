@@ -181,14 +181,15 @@ and pydantic then drops the same flag from an argument of that model.
 A title that only prettifies the argument's name, as pydantic gives every field, is
 left out, and so are choices whose titles only repeat their values, as a `Literal`'s
 do. Pydantic labels no enum on its own, so a `PYDANTIC` tool's choices show their
-values. A kernel parameter has no title or hidden flag of its own, so a spec's argument
-carries one only where its `Parameter` states it in `json_schema_extra`. An MCP tool's
-argument the server fills, from a pool seed or `server_arguments`, is never listed. A service spec's arguments are read as declared,
-under the default pool seeds: a transport's own seeds or server arguments do not
-narrow them. An MCP tool's arguments are the ones its server lists, and a service
-spec's are asked under the stamp the agent lists it with: transport `"agent"`
-(`AGENT_TRANSPORT`), the tool's name as `action` and no request. So a filter a
-FilterSet's `filters_for_call` drops from either listing is not listed here either.
+values. A kernel parameter has no title or hidden flag of its own, so a spec's
+argument carries one only where its `Parameter` states it in `json_schema_extra`. An
+MCP tool's argument the server fills, from a pool seed or `server_arguments`, is never
+listed. A service spec's arguments are read as declared, under the default pool seeds:
+a transport's own seeds or server arguments do not narrow them. An MCP tool's
+arguments are the ones its server lists, and a service spec's are asked under the
+stamp the agent lists it with: transport `"agent"` (`AGENT_TRANSPORT`), the tool's
+name as `action` and no request. So a filter a FilterSet's `filters_for_call` drops
+from either listing is not listed here either.
 
 ### Result display
 
