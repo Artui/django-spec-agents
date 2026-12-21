@@ -7,6 +7,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Fixed
+
+- **The documented model ID is one the Claude API serves.** The README, the concepts page and
+  `build_model`'s error now use `anthropic:claude-sonnet-5-6`. `anthropic:claude-sonnet-4.6` is
+  not an Anthropic ID (theirs is hyphenated) and Pydantic-AI sends it as written;
+  `anthropic:claude-sonnet-4-5` names a retired model.
+
 ## [0.54.0] — 2026-12-21
 
 ### Added

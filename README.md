@@ -66,7 +66,7 @@ def list_orders(status: str) -> list[dict]:
     ...
 
 
-agent = build_agent(registry, AgentConfig(model="anthropic:claude-sonnet-4-5"))
+agent = build_agent(registry, AgentConfig(model="anthropic:claude-sonnet-5-6"))
 result = await agent.run("what is still pending?", deps=AgentDeps(user=request.user))
 ```
 
@@ -79,7 +79,7 @@ go without, because nothing over HTTP gates a call made in process:
 from django_spec_agents.spec_tools import SpecToolset
 
 toolset = SpecToolset({"list_invoices": list_invoices_spec, "create_invoice": create_invoice_spec})
-agent = build_agent(registry, AgentConfig(model="anthropic:claude-sonnet-4-5", toolsets=[toolset]))
+agent = build_agent(registry, AgentConfig(model="anthropic:claude-sonnet-5-6", toolsets=[toolset]))
 ```
 
 ## Documentation

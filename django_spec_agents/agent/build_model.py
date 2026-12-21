@@ -29,7 +29,7 @@ def build_model(model: str, *, api_key: str | None = None, provider: Any = None)
         raise ImproperlyConfigured(
             f"django-spec-agents: could not build model {model!r} with the supplied "
             f"api_key / provider ({error}). The model must be a 'provider:name' "
-            "string (e.g. 'anthropic:claude-sonnet-4.6') whose provider "
+            "string (e.g. 'anthropic:claude-sonnet-5-6') whose provider "
             "Pydantic-AI knows, with the matching provider extra installed — or "
             "pass provider=YourProvider() to AGUIServer.",
         ) from error

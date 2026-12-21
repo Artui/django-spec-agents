@@ -20,7 +20,7 @@ def list_orders(status: str) -> list[dict]:
 agent = build_agent(
     registry,
     AgentConfig(
-        model="anthropic:claude-sonnet-4-5",
+        model="anthropic:claude-sonnet-5-6",
         instructions="You help staff manage orders.",
     ),
 )
@@ -152,7 +152,7 @@ pip install django-spec-agents[anthropic]   # or [openai], [google]
 from django_spec_agents import AgentConfig, build_model_fallback
 
 config = AgentConfig(
-    model="anthropic:claude-sonnet-4-5",
+    model="anthropic:claude-sonnet-5-6",
     capabilities=[build_model_fallback("openai:gpt-5", sticky=True)],
 )
 ```
