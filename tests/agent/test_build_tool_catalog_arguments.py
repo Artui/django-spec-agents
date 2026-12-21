@@ -24,7 +24,8 @@ from django_service_specs import (
     call_transport,
 )
 from django_spec_mcp import MCPServer
-from pydantic import Field
+from pydantic import BaseModel, Field, RootModel
+from typing_extensions import TypeAliasType
 
 from django_spec_agents import SchemaStrategy, ToolRegistry, tool
 from django_spec_agents.agent.build_tool_catalog import build_tool_catalog
@@ -238,8 +239,199 @@ def test_lazy_labels_resolve_at_each_build() -> None:
     json.dumps(second)
 
 
-def test_nothing_but_the_four_keys_leaves_the_server() -> None:
+class _Address(BaseModel):
+    street: Annotated[str, Field(title="Street and number", description="As on the bill.")]
+    since: datetime.date | None = None
+    token: Annotated[str, Field(json_schema_extra={"x-hidden": True})] = ""
+
+
+class _Company(BaseModel):
+    name: str
+    priority: Priority
+    office: Annotated[_Address, Field(title="Head office")]
+
+
+class _Person(BaseModel):
+    born: datetime.date
+    parent: _Person | None = None
+    children: list[_Person] = []
+
+
+def _nested_registry() -> ToolRegistry:
     reg = ToolRegistry()
+
+    @tool(reg, schema_strategy=SchemaStrategy.PYDANTIC)
+    def onboard(
+        billing: _Address,
+        companies: list[_Company],
+        shipping: _Address | None = None,
+        former: list[_Address] | None = None,
+        by_city: dict[str, _Address] = {},  # noqa: B006
+        pair: tuple[int, _Address] | None = None,
+        tags: list[str] = [],  # noqa: B006
+        empty: dict[str, Any] = {},  # noqa: B006
+    ) -> None:
+        """Onboard."""
+
+    return reg
+
+
+_ADDRESS = {
+    "properties": {
+        "street": {"title": "Street and number"},
+        "since": {"format": "date"},
+        "token": {"x-hidden": True},
+    }
+}
+_PRIORITY = {"oneOf": [{"const": "low", "title": "Low"}, {"const": "high", "title": "High"}]}
+
+
+def test_a_pydantic_tool_projects_its_nested_models() -> None:
+    # ``billing`` takes no "_Address" title, and a mapping or a fixed tuple is not followed.
+    assert _arguments(build_tool_catalog(_nested_registry()), "onboard") == {
+        "billing": _ADDRESS,
+        "companies": {
+            "items": {
+                "properties": {
+                    "priority": _PRIORITY,
+                    "office": {"title": "Head office", **_ADDRESS},
+                }
+            }
+        },
+        "shipping": _ADDRESS,
+        "former": {"items": _ADDRESS},
+    }
+
+
+def test_a_self_referencing_model_stops_at_the_third_level() -> None:
+    reg = ToolRegistry()
+
+    @tool(reg, schema_strategy=SchemaStrategy.PYDANTIC)
+    def enrol(person: _Person) -> None:
+        """Enrol."""
+
+    born = {"properties": {"born": {"format": "date"}}}
+    assert _arguments(build_tool_catalog(reg), "enrol") == {
+        "person": {
+            "properties": {
+                "born": {"format": "date"},
+                "parent": born,
+                "children": {"items": born},
+            }
+        }
+    }
+
+
+def _save_order(**kwargs: Any) -> dict[str, Any]:
+    return {}
+
+
+def _choice(name: str) -> Parameter:
+    return Parameter(
+        name,
+        "string",
+        choices=("open", "done"),
+        choice_labels=(("open", "Open"), ("done", "Done")),
+    )
+
+
+def _nested_spec() -> SelectorSpec:
+    line = Parameters.of(_choice("state"), Parameter("due", "string", format="date"))
+    reads = Parameters.of(
+        Parameter("order", "object", fields=line, nullable=True),
+        Parameter("lines", "array", items=line, items_nullable=True),
+        Parameter("totals", "array", items="string", format="decimal"),
+        Parameter("note", "object", fields=Parameters.of(Parameter("text", "string"))),
+    )
+    return SelectorSpec(
+        kind=SelectorKind.RETRIEVE, selector=_save_order, reads=reads, permissions=[Unrestricted()]
+    )
+
+
+_LINE = {"properties": {"state": {"oneOf": _STATUS_LABELS}, "due": {"format": "date"}}}
+_NESTED_KERNEL_ARGUMENTS = {
+    "order": _LINE,
+    "lines": {"items": _LINE},
+    "totals": {"items": {"format": "decimal"}},
+}
+
+
+def test_a_service_spec_projects_its_nested_parameters() -> None:
+    catalog = build_tool_catalog(ToolRegistry(), service_specs={"order": _nested_spec()})
+
+    assert _arguments(catalog, "order") == _NESTED_KERNEL_ARGUMENTS
+
+
+def test_an_mcp_tool_projects_its_nested_parameters() -> None:
+    server = MCPServer(name="catalog-nested")
+    server.register_tool(_nested_spec(), name="order", description="An order.")
+
+    catalog = build_tool_catalog(ToolRegistry(), mcp_server=server)
+
+    assert _arguments(catalog, "order") == _NESTED_KERNEL_ARGUMENTS
+
+
+class _Home(RootModel[_Address]):
+    """Its ``$defs`` entry is itself a ``$ref``, to the address's."""
+
+
+_MaybeHome = TypeAliasType("_MaybeHome", _Home | None)
+_Grid = TypeAliasType("_Grid", "list[Annotated[_Grid | None, Field(title='Row')]]")
+
+
+def test_a_ref_is_followed_through_others_and_a_nullable_one() -> None:
+    reg = ToolRegistry()
+
+    @tool(reg, schema_strategy=SchemaStrategy.PYDANTIC)
+    def move(to: _Home, back: _MaybeHome) -> None:
+        """Move."""
+
+    assert _arguments(build_tool_catalog(reg), "move") == {"to": _ADDRESS, "back": _ADDRESS}
+
+
+def test_a_ref_that_leads_back_to_itself_projects_nothing() -> None:
+    reg = ToolRegistry()
+
+    @tool(reg, schema_strategy=SchemaStrategy.PYDANTIC)
+    def move(to: _Home, by: datetime.date) -> None:
+        """Move."""
+
+    # Pydantic refuses to write such a schema, so the entry is pointed at itself here.
+    reg.get("move").input_schema["$defs"]["_Home"] = {"$ref": "#/$defs/_Home"}
+
+    assert _arguments(build_tool_catalog(reg), "move") == {"by": {"format": "date"}}
+
+
+def test_a_list_inside_a_list_stays_at_its_level_and_a_list_of_itself_ends() -> None:
+    reg = ToolRegistry()
+
+    @tool(reg, schema_strategy=SchemaStrategy.PYDANTIC)
+    def lay_out(rows: list[list[_Company]], grid: _Grid) -> None:
+        """Lay out."""
+
+    cell = {"properties": {"priority": _PRIORITY, "office": {"title": "Head office", **_ADDRESS}}}
+    row = {"title": "Row"}
+    assert _arguments(build_tool_catalog(reg), "lay_out") == {
+        "rows": {"items": {"items": cell}},
+        "grid": {"items": {**row, "items": {**row, "items": row}}},
+    }
+
+
+def test_an_item_keeps_a_title_of_its_own_and_a_boolean_schema_projects_nothing() -> None:
+    reg = ToolRegistry()
+
+    @tool(reg, schema_strategy=SchemaStrategy.PYDANTIC)
+    def label(
+        tags: list[Annotated[str, Field(title="Tag")]],
+        free: Annotated[list[Any], Field(json_schema_extra={"items": True})],
+    ) -> None:
+        """Label."""
+
+    assert _arguments(build_tool_catalog(reg), "label") == {"tags": {"items": {"title": "Tag"}}}
+
+
+def test_nothing_but_the_display_keys_leaves_the_server_at_any_level() -> None:
+    reg = _nested_registry()
 
     @tool(reg)
     def bounded(
@@ -256,7 +448,20 @@ def test_nothing_but_the_four_keys_leaves_the_server() -> None:
     ) -> None:
         """Bounded."""
 
-    assert _arguments(build_tool_catalog(reg), "bounded") == {"max_size": {"x-hidden": True}}
+    catalog = build_tool_catalog(reg, service_specs={"order": _nested_spec()})
+    assert _arguments(catalog, "bounded") == {"max_size": {"x-hidden": True}}
+
+    seen: set[str] = set()
+    nodes = [node for entry in catalog for node in entry.get("arguments", {}).values()]
+    while nodes:
+        node = nodes.pop()
+        assert node
+        assert node.keys() <= {"title", "format", "oneOf", "x-hidden", "properties", "items"}
+        assert all(choice.keys() <= {"const", "title"} for choice in node.get("oneOf", ()))
+        seen |= node.keys()
+        nodes += node.get("properties", {}).values()
+        nodes += [node["items"]] if "items" in node else []
+    assert seen == {"title", "format", "oneOf", "x-hidden", "properties", "items"}
 
 
 _STATES = [("open", "Open"), ("done", "Done")]

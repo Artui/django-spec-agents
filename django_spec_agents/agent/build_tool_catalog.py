@@ -8,6 +8,10 @@ from typing import Any
 from django_spec_agents.registry.tool_registry import ToolRegistry
 from django_spec_agents.types.x_hidden_key import X_HIDDEN_KEY
 
+_MAX_LEVELS = 3
+_MAX_LISTS = 3
+_MAX_HOPS = 8
+
 
 def build_tool_catalog(
     registry: ToolRegistry,
@@ -33,15 +37,20 @@ def build_tool_catalog(
 
     ``arguments`` maps a top-level argument to what its input schema says about
     showing it, and nothing else: its ``title``, its ``format``, its choices as
-    ``oneOf: [{"const", "title"?}]`` and ``x-hidden: true``. The schema is the
+    ``oneOf: [{"const", "title"?}]``, ``x-hidden: true``, the same for each of an
+    object's fields under ``properties``, and for a list's elements under ``items``.
+    Fields are read to three levels, the arguments being the first and a list
+    staying at its own; a list is followed through three lists deep. The schema is the
     registry binding's ``input_schema``, the ``inputSchema`` an MCP server lists
     for its tool, or the kernel's ``spec_caller_input_schema`` for a service spec
     under the stamp the agent lists it with, so a FilterSet's ``filters_for_call``
     keeps here what each route's listing keeps.
-    A ``$ref`` and a nullable union are read through. A title that only
+    A ``$ref`` and a nullable union are read through, and neither they nor
+    ``$defs``, ``type`` or ``required`` are ever sent. A field's title is its own,
+    never the one of the model it refers to. A title that only
     prettifies the key, as pydantic's are, is left out, and so are choices
     whose titles only repeat their values. Lazy strings are rendered in the
-    language active now. An argument with nothing to say is left out, and an
+    language active now. An argument or a field with nothing to say is left out, and an
     entry with no such argument has no ``arguments`` key.
 
     ``result`` says what each field of a spec tool's result row is for, as
@@ -158,12 +167,7 @@ def _entry(
 
 
 def _with_arguments(entry: dict[str, Any], schema: Mapping[str, Any]) -> dict[str, Any]:
-    defs = schema.get("$defs", {})
-    arguments = {}
-    for key, prop in schema.get("properties", {}).items():
-        projected = _project(key, prop, defs)
-        if projected:
-            arguments[key] = projected
+    arguments = _project_fields(schema, schema.get("$defs", {}), 1)
     if arguments:
         entry["arguments"] = arguments
     return entry
@@ -180,11 +184,35 @@ def _with_result(entry: dict[str, Any], spec: Any, projection: Any = None) -> di
     return entry
 
 
-def _project(key: str, prop: Mapping[str, Any], defs: Mapping[str, Any]) -> dict[str, Any]:
-    """Title, format, enum labels and hidden flag; a lazy string resolves in the active locale."""
+def _project_fields(
+    schema: Mapping[str, Any], defs: Mapping[str, Any], level: int
+) -> dict[str, Any]:
+    """The projection of each property that has one; an object's fields are one level deeper."""
+    if level > _MAX_LEVELS:
+        return {}
+    projected = {
+        key: _project(
+            prop, defs, level, auto_titles=(_prettify(key), key.replace("_", " ").title())
+        )
+        for key, prop in schema.get("properties", {}).items()
+    }
+    return {key: node for key, node in projected.items() if node}
+
+
+def _project(
+    prop: Any,
+    defs: Mapping[str, Any],
+    level: int,
+    *,
+    lists: int = 0,
+    auto_titles: tuple[str, ...] = (),
+) -> dict[str, Any]:
+    """What a node says about its display; a lazy string resolves in the active locale."""
+    if not isinstance(prop, Mapping):
+        return {}
     projected: dict[str, Any] = {}
     title = prop.get("title")
-    if title is not None and str(title) not in (_prettify(key), key.replace("_", " ").title()):
+    if title is not None and str(title) not in auto_titles:
         projected["title"] = str(title)
     value = _value_schema(prop, defs)
     if "format" in value:
@@ -194,17 +222,27 @@ def _project(key: str, prop: Mapping[str, Any], defs: Mapping[str, Any]) -> dict
         projected["oneOf"] = labels
     if prop.get(X_HIDDEN_KEY):
         projected[X_HIDDEN_KEY] = True
+    fields = _project_fields(value, defs, level + 1)
+    if fields:
+        projected["properties"] = fields
+    if lists < _MAX_LISTS:
+        items = _project(value.get("items"), defs, level, lists=lists + 1)
+        if items:
+            projected["items"] = items
     return projected
 
 
 def _value_schema(prop: Mapping[str, Any], defs: Mapping[str, Any]) -> Mapping[str, Any]:
-    """The schema a ``$ref`` names, or a nullable union's one non-null branch."""
-    if "$ref" in prop:
-        return defs.get(prop["$ref"].rpartition("/")[2], {})
-    branches = [branch for branch in prop.get("anyOf", ()) if branch != {"type": "null"}]
-    if len(branches) == 1 and "const" not in branches[0]:
-        return _value_schema(branches[0], defs)
-    return prop
+    """The schema behind each ``$ref`` and nullable union, or none past ``_MAX_HOPS`` of them."""
+    for _ in range(_MAX_HOPS):
+        branches = [branch for branch in prop.get("anyOf", ()) if branch != {"type": "null"}]
+        if "$ref" in prop:
+            prop = defs.get(prop["$ref"].rpartition("/")[2], {})
+        elif len(branches) == 1 and "const" not in branches[0]:
+            prop = branches[0]
+        else:
+            return prop
+    return {}
 
 
 def _labels(value: Mapping[str, Any]) -> list[dict[str, Any]]:

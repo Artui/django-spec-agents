@@ -121,9 +121,10 @@ right now stays in, since it may be called later in the conversation.
 
 ### Argument display
 
-An entry may also carry `arguments`, which says how to show each top-level argument
-of a call: its `title`, its `format`, the labels of its choices and whether to hide
-it. These are the keys a tool's input schema itself uses, so a client reads the same
+An entry may also carry `arguments`, which says how to show each argument of a call:
+its `title`, its `format`, the labels of its choices and whether to hide it. An object
+says the same of each of its fields, under `properties`, and a list of its elements,
+under `items`. These are the keys a tool's input schema itself uses, so a client reads the same
 ones off a client tool's parameter schema:
 
 ```json
@@ -133,17 +134,35 @@ ones off a client tool's parameter schema:
   "arguments": {
     "due_date": {"format": "date"},
     "status": {"oneOf": [{"const": "open", "title": "Open"}, {"const": "done", "title": "Done"}]},
-    "note": {"title": "Note text", "x-hidden": true}
+    "note": {"title": "Note text", "x-hidden": true},
+    "billing": {
+      "properties": {
+        "street": {"title": "Street and number"},
+        "since": {"format": "date"}
+      }
+    },
+    "contacts": {"items": {"properties": {"born": {"format": "date"}}}}
   }
 }
 ```
 
-It is a projection of the tool's input schema and carries those four keys only, so
-the catalog shows a client no more of a tool than they need. An argument with
-nothing to say is left out, and an entry with nothing to project has no `arguments`
-key at all. Titles and labels given as `gettext_lazy` strings are rendered when the
+It is a projection of the tool's input schema and carries those six keys only, at every
+level, so the catalog shows a client no more of a tool than they need. An argument or a
+field with nothing to say is left out, and an entry with nothing to project has no
+`arguments` key at all. Titles and labels given as `gettext_lazy` strings are rendered when the
 catalog is built, in the language active then, so a view that builds it per request
 serves each request its own language.
+
+**Nested values are resolved here.** A `$ref` and a nullable union are read through, so
+a client never needs `$defs` and is never sent a `$ref`, a `type` or a `required`. A
+nested field's title is the field's own: a `billing: Address` is not titled "Address".
+
+**Fields are read to three levels.** The arguments are the first level, an object's
+fields are one level deeper, and so are the fields of a list's elements, while the list
+itself, and a list inside it, stays at its own level. Nothing below the third level is
+sent, which is also where a model that refers to itself ends. A list is followed through
+three lists deep. The values of a mapping (`dict[str, Address]`) and of a fixed tuple are
+not described, and neither is a union of two types.
 
 What each source states:
 
@@ -152,6 +171,10 @@ What each source states:
 | a `@tool`, hand-built schema | `Field(title=...)` | `date`, `datetime` | `Enum`, Django choices, `Literal` | `Field(json_schema_extra={"x-hidden": True})` |
 | a `@tool`, `SchemaStrategy.PYDANTIC` | `Field(title=...)` | whatever pydantic states | only a schema that titles them | as hand-built |
 | an MCP server's tool, a service spec | none | the parameter's `format` | labelled `choices` | none |
+
+The table holds at every level, with one gap: a hand-built schema states nothing about
+the fields of a pydantic model, so a `@tool` taking one needs `SchemaStrategy.PYDANTIC`
+for its nested fields to be described.
 
 A title that only prettifies the argument's name, as pydantic gives every field, is
 left out, and so are choices whose titles only repeat their values, as a `Literal`'s
