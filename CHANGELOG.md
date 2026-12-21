@@ -20,8 +20,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   Fields are read to three levels, the arguments being the first, which is also where a model
   that refers to itself ends. A `@tool` with a pydantic model parameter needs
   `SchemaStrategy.PYDANTIC` for this: the hand-built schema states nothing about a model's fields.
-  A client that reads only `title`, `format`, `oneOf` and `x-hidden` sees them unchanged at the
-  top level. See [argument
+  The `title`, `format`, `oneOf` and `x-hidden` a top-level argument already carried are
+  unchanged, and one whose `$ref` leads to another, or to a nullable union, may gain a `format` or
+  labels it was missing. See [argument
   display](https://artui.github.io/django-spec-agents/tools/#argument-display).
 
 ## [0.53.0] — 2026-12-18

@@ -235,10 +235,12 @@ def _project(
 def _value_schema(prop: Mapping[str, Any], defs: Mapping[str, Any]) -> Mapping[str, Any]:
     """The schema behind each ``$ref`` and nullable union, or none past ``_MAX_HOPS`` of them."""
     for _ in range(_MAX_HOPS):
+        if not isinstance(prop, Mapping):
+            return {}
         branches = [branch for branch in prop.get("anyOf", ()) if branch != {"type": "null"}]
         if "$ref" in prop:
             prop = defs.get(prop["$ref"].rpartition("/")[2], {})
-        elif len(branches) == 1 and "const" not in branches[0]:
+        elif len(branches) == 1 and not _is_choice(branches[0]):
             prop = branches[0]
         else:
             return prop
@@ -249,6 +251,8 @@ def _labels(value: Mapping[str, Any]) -> list[dict[str, Any]]:
     """The ``{const, title}`` choices, empty unless some title says more than its value."""
     choices: list[dict[str, Any]] = []
     for option in value.get("oneOf") or value.get("anyOf") or ():
+        if not isinstance(option, Mapping):
+            continue
         if "const" in option:
             choice = {"const": option["const"]}
         elif option.get("type") == "null":
@@ -261,6 +265,10 @@ def _labels(value: Mapping[str, Any]) -> list[dict[str, Any]]:
     if not any(_names_more(choice) for choice in choices):
         return []
     return choices
+
+
+def _is_choice(branch: Any) -> bool:
+    return isinstance(branch, Mapping) and "const" in branch
 
 
 def _names_more(choice: Mapping[str, Any]) -> bool:

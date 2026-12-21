@@ -24,7 +24,7 @@ from django_service_specs import (
     call_transport,
 )
 from django_spec_mcp import MCPServer
-from pydantic import BaseModel, Field, RootModel
+from pydantic import BaseModel, ConfigDict, Field, RootModel, WithJsonSchema
 from typing_extensions import TypeAliasType
 
 from django_spec_agents import SchemaStrategy, ToolRegistry, tool
@@ -428,6 +428,81 @@ def test_an_item_keeps_a_title_of_its_own_and_a_boolean_schema_projects_nothing(
         """Label."""
 
     assert _arguments(build_tool_catalog(reg), "label") == {"tags": {"items": {"title": "Tag"}}}
+
+
+class _Loose(BaseModel):
+    nullable: Annotated[Any, WithJsonSchema({"anyOf": [True, {"type": "null"}]})]
+    either: Annotated[Any, WithJsonSchema({"anyOf": [True, {"type": "string"}]})]
+    pointed: _Home
+    day: datetime.date
+
+
+def test_a_boolean_schema_in_a_union_or_behind_a_ref_projects_nothing() -> None:
+    reg = ToolRegistry()
+
+    @tool(reg, schema_strategy=SchemaStrategy.PYDANTIC)
+    def loosen(loose: _Loose) -> None:
+        """Loosen."""
+
+    # Pydantic writes ``Any`` as ``{}``, so the entry is made a boolean here.
+    reg.get("loosen").input_schema["$defs"]["_Home"] = True
+
+    assert _arguments(build_tool_catalog(reg), "loosen") == {
+        "loose": {"properties": {"day": {"format": "date"}}}
+    }
+
+
+class _Secret(BaseModel):
+    model_config = ConfigDict(json_schema_extra={"x-hidden": True})
+    until: datetime.date
+
+
+def test_a_flag_on_the_model_itself_hides_no_argument() -> None:
+    reg = ToolRegistry()
+
+    @tool(reg, schema_strategy=SchemaStrategy.PYDANTIC)
+    def seal(
+        shown: _Secret, hidden: Annotated[_Person, Field(json_schema_extra={"x-hidden": True})]
+    ) -> None:
+        """Seal."""
+
+    arguments = _arguments(build_tool_catalog(reg), "seal")
+    assert arguments["shown"] == {"properties": {"until": {"format": "date"}}}
+    assert arguments["hidden"]["x-hidden"] is True
+
+
+class _StatesFilterSet(django_filters.FilterSet):
+    states = django_filters.MultipleChoiceFilter(
+        field_name="name", choices=[("open", "Open"), ("done", "Done")]
+    )
+
+    class Meta:
+        model = Widget
+        fields: list[str] = []
+
+
+def test_a_multiple_choice_filter_labels_its_elements() -> None:
+    spec = SelectorSpec(
+        kind=SelectorKind.LIST,
+        selector=lambda: Widget.objects.all(),
+        filter_set=_StatesFilterSet,
+        permissions=[Unrestricted()],
+    )
+    catalog = build_tool_catalog(ToolRegistry(), service_specs={"widgets": spec})
+
+    assert _arguments(catalog, "widgets") == {"states": {"items": {"oneOf": _STATUS_LABELS}}}
+
+
+def test_a_parameter_states_a_title_and_a_flag_through_its_schema_extra() -> None:
+    extra = {"title": "Reference", "x-hidden": True}
+    code = Parameter("code", "string", json_schema_extra=extra)
+    reads = Parameters.of(code, Parameter("order", "object", fields=Parameters.of(code)))
+    spec = SelectorSpec(
+        kind=SelectorKind.RETRIEVE, selector=_save_order, reads=reads, permissions=[Unrestricted()]
+    )
+    catalog = build_tool_catalog(ToolRegistry(), service_specs={"find": spec})
+
+    assert _arguments(catalog, "find") == {"code": extra, "order": {"properties": {"code": extra}}}
 
 
 def test_nothing_but_the_display_keys_leaves_the_server_at_any_level() -> None:

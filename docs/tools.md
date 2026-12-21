@@ -170,18 +170,20 @@ What each source states:
 | --- | --- | --- | --- | --- |
 | a `@tool`, hand-built schema | `Field(title=...)` | `date`, `datetime` | `Enum`, Django choices, `Literal` | `Field(json_schema_extra={"x-hidden": True})` |
 | a `@tool`, `SchemaStrategy.PYDANTIC` | `Field(title=...)` | whatever pydantic states | only a schema that titles them | as hand-built |
-| an MCP server's tool, a service spec | none | the parameter's `format` | labelled `choices` | none |
+| an MCP server's tool, a service spec | `json_schema_extra={"title": ...}` | the parameter's `format` | labelled `choices` | `json_schema_extra={"x-hidden": True}` |
 
-The table holds at every level, with one gap: a hand-built schema states nothing about
-the fields of a pydantic model, so a `@tool` taking one needs `SchemaStrategy.PYDANTIC`
-for its nested fields to be described.
+The table holds at every level, but a hand-built schema states nothing about the fields
+of a pydantic model, a dataclass or a `TypedDict`, so a `@tool` taking one needs
+`SchemaStrategy.PYDANTIC` for its nested fields to be described. Set `x-hidden` on the
+argument or the field, never in the model's own `model_config`: there it hides nothing,
+and pydantic then drops the same flag from an argument of that model.
 
 A title that only prettifies the argument's name, as pydantic gives every field, is
 left out, and so are choices whose titles only repeat their values, as a `Literal`'s
 do. Pydantic labels no enum on its own, so a `PYDANTIC` tool's choices show their
-values. A kernel parameter has no title of its own and no hidden flag, so a spec's
-arguments carry neither. An MCP tool's argument the server fills, from a pool seed or
-`server_arguments`, is never listed. A service spec's arguments are read as declared,
+values. A kernel parameter has no title or hidden flag of its own, so a spec's argument
+carries one only where its `Parameter` states it in `json_schema_extra`. An MCP tool's
+argument the server fills, from a pool seed or `server_arguments`, is never listed. A service spec's arguments are read as declared,
 under the default pool seeds: a transport's own seeds or server arguments do not
 narrow them. An MCP tool's arguments are the ones its server lists, and a service
 spec's are asked under the stamp the agent lists it with: transport `"agent"`
