@@ -16,8 +16,8 @@ class AbstractNamedAgent(models.Model):
     The consumer subclasses it, declares `sponsor`, a foreign key to whoever answers for the
     agent, and returns its policy from `agent_policy()` and its identities from
     `identity_resolver()`; a system check refuses a model that leaves one out. `agent_id` names
-    the configuration it runs, which many named agents may share. `handle` keys its memory, so
-    changing one starts that memory afresh.
+    the configuration it runs, which many named agents may share. `handle` keys its memory, which
+    outlives it: clear `memory_namespace_for_agent(handle)` when you delete an agent.
     """
 
     sponsor: Any

@@ -33,8 +33,9 @@ pip install django-spec-agents[specs]
 ```
 
 `build_spec_capability(specs, exclude_names=…)` returns a `SpecCapability` over
-the specs. It takes no request: the acting user is read at run time from
-`ctx.deps.user`, so an agent built once serves every caller. Each call runs
+the specs. It takes no request: who acts is read at run time from
+`ctx.deps.principal` where the run has one, as a [named agent's](named-agents.md)
+does, and `ctx.deps.user` otherwise, so an agent built once serves every caller. Each call runs
 through the kernel's transport-neutral dispatch and enforces the spec's own
 `permissions`.
 
@@ -126,6 +127,13 @@ toolset = MCPToolset(server, request, exclude_names=frozenset(registry_names))
 
 Import it where the agent is built, never at a module a host import reaches:
 django-spec-mcp needs a ready app registry to import.
+
+The bridge calls as `request.user`, and django-spec-mcp cannot call as a
+`ctx.deps.principal`, which has no primary key when it is a
+[named agent's](named-agents.md) chain. A run with a `principal` is therefore
+offered no tool, and a call raises `PermissionDenied`: serve those specs with
+[`SpecToolset`](#specs-specs-as-tools). The MCP App calls below are the
+viewer's own and are unchanged.
 
 Tool schemas come from the server's own `tools/list` rather than being
 re-derived locally, so the bridge advertises the **same** `inputSchema` the

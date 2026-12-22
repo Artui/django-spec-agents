@@ -80,8 +80,9 @@ This is what a transport passes as `deps=` when it starts a run, rather than
 closing over the request. The difference matters beyond tidiness:
 
 - **The acting user binds natively.** The `SpecToolset` in
-  `django_spec_agents.spec_tools` already defaults to reading `ctx.deps.user`, so spec tools act
-  as the right user with nothing passed at the call site.
+  `django_spec_agents.spec_tools` already defaults to reading `ctx.deps.principal` where the
+  run has one, as a [named agent's](named-agents.md) does, and `ctx.deps.user` otherwise, so
+  spec tools act as the right identity with nothing passed at the call site.
 - **The agent stops being request-shaped.** A capability that closes over a
   request can only serve that request, which forces a rebuild — schemas and all
   — per call. Request-independent collaborators are the precondition for

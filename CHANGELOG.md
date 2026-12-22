@@ -16,11 +16,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   model without them or without a `sponsor`. `act_as_named_agent(deps, model, handle)` makes a
   run's deps the agent's: a spec then runs only where both the agent and the person it works for
   may run it. A disabled agent, or one whose sponsor or identity is gone, does not act.
-  `named_agent_principals` resolves a queued chain back in a worker. See [named
+  `named_agent_principals` resolves a queued chain back in a worker. `MCPToolset` cannot run as
+  a principal: in such a run it offers no tool and a call raises `PermissionDenied`. See [named
   agents](https://artui.github.io/django-spec-agents/named-agents/).
 - **`AgentDeps.principal` and `AgentDeps.chain`**, empty in an ordinary run, which behaves as
-  before. When `principal` is set `SpecToolset` runs specs as it, and `request.user` reads as it
-  too, so a check that reads the request does not judge the person in the agent's place.
+  before. When `principal` is set `SpecToolset` runs specs as it, and `request.user` and
+  `view.request.user` read as it too, so a check that reads either does not judge the person in
+  the agent's place. A `chain` with no `principal`, or a principal with links and no `chain`,
+  raises `ValueError`. Where `principal` is an `ActingFor`, a `get_user` of your own that answers
+  with anything else raises `ImproperlyConfigured`.
 - **`django_spec_agents.contrib.agent_users`**, an opt-in app whose `AgentUser` profile gives an
   agent a plain user to act as.
 - **A connector says whose credential it connects with.** `AbstractConnector.credential_holder()`

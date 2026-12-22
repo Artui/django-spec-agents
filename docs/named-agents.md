@@ -39,7 +39,7 @@ class NamedAgent(AbstractNamedAgent):
 | `identity_key` | what your identity resolver looks its principal up by |
 | `enabled`, `paused_reason` | whether it may act, and why not |
 
-The handle keys the agent's memory, so changing one starts that memory afresh.
+The handle keys the agent's memory, which outlives it: see [Its memory](#its-memory).
 
 With `django_spec_agents` in `INSTALLED_APPS`, `manage.py check` refuses a concrete model
 that brings no policy (`django_spec_agents.E005`), no identity resolver (`E006`) or no
@@ -107,11 +107,25 @@ work handed from one agent to another can only narrow what may be done.
 
 `SpecToolset` runs every spec as `principal`. The kernel then asks each permission check
 about one link at a time, and all must pass. Services, selectors and conditions receive the
-whole `ActingFor` as `user`. **`request.user` is the `ActingFor` too** in such a call, so a
-check that reads `request.user.is_staff` finds no such attribute and refuses, rather than
-judge the person alone and let the agent through. Read the check's `principal` instead. A
-tool you registered yourself with `@tool` reads `ctx.deps.user`, which stays the person: check
-`ctx.deps.principal` there when the agent's own rights matter.
+whole `ActingFor` as `user`. A `get_user` of your own must answer with `ctx.deps.principal`
+here: an answer that is not an `ActingFor` raises `ImproperlyConfigured`.
+
+**`request.user` and `view.request.user` are the `ActingFor` too** in such a call, and it is
+not a user. `request.user.is_staff` does not deny: it raises `AttributeError`. A check that
+defaults a missing attribute, such as `not getattr(request.user, "is_banned", False)`, passes
+for the whole chain. Such a check must read its `principal`, one link at a time. Session
+data, a user the request had already cached, the `HttpRequest` a DRF request wraps and your
+own `call_context` entries still name the person.
+
+A tool you registered yourself with `@tool` reads `ctx.deps.user`, which stays the person:
+check `ctx.deps.principal` there when the agent's own rights matter.
+
+`MCPToolset` cannot run as a principal, because django-spec-mcp calls as a user with a primary
+key. In a run with a `principal` it offers no tool and refuses every call, so serve those
+specs with [`SpecToolset`](integrations.md#specs-specs-as-tools).
+
+Child sessions and the routine authoring tools act as the person alone, so do not offer them
+to a named agent yet.
 
 An agent that works for no one, a missing or anonymous `user`, is refused: it does not act on
 its own grants for someone unknown.
@@ -136,10 +150,16 @@ an agent disabled or a sponsor who left in between stops it:
 ```python
 from django_service_specs import resolve_acting_for
 
+from django_spec_agents import AgentDeps
 from django_spec_agents.named_agents.named_agent_principals import named_agent_principals
 
+chain = tuple((kind, identifier) for kind, identifier in queued)  # JSON gave back lists
 principal = resolve_acting_for(chain, principal_resolvers=named_agent_principals(NamedAgent))
+deps = AgentDeps(user=principal.chain[-1], principal=principal, chain=chain)
 ```
+
+The three go together: `AgentDeps` raises `ValueError` for a `chain` with no `principal`, and
+for an `ActingFor` with no `chain`.
 
 ## What the audit records
 
@@ -157,6 +177,11 @@ next, so tell people that before they address one.
 ```python
 Memory(DefaultMemoryStore(), namespace=lambda ctx: memory_namespace_for_run(ctx.deps))
 ```
+
+The memory belongs to the handle, not the row. A new agent given a deleted or renamed agent's
+handle reads the old memory, and agents of two concrete models with one handle share it. When
+you delete or rename an agent, clear `memory_namespace_for_agent(handle)` for the old handle:
+with the reference store, `DefaultMemoryStore.purge(memory_namespace_for_agent(handle))`.
 
 ## Its connectors
 

@@ -21,7 +21,7 @@ from django_spec_agents.connectors import (
     credential_user,
 )
 from tests.connectors.conftest import request_as
-from tests.connectors.test_connector_toolsets import URL, _Store, _Wire, wire
+from tests.connectors.test_connector_toolsets import URL, _PairStore, _Store, _Wire, wire
 from tests.connectors.testapp.models import PersonalAndTeamPolicy, TenantConnector
 
 __all__ = ["wire"]
@@ -194,3 +194,40 @@ async def test_a_view_of_an_agent_held_connector_needs_the_viewers_own_credentia
         await connector_view_toolset(TenantConnector(name="mine", url=URL), store, member)
 
     assert [user for _, user in store.asked] == ["member"]
+
+
+@pytest.mark.django_db(transaction=True)
+async def test_a_holder_of_everyone_connects_with_no_key_though_the_flag_is_off(
+    monkeypatch: pytest.MonkeyPatch, wire: _Wire, member: Any
+) -> None:
+    _held_by(monkeypatch, SHARED)
+    toolset = await _toolset(member, _Store(dict.fromkeys(TOKENS)))
+    assert toolset.connector.shared_credential is False
+
+    await _told(toolset, _acting(member))
+
+    assert wire.requests
+    assert {r.get("authorization") for r in wire.requests} == {None}
+
+
+@pytest.mark.django_db(transaction=True)
+async def test_a_view_of_a_holder_of_everyone_connects_with_no_key_though_the_flag_is_off(
+    monkeypatch: pytest.MonkeyPatch, member: Any
+) -> None:
+    _held_by(monkeypatch, SHARED)
+    connector = TenantConnector(name="mine", url=URL)
+    assert connector.shared_credential is False
+
+    await connector_view_toolset(connector, _Store(dict.fromkeys(TOKENS)), member)
+
+
+@pytest.mark.django_db(transaction=True)
+async def test_a_pair_refreshed_for_the_agent_is_saved_back_under_the_agent(
+    monkeypatch: pytest.MonkeyPatch, wire: _Wire, member: Any
+) -> None:
+    _held_by(monkeypatch, AGENT)
+    store = _PairStore()
+
+    await _told(await _toolset(member, store), _acting(member))
+
+    assert [holder for holder, _ in store.saved] == [BOT]

@@ -125,7 +125,12 @@ async def _replay(
     result = await replay_tool_call(
         wrap(await sync_to_async(build)()),
         ReplayCall(f"connector-{connector.pk}", name, {"word": "hi"}),
-        AgentDeps(user=viewer, ip_address="203.0.113.9", chain=(("agent", "triage"),)),
+        AgentDeps(
+            user=viewer,
+            ip_address="203.0.113.9",
+            principal="bot",
+            chain=(("agent", "triage"),),
+        ),
         **{"mode": ReplayMode.REFRESH, "audit_logger": audit, **options},
     )
     return result, audit
