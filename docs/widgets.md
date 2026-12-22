@@ -178,6 +178,11 @@ already has changes nothing and gives the same answer. The row is locked while i
 written, so of two requests at once the last one wins, and one that comes after a delete raises
 the model's `DoesNotExist`.
 
+With a read replica, the widget you pass in may have been read from it. The row is still read,
+locked and written on the database `router.db_for_write` names for the widget, so the replica is
+not asked about it, and the returned row comes from there. Queries your policy makes are routed
+as your router routes any other.
+
 | | Sharing asks | Taking it back asks |
 | --- | --- | --- |
 | `can_write` | of the stored row and of the result | of the stored, shared row alone |
