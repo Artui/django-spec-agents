@@ -262,9 +262,11 @@ def credential_holder(self):
 
 `credential_user(connector, user, agent=principal)` applies it, and raises
 `ConnectorNotConnectedError` for the refused case. With `AGENT`, your `CredentialStore` is
-asked for the principal your identity resolver returned, so key its rows on something both
-that and your users have. A [view](#views) is always the viewer's own: it never uses a
-credential an agent holds.
+asked for the principal your identity resolver returned. Key its rows on the model and the pk
+together, for example `f"{holder._meta.label}:{holder.pk}"`, where `holder` is the `user` the
+store is given. An agent's principal and a user can have the same pk, so a bare pk hands one
+holder another's credential, and a refresh overwrites it. A [view](#views) is always the
+viewer's own: it never uses a credential an agent holds.
 
 ## Removing a connector
 

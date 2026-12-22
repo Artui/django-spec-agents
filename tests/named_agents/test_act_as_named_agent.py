@@ -60,7 +60,7 @@ def test_a_lone_principal_with_a_name_is_kept_behind_the_agent(
 def test_a_principal_whose_links_have_no_names_is_refused(
     triage: TeamAgent, ana: Any, sponsor: Any
 ) -> None:
-    given = AgentDeps(user=ana, principal=ActingFor((sponsor, ana)))
+    given = AgentDeps(user=ana, principal=sponsor)
 
     with pytest.raises(ValueError, match="a principal with no chain"):
         act_as_named_agent(given, TeamAgent, "triage")

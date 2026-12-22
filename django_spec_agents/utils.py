@@ -109,6 +109,8 @@ def auth_error_response(status: int) -> JsonResponse:
 def acting_agent(deps: Any) -> tuple[str, Any] | None:
     """The handle and principal of the named agent a run acts as, or ``None`` when none does."""
     chain = getattr(deps, "chain", ())
+    if not chain and getattr(getattr(deps, "principal", None), "chain", None):
+        raise ValueError("These deps carry a principal that has links with no chain.")
     if not chain or chain[0][0] != AGENT_PRINCIPAL_KIND:
         return None
     principal = deps.principal

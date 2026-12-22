@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import asyncio
+import copy
 import inspect
 import json
 import logging
@@ -428,11 +429,12 @@ class SpecToolset(AbstractToolset[Any]):
             ``ctx.deps.principal`` where the run sets one, as a named agent's
             does, else ``ctx.deps.user`` (the
             [`AgentDeps`][django_spec_agents.AgentDeps] shape). A hook of your
-            own has to read ``principal`` too: one that answers with ``user``
-            has a named agent's calls checked as the person alone. A run with a
-            ``principal`` has ``request.user`` answer with it, so a check or a
-            selector reading the request sees the whole ``ActingFor`` and never
-            takes one link for all of them.
+            own has to read ``principal`` too: where ``principal`` is an
+            ``ActingFor``, an answer that is not one raises
+            ``ImproperlyConfigured``. A run with a ``principal`` has
+            ``request.user``, and ``view.request.user``, answer with it, so a
+            check or a selector reading either sees the whole ``ActingFor`` and
+            never takes one link for all of them.
         get_progress: Reads the run's ``ProgressReporter`` sink off the run
             context, for a spec that reports progress. Defaults to
             ``ctx.deps.progress``, tolerating a deps type without the field.
@@ -919,11 +921,23 @@ class SpecToolset(AbstractToolset[Any]):
             conventions=self._conventions,
         )
 
+    def _acting_user(self, ctx: RunContext[Any]) -> Any:
+        """``get_user``'s answer, refused when it drops the chain of an ``ActingFor`` run."""
+        user = self._get_user(ctx)
+        principal = getattr(ctx.deps, "principal", None)
+        if isinstance(principal, ActingFor) and not isinstance(user, ActingFor):
+            raise ImproperlyConfigured(
+                "SpecToolset: get_user did not answer with an ActingFor, and this run's "
+                "deps.principal is one, so its chain would be dropped. Answer with "
+                "ctx.deps.principal."
+            )
+        return user
+
     async def _unavailable_operations(self, ctx: RunContext[Any]) -> dict[str, Affordance]:
         """Each tool an operation condition refuses right now, with that condition."""
         if not self._conditioned:
             return {}
-        user = self._get_user(ctx)
+        user = self._acting_user(ctx)
         return await sync_to_async(
             self._answer_operation_conditions,
             thread_sensitive=self._thread_sensitive,
@@ -958,7 +972,7 @@ class SpecToolset(AbstractToolset[Any]):
         tool: ToolsetTool[Any],
     ) -> Any:
         spec = self._specs[name]
-        user = self._get_user(ctx)
+        user = self._acting_user(ctx)
         started: float = time.perf_counter()
         held = self._raw_values_asked.set(False)
         try:
@@ -2409,37 +2423,54 @@ def _no_value() -> None:
 
 
 def _call_context(ctx: RunContext[Any], tool_name: str, principal: Any) -> dict[str, Any]:
-    """This call's context: a copy of the run's, its request read as ``principal`` where set."""
+    """This call's context: a copy of the run's, its requests read as ``principal`` where set."""
     deps = getattr(ctx, "deps", None)
     context = build_call_context(
         AGENT_TRANSPORT, base=getattr(deps, "call_context", None), action=tool_name
     )
-    stands_in = isinstance(principal, ActingFor) or getattr(deps, "principal", None) is not None
-    if stands_in and context["request"] is not None:
-        context["request"] = _RequestAs(context["request"], principal)
+    if not isinstance(principal, ActingFor) and getattr(deps, "principal", None) is None:
+        return context
+    if context["request"] is not None:
+        context["request"] = _request_as(context["request"], principal)
+    view_request = getattr(context["view"], "request", None)
+    if view_request is not None:
+        request = context["request"]
+        if request is None:
+            request = _request_as(view_request, principal)
+        context["view"] = _StandIn(context["view"], request=request)
     return context
 
 
-class _RequestAs:
-    """A run's request whose ``user`` is whom the call acts as; the rest is the request's own.
+class _StandIn:
+    """``target``, with ``answers`` read in place of its own attributes of those names.
 
-    A check reading ``request.user`` would else judge the one person for every link of a chain."""
+    What keeps a check reading ``request.user`` from judging the one person for a whole chain."""
 
-    def __init__(self, request: Any, principal: Any) -> None:
-        self.__dict__.update(_request=request, user=principal)
+    def __init__(self, target: Any, **answers: Any) -> None:
+        self.__dict__.update(answers, _stood_in_for=target)
 
     @property
     def __class__(self) -> type:
-        return type(self._request)
+        return type(self._stood_in_for)
 
     def __getattr__(self, name: str) -> Any:
-        return getattr(self._request, name)
+        return getattr(self._stood_in_for, name)
 
     def __setattr__(self, name: str, value: Any) -> None:
-        setattr(self._request, name, value)
+        setattr(self._stood_in_for, name, value)
 
-    async def auser(self) -> Any:
-        return self.user
+    def __copy__(self) -> _StandIn:
+        answers = dict(self.__dict__)
+        return _StandIn(copy.copy(answers.pop("_stood_in_for")), **answers)
+
+
+def _request_as(request: Any, principal: Any) -> _StandIn:
+    """``request`` with its ``user`` and ``auser()`` answering whom the call acts as."""
+
+    async def auser() -> Any:
+        return principal
+
+    return _StandIn(request, user=principal, auser=auser)
 
 
 def _the_request(*, call_context: Mapping[str, Any]) -> Any:

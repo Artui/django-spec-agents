@@ -236,3 +236,10 @@ def test_call_get_user_bridges_a_marked_hook_itself(
 )
 def test_acting_agent_names_the_first_link_when_it_is_an_agent(deps: Any, acting: Any) -> None:
     assert acting_agent(deps) == acting
+
+
+def test_acting_agent_refuses_a_principal_whose_links_have_no_chain() -> None:
+    deps = SimpleNamespace(principal=SimpleNamespace(chain=("bot", "ana")), chain=())
+
+    with pytest.raises(ValueError, match="links with no chain"):
+        acting_agent(deps)

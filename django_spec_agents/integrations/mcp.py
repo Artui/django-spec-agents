@@ -155,6 +155,11 @@ def _names_token(message: str, name: str) -> bool:
     return re.search(rf"(?<!\w){re.escape(name)}(?!\w)", message) is not None
 
 
+def _acts_as_a_principal(ctx: Any) -> bool:
+    """Whether the run has a ``principal``, as whom django-spec-mcp cannot call."""
+    return getattr(getattr(ctx, "deps", None), "principal", None) is not None
+
+
 class MCPToolset(AbstractToolset[Any]):
     """Exposes a django-spec-mcp ``MCPServer``'s tools as a Pydantic-AI toolset.
 
@@ -176,6 +181,12 @@ class MCPToolset(AbstractToolset[Any]):
     each with its ``reason``, so a model asked for one can say why rather than
     guess or deny the operation exists. A server declaring no such condition
     answers that without leaving the event loop.
+
+    **Not for a run with a principal.** django-spec-mcp calls as a user with a
+    primary key, which a named agent's ``ctx.deps.principal`` is not, so such a
+    run is offered no tool and told of none, and a call raises
+    ``PermissionDenied`` rather than run as the person alone. Use ``SpecToolset``
+    there. ``call_tool_for_app`` and ``read_resource_for_app`` stay the viewer's.
 
     Failures split five ways, along MCP's protocol-vs-tool boundary:
 
@@ -255,6 +266,8 @@ class MCPToolset(AbstractToolset[Any]):
         withholding one that became available hides an operation the model could
         now perform. The call enforces every condition whatever was offered.
         """
+        if _acts_as_a_principal(ctx):
+            return {}
         if self._tool_defs is None:
             self._tool_defs = await sync_to_async(self._load_tool_defs)()
         unavailable = await self._unavailable_tools()
@@ -284,6 +297,8 @@ class MCPToolset(AbstractToolset[Any]):
         step's tools and instructions disagreeing about a tool; the call's own
         enforcement is authoritative either way.
         """
+        if _acts_as_a_principal(ctx):
+            return None
         unavailable = await self._unavailable_tools()
         if not unavailable:
             return None
@@ -339,6 +354,10 @@ class MCPToolset(AbstractToolset[Any]):
         ctx: Any,
         tool: Any,
     ) -> Any:
+        if _acts_as_a_principal(ctx):
+            raise PermissionDenied(
+                f"MCP tool {name!r} cannot run as this run's principal. Serve it with SpecToolset."
+            )
         result = await self._server.acall_tool(
             name, tool_args, user=self._request.user, request=self._request
         )

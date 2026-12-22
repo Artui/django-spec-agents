@@ -11,7 +11,9 @@ class CredentialStore(Protocol):
     """Where a credential for a connector lives; the consumer's, never a default.
 
     `user` is `None` for a connector's shared credential, and a named agent's principal for one
-    the agent holds (`credential_user` decides).
+    the agent holds (`credential_user` decides). Key rows on the model and the pk together,
+    `f"{user._meta.label}:{user.pk}"`: an agent's principal and a user can have the same pk, so
+    a bare pk hands one the other's credential, and a refresh overwrites it.
     """
 
     async def get(self, connector: models.Model, user: Any) -> Credential | None:

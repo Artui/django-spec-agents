@@ -7,6 +7,7 @@ import logging
 import time
 from collections.abc import Awaitable, Callable, Sequence
 from dataclasses import dataclass
+from types import SimpleNamespace
 from typing import Any
 
 import pytest
@@ -43,6 +44,7 @@ from django_spec_agents.policy.approvals.granted_approvals import GrantedApprova
 from django_spec_agents.policy.audit import audit_capability as audit_module
 from django_spec_agents.policy.audit.audit_capability import AuditCapability
 from django_spec_agents.policy.audit.types.audit_event import AuditEvent
+from django_spec_agents.policy.audit.utils import agent_chain
 from django_spec_agents.policy.failure import tool_failure_policy as failure_policy_module
 from django_spec_agents.policy.failure.tool_failure_policy import ToolFailurePolicy
 from django_spec_agents.policy.failure.types.tool_failure_config import ToolFailureConfig
@@ -442,7 +444,7 @@ async def test_a_named_agents_call_is_recorded_with_everyone_it_acts_for(
         return "pong"
 
     audit = CapturingAuditLogger()
-    deps = AgentDeps(user="ana", chain=chain)
+    deps = AgentDeps(user="ana", principal="bot", chain=chain)
 
     await _toolset_agent(ping, AuditCapability(audit)).run("go", deps=deps)
 
@@ -1847,3 +1849,16 @@ async def test_a_tool_taking_date_keys_runs_once_and_is_recorded() -> None:
     assert audit.events[0].arguments_repr == '{"m": {"2024-12-31": 2, "2025-01-02": 1}}'
     returned = _tool_returns(result.all_messages())
     assert [part.content for part in returned] == ["tallied"]
+
+
+@pytest.mark.parametrize(
+    ("deps", "recorded"),
+    [
+        (SimpleNamespace(principal=SimpleNamespace(chain=("bot",)), chain=()), None),
+        (SimpleNamespace(chain=(("agent", "triage"),)), (("agent", "triage"),)),
+        (SimpleNamespace(chain=None), None),
+    ],
+    ids=["links-and-no-chain", "a-chain-and-no-principal", "no-chain-at-all"],
+)
+def test_reading_a_half_set_runs_chain_never_raises(deps: Any, recorded: Any) -> None:
+    assert agent_chain(deps) == recorded

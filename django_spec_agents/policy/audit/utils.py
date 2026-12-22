@@ -26,7 +26,8 @@ def arguments_repr(arguments: Any) -> str:
 
 def agent_chain(deps: Any) -> tuple[tuple[str, str], ...] | None:
     """The run's chain as text pairs when a named agent acts in it, else ``None``."""
-    pairs = tuple((str(kind), str(identifier)) for kind, identifier in getattr(deps, "chain", ()))
+    chain = getattr(deps, "chain", None) or ()
+    pairs = tuple((str(kind), str(identifier)) for kind, identifier in chain)
     return pairs if pairs and pairs[0][0] == AGENT_PRINCIPAL_KIND else None
 
 
