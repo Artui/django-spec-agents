@@ -16,6 +16,7 @@ from django_spec_agents.widgets.types.widget_mode import WidgetMode
 from django_spec_agents.widgets.types.widget_policy import WidgetPolicy
 from django_spec_agents.widgets.types.widget_scope import WidgetScope
 from django_spec_agents.widgets.uncovered_pointers import uncovered_pointers
+from django_spec_agents.widgets.utils import write_database
 from django_spec_agents.widgets.widget_data import widget_data
 
 _CHECKED = frozenset({"scope", "mode", "operations", "catalog_id", "recipe", "actions"})
@@ -63,28 +64,28 @@ class AbstractWidget(models.Model):
         """Save, raising `InvalidWidgetError` for content that breaks its mode's or scope's rules.
 
         A save whose `update_fields` names some of that content checks what the row will hold,
-        the rest read from the stored row. One that names none is not checked, so a widget
-        whose recipe this release no longer reads can still be renamed.
+        the rest read from the stored row on the database being written. One that names none is
+        not checked, so a widget whose recipe this release no longer reads can still be renamed.
         """
         update_fields = kwargs.get("update_fields")
         named = _CHECKED if update_fields is None else _CHECKED.intersection(update_fields)
         if named:
-            self._check_content(named)
+            self._check_content(named, kwargs.get("using"))
         super().save(*args, **kwargs)
 
-    def _check_content(self, named: frozenset[str]) -> None:
-        stored = self._stored(named)
+    def _check_content(self, named: frozenset[str], using: str | None) -> None:
+        stored = self._stored(named, using)
         held = copy.copy(self)
         for field, value in (stored or {}).items():
             if field not in named:
                 setattr(held, field, value)
         held._check(None if stored is None else stored["mode"])
 
-    def _stored(self, named: frozenset[str]) -> dict[str, Any] | None:
+    def _stored(self, named: frozenset[str], using: str | None) -> dict[str, Any] | None:
         """The stored row's mode and every checked field `named` leaves out, in one read."""
         if self._state.adding:
             return None
-        rows = type(self)._base_manager.using(self._state.db).filter(pk=self.pk)
+        rows = type(self)._base_manager.using(using or write_database(self)).filter(pk=self.pk)
         return rows.values("mode", *(_CHECKED - named)).first()
 
     def _check(self, stored_mode: str | None) -> None:

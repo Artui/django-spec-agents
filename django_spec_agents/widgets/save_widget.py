@@ -14,6 +14,7 @@ from django_spec_agents.widgets.types.widget_mode import WidgetMode
 from django_spec_agents.widgets.types.widget_policy import WidgetPolicy
 from django_spec_agents.widgets.types.widget_scope import WidgetScope
 from django_spec_agents.widgets.types.widget_t import WidgetT
+from django_spec_agents.widgets.utils import write_database
 from django_spec_agents.widgets.widget_write_refused_error import WidgetWriteRefusedError
 
 
@@ -30,6 +31,9 @@ def save_widget(
     its content but not its mode, and leaves the `widget` as it was, so unsaved changes on it
     are not saved. It evaluates no recipe, so check the recipe before, as the compiler does.
 
+    The row of `widget` is read, locked and written on the database `router.db_for_write` names
+    for it, so a replica it was read from is not asked about it.
+
     Raises `InvalidWidgetError` for a broken rule: a live widget without a recipe, a snapshot
     with one, a value the recipe neither binds nor freezes, a shared live widget with a frozen
     path, or an action that is on a snapshot or that no component sends. Raises
@@ -40,18 +44,24 @@ def save_widget(
         raise InvalidWidgetError("A widget needs a title.", field="title")
     if widget is None:
         return _write(policy, request, draft, policy.new_widget(request))
-    with transaction.atomic(using=widget._state.db):
-        rows = type(widget)._base_manager.using(widget._state.db).select_for_update()
+    using = write_database(widget)
+    with transaction.atomic(using=using):
+        rows = type(widget)._base_manager.using(using).select_for_update()
         stored = rows.filter(pk=widget.pk).first()
         if stored is None:
             raise WidgetWriteRefusedError("This caller may not save the widget.")
         _require_write(policy, request, stored)
         stored.version = F("version") + 1
-        return _write(policy, request, draft, stored)
+        return _write(policy, request, draft, stored, using=using)
 
 
 def _write(
-    policy: WidgetPolicy[WidgetT], request: HttpRequest, draft: WidgetDraft, saved: WidgetT
+    policy: WidgetPolicy[WidgetT],
+    request: HttpRequest,
+    draft: WidgetDraft,
+    saved: WidgetT,
+    *,
+    using: str | None = None,
 ) -> WidgetT:
     """Apply `draft` to `saved`, ask the policy once more, and save it."""
     _apply(saved, draft)
@@ -61,7 +71,7 @@ def _write(
     shared_snapshot = draft.mode == WidgetMode.SNAPSHOT and draft.scope == WidgetScope.SHARED
     if shared_snapshot and not policy.allows_shared_snapshot(request, saved):
         raise WidgetWriteRefusedError("A snapshot may not be shared here.")
-    saved.save()
+    saved.save(using=using)
     saved.refresh_from_db(using=saved._state.db, fields=["version"])
     return saved
 

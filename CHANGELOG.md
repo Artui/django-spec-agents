@@ -44,6 +44,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   `build_model`'s error now use `anthropic:claude-sonnet-5-6`. `anthropic:claude-sonnet-4.6` is
   not an Anthropic ID (theirs is hyphenated) and Pydantic-AI sends it as written;
   `anthropic:claude-sonnet-4-5` names a retired model.
+- **A host with a read replica can save over, share and take back a widget read from it.**
+  `save_widget`, `change_widget_scope` and the content check in `AbstractWidget.save()` now work
+  on the database `router.db_for_write` names for the widget (or the one `save(using=...)`
+  names), not the one the widget was read from. Before, `save_widget` and `change_widget_scope`
+  asked the replica for the row lock, which a read-only replica refuses, and the row was judged
+  as the replica held it: a change of scope could be answered as already made while the row
+  stayed as it was, and a partial `save()` could accept content the stored row rules out. The
+  returned row now comes from the write database.
 
 ## [0.54.0] — 2026-12-21
 
