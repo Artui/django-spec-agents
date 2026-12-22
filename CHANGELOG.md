@@ -7,6 +7,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Changed
+
+- **The kernel floor is django-service-specs 0.49.0**, in `[specs]` and `[mcp]`. `SpecToolset`
+  now refuses a spec whose Validator has a top-level field named `request` or `view`, with
+  `ImproperlyConfigured` when the toolset is built: a reserved name is never the model's to fill.
+  Rename the field on the form, dataclass or serializer the Validator reads. A Validator that
+  wants the run's own request reads it from its context's `call_context`.
+
 ### Fixed
 
 - **The documented model ID is one the Claude API serves.** The README, the concepts page and
