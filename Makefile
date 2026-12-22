@@ -6,7 +6,7 @@ help:
 	@echo "  test             Run pytest with coverage (100% required)"
 	@echo "  tool-schemas     Rewrite the tool-schema dumps (get_tools and the registry's)"
 	@echo "  test-host-only   Run the boundary tests on an install with no extra"
-	@echo "  lint             Run ruff check + ty check"
+	@echo "  lint             Run ruff check, ty check and the import layers"
 	@echo "  lint-fix         Auto-fix lint issues with ruff"
 	@echo "  format           Format with ruff"
 	@echo "  format-check     Verify formatting"
@@ -51,6 +51,7 @@ test-host-only:
 lint:
 	uv run ruff check .
 	uv run ty check django_spec_agents
+	uv run lint-imports
 
 lint-fix:
 	uv run ruff check --fix .

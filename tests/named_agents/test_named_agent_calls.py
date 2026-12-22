@@ -6,7 +6,7 @@ from types import SimpleNamespace
 from typing import Any
 
 import pytest
-from asgiref.sync import sync_to_async
+from asgiref.sync import async_to_sync, sync_to_async
 from django.core.exceptions import ImproperlyConfigured
 from django.http import HttpRequest
 from django.test import RequestFactory
@@ -128,8 +128,6 @@ async def test_the_rest_of_the_request_is_the_requests_own(triage: TeamAgent, an
 
     def read(request: Any) -> dict[str, bool]:
         """Read the request."""
-        from asgiref.sync import async_to_sync
-
         request.marked = True
         seen.update(
             is_request=isinstance(request, HttpRequest),

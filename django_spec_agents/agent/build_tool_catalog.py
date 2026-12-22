@@ -6,6 +6,7 @@ from collections.abc import Mapping
 from typing import Any
 
 from django_spec_agents.registry.tool_registry import ToolRegistry
+from django_spec_agents.types.agent_transport import AGENT_TRANSPORT
 from django_spec_agents.types.x_hidden_key import X_HIDDEN_KEY
 
 _MAX_LEVELS = 3
@@ -117,13 +118,11 @@ def build_tool_catalog(
             entry = _with_arguments(entry, schemas[binding.name])
             catalog.append(_with_result(entry, binding.spec, binding.audience_projection))
     if service_specs is not None:
-        from django_service_specs import (
+        from django_service_specs import (  # noqa: PLC0415 - the [specs] extra
             build_call_context,
             spec_caller_input_schema,
             spec_description,
         )
-
-        from django_spec_agents.types.agent_transport import AGENT_TRANSPORT
 
         for name, spec in service_specs.items():
             if name in seen:
@@ -138,9 +137,11 @@ def build_tool_catalog(
 
 def _listed_schemas(server: Any, user: Any, request: Any) -> dict[str, Mapping[str, Any]]:
     """The ``inputSchema`` of each tool the server lists for ``user``, by the tool's name."""
-    from django.contrib.auth.models import AnonymousUser
+    from django.contrib.auth.models import (  # noqa: PLC0415 - needs the app registry
+        AnonymousUser,
+    )
 
-    from django_spec_agents.integrations.utils import tool_pages
+    from django_spec_agents.integrations.utils import tool_pages  # noqa: PLC0415 - the [mcp] extra
 
     schemas: dict[str, Mapping[str, Any]] = {}
     caller = AnonymousUser() if user is None else user
@@ -175,7 +176,10 @@ def _with_arguments(entry: dict[str, Any], schema: Mapping[str, Any]) -> dict[st
 
 def _with_result(entry: dict[str, Any], spec: Any, projection: Any = None) -> dict[str, Any]:
     """The roles of a row's fields, under the payload key holding the rows when it is a list."""
-    from django_service_specs import output_field_roles, spec_output_schema
+    from django_service_specs import (  # noqa: PLC0415 - the [specs] extra
+        output_field_roles,
+        spec_output_schema,
+    )
 
     fields = output_field_roles(spec, projection=projection)
     if fields:

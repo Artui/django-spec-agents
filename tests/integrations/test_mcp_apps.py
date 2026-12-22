@@ -24,7 +24,7 @@ from pydantic_ai.models.function import AgentInfo, FunctionModel
 from pydantic_ai.tools import ToolDefinition
 
 from django_spec_agents.agent.types.agent_deps import AgentDeps
-from django_spec_agents.integrations.mcp import MCPToolset, _visible_to
+from django_spec_agents.integrations.mcp_toolset import MCPToolset, _visible_to
 from tests.integrations.mcp_server import add_numbers
 from tests.tool_retries import is_tool_answer, tool_answers
 

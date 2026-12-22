@@ -6,7 +6,9 @@ import re
 
 import pytest
 
+import django_spec_agents
 import django_spec_agents.spec_tools as spec_tools
+from django_spec_agents.spec_tools import spec_toolset
 
 DOCS = pathlib.Path(__file__).resolve().parents[2] / "docs" / "spec-tools"
 # The page for a project moving from the old packages teaches the same imports,
@@ -61,9 +63,6 @@ def test_a_name_another_package_owns_is_not_re_exported(name):
 
 def test_the_spec_source_alias_stays_at_its_module_path():
     """A subclass imports the alias from ``spec_toolset``, where it is defined."""
-    import django_spec_agents
-    from django_spec_agents.spec_tools import spec_toolset
-
     assert spec_toolset.SpecSource is not None
     for module in (django_spec_agents, spec_tools, spec_toolset):
         assert "SpecSource" not in module.__all__

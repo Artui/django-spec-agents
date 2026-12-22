@@ -3,6 +3,7 @@ from __future__ import annotations
 import json
 import os
 import pathlib
+import resource
 import sys
 from typing import Any
 
@@ -98,8 +99,6 @@ def test_memory_that_runs_out_beside_and_is_named_as_such() -> None:
 
 
 def test_the_host_keeps_its_own_limits() -> None:
-    import resource
-
     kinds = (resource.RLIMIT_AS, resource.RLIMIT_CPU, resource.RLIMIT_CORE)
     before = [resource.getrlimit(kind) for kind in kinds], sys.getrecursionlimit(), os.getpid()
 

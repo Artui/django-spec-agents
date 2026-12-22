@@ -78,7 +78,7 @@ def is_denial(error: BaseException) -> bool:
 def _denial_types() -> tuple[type[BaseException], ...]:
     """Django's refusal, and the kernel's two where `[specs]` or `[mcp]` installs it."""
     try:
-        from django_service_specs import NotPermitted, PrincipalUnavailable
+        from django_service_specs import NotPermitted, PrincipalUnavailable  # noqa: PLC0415 - the [specs] extra
     except ImportError:
         return (PermissionDenied,)
     return (PermissionDenied, NotPermitted, PrincipalUnavailable)

@@ -29,7 +29,7 @@ from django_spec_agents.agent.agent_factory import build_agent
 from django_spec_agents.agent.types.agent_config import AgentConfig
 from django_spec_agents.agent.types.agent_deps import AgentDeps
 from django_spec_agents.integrations.build_spec_capability import build_spec_capability
-from django_spec_agents.integrations.mcp import MCPToolset, _failure_message, _retry_message
+from django_spec_agents.integrations.mcp_toolset import MCPToolset, _failure_message, _retry_message
 from django_spec_agents.registry.tool_registry import ToolRegistry
 from django_spec_agents.spec_tools import AgentConventions
 from django_spec_agents.types.destructive_metadata_key import DESTRUCTIVE_METADATA_KEY

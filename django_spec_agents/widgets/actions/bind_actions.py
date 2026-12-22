@@ -18,9 +18,10 @@ from django_spec_agents.policy.audit.types.audit_logger import AuditLogger
 from django_spec_agents.policy.audit.utils import agent_chain, arguments_repr
 from django_spec_agents.widgets.actions.surface_actions import surface_actions
 from django_spec_agents.widgets.actions.types.action_binding import ActionBinding
-from django_spec_agents.widgets.actions.types.actions_draft import ActionsDraft, DraftedAction
+from django_spec_agents.widgets.actions.types.actions_draft import ActionsDraft
 from django_spec_agents.widgets.actions.types.bind_status import BindStatus
 from django_spec_agents.widgets.actions.types.bound_actions import BoundActions
+from django_spec_agents.widgets.actions.types.drafted_action import DraftedAction
 from django_spec_agents.widgets.actions.utils import (
     binding_fault,
     surface_components,

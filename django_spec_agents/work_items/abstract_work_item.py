@@ -46,12 +46,12 @@ class AbstractWorkItem(models.Model):
 
     class Meta:
         abstract = True
-        constraints = [
+        constraints = (
             models.UniqueConstraint(
                 fields=["agent", "requester_id", "dedupe_key"],
                 name="%(app_label)s_%(class)s_dedupe",
-            )
-        ]
+            ),
+        )
 
     @classmethod
     def named_agent_model(cls) -> type[AbstractNamedAgent] | None:
@@ -71,8 +71,9 @@ class AbstractWorkItem(models.Model):
         `named_agent_principals(model, principal_resolvers=...)` when a chain may hold another
         kind. Pass it to `act_as_stored_chain` as `principals=`. Needs the `[specs]` extra.
         """
-        # Imported here: the kernel is the optional `[specs]` extra.
-        from django_spec_agents.named_agents.named_agent_principals import named_agent_principals
+        from django_spec_agents.named_agents.named_agent_principals import (  # noqa: PLC0415 - the [specs] extra
+            named_agent_principals,
+        )
 
         model = cls.named_agent_model()
         assert model is not None

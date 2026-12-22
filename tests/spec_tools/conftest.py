@@ -63,19 +63,7 @@ def _assert_nothing_outlived(config: pytest.Config, nodeid: str) -> None:
 
 @pytest.fixture(scope="session", autouse=True)
 def _committed_row_baseline(request: pytest.FixtureRequest, django_db_setup: Any) -> Iterator[None]:
-    """Capture the pristine contents, and check the run's final test.
-
-    Depending on ``django_db_setup`` is what makes the baseline exist before the
-    first teardown asks for it, instead of being captured off whichever test ran
-    first -- which would fold that test's own leak into the baseline and exempt
-    it forever.
-
-    The same dependency is what lets this fixture check the *last* test of the
-    run. Session fixtures are finalized during that test's teardown, in reverse
-    order of setup, so this one runs while ``django_db_setup`` has yet to destroy
-    the database -- and by the time the teardown hook below is called there is no
-    database left to read. Nothing else in the run is positioned to ask.
-    """
+    """Baseline before the first test, last check before ``django_db_setup`` drops the database."""
     path = str(connections["default"].settings_dict["NAME"])
     request.config.stash[_DB_PATH] = path
     request.config.stash[_PRISTINE] = _committed_row_counts(path)

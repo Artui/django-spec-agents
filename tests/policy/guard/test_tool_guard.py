@@ -1,16 +1,22 @@
 from __future__ import annotations
 
 from collections.abc import Callable
+from types import SimpleNamespace
 from typing import Any
 
 import pytest
+from django.contrib.auth.models import AnonymousUser
+from django.test import RequestFactory
+from django_service_specs import SelectorKind, SelectorSpec, ServiceSpec, Unrestricted
 from pydantic_ai.tools import ToolDefinition
 
+from django_spec_agents.integrations.mcp import MCPToolset
 from django_spec_agents.policy.guard.tool_guard import ToolGuard
 from django_spec_agents.policy.guard.types.tool_guard_config import ToolGuardConfig
 from django_spec_agents.registry.build_input_schema import build_input_schema
 from django_spec_agents.registry.decorator import tool
 from django_spec_agents.registry.tool_registry import ToolRegistry
+from django_spec_agents.spec_tools import SpecToolset
 from django_spec_agents.types.destructive_metadata_key import DESTRUCTIVE_METADATA_KEY
 from django_spec_agents.types.self_gated_metadata_key import SELF_GATED_METADATA_KEY
 
@@ -230,13 +236,6 @@ class TestMcpAnnotationsAgreeWithTheBridge:
         self, sent: dict[str, Any], destructive: bool
     ) -> None:
         """The expected column is what the bridge stamps on the wire for the same annotations."""
-        from types import SimpleNamespace
-
-        from django.contrib.auth.models import AnonymousUser
-        from django.test import RequestFactory
-
-        from django_spec_agents.integrations.mcp import MCPToolset
-
         request = RequestFactory().post("/agent/")
         request.user = AnonymousUser()  # type: ignore[attr-defined]
         tool_listing = {"name": "t", "inputSchema": {"type": "object"}, "annotations": sent}
@@ -256,9 +255,6 @@ class TestMcpAnnotationsAgreeWithTheBridge:
 
 async def test_gates_the_same_service_spec_a_spec_toolset_exposes() -> None:
     """The reproduction, end to end: a mutating spec attached in process."""
-    from django_service_specs import SelectorKind, SelectorSpec, ServiceSpec, Unrestricted
-
-    from django_spec_agents.spec_tools import SpecToolset
 
     def create_order(user: Any) -> dict[str, Any]:
         """Create an order."""

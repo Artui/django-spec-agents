@@ -1,8 +1,10 @@
 from __future__ import annotations
 
 import pytest
+from pydantic_ai.exceptions import UsageLimitExceeded
 from pydantic_ai.messages import ModelMessage, ModelResponse, TextPart, ToolCallPart
 from pydantic_ai.models.function import AgentInfo, FunctionModel
+from pydantic_ai.usage import UsageLimits
 from pydantic_ai_harness.detect_loops import LoopDetectedError
 
 from django_spec_agents.agent.agent_factory import build_agent
@@ -104,9 +106,6 @@ def test_stream_checks_keep_the_harness_detector() -> None:
 
 
 async def test_without_loop_detection_the_agent_loops_until_its_limit() -> None:
-    from pydantic_ai.exceptions import UsageLimitExceeded
-    from pydantic_ai.usage import UsageLimits
-
     agent = _agent(None)
 
     with pytest.raises(UsageLimitExceeded):

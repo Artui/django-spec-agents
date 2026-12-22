@@ -9,6 +9,7 @@ import pytest
 from django.core.files.storage import default_storage
 from django.core.files.uploadedfile import SimpleUploadedFile, UploadedFile
 
+from django_spec_agents.contrib.store import default_attachment_store
 from django_spec_agents.contrib.store.default_attachment_store import DefaultAttachmentStore
 from django_spec_agents.contrib.store.models import StoredAttachment
 from django_spec_agents.persistence.identifier_too_long_error import IdentifierTooLongError
@@ -332,8 +333,6 @@ def test_rows_sharing_one_dead_path_cost_a_single_existence_check(
 
 def test_the_store_logs_under_its_module_path() -> None:
     # Nothing configures this one by name, so it follows the module path.
-    from django_spec_agents.contrib.store import default_attachment_store
-
     assert default_attachment_store.logger.name == (
         "django_spec_agents.contrib.store.default_attachment_store"
     )

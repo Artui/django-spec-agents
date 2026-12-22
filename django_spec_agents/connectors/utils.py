@@ -23,7 +23,7 @@ def mcp_server_toolset(
     connector: AbstractConnector, auth: ServerAuth, client: httpx2.AsyncClient
 ) -> AbstractToolset[Any]:
     """The connector's `MCPToolset` on `client`, which it borrows; late import: fastmcp's extra."""
-    from pydantic_ai.mcp import MCPToolset
+    from pydantic_ai.mcp import MCPToolset  # noqa: PLC0415 - the [connectors] extra
 
     return MCPToolset(
         connector.url,

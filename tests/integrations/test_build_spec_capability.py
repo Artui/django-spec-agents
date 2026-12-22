@@ -8,6 +8,7 @@ from django.contrib.auth.models import AnonymousUser
 from django.core.exceptions import ImproperlyConfigured
 from django_service_specs import ServiceSpec, SpecRegistry, Unrestricted
 
+import django_spec_agents.spec_tools
 from django_spec_agents.agent.types.agent_deps import AgentDeps
 from django_spec_agents.agent.types.attachment_inline_config import AttachmentInlineConfig
 from django_spec_agents.integrations.build_spec_capability import build_spec_capability
@@ -104,8 +105,6 @@ def test_accepts_a_spec_registry() -> None:
 
 def _capture_source(monkeypatch: pytest.MonkeyPatch) -> list[Any]:
     """Record what this builder actually hands to ``SpecCapability``."""
-    import django_spec_agents.spec_tools
-
     captured: list[Any] = []
 
     def _stub(source: Any, **kwargs: Any) -> Any:

@@ -11,7 +11,7 @@ from django_spec_agents.policy.spend.types.spend_limits_config import SpendLimit
 
 def build_spend_limits(config: SpendLimitsConfig) -> AbstractCapability[Any]:
     """The ``SpendLimits`` ``config`` describes; needs ``[harness]``."""
-    from pydantic_ai_harness.spend_limits import SpendLimits
+    from pydantic_ai_harness.spend_limits import SpendLimits  # noqa: PLC0415 - the [harness] extra
 
     return SpendLimits(
         budgets=[_budget(budget) for budget in config.budgets],
@@ -21,7 +21,7 @@ def build_spend_limits(config: SpendLimitsConfig) -> AbstractCapability[Any]:
 
 
 def _budget(budget: SpendBudget) -> Any:
-    from pydantic_ai_harness.spend_limits import Budget
+    from pydantic_ai_harness.spend_limits import Budget  # noqa: PLC0415 - the [harness] extra
 
     return Budget(
         name=budget.name,

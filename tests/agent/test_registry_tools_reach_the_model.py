@@ -9,6 +9,7 @@ from pydantic_ai.models.function import AgentInfo, FunctionModel
 from pydantic_ai.tools import ToolDefinition
 
 from django_spec_agents.agent.agent_factory import build_agent
+from django_spec_agents.agent.build_tool_catalog import build_tool_catalog
 from django_spec_agents.agent.types.agent_config import AgentConfig
 from django_spec_agents.agent.types.agent_deps import AgentDeps
 from django_spec_agents.policy.audit.types.audit_event import AuditEvent
@@ -87,13 +88,11 @@ async def test_the_model_is_offered_the_registered_name() -> None:
 async def test_the_model_is_offered_an_overriding_description() -> None:
     registry = ToolRegistry()
 
-    @tool(registry, description="What the model should read.")
     def documented(x: int) -> int:
-        """The docstring.
-
-        A second paragraph pydantic-ai would otherwise include.
-        """
         return x
+
+    documented.__doc__ = "The docstring.\n\nA second paragraph pydantic-ai would otherwise include."
+    tool(registry, description="What the model should read.")(documented)
 
     offered = await _offered(registry)
 
@@ -104,13 +103,11 @@ async def test_an_override_equal_to_the_first_paragraph_is_not_told_apart_from_n
     # Equal to the docstring's first paragraph, a description derives no override.
     registry = ToolRegistry()
 
-    @tool(registry, description="First.")
     def twin(x: int) -> int:
-        """First.
-
-        Second.
-        """
         return x
+
+    twin.__doc__ = "First.\n\nSecond."
+    tool(registry, description="First.")(twin)
 
     assert (await _offered(registry))["twin"].description == "First.\n\nSecond."
 
@@ -119,18 +116,14 @@ async def test_a_tool_with_no_override_is_offered_what_pydantic_ai_derives() -> 
     # Registering must not change what the model sees.
     registry = ToolRegistry()
 
-    @tool(registry)
     def documented(x: int, y: str = "q") -> int:
-        """Do a thing.
-
-        Continues here with more detail.
-        Second line.
-
-        Args:
-            x: the x.
-            y: the y.
-        """
         return x
+
+    documented.__doc__ = (
+        "Do a thing.\n\nContinues here with more detail.\nSecond line.\n\n"
+        "Args:\n    x: the x.\n    y: the y."
+    )
+    tool(registry)(documented)
 
     @tool(registry)
     def bare(x: int) -> int:
@@ -185,8 +178,6 @@ async def test_the_audit_record_carries_the_registered_name() -> None:
 
 
 async def test_the_tool_catalog_and_the_model_agree_on_the_name() -> None:
-    from django_spec_agents.agent.build_tool_catalog import build_tool_catalog
-
     registry = ToolRegistry()
 
     @tool(registry, name="renamed")

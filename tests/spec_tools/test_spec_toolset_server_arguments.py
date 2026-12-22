@@ -27,7 +27,7 @@ from django_service_specs import (
 from pydantic_ai import Agent, RunContext
 
 from django_spec_agents import AgentDeps
-from django_spec_agents.spec_tools import SpecCapability, SpecToolset
+from django_spec_agents.spec_tools import SpecCapability, SpecToolset, spec_toolset
 from django_spec_agents.testing import tool_calling_model
 from tests.spec_tools.kernel_specs import RowPresenter, allow
 from tests.spec_tools.test_spec_toolset import (
@@ -686,8 +686,6 @@ async def test_a_bound_validator_field_and_a_call_seed_of_the_same_name_both_rea
 @pytest.mark.django_db(transaction=True)
 async def test_the_binding_check_runs_only_for_a_bound_tool_with_a_call_seed(monkeypatch):
     """Holds each conjunct of the guard in ``SpecToolset._call_spec``."""
-    from django_spec_agents.spec_tools import spec_toolset
-
     user = await User.objects.acreate(username="u")
     unbound_seeded = _SeedsTenant({"t": _tenant_selector()})
     bound_unseeded = SpecToolset(
