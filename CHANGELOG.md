@@ -7,6 +7,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Changed
+
+- **Some modules are now named for what they export.** Every old path still imports, but a test
+  that patches a name a module looks up patches the new module: `agent.build_agent` (was
+  `agent.agent_factory`), `agent.build_attachment_toolset` (`agent.attachment_toolset`),
+  `integrations.mcp_toolset` (`integrations.mcp`), `registry.tool` (`registry.decorator`) and
+  `check_configured_models` (`checks`). The models of `contrib.store` and `contrib.agent_users`
+  are one per file under `models/`, imported from `models` as before. No migration is needed.
+
 ### Fixed
 
 - **`build_tool_catalog` no longer asks every spec for its output on every call.** The `result`

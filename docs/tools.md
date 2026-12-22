@@ -233,6 +233,9 @@ is one row. A
 registry tool, and a spec with no field to describe, has no `result` key. The schemas
 the model and an MCP client read are unchanged: `result` is for a display only.
 
+`result` is worked out once per process, so a serializer whose `get_fields` depends on
+settings, the database or the language keeps its first result until restart.
+
 ### What the catalog does not cover
 
 **Only the sources above.** A tool reaching the agent through a transport's
