@@ -70,7 +70,8 @@ Style, layering, comment length and the like are checks, in `pyproject.toml` and
 - `Any` only where Django's or pydantic-ai's own type is `Any`.
 - Every parameter and return of a registered tool is typed: its schema is derived from them.
 - No mutable state at module level (a registry, a "warned once" flag). A memo of
-  what cannot change is fine, as `agent/build_tool_catalog.py` keeps one while a spec lives.
+  what is display only or packaged is fine, as `agent/build_tool_catalog.py` keeps while a spec
+  lives; its docstring says what goes stale.
 - A helper shared by a few modules of one package goes in its `utils.py`.
 - `TypeVar` and `Generic`, not PEP 695 syntax: Python 3.11 is supported.
 
