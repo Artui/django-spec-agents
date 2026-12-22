@@ -357,6 +357,8 @@
       
         
       
+        
+      
     
     
     
@@ -717,6 +719,34 @@
   
   
     <li class="md-nav__item">
+      <a href="../../impersonation/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Impersonated runs
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
       <a href="../../work-items/" class="md-nav__link">
         
   
@@ -845,7 +875,7 @@
       
         
         
-        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_3_15" checked>
+        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_3_16" checked>
         
           
           <div class="md-nav__link md-nav__container">
@@ -867,14 +897,14 @@
             </a>
             
               
-              <label class="md-nav__link " for="__nav_3_15" id="__nav_3_15_label" tabindex="0">
+              <label class="md-nav__link " for="__nav_3_16" id="__nav_3_16_label" tabindex="0">
                 <span class="md-nav__icon md-icon"></span>
               </label>
             
           </div>
         
-        <nav class="md-nav" data-md-level="2" aria-labelledby="__nav_3_15_label" aria-expanded="true">
-          <label class="md-nav__title" for="__nav_3_15">
+        <nav class="md-nav" data-md-level="2" aria-labelledby="__nav_3_16_label" aria-expanded="true">
+          <label class="md-nav__title" for="__nav_3_16">
             <span class="md-nav__icon md-icon"></span>
             
   
@@ -4967,10 +4997,11 @@ credential once with <code>connector_credential</code>: what <code>store</code> 
 <code>ctx.deps.user</code>, or for <code>None</code> on a <code>shared_credential</code> connector, a token pair refreshed
 and saved back first, so every run opens its own session. A run as a named agent asks for
 whom the connector's <code>credential_holder()</code> names, and leaves out one that connects as the
-requester when no one asked. With none, a per-member
-connector makes no connection and leaves the run as <code>"not_connected"</code>; a shared one
-connects with none, as a public server needs. Each run connects on a client of its own,
-whose transport refuses an address the model's <code>url_policy</code> refuses at connect time,
+requester when no one asked. A run logged in as somebody else, whose deps' <code>principal</code> is
+the kernel's <code>Impersonating</code>, leaves out every connector and asks <code>store</code> nothing. With
+none, a per-member connector makes no connection and leaves the run as <code>"not_connected"</code>; a
+shared one connects with none, as a public server needs. Each run connects on a client of its
+own, whose transport refuses an address the model's <code>url_policy</code> refuses at connect time,
 closed when the run's toolset exits, a failed connect or a cancelled run included.
 Server instructions are left out.</p>
 <p>A server tool is offered as <code>&lt;prefix&gt;__&lt;name&gt;</code> only when the connector allows it, its
@@ -5049,7 +5080,8 @@ approval on every call, unless its name is in the connector's always-allowed too
 <p>It is <a class="autorefs autorefs-internal" title="connector_credential" href="#django_spec_agents.connectors.connector_credential"><code>connector_credential</code></a> for
 the run's user, and for the named agent it acts as, so a token pair is refreshed and saved
 back before the run connects, and <code>MCPToolset</code> only ever receives a bearer string, an
-<code>httpx2.Auth</code> or <code>None</code>.</p>
+<code>httpx2.Auth</code> or <code>None</code>. A run logged in as somebody else raises
+<code>ConnectorNotConnectedError</code>, and the store is not asked.</p>
 
 
     </div>
@@ -6197,7 +6229,7 @@ transport of that name's own, so a name that rebinds after the check cannot move
 
 
 
-        <p>The member has not connected a connector that needs their own credential.</p>
+        <p>A connector has no credential to connect with: not connected yet, or <code>reason</code>.</p>
 
 
 

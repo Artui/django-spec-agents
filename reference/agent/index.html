@@ -357,6 +357,8 @@
       
         
       
+        
+      
     
     
     
@@ -717,6 +719,34 @@
   
   
     <li class="md-nav__item">
+      <a href="../../impersonation/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Impersonated runs
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
       <a href="../../work-items/" class="md-nav__link">
         
   
@@ -845,7 +875,7 @@
       
         
         
-        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_3_15" checked>
+        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_3_16" checked>
         
           
           <div class="md-nav__link md-nav__container">
@@ -867,14 +897,14 @@
             </a>
             
               
-              <label class="md-nav__link " for="__nav_3_15" id="__nav_3_15_label" tabindex="0">
+              <label class="md-nav__link " for="__nav_3_16" id="__nav_3_16_label" tabindex="0">
                 <span class="md-nav__icon md-icon"></span>
               </label>
             
           </div>
         
-        <nav class="md-nav" data-md-level="2" aria-labelledby="__nav_3_15_label" aria-expanded="true">
-          <label class="md-nav__title" for="__nav_3_15">
+        <nav class="md-nav" data-md-level="2" aria-labelledby="__nav_3_16_label" aria-expanded="true">
+          <label class="md-nav__title" for="__nav_3_16">
             <span class="md-nav__icon md-icon"></span>
             
   
@@ -3252,6 +3282,10 @@ stays the person, so threads, spend and the UI keep their meaning.
 <code>act_as_named_agent</code> sets it together with <code>chain</code>. Set <code>user</code> before
 that call, never with <code>replace</code> after it: <code>principal</code> keeps the first
 person.</p>
+<p>A run logged in as somebody else carries the kernel's <code>Impersonating</code>: spec
+tools answer as its <code>subject</code>, and <code>user</code> stays its <code>actor</code>, so the thread,
+memory and spend are the actor's. Any other <code>user</code> beside one, or a <code>chain</code>,
+raises <code>ValueError</code>.</p>
 
     </div>
 

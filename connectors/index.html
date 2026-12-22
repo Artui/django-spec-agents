@@ -357,6 +357,8 @@
       
         
       
+        
+      
     
     
     
@@ -941,6 +943,34 @@
   
   
     <li class="md-nav__item">
+      <a href="../impersonation/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Impersonated runs
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
       <a href="../work-items/" class="md-nav__link">
         
   
@@ -1069,7 +1099,7 @@
         
           
         
-        <input class="md-nav__toggle md-toggle md-toggle--indeterminate" type="checkbox" id="__nav_3_15" >
+        <input class="md-nav__toggle md-toggle md-toggle--indeterminate" type="checkbox" id="__nav_3_16" >
         
           
           <div class="md-nav__link md-nav__container">
@@ -1091,14 +1121,14 @@
             </a>
             
               
-              <label class="md-nav__link " for="__nav_3_15" id="__nav_3_15_label" tabindex="0">
+              <label class="md-nav__link " for="__nav_3_16" id="__nav_3_16_label" tabindex="0">
                 <span class="md-nav__icon md-icon"></span>
               </label>
             
           </div>
         
-        <nav class="md-nav" data-md-level="2" aria-labelledby="__nav_3_15_label" aria-expanded="false">
-          <label class="md-nav__title" for="__nav_3_15">
+        <nav class="md-nav" data-md-level="2" aria-labelledby="__nav_3_16_label" aria-expanded="false">
+          <label class="md-nav__title" for="__nav_3_16">
             <span class="md-nav__icon md-icon"></span>
             
   
@@ -2251,6 +2281,7 @@ together, for example <code>f"{holder._meta.label}:{holder.pk}"</code>, where <c
 store is given. An agent's principal and a user can have the same pk, so a bare pk hands one
 holder another's credential, and a refresh overwrites it. A <a href="#views">view</a> is always the
 viewer's own: it never uses a credential an agent holds.</p>
+<p>An <a href="../impersonation/">impersonated run</a> uses no connector, whoever holds the credential.</p>
 <h2 id="removing-a-connector">Removing a connector<a class="headerlink" href="#removing-a-connector" title="Permanent link">&para;</a></h2>
 <p><code>delete_connector(connector, store)</code> is how a connector leaves: it calls
 <code>store.revoke_all(connector)</code>, which forgets every credential for it, the caller's, every
@@ -2320,6 +2351,11 @@ toolset says which in <code>left</code>, final once its tools are listed:</p>
 <td><code>"not_connected"</code></td>
 <td>one that connects as the requester, in a named agent's run no one asked for (the store is not asked)</td>
 <td>it connects as the person who asks, and no one asked for this run</td>
+</tr>
+<tr>
+<td><code>"not_connected"</code></td>
+<td>any connector, in an <a href="../impersonation/">impersonated run</a> (the store is not asked, and no request is sent)</td>
+<td>nobody's connector is used in a run logged in as somebody else</td>
 </tr>
 <tr>
 <td><code>"not_connected"</code></td>

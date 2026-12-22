@@ -357,6 +357,8 @@
       
         
       
+        
+      
     
     
     
@@ -717,6 +719,34 @@
   
   
     <li class="md-nav__item">
+      <a href="../../impersonation/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Impersonated runs
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
       <a href="../../work-items/" class="md-nav__link">
         
   
@@ -845,7 +875,7 @@
       
         
         
-        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_3_15" checked>
+        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_3_16" checked>
         
           
           <div class="md-nav__link md-nav__container">
@@ -867,14 +897,14 @@
             </a>
             
               
-              <label class="md-nav__link " for="__nav_3_15" id="__nav_3_15_label" tabindex="0">
+              <label class="md-nav__link " for="__nav_3_16" id="__nav_3_16_label" tabindex="0">
                 <span class="md-nav__icon md-icon"></span>
               </label>
             
           </div>
         
-        <nav class="md-nav" data-md-level="2" aria-labelledby="__nav_3_15_label" aria-expanded="true">
-          <label class="md-nav__title" for="__nav_3_15">
+        <nav class="md-nav" data-md-level="2" aria-labelledby="__nav_3_16_label" aria-expanded="true">
+          <label class="md-nav__title" for="__nav_3_16">
             <span class="md-nav__icon md-icon"></span>
             
   
@@ -3756,7 +3786,7 @@ approval or that a person approved.</p>
 
         <p>Everyone a named agent's call acts for, as <code>(kind, identifier)</code> pairs from the
 run's <code>deps.chain</code>: the acting agent first, then whom it works for. <code>None</code> for a
-run with no named agent, where the user is the only one.</p>
+run with no named agent, an impersonated one included.</p>
 
     </div>
 
@@ -5205,10 +5235,12 @@ denials exempt, and it is how a project whose own stack raises another
 refusal class keeps that one exempt too.</p>
 <p><strong>A denial about the caller is answered, not raised.</strong> A
 <code>PermissionCheckDenied</code> with stage <code>caller</code> or <code>scope</code> raised by a
-<code>SpecToolset</code> tool's own spec, and its <code>PrincipalUnavailable</code> for the
-run's own deactivated user, reach the model as a failed result carrying the
-refusal's message, unless a tuple passed here names that class itself (or a
-subclass the error is); naming <code>NotPermitted</code>, the base, is not enough.
+<code>SpecToolset</code> tool's own spec, its <code>PrincipalUnavailable</code> for the
+run's own deactivated user, and its <code>NotPermitted</code> for a refused
+impersonation reach the model as a failed result carrying the refusal's
+message, unless a tuple passed here names that class itself (or a subclass
+the error is). Naming <code>NotPermitted</code> covers the last alone, not the
+classes under it.
 The same denial raised by any other tool, which may have read a row first,
 is not answered.</p>
 <p><strong>A spent tool retry budget.</strong> Add <code>UnexpectedModelBehavior</code> (from
@@ -5315,8 +5347,8 @@ bounded by the model taking the failed result's "do not retry" (with
 instead, and ends it for a sub-agent's exhausted budget a tool propagates too.</p>
 <p><strong>A refusal about a row ends the run; a refusal about the caller does not.</strong>
 A denial the kernel's <code>PermissionCheckDenied</code> marks as stage <code>caller</code> or
-<code>scope</code>, and a <code>PrincipalUnavailable</code>, reaches the model as a failed
-result carrying the refusal's own message, whatever <code>include_detail</code> says,
+<code>scope</code>, a <code>PrincipalUnavailable</code>, and a refused impersonation reach the model
+as a failed result carrying the refusal's own message, whatever <code>include_detail</code> says,
 and is logged at warning with no traceback, unless <code>reraise</code> names its own
 class. Every other refusal ends the run as it would without the policy — see
 <code>ToolFailureConfig.reraise</code>, which is also how a project exempts more, or

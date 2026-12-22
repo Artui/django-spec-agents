@@ -357,6 +357,8 @@
       
         
       
+        
+      
     
     
     
@@ -717,6 +719,34 @@
   
   
     <li class="md-nav__item">
+      <a href="../impersonation/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Impersonated runs
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
       <a href="../work-items/" class="md-nav__link">
         
   
@@ -1042,7 +1072,7 @@
         
           
         
-        <input class="md-nav__toggle md-toggle md-toggle--indeterminate" type="checkbox" id="__nav_3_15" >
+        <input class="md-nav__toggle md-toggle md-toggle--indeterminate" type="checkbox" id="__nav_3_16" >
         
           
           <div class="md-nav__link md-nav__container">
@@ -1064,14 +1094,14 @@
             </a>
             
               
-              <label class="md-nav__link " for="__nav_3_15" id="__nav_3_15_label" tabindex="0">
+              <label class="md-nav__link " for="__nav_3_16" id="__nav_3_16_label" tabindex="0">
                 <span class="md-nav__icon md-icon"></span>
               </label>
             
           </div>
         
-        <nav class="md-nav" data-md-level="2" aria-labelledby="__nav_3_15_label" aria-expanded="false">
-          <label class="md-nav__title" for="__nav_3_15">
+        <nav class="md-nav" data-md-level="2" aria-labelledby="__nav_3_16_label" aria-expanded="false">
+          <label class="md-nav__title" for="__nav_3_16">
             <span class="md-nav__icon md-icon"></span>
             
   
@@ -1967,7 +1997,7 @@ tool-guard capabilities use.</p>
 <p><code>build_spec_capability(specs, exclude_names=…)</code> returns a <code>SpecCapability</code> over
 the specs. It takes no request: who acts is read at run time from
 <code>ctx.deps.principal</code> where the run has one, as a <a href="../named-agents/">named agent's</a>
-does, and <code>ctx.deps.user</code> otherwise, so an agent built once serves every caller. Each call runs
+and an <a href="../impersonation/">impersonated</a> one do, and <code>ctx.deps.user</code> otherwise, so an agent built once serves every caller. Each call runs
 through the kernel's transport-neutral dispatch and enforces the spec's own
 <code>permissions</code>.</p>
 <p>Every spec passed here must declare <code>permissions</code>. A spec with <code>permissions=None</code>
@@ -2043,7 +2073,7 @@ kernel; it brings no Django REST Framework, and the bridge imports none.</p>
 django-spec-mcp needs a ready app registry to import.</p>
 <p>The bridge calls as <code>request.user</code>, and django-spec-mcp cannot call as a
 <code>ctx.deps.principal</code>, which has no primary key when it is a
-<a href="../named-agents/">named agent's</a> chain. A run with a <code>principal</code> is therefore
+<a href="../named-agents/">named agent's</a> chain or an <a href="../impersonation/">impersonation</a>. A run with a <code>principal</code> is therefore
 offered no tool, and a call raises <code>PermissionDenied</code>: serve those specs with
 <a href="#specs-specs-as-tools"><code>SpecToolset</code></a>. The MCP App calls below are the
 viewer's own and are unchanged.</p>

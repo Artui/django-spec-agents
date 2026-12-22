@@ -357,6 +357,8 @@
       
         
       
+        
+      
     
     
     
@@ -717,6 +719,34 @@
   
   
     <li class="md-nav__item">
+      <a href="../../impersonation/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Impersonated runs
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
       <a href="../../work-items/" class="md-nav__link">
         
   
@@ -845,7 +875,7 @@
       
         
         
-        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_3_15" checked>
+        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_3_16" checked>
         
           
           <div class="md-nav__link md-nav__container">
@@ -867,14 +897,14 @@
             </a>
             
               
-              <label class="md-nav__link " for="__nav_3_15" id="__nav_3_15_label" tabindex="0">
+              <label class="md-nav__link " for="__nav_3_16" id="__nav_3_16_label" tabindex="0">
                 <span class="md-nav__icon md-icon"></span>
               </label>
             
           </div>
         
-        <nav class="md-nav" data-md-level="2" aria-labelledby="__nav_3_15_label" aria-expanded="true">
-          <label class="md-nav__title" for="__nav_3_15">
+        <nav class="md-nav" data-md-level="2" aria-labelledby="__nav_3_16_label" aria-expanded="true">
+          <label class="md-nav__title" for="__nav_3_16">
             <span class="md-nav__icon md-icon"></span>
             
   
@@ -2778,10 +2808,11 @@ that does not is refused by the
 
 
         <p>One tool, <code>delegate_to</code>: hand a task to a named agent the person mentioned.</p>
-<p>It is offered only in a run whose <code>ctx.deps.mentioned_agents</code> names someone, and refuses any
-other handle. The work becomes an item of <code>work_items</code> with the agent in front of the run's
-chain, runs in a thread of its own and reports back to this one. In a child session it keeps
-the child's bounds: the tools its parent gated stay gated, and its tools are the only ones.
+<p>It is offered only in a run whose <code>ctx.deps.mentioned_agents</code> names someone, never in one
+logged in as somebody else, and refuses any other handle. The work becomes an item of
+<code>work_items</code> with the agent in front of the run's chain, runs in a thread of its own and
+reports back to this one. In a child session it keeps the child's bounds: the tools its parent
+gated stay gated, and its tools are the only ones.
 <code>agent_id</code> is this mount's, the scope of its threads. The tool answers with a
 <a class="autorefs autorefs-internal" title="ChildSessionReceipt
 

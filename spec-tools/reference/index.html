@@ -353,6 +353,8 @@
       
         
       
+        
+      
     
     
     
@@ -715,6 +717,34 @@
   
   
     <li class="md-nav__item">
+      <a href="../../impersonation/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Impersonated runs
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
       <a href="../../work-items/" class="md-nav__link">
         
   
@@ -843,7 +873,7 @@
         
           
         
-        <input class="md-nav__toggle md-toggle md-toggle--indeterminate" type="checkbox" id="__nav_3_15" >
+        <input class="md-nav__toggle md-toggle md-toggle--indeterminate" type="checkbox" id="__nav_3_16" >
         
           
           <div class="md-nav__link md-nav__container">
@@ -865,14 +895,14 @@
             </a>
             
               
-              <label class="md-nav__link " for="__nav_3_15" id="__nav_3_15_label" tabindex="0">
+              <label class="md-nav__link " for="__nav_3_16" id="__nav_3_16_label" tabindex="0">
                 <span class="md-nav__icon md-icon"></span>
               </label>
             
           </div>
         
-        <nav class="md-nav" data-md-level="2" aria-labelledby="__nav_3_15_label" aria-expanded="false">
-          <label class="md-nav__title" for="__nav_3_15">
+        <nav class="md-nav" data-md-level="2" aria-labelledby="__nav_3_16_label" aria-expanded="false">
+          <label class="md-nav__title" for="__nav_3_16">
             <span class="md-nav__icon md-icon"></span>
             
   
@@ -2752,7 +2782,11 @@ does, else <code>ctx.deps.user</code> (the
   " href="../../reference/agent/#django_spec_agents.AgentDeps"><code>AgentDeps</code></a> shape). A hook of your
 own has to read <code>principal</code> too: where <code>principal</code> is an
 <code>ActingFor</code>, an answer that is not one raises
-<code>ImproperlyConfigured</code>. A run with a <code>principal</code> has
+<code>ImproperlyConfigured</code>, and so does any answer but <code>principal</code>
+itself where either is an <code>Impersonating</code>. That one runs the call as
+its <code>subject</code>, whom <code>request.user</code> answers with too, once the
+project's policy and the spec's <code>allow_impersonation</code> admit it.
+Any other run with a <code>principal</code> has
 <code>request.user</code>, and <code>view.request.user</code>, answer with it, so a
 check or a selector reading either sees the whole <code>ActingFor</code> and
 never takes one link for all of them.</p>
