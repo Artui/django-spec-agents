@@ -178,6 +178,21 @@ async def test_a_lone_principal_is_dispatched_in_the_users_place(ana: Any, spons
     assert seen == [sponsor, sponsor]
 
 
+async def test_a_hosts_own_get_user_that_answers_with_a_chain_covers_the_request_too(
+    bot: Bot, ana: Any
+) -> None:
+    ana.may_refund = True
+    request = RequestFactory().get("/")
+    request.user = ana
+    spec = ServiceSpec(service=_refund, permissions=[_RequestUserMayRefund()], atomic=False)
+    toolset = SpecToolset({"refund": spec}, get_user=lambda ctx: ActingFor((bot, ctx.deps.user)))
+
+    with pytest.raises(PermissionCheckDenied):
+        await _call(toolset, AgentDeps(user=ana, call_context={"request": request}))
+
+    assert SEEN == []
+
+
 async def test_a_condition_is_asked_of_the_whole_chain(triage: TeamAgent, ana: Any) -> None:
     asked: list[Any] = []
 
