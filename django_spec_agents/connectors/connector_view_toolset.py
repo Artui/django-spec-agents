@@ -8,6 +8,7 @@ from django_spec_agents.connectors.connector_credential import connector_credent
 from django_spec_agents.connectors.connector_not_connected_error import ConnectorNotConnectedError
 from django_spec_agents.connectors.connector_prefix import connector_prefix
 from django_spec_agents.connectors.connector_toolset import ConnectorToolset
+from django_spec_agents.connectors.types.credential_holder import CredentialHolder
 from django_spec_agents.connectors.types.credential_store import CredentialStore
 from django_spec_agents.connectors.utils import ClientOwningToolset, server_toolset_and_client
 
@@ -22,12 +23,13 @@ async def connector_view_toolset(
     that the connector is one `policy.visible` lists and is enabled. The toolset owns its
     connection's client and closes it when its outermost `async with` exits, so it serves
     one view load: enter it, read, and build a new one for the next load; entering it again
-    raises `ConnectorViewRefusedError`. A connector without `shared_credential` whose store
+    raises `ConnectorViewRefusedError`. A connector that is not shared whose store
     holds nothing for `user` raises `ConnectorNotConnectedError` before connecting; a shared
-    one connects with `None`, as a public server needs no credential.
+    one connects with `None`, as a public server needs no credential. It is
+    always `user`'s own view: a credential a named agent holds is never used for one.
     """
     credential = await connector_credential(connector, store, user)
-    if credential is None and not connector.shared_credential:
+    if credential is None and connector.credential_holder() is not CredentialHolder.SHARED:
         raise ConnectorNotConnectedError(connector)
     server, client = server_toolset_and_client(connector, credential)
     return ClientOwningToolset(

@@ -16,6 +16,8 @@ from asgiref.sync import async_to_sync, iscoroutinefunction, sync_to_async
 from django.db.models import Model
 from django.http import HttpRequest, JsonResponse
 
+from django_spec_agents.types.agent_principal_kind import AGENT_PRINCIPAL_KIND
+
 # The ``get_user`` hook: sync or async, returning the acting user. Sync hooks may
 # use the ORM freely — the async callers below run them off the event loop.
 GetUser = Callable[[HttpRequest], Any] | Callable[[HttpRequest], Awaitable[Any]]
@@ -102,6 +104,17 @@ def auth_error_response(status: int) -> JsonResponse:
     """The JSON deny response for an ``authorize`` / ``aauthorize`` status."""
     message = "authentication required" if status == 401 else "forbidden"
     return JsonResponse({"error": message}, status=status)
+
+
+def acting_agent(deps: Any) -> tuple[str, Any] | None:
+    """The handle and principal of the named agent a run acts as, or ``None`` when none does."""
+    chain = getattr(deps, "chain", ())
+    if not chain and getattr(getattr(deps, "principal", None), "chain", None):
+        raise ValueError("These deps carry a principal that has links with no chain.")
+    if not chain or chain[0][0] != AGENT_PRINCIPAL_KIND:
+        return None
+    principal = deps.principal
+    return chain[0][1], principal.chain[0] if len(chain) > 1 else principal
 
 
 def call_on_write(on_write: OnWrite | None, row: Model) -> None:

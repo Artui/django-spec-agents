@@ -24,7 +24,7 @@ from pydantic_ai.toolsets import (
 
 from django_spec_agents.policy.audit.types.audit_event import AuditEvent
 from django_spec_agents.policy.audit.types.audit_logger import AuditLogger
-from django_spec_agents.policy.audit.utils import arguments_repr
+from django_spec_agents.policy.audit.utils import agent_chain, arguments_repr
 from django_spec_agents.policy.guard.tool_guard import ToolGuard
 from django_spec_agents.policy.guard.types.tool_guard_config import ToolGuardConfig
 from django_spec_agents.registry.tool_registry import ToolRegistry
@@ -324,6 +324,7 @@ def _audit_event(
         connector_id=connector.get("id"),
         connector_host=connector.get("host"),
         started_by=_STARTED_BY,
+        chain=agent_chain(deps),
     )
 
 

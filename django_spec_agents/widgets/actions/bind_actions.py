@@ -15,7 +15,7 @@ from pydantic_ai.usage import RunUsage, UsageLimits
 
 from django_spec_agents.policy.audit.types.audit_event import AuditEvent
 from django_spec_agents.policy.audit.types.audit_logger import AuditLogger
-from django_spec_agents.policy.audit.utils import arguments_repr
+from django_spec_agents.policy.audit.utils import agent_chain, arguments_repr
 from django_spec_agents.widgets.actions.surface_actions import surface_actions
 from django_spec_agents.widgets.actions.types.action_binding import ActionBinding
 from django_spec_agents.widgets.actions.types.actions_draft import ActionsDraft, DraftedAction
@@ -126,6 +126,7 @@ async def bind_actions(
             organization_id=organization_id,
             ip_address=getattr(deps, "ip_address", None),
             started_by=_STARTED_BY,
+            chain=agent_chain(deps),
         )
         _record(audit_logger, event)
     return bound

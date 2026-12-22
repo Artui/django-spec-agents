@@ -11,6 +11,7 @@ from asgiref.sync import sync_to_async
 
 from django_spec_agents.connectors import (
     ConnectorUrlRefusedError,
+    CredentialHolder,
     TokenPair,
     connector_credential,
 )
@@ -196,6 +197,19 @@ async def test_a_failed_refresh_takes_a_plain_credential_another_run_saved(
     connector = await sync_to_async(_connector)()
     store = _Store(_pair(-60), "pasted")
     assert await connector_credential(connector, store, member) == "pasted"
+
+
+@pytest.mark.django_db(transaction=True)
+async def test_a_failed_refresh_for_an_agent_asks_again_for_the_agents_credential(
+    endpoint: _TokenEndpoint, member: Any, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr(TenantConnector, "credential_holder", lambda self: CredentialHolder.AGENT)
+    endpoint.status = 400
+    connector = await sync_to_async(_connector)()
+    store = _Store(_pair(-60), "pasted")
+    bot = object()
+    assert await connector_credential(connector, store, member, agent=bot) == "pasted"
+    assert store.asked == [bot, bot]
 
 
 @pytest.mark.parametrize("current", ["same", None], ids=["unchanged", "signed-out"])

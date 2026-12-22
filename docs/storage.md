@@ -1062,6 +1062,9 @@ its namespace in the clone, so one agent built once serves every caller. The
 transport sets `AgentDeps.user` from the authenticated request, so it is
 server-resolved and not something a client can choose.
 
+If the agent may run as a [named agent](named-agents.md#its-memory), resolve with
+`memory_namespace_for_run(ctx.deps)` instead: the resolver above would give it the person's memory.
+
 ### Two scoping modes, and which one you get
 
 | Constructed as | Owner is | Use when |
@@ -1126,7 +1129,7 @@ namespace.
 | | Why |
 | --- | --- |
 | **Owner-partitioned rows** | The harness's stores are single-tenant; the scope lives only in the path, and the path comes from a resolver the host wrote. |
-| **Fence-tag neutralisation on write** | Injected memory is wrapped in `<memory>` markers, and upstream says plainly this "is not a hard prompt-injection boundary". Below pydantic-ai-harness 0.60, which escapes the tag itself, a stored note containing the closing tag ends the block early, and everything after it reads as the user's own turn — durably, on every later run. Every write here escapes the angle brackets of both tags. |
+| **Fence-tag neutralisation on write** | Injected memory is wrapped in [a tag the harness version decides](#the-wrapper-and-its-tags), and upstream says plainly this "is not a hard prompt-injection boundary". A stored note containing the closing tag would end the block early, and everything after it could read as the user's own turn — durably, on every later run. Every write here escapes the angle brackets of the opening and closing tags of every wrapper. |
 | **Per-owner ceilings** | `max_memory_size` bounds one file and the injection budget bounds what is *read*; nothing upstream caps how many files a namespace accumulates or how large they grow in total. `max_files` and `max_total_chars` do. |
 | **Anonymous degradation** | The capability's hooks fire mid-run, so refusing by raising would abort it. Writes no-op and reads return empty unless the store is built with `allow_anonymous=True`. |
 | **`purge(owner_id)`** | Erasure, which the protocol cannot express. |
@@ -1138,11 +1141,34 @@ replacement working, because the model edits against the same escaped text it wa
 shown. It rewrites only the literal tag forms, never the word `memory`, which
 belongs in ordinary notes.
 
+### The wrapper and its tags
+
+| pydantic-ai-harness | Injected memory is wrapped in | A wrapper tag in stored text, without this store |
+| --- | --- | --- |
+| 0.69 | `<memory>` | escaped by the harness when it injects the memory |
+| 0.70 to 0.82 | `<memory>` | sent as written, with a note telling the model it is not the application's |
+| 0.83 and later | `<pyai:data kind="memory.snapshot">` | the same, for `<pyai:data>` |
+
+The store escapes both, whichever version is installed, so an upgrade of the harness finds
+the notes already safe: `<memory>` and `</memory>`, and `<pyai:data>` and `</pyai:data>` with
+any attributes, in any case and spacing.
+
+**A `pyai:data` tag stored before django-spec-agents 0.55.0 stays as it was written until the
+file's next write.** Reading does not change it, and no migration does. Any write escapes the
+whole file, an append included. Until then the model is sent the tag as stored: up to harness
+0.82 it is not the wrapper, so it ends nothing, and 0.83 adds its note. To find such files:
+
+```python
+from django_spec_agents.contrib.store.models import StoredMemory
+
+StoredMemory.objects.filter(content__iregex=r"<\s*/?\s*pyai:data")
+```
+
 ### App-authored facts do not belong in the store
 
 The store has no provenance column, so a trusted fact written there becomes
 indistinguishable from a model-written one at read time — and it is quoted back
-inside the same `<memory>` framing that tells the model this is unverified
+inside the same framing that tells the model this is unverified
 background. A fact the operator vouches for belongs in the operator channel:
 your transport's instructions hook, or `AgentDeps` for something a tool should
 read. The missing provenance column is not a gap to fill; it is a boundary

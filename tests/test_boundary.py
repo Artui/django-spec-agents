@@ -112,10 +112,11 @@ def test_the_opt_in_app_loads_skills_and_checks_and_nothing_an_extra_installs() 
         HOST_ONLY_WITH_APP,
         "import django\ndjango.setup()\n"
         "import django_spec_agents.skills\nimport django_spec_agents.checks\n"
-        "import django_spec_agents.connectors",
+        "import django_spec_agents.connectors\nimport django_spec_agents.named_agents",
     )
 
     assert {
+        "django_spec_agents.named_agents.abstract_named_agent",
         "django_spec_agents.skills",
         "django_spec_agents.checks",
         "django_spec_agents.connectors.connector_toolsets",
@@ -124,6 +125,23 @@ def test_the_opt_in_app_loads_skills_and_checks_and_nothing_an_extra_installs() 
     assert loaded == []
     assert not any(_is_or_under(m, "pydantic_ai_harness") for m in modules)
     assert not any(_is_or_under(m, p) for m in modules for p in ("fastmcp", "pydantic_ai.mcp"))
+
+
+@pytest.mark.skipif(
+    importlib.util.find_spec("django_service_specs") is None,
+    reason="acting as a named agent needs the [specs] extra",
+)
+def test_acting_as_a_named_agent_needs_no_agent_users_app() -> None:
+    # The settings list neither the package's opt-in user app nor this package's store.
+    modules = _modules_after(
+        HOST_ONLY,
+        "import django\ndjango.setup()\n"
+        "import django_spec_agents.named_agents.act_as_named_agent\n"
+        "import django_spec_agents.named_agents.named_agent_principals",
+    )
+
+    assert "django_spec_agents.named_agents.resolve_named_agent" in modules
+    assert [m for m in modules if _is_or_under(m, "django_spec_agents.contrib")] == []
 
 
 def test_replaying_a_widgets_call_imports_with_no_extra_and_no_app_registry() -> None:

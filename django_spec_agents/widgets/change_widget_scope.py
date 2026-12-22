@@ -19,6 +19,7 @@ from django_spec_agents.widgets.types.widget_mode import WidgetMode
 from django_spec_agents.widgets.types.widget_policy import WidgetPolicy
 from django_spec_agents.widgets.types.widget_scope import WidgetScope
 from django_spec_agents.widgets.types.widget_t import WidgetT
+from django_spec_agents.widgets.utils import write_database
 from django_spec_agents.widgets.widget_write_refused_error import WidgetWriteRefusedError
 
 
@@ -43,6 +44,9 @@ async def change_widget_scope(
     for the sharer as for `run_widget_action`, and none is called. To take it back, `can_write`
     is asked of the stored shared row alone, and `keeps_viewer` of the result. The row is
     locked while it is judged again and written, after the buttons were checked.
+
+    The row is read, locked and written on the database `router.db_for_write` names for
+    `widget`, so a replica it was read from is not asked about it.
 
     Raises `WidgetWriteRefusedError` when `can_write` or the snapshot rule refuses, and
     `InvalidWidgetError` with field `scope` for a frozen path, a button that would stop working
@@ -74,14 +78,15 @@ def _write(
     checked: Mapping[str, Any],
 ) -> WidgetT | None:
     """The row with `scope`, judged again under the lock; `None` where its buttons changed."""
-    with transaction.atomic(using=widget._state.db):
-        stored = _judged(policy, request, widget, scope, locked=True)
+    using = write_database(widget)
+    with transaction.atomic(using=using):
+        stored = _judged(policy, request, widget, scope, locked_on=using)
         if stored.scope == scope:
             return stored
         if stored.actions != checked:
             return None
         stored.scope = scope
-        stored.save(update_fields=["scope"])
+        stored.save(using=using, update_fields=["scope"])
         return stored
 
 
@@ -91,11 +96,11 @@ def _judged(
     widget: WidgetT,
     scope: WidgetScope,
     *,
-    locked: bool = False,
+    locked_on: str | None = None,
 ) -> WidgetT:
     """The stored row, once every question but the buttons' allows `scope` for it."""
-    rows = type(widget)._base_manager.using(widget._state.db)
-    stored = (rows.select_for_update() if locked else rows).filter(pk=widget.pk).first()
+    rows = type(widget)._base_manager.using(locked_on or write_database(widget))
+    stored = (rows.select_for_update() if locked_on else rows).filter(pk=widget.pk).first()
     if stored is None:
         raise type(widget).DoesNotExist("The widget is gone.")
     if not policy.can_write(request, stored):

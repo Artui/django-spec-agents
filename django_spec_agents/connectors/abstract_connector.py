@@ -11,6 +11,7 @@ from django_spec_agents.connectors.connector_url_refused_error import ConnectorU
 from django_spec_agents.connectors.types.approved_tool import ApprovedTool
 from django_spec_agents.connectors.types.connector_limits import ConnectorLimits
 from django_spec_agents.connectors.types.connector_policy import ConnectorPolicy
+from django_spec_agents.connectors.types.credential_holder import CredentialHolder
 from django_spec_agents.connectors.types.max_connector_name_length import (
     MAX_CONNECTOR_NAME_LENGTH,
 )
@@ -61,6 +62,12 @@ class AbstractConnector(models.Model):
     def connector_limits(cls) -> ConnectorLimits:
         """The result ceiling and call deadline of this model's connectors; override to change."""
         return ConnectorLimits()
+
+    def credential_holder(self) -> CredentialHolder:
+        """Whose credential this connector connects with; override to let a named agent hold one."""
+        if self.shared_credential:
+            return CredentialHolder.SHARED
+        return CredentialHolder.REQUESTER
 
     def save(self, *args: Any, **kwargs: Any) -> None:
         """Save, refusing a new or changed URL the `url_policy` refuses."""

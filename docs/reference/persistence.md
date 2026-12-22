@@ -70,6 +70,14 @@ models.
 
 ::: django_spec_agents.memory_namespace_for_user
 
+### `memory_namespace_for_agent`
+
+::: django_spec_agents.memory_namespace_for_agent
+
+### `memory_namespace_for_run`
+
+::: django_spec_agents.memory_namespace_for_run
+
 ## Errors
 
 ### `AnonymousOperationError`

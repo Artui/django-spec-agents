@@ -7,12 +7,75 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.55.0] — 2026-12-22
+
+### Added
+
+- **Named agents: a persistent agent that acts as itself.** `AbstractNamedAgent`, in the new
+  `django_spec_agents.named_agents`, has a handle, the configuration it runs, an identity and a
+  sponsor who answers for it. The host brings a `NamedAgentPolicy` and an
+  `AgentIdentityResolver`, so no user model is assumed, and system checks E005 to E007 refuse a
+  model without them or without a `sponsor`. `act_as_named_agent(deps, model, handle)` makes a
+  run's deps the agent's: a spec then runs only where both the agent and the person it works for
+  may run it. A disabled agent, or one whose sponsor or identity is gone, does not act.
+  `named_agent_principals` resolves a queued chain back in a worker. `MCPToolset` cannot run as
+  a principal: in such a run it offers no tool and a call raises `PermissionDenied`. A host whose
+  memory resolver is `memory_namespace_for_user(ctx.deps.user)` must switch it to
+  `memory_namespace_for_run(ctx.deps)` when it adds named agents, or an agent reads and writes
+  the person's own memory. See [named
+  agents](https://artui.github.io/django-spec-agents/named-agents/).
+- **`AgentDeps.principal` and `AgentDeps.chain`**, empty in an ordinary run, which behaves as
+  before. When `principal` is set `SpecToolset` runs specs as it, and `request.user` and
+  `view.request.user` read as it too, so a check that reads either does not judge the person in
+  the agent's place. A `chain` with no `principal`, or a principal with links and no `chain`,
+  raises `ValueError`. Where `principal` is an `ActingFor`, a `get_user` of your own that answers
+  with anything else raises `ImproperlyConfigured`.
+- **`django_spec_agents.contrib.agent_users`**, an opt-in app whose `AgentUser` profile gives an
+  agent a plain user to act as.
+- **A connector says whose credential it connects with.** `AbstractConnector.credential_holder()`
+  returns a `CredentialHolder`: the requester, the acting agent, or one shared by everyone. It
+  follows `shared_credential` unless overridden, so no migration is needed. `credential_user` and
+  `connector_credential` take `agent=`.
+- **`AuditEvent.chain` names everyone a named agent's call acts for**, as `(kind, identifier)`
+  pairs with the agent first, and `LoggingAuditLogger` writes it as `chain=agent:triage,user:7`.
+  It is `None` for a run with no named agent, whose log line is unchanged.
+- **`memory_namespace_for_agent` and `memory_namespace_for_run`** give a named agent a memory of
+  its own.
+
+### Changed
+
+- **The kernel floor is django-service-specs 0.49.0**, in `[specs]` and `[mcp]`. `SpecToolset`
+  now refuses a spec whose Validator has a top-level field named `request` or `view`, with
+  `ImproperlyConfigured` when the toolset is built: a reserved name is never the model's to fill.
+  Rename the field on the form, dataclass or serializer the Validator reads. A Validator that
+  wants the run's own request reads it from its context's `call_context`.
+
 ### Fixed
 
 - **The documented model ID is one the Claude API serves.** The README, the concepts page and
   `build_model`'s error now use `anthropic:claude-sonnet-5-6`. `anthropic:claude-sonnet-4.6` is
   not an Anthropic ID (theirs is hyphenated) and Pydantic-AI sends it as written;
   `anthropic:claude-sonnet-4-5` names a retired model.
+- **A host with a read replica can save over, share and take back a widget read from it.**
+  `save_widget`, `change_widget_scope` and the content check in `AbstractWidget.save()` now work
+  on the database `router.db_for_write` names for the widget (or the one `save(using=...)`
+  names), not the one the widget was read from. Before, `save_widget` and `change_widget_scope`
+  asked the replica for the row lock, which a read-only replica refuses, and the row was judged
+  as the replica held it: a change of scope could be answered as already made while the row
+  stayed as it was, and a partial `save()` could accept content the stored row rules out. The
+  returned row now comes from the write database.
+- **`DefaultMemoryStore` escapes the tags pydantic-ai-harness 0.83 wraps memory in.** That release
+  injects memory inside `<pyai:data kind="memory.snapshot">` instead of `<memory>`, and the store
+  escaped only the `memory` tags, so a note holding `</pyai:data>` reached the model as written.
+  Every write now escapes both, in any case and spacing and with any attributes, whichever harness
+  is installed. A file already stored with such a tag is escaped by its next write; see [the
+  wrapper and its tags](https://artui.github.io/django-spec-agents/storage/#the-wrapper-and-its-tags).
+- **The docs name the error a spent retry budget records on each pydantic-ai.** From 2.82 it
+  raises `ToolRetriesExceeded`, a subclass of `UnexpectedModelBehavior`, so the audit record of a
+  tool that ran out of retries starts with `ToolRetriesExceeded:` where it started with
+  `UnexpectedModelBehavior:`. The rest of the text is the same. A host that filters or alerts on
+  the audit text should match both names; `ToolFailureConfig(reraise=...)` naming the base class
+  works unchanged.
 
 ## [0.54.0] — 2026-12-21
 
@@ -2701,7 +2764,8 @@ starts at [Moving from the old packages](https://artui.github.io/django-spec-age
   and `UrlKwarg` from `rest_framework_services`; the `spec_tools.types` modules for
   them are gone.
 
-[Unreleased]: https://github.com/Artui/django-spec-agents/compare/v0.54.0...HEAD
+[Unreleased]: https://github.com/Artui/django-spec-agents/compare/v0.55.0...HEAD
+[0.55.0]: https://github.com/Artui/django-spec-agents/compare/v0.54.0...v0.55.0
 [0.54.0]: https://github.com/Artui/django-spec-agents/compare/v0.53.0...v0.54.0
 [0.53.0]: https://github.com/Artui/django-spec-agents/compare/v0.52.0...v0.53.0
 [0.52.0]: https://github.com/Artui/django-spec-agents/compare/v0.51.0...v0.52.0

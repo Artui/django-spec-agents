@@ -101,5 +101,35 @@ class AgentDeps:
     fills it, typically a transport's ``deps_factory``. A project's own deps
     type without this field gets an empty context per call."""
 
+    principal: Any = None
+    """Whom ``SpecToolset`` dispatches as, or ``None`` for ``user``, the default.
+
+    Set it for a run that does not act as its user alone. A named agent's run
+    carries the kernel's ``ActingFor`` here, the agent first and the person it works
+    for last, and a spec runs only where every one of them may run it; ``user``
+    stays the person, so threads, spend and the UI keep their meaning.
+    ``act_as_named_agent`` sets it together with ``chain``. Set ``user`` before
+    that call, never with ``replace`` after it: ``principal`` keeps the first
+    person."""
+
+    chain: tuple[tuple[str, Any], ...] = ()
+    """The links of ``principal`` as ``(kind, identifier)`` pairs, the actor first.
+
+    What a queue carries in place of ``principal``, which cannot be serialized: a
+    named agent is ``("agent", handle)`` and a person ``("user", primary key)``. The
+    first pair is also what tells memory and connectors that an agent acts. Empty,
+    the default, for a run that acts as its user.
+
+    A chain needs a ``principal``, and a principal with links of its own needs a
+    chain: either alone raises ``ValueError``. A principal with no links may stand
+    without one."""
+
+    def __post_init__(self) -> None:
+        """Refuse half of an acting chain, which some readers would take for a person's run."""
+        if self.chain and self.principal is None:
+            raise ValueError("These deps carry a chain with no principal to act as.")
+        if not self.chain and getattr(self.principal, "chain", None):
+            raise ValueError("These deps carry a principal that has links with no chain.")
+
 
 __all__ = ["AgentDeps"]

@@ -1,0 +1,45 @@
+# Named agents
+
+A persistent agent that acts as itself. See [Named agents](../named-agents.md) for the
+narrative. The first four import from `django_spec_agents.named_agents`.
+
+## `AbstractNamedAgent`
+
+::: django_spec_agents.named_agents.AbstractNamedAgent
+
+## `NamedAgentPolicy`
+
+::: django_spec_agents.named_agents.NamedAgentPolicy
+
+## `AgentIdentityResolver`
+
+::: django_spec_agents.named_agents.AgentIdentityResolver
+
+## `MAX_HANDLE_LENGTH`
+
+::: django_spec_agents.named_agents.MAX_HANDLE_LENGTH
+
+## Acting as one
+
+These need the `[specs]` extra, so each is imported from its module, never from the package.
+
+### `act_as_named_agent`
+
+::: django_spec_agents.named_agents.act_as_named_agent.act_as_named_agent
+
+### `resolve_named_agent`
+
+::: django_spec_agents.named_agents.resolve_named_agent.resolve_named_agent
+
+### `named_agent_principals`
+
+::: django_spec_agents.named_agents.named_agent_principals.named_agent_principals
+
+## The agent users app
+
+The opt-in `django_spec_agents.contrib.agent_users` app. Add it to `INSTALLED_APPS` and run
+`migrate`.
+
+::: django_spec_agents.contrib.agent_users.models.AgentUser
+
+::: django_spec_agents.contrib.agent_users.agent_user_resolver.AgentUserResolver

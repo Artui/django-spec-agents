@@ -126,6 +126,12 @@ are not saved. `save_widget` raises
 caller uses `sync_to_async`. Saving and loading never evaluate the recipe, which
 [`compile_recipe`](#compiling-a-recipe) writes and proves first.
 
+With a read replica, the `widget` you pass may have been read from it. Its row is still read,
+locked and written on the database `router.db_for_write` names for it, so the replica is not
+asked about it, and the returned row comes from there. `change_widget_scope` does the same, and
+`save()` checks content against the row on the database it writes. Queries your policy makes are
+routed as your router routes any other.
+
 - **Write through `save_widget`, and change the scope through `change_widget_scope`.** A plain
   `save()` checks the content too, but it cannot ask the policy, so it stores a shared snapshot,
   and `save(update_fields=["scope"])` shares a widget the policy refuses or whose buttons would
@@ -174,8 +180,8 @@ async def share(request, widget, *, toolsets):
 
 The widget keeps its id, every viewer's pin, `saved_by`, `saved_at` and `version`: the content
 did not change, and the scope is read again at every refresh and click. Asking for the scope it
-already has changes nothing and gives the same answer. The row is locked while it is judged and
-written, so of two requests at once the last one wins, and one that comes after a delete raises
+already has changes nothing and gives the same answer. The row is locked, on the database it is
+written to, while it is judged and written, so of two requests at once the last one wins, and one that comes after a delete raises
 the model's `DoesNotExist`.
 
 | | Sharing asks | Taking it back asks |

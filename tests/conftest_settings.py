@@ -13,6 +13,8 @@ INSTALLED_APPS = [
     "django.contrib.auth",
     # Opt-in reference store app — exercises the shipped models + migration.
     "django_spec_agents.contrib.store",
+    # The opt-in app giving a named agent a plain user.
+    "django_spec_agents.contrib.agent_users",
     # The models the spec_tools half's kernel specs serve.
     "tests.spec_tools.testapp",
     # The opt-in app whose checks guard the skill and routine models, and concrete models.
@@ -21,6 +23,7 @@ INSTALLED_APPS = [
     "tests.routines.testapp",
     "tests.connectors.testapp",
     "tests.widgets.record.testapp",
+    "tests.named_agents.testapp",
 ]
 
 # Skip migrations for the spec_tools test app — pytest-django builds the schema
@@ -33,6 +36,8 @@ MIGRATION_MODULES = {
     "connectors_testapp": None,
     "connectors_unguarded": None,
     "widgets_unguarded": None,
+    "named_agents_testapp": None,
+    "named_agents_unguarded": None,
 }
 
 # ``TEST["NAME"]`` is what makes a connection genuinely closable, and it is load

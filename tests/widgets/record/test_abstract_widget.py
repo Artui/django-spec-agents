@@ -189,7 +189,7 @@ class _Replica:
         return "default"
 
 
-def test_the_stored_mode_is_read_where_the_widget_was(
+def test_the_stored_mode_is_not_read_from_a_replica(
     member: AbstractBaseUser, settings: Any
 ) -> None:
     widget = _widget(member)

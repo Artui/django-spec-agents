@@ -20,6 +20,7 @@ from django_spec_agents.connectors.types.authorization_flow import Authorization
 from django_spec_agents.connectors.types.connector_limits import ConnectorLimits
 from django_spec_agents.connectors.types.connector_policy import ConnectorPolicy
 from django_spec_agents.connectors.types.credential import Credential
+from django_spec_agents.connectors.types.credential_holder import CredentialHolder
 from django_spec_agents.connectors.types.credential_store import CredentialStore
 from django_spec_agents.connectors.types.max_connector_name_length import (
     MAX_CONNECTOR_NAME_LENGTH,
@@ -45,6 +46,7 @@ __all__ = [
     "ConnectorUrlRefusedError",
     "ConnectorViewRefusedError",
     "Credential",
+    "CredentialHolder",
     "CredentialStore",
     "GuardedTransport",
     "TokenPair",

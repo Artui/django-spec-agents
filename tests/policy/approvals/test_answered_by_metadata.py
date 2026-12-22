@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+from types import MappingProxyType
 from typing import Any
 
 import pytest
@@ -123,11 +124,12 @@ class _OddMetadataApprovals(AbstractCapability[Any]):
         ids = [call.tool_call_id for call in requests.approvals]
         return DeferredToolResults(
             approvals={i: ToolApproved() for i in ids},
-            metadata={i: "x" for i in ids},  # ty: ignore[invalid-argument-type]
+            metadata={i: MappingProxyType({"answered_by": "x"}) for i in ids},  # ty: ignore[invalid-argument-type]
         )
 
 
 async def test_a_handler_whose_call_metadata_is_not_a_dict_leaves_no_mark() -> None:
+    """A mapping, because pydantic-ai 2.83 itself raises on metadata with no ``get``."""
     audit = CapturingAuditLogger()
     result = await run_calls(
         [gated_tool("show_order")],

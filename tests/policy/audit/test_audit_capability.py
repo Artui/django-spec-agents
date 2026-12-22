@@ -7,6 +7,7 @@ import logging
 import time
 from collections.abc import Awaitable, Callable, Sequence
 from dataclasses import dataclass
+from types import SimpleNamespace
 from typing import Any
 
 import pytest
@@ -43,6 +44,7 @@ from django_spec_agents.policy.approvals.granted_approvals import GrantedApprova
 from django_spec_agents.policy.audit import audit_capability as audit_module
 from django_spec_agents.policy.audit.audit_capability import AuditCapability
 from django_spec_agents.policy.audit.types.audit_event import AuditEvent
+from django_spec_agents.policy.audit.utils import agent_chain
 from django_spec_agents.policy.failure import tool_failure_policy as failure_policy_module
 from django_spec_agents.policy.failure.tool_failure_policy import ToolFailurePolicy
 from django_spec_agents.policy.failure.types.tool_failure_config import ToolFailureConfig
@@ -419,6 +421,35 @@ async def test_a_run_with_no_ip_falls_back_to_the_constructed_one() -> None:
     await agent.run("ping", deps=_deps())
 
     assert audit.events[0].ip_address == "10.0.0.7"
+
+
+@pytest.mark.parametrize(
+    ("chain", "recorded"),
+    [
+        ((("agent", "triage"), ("user", "7")), (("agent", "triage"), ("user", "7"))),
+        ([["agent", "triage"], ["user", 7]], (("agent", "triage"), ("user", "7"))),
+        ((("user", "7"),), None),
+        ((), None),
+    ],
+    ids=["a-named-agent", "read-back-from-a-queue", "a-person-first", "no-chain"],
+)
+@pytest.mark.parametrize("fails", [False, True], ids=["succeeds", "fails"])
+async def test_a_named_agents_call_is_recorded_with_everyone_it_acts_for(
+    chain: Any, recorded: Any, fails: bool
+) -> None:
+    def ping() -> str:
+        """Ping."""
+        if fails:
+            raise ToolFailed("down")
+        return "pong"
+
+    audit = CapturingAuditLogger()
+    deps = AgentDeps(user="ana", principal="bot", chain=chain)
+
+    await _toolset_agent(ping, AuditCapability(audit)).run("go", deps=deps)
+
+    [event] = audit.events
+    assert (event.success, event.chain) == (not fails, recorded)
 
 
 async def test_deps_without_an_ip_field_are_not_an_error() -> None:
@@ -1704,10 +1735,12 @@ class _PadRunCode(AbstractCapability[Any]):
 
 
 async def _code_mode_records(
-    code: str, *, sequential: bool, mode: Any, pad: bool
+    *, sequential: bool, mode: Any, pad: bool
 ) -> list[tuple[str, bool, int | None]]:
     def respond(messages: list[ModelMessage], info: AgentInfo) -> ModelResponse:
+        """Await as the rendered signature says: a sequential tool is ``async def`` from 0.82."""
         if len(messages) == 1:
+            code = "await lookup()" if "async def lookup(" in f"{messages}{info}" else "lookup()"
             return ModelResponse(parts=[ToolCallPart("run_code", {"code": code})])
         return ModelResponse(parts=[TextPart("done")])
 
@@ -1727,20 +1760,16 @@ async def _code_mode_records(
 
 
 @pytest.mark.parametrize(
-    ("code", "sequential", "mode"),
-    [
-        ("await lookup()", False, "parallel"),
-        ("lookup()", True, "parallel"),
-        ("await lookup()", False, "sequential"),
-    ],
+    ("sequential", "mode"),
+    [(False, "parallel"), (True, "parallel"), (False, "sequential")],
     ids=["parallel-nested", "sequential-tool", "global-sequential"],
 )
 async def test_a_code_mode_call_keeps_its_own_record_around_inline_nested_calls(
-    code: str, sequential: bool, mode: str
+    sequential: bool, mode: str
 ) -> None:
     """Code mode awaits a nested call inline when the nested tool or the run is sequential."""
-    padded = await _code_mode_records(code, sequential=sequential, mode=mode, pad=True)
-    plain = await _code_mode_records(code, sequential=sequential, mode=mode, pad=False)
+    padded = await _code_mode_records(sequential=sequential, mode=mode, pad=True)
+    plain = await _code_mode_records(sequential=sequential, mode=mode, pad=False)
 
     assert [(name, ok) for name, ok, _ in padded] == [(name, ok) for name, ok, _ in plain]
     assert [name for name, _, _ in plain] == ["lookup", "run_code"]
@@ -1820,3 +1849,16 @@ async def test_a_tool_taking_date_keys_runs_once_and_is_recorded() -> None:
     assert audit.events[0].arguments_repr == '{"m": {"2024-12-31": 2, "2025-01-02": 1}}'
     returned = _tool_returns(result.all_messages())
     assert [part.content for part in returned] == ["tallied"]
+
+
+@pytest.mark.parametrize(
+    ("deps", "recorded"),
+    [
+        (SimpleNamespace(principal=SimpleNamespace(chain=("bot",)), chain=()), None),
+        (SimpleNamespace(chain=(("agent", "triage"),)), (("agent", "triage"),)),
+        (SimpleNamespace(chain=None), None),
+    ],
+    ids=["links-and-no-chain", "a-chain-and-no-principal", "no-chain-at-all"],
+)
+def test_reading_a_half_set_runs_chain_never_raises(deps: Any, recorded: Any) -> None:
+    assert agent_chain(deps) == recorded
