@@ -110,6 +110,38 @@ tree, as a `ChildLineageRecord`. The runner composes a `ChildLineage` capability
 on every run of the child's thread, the first included, as
 [Every run of a child's thread](#every-run-of-a-childs-thread) describes.
 
+### In a named agent's run
+
+A run that acts as a [named agent](named-agents.md) has a chain, and a child of it must be a named
+agent too, or a link would be dropped. Tell the toolset which agent each id starts there, and the
+[work item](work-items.md) model the start is queued as:
+
+```python
+children = ChildSessionsToolset(
+    "support",
+    agents={"research": "Reads the docs and answers one question."},
+    named_agents={"research": "docs-reader"},
+    work_items=WorkItem,
+    runner=runner,
+    index=index,
+    queue=queue,
+    limits=limits,
+)
+```
+
+The key is the id the model picks and the value the handle of the agent that runs. The child's
+chain is the parent's with that agent in front, and it keeps the parent's tools as its bound.
+`start_session` refuses, and queues nothing, when the id has no handle (`agent`), the agent is
+missing, disabled or may not act (`principal`), its row runs another `agent_id` than the key
+(`agent`), its policy's `can_delegate` answers `False` (`can_delegate`) or the chain would be too
+long (`max_chain_length`).
+
+The start is queued, so its receipt has a `thread_id` and a `run_id` of `None`. Until a worker
+takes it the child reads as `running`, counts against the limits below, and can be cancelled,
+after which it never runs. One the worker refused reads as `failed`.
+
+A run with no chain ignores both arguments and starts its child as above.
+
 ## Limits
 
 `ChildSessionLimits` holds the owner's defaults:
@@ -170,7 +202,7 @@ JSON, with `tools` and `gated` as sorted lists, and the runner saves it the same
 
 Every run of that thread (its first, the user typing into it, a resume after an
 approval, a wake) has to carry the same bounds, or it runs with the child mount's full
-tools. The runner composes them on each run of a thread that has a parent:
+tools. The runner composes them on each run of the thread:
 
 ```python
 capabilities = child_lineage_for(
@@ -179,7 +211,8 @@ capabilities = child_lineage_for(
 ```
 
 It returns nothing for a thread with no stored lineage, so a runner can call it on
-every run. Until 0.21.0 `start_session` passed these capabilities to the first run
+every run, and should: a named agent's thread needs its chain rebuilt even with no parent, from
+`principals=`, as [Work items](work-items.md#every-later-run-of-the-thread) shows. Until 0.21.0 `start_session` passed these capabilities to the first run
 itself; a runner that composes only on later runs leaves a child's first run unbounded.
 
 The runner is also told which run started the child: `start_session` passes the parent
@@ -208,7 +241,8 @@ The check reads the method itself, not `isinstance`, which a proxy that forwards
 The child then loads with `parent=None` and `lineage=None`, so no run of its thread is
 bounded as a child's, and `DefaultChildSessionIndex.children` no longer lists it. Call it
 through the child's own scoped store; unlinking a missing thread, or another owner's,
-does nothing. Unlink once the child's run has ended or been cancelled: a save that names
+does nothing. A thread that acts through a chain keeps its `lineage`, and only its `parent` is
+cleared: without the chain its next run would act as the person alone. Unlink once the child's run has ended or been cancelled: a save that names
 a `parent` writes the link again.
 
 ## Reports

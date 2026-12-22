@@ -14,6 +14,10 @@ under `django_spec_agents.child_sessions`, except `ChildLineageRecord`, which a
 
 ::: django_spec_agents.child_sessions.child_lineage.ChildLineage
 
+## `ActingChain`
+
+::: django_spec_agents.child_sessions.acting_chain.ActingChain
+
 ## `ChildReport`
 
 ::: django_spec_agents.child_sessions.child_report.ChildReport

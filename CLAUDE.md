@@ -50,6 +50,7 @@ The host was published as `django-pydantic-agent` and `spec_tools` as
 | `integrations/` | the `[mcp]` bridge (`mcp.py`, with the wording it teaches the model), `build_spec_capability` and `resolve_spec_mapping` |
 | `child_sessions/` | `ChildSessionsToolset`, `ChildLineage`, `ChildReport`, `child_lineage_for`, `report_frame` and the limits and spend types (`[harness]`), and `ModelInboundQueue` with, in `types/`, the `InboundQueue` protocol, `InboundMessage` and `InboundKind`: a thread's durable queue of reports, questions and steering |
 | `named_agents/` | persistent agents that act as themselves: `AbstractNamedAgent`, `NamedAgentPolicy`, `AgentIdentityResolver`, and, by leaf path and `[specs]` only, `resolve_named_agent`, `act_as_named_agent` and `named_agent_principals` |
+| `work_items/` | work queued for a named agent: `AbstractWorkItem`, `WorkQueue`, and, by leaf path and `[specs]` only, `enqueue_work`, the `run_work_item` spec and `DelegationToolset` |
 | `headless/` | the `run_headless` spec and its types: a run with no browser, started by a queue (`[specs]` only, see the boundary) |
 | `skills/` | stored user skills: `AbstractSkill`, `SkillPolicy`, the writes, `StoredSkills` and `build_skill_tools` |
 | `routines/` | stored scheduled runs: `AbstractRoutine`, the schedule, the policy-checked writes and the `due_routines` sweep |
@@ -92,6 +93,10 @@ from `django_spec_agents.spec_tools`, and `AgentDeps` from the root.
   `named_agents/__init__.py` never imports them. `persistence` and `connectors` read the
   acting agent through `utils.acting_agent`, never from `named_agents`, whose package defines
   a model and so needs a ready app registry.
+- **`work_items/enqueue_work.py`, `run_work_item.py`, `delegation_toolset.py`,
+  `queued_children.py`, `hand_on.py` and `utils.py` need the kernel at import** under the same
+  rule: `work_items/__init__.py` never imports them, and `ChildSessionsToolset` reaches
+  `queued_children` in a function body, only when it is given `work_items`.
 - **`spec_tools` imports nothing from the host but what `SPEC_TOOLS_MAY_IMPORT` in
   `tests/test_boundary.py` lists**: `AgentDeps`, the file rendering it shares with
   `read_attachment` (`AttachmentInlineConfig` and `agent/utils.py`, which import

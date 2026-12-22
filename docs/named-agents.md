@@ -58,8 +58,9 @@ own access rules:
 | `can_write(request, agent)` | whether they may create, edit, disable or delete it |
 | `sponsor_valid(agent)` | whether its sponsor may still answer for it |
 
-The package asks `sponsor_valid` itself, each time an agent is resolved. The other four are
-yours to ask in the views you build, before you call anything below.
+The package asks `sponsor_valid` itself, each time an agent is resolved, and `can_delegate` when
+work is queued for an agent and again when a worker takes it. The other three are yours to ask in
+the views you build, before you call anything below.
 
 ### Whom it acts as
 
@@ -125,8 +126,9 @@ check `ctx.deps.principal` there when the agent's own rights matter.
 key. In a run with a `principal` it offers no tool and refuses every call, so serve those
 specs with [`SpecToolset`](integrations.md#specs-specs-as-tools).
 
-Child sessions and the routine authoring tools act as the person alone, so do not offer them
-to a named agent yet.
+A child session it starts is another named agent's, with that agent in front of the chain: see
+[Child sessions](child-sessions.md#in-a-named-agents-run). The routine authoring tools act as the
+person alone, so do not offer them to a named agent yet.
 
 An agent that works for no one, a missing or anonymous `user`, is refused: it does not act on
 its own grants for someone unknown.
@@ -145,7 +147,8 @@ spec call refused.
 
 ### In a worker
 
-A principal is not serialized. Queue `deps.chain` and resolve it where the work runs, so that
+[Work items](work-items.md) do this for you: they queue the chain, run the agent and bring its
+report back. For a queue of your own, a principal is not serialized. Queue `deps.chain` and resolve it where the work runs, so that
 an agent disabled or a sponsor who left in between stops it:
 
 ```python
