@@ -11,12 +11,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - **Impersonated runs.** A run whose `AgentDeps.principal` is the kernel's `Impersonating` answers
   its spec tools as the subject, with the subject's permissions, once the project's
-  `SERVICE_SPECS_IMPERSONATION_POLICY` and the spec's `allow_impersonation` admit it. The policy is
-  asked on every call. The thread, memory and spend stay the actor's, so `AgentDeps` refuses an
+  `SERVICE_SPECS_IMPERSONATION_POLICY` and the spec's `allow_impersonation` admit it. The policy
+  is asked on every call. The thread, memory and spend stay the actor's, so `AgentDeps` refuses an
   impersonation whose actor is not `user`, or beside a `chain`. Such a run connects no connector,
   offers no `delegate_to` and starts no child session, and `run_headless`, `run_agent_spec` and
-  `run_work_item` refuse one. A refusal is a failed result the model
-  reads. The audit record does not name the subject. See [impersonated
+  `run_work_item` refuse one. A refusal is a failed result the model reads. The audit record does
+  not name the subject. See [impersonated
   runs](https://artui.github.io/django-spec-agents/impersonation/).
 
 ### Changed

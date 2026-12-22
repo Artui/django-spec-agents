@@ -21,8 +21,9 @@ deps = AgentDeps(user=request.user, principal=Impersonating(request.user, custom
 ```
 
 `AgentDeps` raises `ValueError` where `user` is anyone but the actor, and where the run also has a
-`chain`. With a deps class of your own, `SpecToolset` refuses the first at the call. A transport that resumes a run, after an approval for example, must build the same deps
-again: the thread does not store whom it impersonated.
+`chain`. With a deps class of your own, `SpecToolset` refuses the first at the call. A transport
+that resumes a run, after an approval for example, must build the same deps again: the thread does
+not store whom it impersonated.
 
 Then say who may do this. `SERVICE_SPECS_IMPERSONATION_POLICY` is the dotted path to a
 function of yours:
@@ -34,15 +35,17 @@ SERVICE_SPECS_IMPERSONATION_POLICY = "support.access.may_impersonate"
 
 # support/access.py
 def may_impersonate(actor, subject):
-    asked = User.objects.filter(pk=actor.pk, is_active=True).first()
-    return asked is not None and asked.has_perm("support.impersonate") and not subject.is_staff
+    people = User.objects.filter(is_active=True).in_bulk([actor.pk, subject.pk])
+    if len(people) < 2:
+        return False
+    return people[actor.pk].has_perm("support.impersonate") and not people[subject.pk].is_staff
 ```
 
-With no policy set, every impersonated call is refused. The policy is asked at least once on
-**every call**, and again when a tool with a condition is listed, so keep it cheap and free of side
-effects.
+With no policy set, every impersonated call is refused. The policy is asked on **every call**
+between two active accounts, and again when a tool with a condition is listed, so keep it cheap
+and free of side effects.
 
-**Load the actor again, as above, for a withdrawn right to take effect in the middle of a run.**
+**Load both people again, as above, for a change to take effect in the middle of a run.**
 The policy is handed the run's own two objects, as they were loaded when it began. Django keeps
 the permissions a user object has answered with, and `is_active` is whatever the object says, so
 `actor.has_perm(...)` alone keeps answering yes until the run ends.
@@ -78,9 +81,8 @@ really made a change. A function tool reads `ctx.deps`, so it does **not** act a
 
 A refused call is a failed result the model can read, and the run goes on. That covers a policy
 that says no, a spec that opts out, and an actor or a subject whose `is_active` is false on the
-object the run holds. No
-seed, condition or service of yours runs as the subject before the policy has agreed. See
-[what a refusal does](policy.md).
+object the run holds. No seed, condition or service of yours runs as the subject before the policy
+has agreed. See [what a refusal does](policy.md).
 
 A `get_user=` of your own on `SpecToolset` must answer with `ctx.deps.principal` itself in such a
 run. Any other answer, or an `Impersonating` the deps do not carry, raises
