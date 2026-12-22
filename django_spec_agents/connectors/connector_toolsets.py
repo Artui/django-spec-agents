@@ -10,7 +10,7 @@ from pydantic_ai import RunContext
 from pydantic_ai.toolsets import AbstractToolset
 
 from django_spec_agents.connectors.abstract_connector import AbstractConnector
-from django_spec_agents.connectors.connector_auth import connector_auth
+from django_spec_agents.connectors.connector_auth import IMPERSONATED, connector_auth
 from django_spec_agents.connectors.connector_credential import connector_credential
 from django_spec_agents.connectors.connector_not_connected_error import ConnectorNotConnectedError
 from django_spec_agents.connectors.connector_prefix import connector_prefix
@@ -20,7 +20,7 @@ from django_spec_agents.connectors.types.connector_policy import ConnectorPolicy
 from django_spec_agents.connectors.types.credential_holder import CredentialHolder
 from django_spec_agents.connectors.types.credential_store import CredentialStore
 from django_spec_agents.connectors.utils import ClientOwningToolset, server_toolset_and_client
-from django_spec_agents.utils import acting_agent
+from django_spec_agents.utils import acting_agent, is_impersonation
 
 _NOT_CONNECTED = "the user has not connected it; they connect it with Connect"
 _NOT_CONNECTED_AGENT = "the agent acting here holds no credential for it"
@@ -44,10 +44,11 @@ def connector_toolsets(
     `ctx.deps.user`, or for `None` on a `shared_credential` connector, a token pair refreshed
     and saved back first, so every run opens its own session. A run as a named agent asks for
     whom the connector's `credential_holder()` names, and leaves out one that connects as the
-    requester when no one asked. With none, a per-member
-    connector makes no connection and leaves the run as `"not_connected"`; a shared one
-    connects with none, as a public server needs. Each run connects on a client of its own,
-    whose transport refuses an address the model's `url_policy` refuses at connect time,
+    requester when no one asked. A run logged in as somebody else, whose deps' `principal` is
+    the kernel's `Impersonating`, leaves out every connector and asks `store` nothing. With
+    none, a per-member connector makes no connection and leaves the run as `"not_connected"`; a
+    shared one connects with none, as a public server needs. Each run connects on a client of its
+    own, whose transport refuses an address the model's `url_policy` refuses at connect time,
     closed when the run's toolset exits, a failed connect or a cancelled run included.
     Server instructions are left out.
 
@@ -101,6 +102,10 @@ class _RunToolset(ClientOwningToolset):
 
     async def for_run(self, ctx: RunContext[Any]) -> ConnectorToolset:
         """The run's copy: its credential resolved once, then a client of its own that it closes."""
+        if is_impersonation(getattr(ctx.deps, "principal", None)):
+            refused = replace(self)
+            refused._unconnected(IMPERSONATED)
+            return refused
         try:
             _, agent = acting_agent(ctx.deps) or (None, None)
             credential = await connector_credential(

@@ -38,6 +38,7 @@ from django_service_specs import (
     FileResult,
     FileTooLarge,
     Grant,
+    Impersonating,
     InvalidArguments,
     NotPermitted,
     OutputPage,
@@ -54,11 +55,13 @@ from django_service_specs import (
     UnknownArguments,
     apply_server_arguments,
     audience_projection_for_spec,
+    authorize,
     build_call_context,
     check_server_arguments,
     check_sources,
     dispatch,
     file_output,
+    is_deactivated,
     kernel_spec,
     link_bindings,
     operation_affordances,
@@ -433,7 +436,11 @@ class SpecToolset(AbstractToolset[Any]):
             [`AgentDeps`][django_spec_agents.AgentDeps] shape). A hook of your
             own has to read ``principal`` too: where ``principal`` is an
             ``ActingFor``, an answer that is not one raises
-            ``ImproperlyConfigured``. A run with a ``principal`` has
+            ``ImproperlyConfigured``, and so does any answer but ``principal``
+            itself where either is an ``Impersonating``. That one runs the call as
+            its ``subject``, whom ``request.user`` answers with too, once the
+            project's policy and the spec's ``allow_impersonation`` admit it.
+            Any other run with a ``principal`` has
             ``request.user``, and ``view.request.user``, answer with it, so a
             check or a selector reading either sees the whole ``ActingFor`` and
             never takes one link for all of them.
@@ -924,7 +931,7 @@ class SpecToolset(AbstractToolset[Any]):
         )
 
     def _acting_user(self, ctx: RunContext[Any]) -> Any:
-        """``get_user``'s answer, refused when it drops the chain of an ``ActingFor`` run."""
+        """``get_user``'s answer, refused when it drops the run's chain or its impersonation."""
         user = self._get_user(ctx)
         principal = getattr(ctx.deps, "principal", None)
         if isinstance(principal, ActingFor) and not isinstance(user, ActingFor):
@@ -932,6 +939,17 @@ class SpecToolset(AbstractToolset[Any]):
                 "SpecToolset: get_user did not answer with an ActingFor, and this run's "
                 "deps.principal is one, so its chain would be dropped. Answer with "
                 "ctx.deps.principal."
+            )
+        if user is not principal and any(isinstance(p, Impersonating) for p in (user, principal)):
+            raise ImproperlyConfigured(
+                "SpecToolset: get_user did not answer with this run's deps.principal, and one of "
+                "them is an Impersonating. Set it on deps.principal, which connectors and named "
+                "agents read, and answer with ctx.deps.principal."
+            )
+        if isinstance(user, Impersonating) and user.actor != getattr(ctx.deps, "user", None):
+            raise ImproperlyConfigured(
+                "SpecToolset: this run's deps.principal is an Impersonating whose actor is not "
+                "deps.user. Set user to the actor: the run's thread, memory and spend are theirs."
             )
         return user
 
@@ -953,6 +971,8 @@ class SpecToolset(AbstractToolset[Any]):
         with _releasing_connections_opened_here():
             unavailable: dict[str, Affordance] = {}
             for name, spec in self._conditioned.items():
+                if _refused_impersonation(spec, user) is not None:
+                    continue
                 call_context = _call_context(ctx, name, user)
                 seeds = _with_call_seeds(self._pool_seeds, self.call_seeds(ctx=ctx, tool_name=name))
                 asked = DEFAULT_POOL_SEEDS if _context_parameters(spec) else seeds
@@ -1331,6 +1351,13 @@ class SpecToolset(AbstractToolset[Any]):
         **kw: Any,
     ) -> Any:
         """Build the call's context and seeds, bind the seams to this run, then run the pipeline."""
+        refused = _refused_impersonation(spec, user)
+        if refused is not None:
+            handler = self.translate_exception(refused, ctx=ctx)
+            if handler is not None:
+                return handler(refused)
+            vouch_for_the_caller(refused)
+            raise refused
         call_context = _call_context(ctx, label, user)
         hook_seeds = self.call_seeds(ctx=ctx, tool_name=label)
         pool_seeds = _with_call_seeds(self._pool_seeds, hook_seeds)
@@ -1419,10 +1446,18 @@ def _validate_permissions(specs: Mapping[str, Spec], *, require: bool) -> None:
 
 def _deactivated(exc: Exception, user: Any) -> bool:
     """Whether ``exc`` is this call refusing its own deactivated user, not a nested dispatch's."""
-    links = user.chain if isinstance(user, ActingFor) else (user,)
-    return isinstance(exc, PrincipalUnavailable) and any(
-        getattr(link, "is_active", True) is False for link in links
-    )
+    return isinstance(exc, PrincipalUnavailable) and is_deactivated(user)
+
+
+def _refused_impersonation(spec: Spec, user: Any) -> NotPermitted | PrincipalUnavailable | None:
+    """Why ``user`` may not impersonate on ``spec``, asked before any code runs as the subject."""
+    if not isinstance(user, Impersonating):
+        return None
+    try:
+        authorize(spec, user, grant=Grant(spec, user))
+    except (NotPermitted, PrincipalUnavailable) as exc:
+        return exc
+    return None
 
 
 def _validate_descriptions(
@@ -2424,6 +2459,8 @@ def _call_context(ctx: RunContext[Any], tool_name: str, principal: Any) -> dict[
     )
     if not isinstance(principal, ActingFor) and getattr(deps, "principal", None) is None:
         return context
+    if isinstance(principal, Impersonating):
+        principal = principal.subject
     own_request = context["request"]
     if own_request is not None:
         context["request"] = _request_as(own_request, principal)

@@ -118,6 +118,12 @@ def acting_agent(deps: Any) -> tuple[str, Any] | None:
     return chain[0][1], principal.chain[0] if len(chain) > 1 else principal
 
 
+def is_impersonation(principal: Any) -> bool:
+    """Whether ``principal`` is the kernel's ``Impersonating``, told by its two people."""
+    sides = (getattr(principal, side, None) for side in ("actor", "subject"))
+    return all(side is not None for side in sides)
+
+
 def chain_pairs(chain: Iterable[Sequence[Any]]) -> tuple[tuple[str, str], ...]:
     """A chain's ``(kind, identifier)`` pairs as text, so one read back from JSON compares equal."""
     return tuple((str(kind), str(identifier)) for kind, identifier in chain)

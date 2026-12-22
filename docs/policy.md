@@ -32,7 +32,8 @@ A [named agent](named-agents.md)'s call also carries `chain`, everyone it acts f
 `(kind, identifier)` pairs, the agent first: `(("agent", "triage"), ("user", "7"))`.
 `LoggingAuditLogger` writes it as `chain=agent:triage,user:7`. It is `None` for a run with no
 named agent. A sink that records who acted should store it, because the run's user is then only
-the person the agent worked for.
+the person the agent worked for. An [impersonated run](impersonation.md)'s record does not name
+the person impersonated.
 
 **There is one record per tool execution, and it describes the tool's own
 execution**, whatever other capabilities sort ahead of audit, which is
@@ -459,6 +460,8 @@ call: <message>`, where the message is the refusal's own, whatever
   collection the call reads.
 - `django_service_specs.PrincipalUnavailable`: the run's own user is a
   deactivated account, refused before any check.
+- A refused [impersonation](impersonation.md), as a bare `NotPermitted`: the project's policy
+  or the spec's `allow_impersonation=False` said no before anything was looked up.
 
 Each is answered only when a `SpecToolset` tool's own spec raised it, which the
 toolset vouches for. The same class from a function tool or a sub-agent ends
@@ -480,7 +483,7 @@ its stage, `"caller"` from a DRF permission class's `has_permission` and
   existence oracle over rows the acting user cannot read, inside one turn,
   spending no retry budget, bounded by nothing `build_agent` sets.
 - `PermissionCheckDenied` with no stage, built by hand: the stricter case.
-- A bare `django_service_specs.NotPermitted`: a grant or a seeds carrier that does
+- Any other bare `django_service_specs.NotPermitted`: a grant or a seeds carrier that does
   not cover the call, a service's own refusal, a `context_arguments` `build`'s
   refusal, or a check (a DRF permission class among them) that raises its own
   denial. None says which question it

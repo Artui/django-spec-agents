@@ -110,6 +110,10 @@ tree, as a `ChildLineageRecord`. The runner composes a `ChildLineage` capability
 on every run of the child's thread, the first included, as
 [Every run of a child's thread](#every-run-of-a-childs-thread) describes.
 
+### In an impersonated run
+
+No child starts in an [impersonated run](impersonation.md): the model reads a refusal.
+
 ### In a named agent's run
 
 A run that acts as a [named agent](named-agents.md) has a chain, and a child of it must be a named

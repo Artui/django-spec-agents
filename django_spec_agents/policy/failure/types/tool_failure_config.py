@@ -49,10 +49,12 @@ class ToolFailureConfig:
 
     **A denial about the caller is answered, not raised.** A
     ``PermissionCheckDenied`` with stage ``caller`` or ``scope`` raised by a
-    ``SpecToolset`` tool's own spec, and its ``PrincipalUnavailable`` for the
-    run's own deactivated user, reach the model as a failed result carrying the
-    refusal's message, unless a tuple passed here names that class itself (or a
-    subclass the error is); naming ``NotPermitted``, the base, is not enough.
+    ``SpecToolset`` tool's own spec, its ``PrincipalUnavailable`` for the
+    run's own deactivated user, and its ``NotPermitted`` for a refused
+    impersonation reach the model as a failed result carrying the refusal's
+    message, unless a tuple passed here names that class itself (or a subclass
+    the error is). Naming ``NotPermitted`` covers the last alone, not the
+    classes under it.
     The same denial raised by any other tool, which may have read a row first,
     is not answered.
 

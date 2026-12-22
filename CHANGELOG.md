@@ -7,6 +7,29 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.58.0] — 2026-12-22
+
+### Added
+
+- **Impersonated runs.** A run whose `AgentDeps.principal` is the kernel's `Impersonating` answers
+  its spec tools as the subject, with the subject's permissions, once the project's
+  `SERVICE_SPECS_IMPERSONATION_POLICY` and the spec's `allow_impersonation` admit it. The policy
+  is asked on every call. The thread, memory and spend stay the actor's, so `AgentDeps` refuses an
+  impersonation whose actor is not `user`, or beside a `chain`. Such a run connects no connector,
+  offers no `delegate_to` and starts no child session, and `run_headless`, `run_agent_spec` and
+  `run_work_item` refuse one. A refusal is a failed result the model reads. The audit record does
+  not name the subject. See [impersonated
+  runs](https://artui.github.io/django-spec-agents/impersonation/).
+
+### Changed
+
+- **`[specs]` and `[mcp]` need `django-service-specs>=0.50.0`.** It reserves the name
+  `impersonator`. A spec's parameter, filter, context argument or registered seed of that name is
+  refused, so rename it, and a service that declares it is handed the actor of an impersonated
+  call, or `None`.
+- **`ToolFailureConfig(reraise=(NotPermitted,))` ends the run on a refused impersonation**, and
+  still not on a `PermissionCheckDenied` about the caller, which has to be named itself.
+
 ## [0.57.0] — 2026-12-22
 
 ### Changed
@@ -2831,7 +2854,8 @@ starts at [Moving from the old packages](https://artui.github.io/django-spec-age
   and `UrlKwarg` from `rest_framework_services`; the `spec_tools.types` modules for
   them are gone.
 
-[Unreleased]: https://github.com/Artui/django-spec-agents/compare/v0.57.0...HEAD
+[Unreleased]: https://github.com/Artui/django-spec-agents/compare/v0.58.0...HEAD
+[0.58.0]: https://github.com/Artui/django-spec-agents/compare/v0.57.0...v0.58.0
 [0.57.0]: https://github.com/Artui/django-spec-agents/compare/v0.56.0...v0.57.0
 [0.56.0]: https://github.com/Artui/django-spec-agents/compare/v0.55.0...v0.56.0
 [0.55.0]: https://github.com/Artui/django-spec-agents/compare/v0.54.0...v0.55.0

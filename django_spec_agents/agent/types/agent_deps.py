@@ -4,6 +4,8 @@ from collections.abc import Callable
 from dataclasses import dataclass, field
 from typing import Any
 
+from django_spec_agents.utils import is_impersonation
+
 
 # Not frozen: pydantic-ai's UI adapter assigns ``deps.state = state``, which a frozen
 # dataclass refuses. Deps are per-run and never shared, so the mutability is contained.
@@ -106,7 +108,12 @@ class AgentDeps:
     stays the person, so threads, spend and the UI keep their meaning.
     ``act_as_named_agent`` sets it together with ``chain``. Set ``user`` before
     that call, never with ``replace`` after it: ``principal`` keeps the first
-    person."""
+    person.
+
+    A run logged in as somebody else carries the kernel's ``Impersonating``: spec
+    tools answer as its ``subject``, and ``user`` stays its ``actor``, so the thread,
+    memory and spend are the actor's. Any other ``user`` beside one, or a ``chain``,
+    raises ``ValueError``."""
 
     chain: tuple[tuple[str, Any], ...] = ()
     """The links of ``principal`` as ``(kind, identifier)`` pairs, the actor first.
@@ -133,6 +140,15 @@ class AgentDeps:
             raise ValueError("These deps carry a chain with no principal to act as.")
         if not self.chain and getattr(self.principal, "chain", None):
             raise ValueError("These deps carry a principal that has links with no chain.")
+        if not is_impersonation(self.principal):
+            return
+        if self.chain:
+            raise ValueError("These deps carry an impersonation, which is no link of a chain.")
+        if self.principal.actor != self.user:
+            raise ValueError(
+                "These deps carry an impersonation whose actor is not their user. Set user to the "
+                "actor: the run's thread, memory and spend are theirs, never the subject's."
+            )
 
 
 __all__ = ["AgentDeps"]

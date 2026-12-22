@@ -35,7 +35,7 @@ pip install django-spec-agents[specs]
 `build_spec_capability(specs, exclude_names=…)` returns a `SpecCapability` over
 the specs. It takes no request: who acts is read at run time from
 `ctx.deps.principal` where the run has one, as a [named agent's](named-agents.md)
-does, and `ctx.deps.user` otherwise, so an agent built once serves every caller. Each call runs
+and an [impersonated](impersonation.md) one do, and `ctx.deps.user` otherwise, so an agent built once serves every caller. Each call runs
 through the kernel's transport-neutral dispatch and enforces the spec's own
 `permissions`.
 
@@ -130,7 +130,7 @@ django-spec-mcp needs a ready app registry to import.
 
 The bridge calls as `request.user`, and django-spec-mcp cannot call as a
 `ctx.deps.principal`, which has no primary key when it is a
-[named agent's](named-agents.md) chain. A run with a `principal` is therefore
+[named agent's](named-agents.md) chain or an [impersonation](impersonation.md). A run with a `principal` is therefore
 offered no tool, and a call raises `PermissionDenied`: serve those specs with
 [`SpecToolset`](#specs-specs-as-tools). The MCP App calls below are the
 viewer's own and are unchanged.

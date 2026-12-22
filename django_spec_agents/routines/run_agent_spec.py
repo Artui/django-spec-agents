@@ -130,6 +130,7 @@ def run_agent_spec(
         presenter=DataclassPresenter(RunStop),
         atomic=False,
         idempotent=False,
+        allow_impersonation=False,
     )
 
 

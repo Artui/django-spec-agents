@@ -81,8 +81,8 @@ class ToolFailurePolicy(AbstractCapability[Any]):
 
     **A refusal about a row ends the run; a refusal about the caller does not.**
     A denial the kernel's ``PermissionCheckDenied`` marks as stage ``caller`` or
-    ``scope``, and a ``PrincipalUnavailable``, reaches the model as a failed
-    result carrying the refusal's own message, whatever ``include_detail`` says,
+    ``scope``, a ``PrincipalUnavailable``, and a refused impersonation reach the model
+    as a failed result carrying the refusal's own message, whatever ``include_detail`` says,
     and is logged at warning with no traceback, unless ``reraise`` names its own
     class. Every other refusal ends the run as it would without the policy — see
     ``ToolFailureConfig.reraise``, which is also how a project exempts more, or
@@ -138,7 +138,9 @@ class ToolFailurePolicy(AbstractCapability[Any]):
         if self._config.reraise is None:
             return False
         own = self._staged + self._unavailable
-        return any(isinstance(error, c) and issubclass(c, own) for c in self._reraise)
+        return type(error) in self._reraise or any(
+            isinstance(error, c) and issubclass(c, own) for c in self._reraise
+        )
 
     def _is_about_the_caller(self, error: Exception) -> bool:
         """Whether a spec tool vouched ``error`` refuses the caller, so it shows no row."""
@@ -146,7 +148,7 @@ class ToolFailurePolicy(AbstractCapability[Any]):
             return False
         if isinstance(error, self._staged):
             return getattr(error, "stage", None) in _CALLER_STAGES
-        return isinstance(error, self._unavailable)
+        return bool(self._staged)
 
     def _message(self, tool_name: str, error: Exception) -> str:
         """The model-facing text."""

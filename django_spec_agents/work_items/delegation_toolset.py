@@ -11,6 +11,7 @@ from django_spec_agents.child_sessions.types.child_session_refusal import ChildS
 from django_spec_agents.child_sessions.utils import current_lineage
 from django_spec_agents.persistence.types.child_lineage_record import ChildLineageRecord
 from django_spec_agents.persistence.types.thread_ref import ThreadRef
+from django_spec_agents.utils import is_impersonation
 from django_spec_agents.work_items.abstract_work_item import AbstractWorkItem
 from django_spec_agents.work_items.hand_on import hand_on
 from django_spec_agents.work_items.types.work_source import WorkSource
@@ -19,10 +20,11 @@ from django_spec_agents.work_items.types.work_source import WorkSource
 class DelegationToolset(FunctionToolset[Any]):
     """One tool, `delegate_to`: hand a task to a named agent the person mentioned.
 
-    It is offered only in a run whose `ctx.deps.mentioned_agents` names someone, and refuses any
-    other handle. The work becomes an item of `work_items` with the agent in front of the run's
-    chain, runs in a thread of its own and reports back to this one. In a child session it keeps
-    the child's bounds: the tools its parent gated stay gated, and its tools are the only ones.
+    It is offered only in a run whose `ctx.deps.mentioned_agents` names someone, never in one
+    logged in as somebody else, and refuses any other handle. The work becomes an item of
+    `work_items` with the agent in front of the run's chain, runs in a thread of its own and
+    reports back to this one. In a child session it keeps the child's bounds: the tools its parent
+    gated stay gated, and its tools are the only ones.
     `agent_id` is this mount's, the scope of its threads. The tool answers with a
     [`ChildSessionReceipt`][django_spec_agents.child_sessions.types.child_session_receipt.ChildSessionReceipt],
     or a
@@ -70,4 +72,6 @@ class DelegationToolset(FunctionToolset[Any]):
 async def _offer_when_mentioned(
     ctx: RunContext[Any], tool_def: ToolDefinition
 ) -> ToolDefinition | None:
+    if is_impersonation(getattr(ctx.deps, "principal", None)):
+        return None
     return tool_def if getattr(ctx.deps, "mentioned_agents", ()) else None
