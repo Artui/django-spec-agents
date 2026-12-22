@@ -94,6 +94,7 @@ nav:
       - Connectors: connectors.md
       - Child sessions: child-sessions.md
       - Named agents: named-agents.md
+      - Impersonated runs: impersonation.md
       - Work items: work-items.md
       - Saved widgets: widgets.md
       - Integrations: integrations.md

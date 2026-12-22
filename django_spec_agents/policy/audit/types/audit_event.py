@@ -59,7 +59,7 @@ class AuditEvent:
     chain: tuple[tuple[str, str], ...] | None = None
     """Everyone a named agent's call acts for, as ``(kind, identifier)`` pairs from the
     run's ``deps.chain``: the acting agent first, then whom it works for. ``None`` for a
-    run with no named agent, where the user is the only one."""
+    run with no named agent, an impersonated one included."""
 
 
 __all__ = ["AuditEvent"]

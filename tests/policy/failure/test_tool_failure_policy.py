@@ -632,6 +632,11 @@ class TestAuthorizationIsNotAToolFailure:
             pytest.param(
                 _vouched(PrincipalUnavailable("deactivated")), "deactivated", id="no-principal"
             ),
+            pytest.param(
+                _vouched(NotPermitted("not while impersonating")),
+                "not while impersonating",
+                id="refused-impersonation",
+            ),
         ],
     )
     async def test_a_denial_about_the_caller_is_a_failed_result_carrying_its_message(
@@ -718,3 +723,13 @@ async def test_a_reraise_set_naming_only_a_base_still_answers_a_caller_denial() 
 
     with pytest.raises(PermissionCheckDenied):
         await _handle(policy, _denied("target"))
+
+
+async def test_a_reraise_that_names_not_permitted_ends_the_run_on_a_refused_impersonation() -> None:
+    policy = ToolFailurePolicy(ToolFailureConfig(reraise=(NotPermitted,)))
+
+    with pytest.raises(NotPermitted, match="^not while impersonating$"):
+        await _handle(policy, _vouched(NotPermitted("not while impersonating")))
+
+    with pytest.raises(ToolFailed, match="refused the call: Join a club first."):
+        await _handle(policy, _denied("caller"))

@@ -5,6 +5,7 @@ from typing import Any
 import pytest
 from asgiref.sync import async_to_sync
 from django.contrib.auth.models import AnonymousUser
+from django_service_specs import Impersonating
 from pydantic_ai import Agent
 from pydantic_ai.messages import ModelResponse, TextPart, ToolCallPart
 from pydantic_ai.models.function import AgentInfo, FunctionModel
@@ -167,3 +168,23 @@ def test_work_a_child_hands_on_keeps_what_its_parent_gated_and_bound(
     assert (kept.tools, kept.gated) == (None if bound is None else sorted(bound), ["delete"])
     assert (item.state, deleted) == ("waiting", [])
     assert offered == [["delete"] if bound else ["delete", "own_tool"]]
+
+
+def test_a_named_agent_is_not_offered_in_an_impersonated_run(
+    worker: TaskWorker, triage: TeamAgent, ana: Any, sponsor: Any
+) -> None:
+    seen: list[list[str]] = []
+
+    def model(messages: Any, info: AgentInfo) -> ModelResponse:
+        seen.append([tool.name for tool in info.function_tools])
+        return ModelResponse([TextPart("ok")])
+
+    agent = Agent(FunctionModel(model), toolsets=[DelegationToolset("main", work_items=TeamWork)])
+    principal = Impersonating(sponsor, ana)
+    deps = AgentDeps(user=sponsor, principal=principal, mentioned_agents=("triage",))
+    async_to_sync(agent.run)("go", deps=deps)
+
+    assert seen == [[]]
+    with pytest.raises(ValueError, match="no chain"):
+        act_as_named_agent(deps, TeamAgent, "triage")
+    assert _nothing_queued(worker)

@@ -6,6 +6,7 @@ from typing import Any
 
 import pytest
 from django.contrib.auth.models import AnonymousUser
+from django_service_specs import Impersonating
 from pydantic_ai.messages import ModelMessage, ModelResponse, TextPart, ToolCallPart
 from pydantic_ai.models.function import AgentInfo, FunctionModel
 from pydantic_ai_harness.spend_limits import InMemorySpendStore, SpendLimitExceeded
@@ -119,3 +120,16 @@ def test_each_budget_field_reaches_the_harness_budget() -> None:
     )
     assert budget.scope(SimpleNamespace(deps=AgentDeps(user=_user(7)))) == "user:7"
     assert limits.price is None
+
+
+async def test_an_impersonated_run_spends_the_actors_budget_and_not_the_subjects() -> None:
+    config = _two_dollars(InMemorySpendStore(), per_user=True)
+    limits: Any = build_spend_limits(config)
+    staff, customer = _user(1), _user(2)
+
+    await _agent(config).run(
+        "Go.", deps=AgentDeps(user=staff, principal=Impersonating(staff, customer))
+    )
+
+    [[actors], [subjects]] = [await limits.status(scope=f"user:{pk}") for pk in (1, 2)]
+    assert (actors.spent.usd, subjects.spent.usd) == (Decimal("2"), Decimal("0"))

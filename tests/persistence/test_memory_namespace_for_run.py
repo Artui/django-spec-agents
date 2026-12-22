@@ -6,6 +6,7 @@ from typing import Any
 import pytest
 from asgiref.sync import sync_to_async
 from django.contrib.auth.models import User
+from django_service_specs import Impersonating
 from pydantic_ai import Agent
 from pydantic_ai.models.test import TestModel
 
@@ -37,8 +38,9 @@ def test_a_named_agents_memory_is_its_own_whoever_it_works_for() -> None:
         AgentDeps(user=ANA),
         AgentDeps(user=ANA, principal="staff", chain=(("user", "1"),)),
         SimpleNamespace(user=ANA),
+        AgentDeps(user=ANA, principal=Impersonating(ANA, User(pk=8))),
     ],
-    ids=["no-chain", "a-person-first", "own-deps-type"],
+    ids=["no-chain", "a-person-first", "own-deps-type", "impersonating"],
 )
 def test_any_other_runs_memory_is_its_users(deps: Any) -> None:
     assert memory_namespace_for_run(deps) == memory_namespace_for_user(ANA) == "u-7"

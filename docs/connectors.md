@@ -268,6 +268,8 @@ store is given. An agent's principal and a user can have the same pk, so a bare 
 holder another's credential, and a refresh overwrites it. A [view](#views) is always the
 viewer's own: it never uses a credential an agent holds.
 
+An [impersonated run](impersonation.md) uses no connector, whoever holds the credential.
+
 ## Removing a connector
 
 `delete_connector(connector, store)` is how a connector leaves: it calls
@@ -327,6 +329,7 @@ toolset says which in `left`, final once its tools are listed:
 | `"not_connected"` | a per-member connector whose member holds no credential (no request is sent) | the user has not connected it; they connect it with Connect |
 | `"not_connected"` | one the acting named agent holds, with no credential kept for it (no request is sent) | the agent acting here holds no credential for it |
 | `"not_connected"` | one that connects as the requester, in a named agent's run no one asked for (the store is not asked) | it connects as the person who asks, and no one asked for this run |
+| `"not_connected"` | any connector, in an [impersonated run](impersonation.md) (the store is not asked, and no request is sent) | nobody's connector is used in a run logged in as somebody else |
 | `"not_connected"` | a `shared_credential` connector with no key whose connect or listing fails | no one has connected this shared connector; an editor connects it |
 | `"unreachable"` | any other failure, a token refresh that raised included | its server could not be reached, or it is not signed in; the user, or an editor of a shared connector, connects it |
 | `None` | it connected and listed its tools | |

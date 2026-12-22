@@ -6,6 +6,7 @@ from typing import Any
 import pytest
 from asgiref.sync import sync_to_async
 from django.contrib.auth.models import AnonymousUser
+from django_service_specs import Impersonating
 from pydantic_ai import Agent
 from pydantic_ai.messages import ModelResponse, TextPart
 from pydantic_ai.models.function import AgentInfo, FunctionModel
@@ -231,3 +232,39 @@ async def test_a_pair_refreshed_for_the_agent_is_saved_back_under_the_agent(
     await _told(await _toolset(member, store), _acting(member))
 
     assert [holder for holder, _ in store.saved] == [BOT]
+
+
+def _impersonating(member: Any, subject: Any) -> AgentDeps:
+    return AgentDeps(user=member, principal=Impersonating(member, subject))
+
+
+@pytest.mark.parametrize("holder", CredentialHolder)
+@pytest.mark.django_db(transaction=True)
+async def test_an_impersonated_run_uses_no_connector_and_the_model_is_told(
+    monkeypatch: pytest.MonkeyPatch,
+    wire: _Wire,
+    member: Any,
+    other: Any,
+    holder: CredentialHolder,
+) -> None:
+    _held_by(monkeypatch, holder)
+    store = _Store({**TOKENS, "other": "other-token"})
+    toolset = await _toolset(member, store)
+
+    told = await _told(toolset, _impersonating(member, other))
+
+    assert "`remote__echo`: nobody's connector is used in a run logged in as somebody else" in told
+    assert (store.asked, wire.requests) == ([], [])
+
+
+@pytest.mark.django_db(transaction=True)
+async def test_connector_auth_refuses_an_impersonated_run_before_the_store(
+    member: Any, other: Any
+) -> None:
+    store = _Store({**TOKENS, "other": "other-token"})
+    auth = connector_auth(TenantConnector(name="mine"), store)
+
+    with pytest.raises(ConnectorNotConnectedError, match="^mine: nobody's connector is used"):
+        await auth(SimpleNamespace(deps=_impersonating(member, other)))
+
+    assert store.asked == []
