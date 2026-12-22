@@ -1704,10 +1704,12 @@ class _PadRunCode(AbstractCapability[Any]):
 
 
 async def _code_mode_records(
-    code: str, *, sequential: bool, mode: Any, pad: bool
+    *, sequential: bool, mode: Any, pad: bool
 ) -> list[tuple[str, bool, int | None]]:
     def respond(messages: list[ModelMessage], info: AgentInfo) -> ModelResponse:
+        """Await as the rendered signature says: a sequential tool is ``async def`` from 0.82."""
         if len(messages) == 1:
+            code = "await lookup()" if "async def lookup(" in f"{messages}{info}" else "lookup()"
             return ModelResponse(parts=[ToolCallPart("run_code", {"code": code})])
         return ModelResponse(parts=[TextPart("done")])
 
@@ -1727,20 +1729,16 @@ async def _code_mode_records(
 
 
 @pytest.mark.parametrize(
-    ("code", "sequential", "mode"),
-    [
-        ("await lookup()", False, "parallel"),
-        ("lookup()", True, "parallel"),
-        ("await lookup()", False, "sequential"),
-    ],
+    ("sequential", "mode"),
+    [(False, "parallel"), (True, "parallel"), (False, "sequential")],
     ids=["parallel-nested", "sequential-tool", "global-sequential"],
 )
 async def test_a_code_mode_call_keeps_its_own_record_around_inline_nested_calls(
-    code: str, sequential: bool, mode: str
+    sequential: bool, mode: str
 ) -> None:
     """Code mode awaits a nested call inline when the nested tool or the run is sequential."""
-    padded = await _code_mode_records(code, sequential=sequential, mode=mode, pad=True)
-    plain = await _code_mode_records(code, sequential=sequential, mode=mode, pad=False)
+    padded = await _code_mode_records(sequential=sequential, mode=mode, pad=True)
+    plain = await _code_mode_records(sequential=sequential, mode=mode, pad=False)
 
     assert [(name, ok) for name, ok, _ in padded] == [(name, ok) for name, ok, _ in plain]
     assert [name for name, _, _ in plain] == ["lookup", "run_code"]

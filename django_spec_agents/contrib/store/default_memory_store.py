@@ -18,12 +18,14 @@ from pydantic_ai_harness.memory import (
 from django_spec_agents.contrib.store.models import StoredMemory, StoredMemoryOperation
 from django_spec_agents.contrib.store.utils import check_column_widths, owner_or_none
 
-# The two literal fence tags the harness wraps injected memory in
-# (``memory._capability._MEMORY_DATA_PREFIX`` / ``_SUFFIX``). Matched with
-# optional internal whitespace and either slash position, because the reader
-# being protected is a language model rather than an XML parser: ``< /MEMORY >``
-# ends the block for it just as surely as the exact bytes do.
-_FENCE_TAG_RE = re.compile(r"<\s*/?\s*memory\s*>", re.IGNORECASE)
+# The tags the harness wraps injected memory in: ``<memory>``, and from 0.83
+# ``<pyai:data kind="memory.snapshot">``. Whitespace, case and either slash position are
+# optional because the reader being protected is a language model, not an XML parser. A
+# ``pyai:data`` tag may carry attributes or lack its ``>``, which the wrapper's own would
+# supply. The slash sits inside its group so the two ``\s*`` never compete for one run.
+_FENCE_TAG_RE = re.compile(
+    r"<\s*(?:/\s*)?(?:memory\s*>|pyai:data(?=[\s/>]|$)[^<>]*>?)", re.IGNORECASE
+)
 
 # The column width for ``StoredMemory.path``. Every harness segment is capped at
 # 200 characters but the joined path is not capped at all, so the store states
@@ -61,16 +63,18 @@ class DefaultMemoryStore:
     namespace valid in the first place.
 
     **Stored content cannot close the fence it is injected inside.** The harness
-    wraps injected memory in ``<memory>`` markers and is explicit in its own
-    README that this "is not a hard prompt-injection boundary"; below harness
-    0.60, which escapes the tag itself, a note containing the closing tag ends
-    the block early and everything after it
-    reads as the user's own turn, durably, on every future run. Every write here
-    escapes the angle brackets of both tags, so the stored bytes are safe for
-    *every* consumer — the injection, ``read_memory``, ``search_memory`` and an
-    app-side read alike. Doing it on write rather than read is also what keeps
-    ``write_memory``'s ``old_text`` replacement working: the model edits against
-    the same escaped text it was shown.
+    wraps injected memory in ``<memory>`` markers, and from 0.83 in
+    ``<pyai:data kind="memory.snapshot">``, and is explicit in its own README that
+    this "is not a hard prompt-injection boundary". A note containing the closing
+    tag would end the block early, and everything after it could read as the
+    user's own turn, durably, on every future run. Every write here escapes the
+    angle brackets of the opening and closing tags of both wrappers, whichever
+    harness is installed, so the stored bytes are safe for *every* consumer — the
+    injection, ``read_memory``, ``search_memory`` and an app-side read alike.
+    Doing it on write rather than read is also what keeps ``write_memory``'s
+    ``old_text`` replacement working: the model edits against the same escaped
+    text it was shown. A row stored before its tag was one of these is read back
+    as it is until its next write, which escapes the whole file.
 
     **A per-owner ceiling, which the capability does not have.** Its
     ``max_memory_size`` bounds one file and its injection budget bounds what is

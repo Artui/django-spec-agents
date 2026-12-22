@@ -75,11 +75,19 @@ From a code-mode sandbox, whose nested tool manager converts neither, both are
 recorded as raised: `ToolFailed: model copy` and `ModelRetry: <message>`.
 
 **Once a tool's retry budget is spent, its `ModelRetry` is recorded
-differently.** On an ordinary call pydantic-ai raises `UnexpectedModelBehavior`
-in its place, from inside the call, so it does reach the error hooks: the
-record reads `UnexpectedModelBehavior: Tool '<name>' exceeded max retries count
-of <n>...`, and the [failure policy](#what-a-raising-tool-costs) converts it
-into a failed result like any other exception.
+differently.** On an ordinary call pydantic-ai raises another exception in its
+place, from inside the call, so it does reach the error hooks, and the [failure
+policy](#what-a-raising-tool-costs) converts it into a failed result like any
+other. The record names that exception's class, which depends on the version:
+
+| pydantic-ai | The record's `error` |
+| --- | --- |
+| 2.69 to 2.81 | `UnexpectedModelBehavior: Tool '<name>' exceeded max retries count of <n>...` |
+| 2.82 and later | `ToolRetriesExceeded: Tool '<name>' exceeded max retries count of <n>...` |
+
+`ToolRetriesExceeded` subclasses `UnexpectedModelBehavior`, so code that catches the
+base class, or names it in `reraise`, works on both. A query or an alert that
+matches the record's text has to accept both names.
 
 **A `ToolFailed` keeps its own message, cause or not**, because whoever raised
 it chose that message as the outcome: a tool, or a toolset such as the spec
@@ -335,7 +343,8 @@ another capability recovered the call or answered for the model with its own
 when the exception never reached the error hooks at all, as a tool's own
 `ToolFailed` does not, nor its `ModelRetry` while it has retries left. A
 tool's `ModelRetry` with no retries left does reach them, as
-`UnexpectedModelBehavior`, so the policy converts it and logs it.
+`UnexpectedModelBehavior` (from pydantic-ai 2.82 its subclass
+`ToolRetriesExceeded`), so the policy converts it and logs it.
 
 Three things worth knowing:
 
@@ -376,8 +385,8 @@ budget (`AgentConfig.retries`) is spent.
 Without the policy the next `ModelRetry` ends the run with
 `UnexpectedModelBehavior`. With it, that exception is converted: the model gets
 a failed result, the run continues, audit and the
-`django_pydantic_agent.failure` logger record `UnexpectedModelBehavior`, and the
-model is free to call the tool again.
+`django_pydantic_agent.failure` logger record it (as `ToolRetriesExceeded` from
+pydantic-ai 2.82), and the model is free to call the tool again.
 
 **That default has a cost.** The tool keeps executing on later calls, so any
 side effect it has repeats after its budget is spent. Two things bound it: the
@@ -422,7 +431,8 @@ Two caveats:
 - **It ends the run for every `UnexpectedModelBehavior` a tool raises**, not
   only for its own spent budget: a tool that lets a sub-agent's exhausted
   budget propagate ends the run too. The two cannot be told apart by type or
-  `__cause__`: both are `UnexpectedModelBehavior` with a `ModelRetry` cause.
+  `__cause__`: both are `UnexpectedModelBehavior`, or both `ToolRetriesExceeded`
+  from pydantic-ai 2.82, with a `ModelRetry` cause.
 
 ### A denial about a row is not a tool failure
 
