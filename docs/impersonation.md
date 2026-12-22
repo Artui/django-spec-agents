@@ -21,7 +21,7 @@ deps = AgentDeps(user=request.user, principal=Impersonating(request.user, custom
 ```
 
 `AgentDeps` raises `ValueError` where `user` is anyone but the actor, and where the run also has a
-`chain`. A transport that resumes a run, after an approval for example, must build the same deps
+`chain`. With a deps class of your own, `SpecToolset` refuses the first at the call. A transport that resumes a run, after an approval for example, must build the same deps
 again: the thread does not store whom it impersonated.
 
 Then say who may do this. `SERVICE_SPECS_IMPERSONATION_POLICY` is the dotted path to a
@@ -34,11 +34,18 @@ SERVICE_SPECS_IMPERSONATION_POLICY = "support.access.may_impersonate"
 
 # support/access.py
 def may_impersonate(actor, subject):
-    return actor.has_perm("support.impersonate") and not subject.is_staff
+    asked = User.objects.filter(pk=actor.pk, is_active=True).first()
+    return asked is not None and asked.has_perm("support.impersonate") and not subject.is_staff
 ```
 
-With no policy set, every impersonated call is refused. The policy is asked on **every call**, so
-a right you withdraw takes effect in the middle of a run.
+With no policy set, every impersonated call is refused. The policy is asked at least once on
+**every call**, and again when a tool with a condition is listed, so keep it cheap and free of side
+effects.
+
+**Load the actor again, as above, for a withdrawn right to take effect in the middle of a run.**
+The policy is handed the run's own two objects, as they were loaded when it began. Django keeps
+the permissions a user object has answered with, and `is_active` is whatever the object says, so
+`actor.has_perm(...)` alone keeps answering yes until the run ends.
 
 A spec that nobody should run for someone else opts out:
 
@@ -54,12 +61,24 @@ ServiceSpec(service=change_password, permissions=[IsOwner()], allow_impersonatio
 | `request.user`, `request.auser()` and `view.request.user` inside a spec | the subject; your own request object is unchanged |
 | a spec's `impersonator` argument | the actor, and `None` in any other run |
 | `ctx.deps.user` in a function tool, the [routine](routines.md) tools included | the actor |
+| `ctx.deps.user` in your own `call_seeds` or `is_tool_listed` on `SpecToolset` | the actor |
+
+**Some things a spec can reach still name the actor**, so a spec that scopes its rows through one
+of them answers with the actor's:
+
+- a method or property of the view that reads `self.request`, `get_queryset()` included
+- session data, and a user the request had already cached
+- the `HttpRequest` a DRF request wraps
+- a `request` or `view` that your `call_seeds` returns, and your own `call_context` entries
+
+Scope such a spec on the `user` it is handed.
 
 `impersonator` is a reserved name since django-service-specs 0.50.0: declare it to record who
 really made a change. A function tool reads `ctx.deps`, so it does **not** act as the subject.
 
 A refused call is a failed result the model can read, and the run goes on. That covers a policy
-that says no, a spec that opts out, and an actor or a subject whose account is deactivated. No
+that says no, a spec that opts out, and an actor or a subject whose `is_active` is false on the
+object the run holds. No
 seed, condition or service of yours runs as the subject before the policy has agreed. See
 [what a refusal does](policy.md).
 
@@ -79,7 +98,8 @@ run. Any other answer, or an `Impersonating` the deps do not carry, raises
 - **Connectors.** None is connected, a shared one included, and no credential is read. The model
   is told that their tools are unavailable, and why.
 - **Named agents.** `delegate_to` is not offered, and a named agent refuses to act in the run.
-- **Child sessions.** None starts.
+- **Child sessions.** None starts. `run_headless`, `run_agent_spec` and `run_work_item` opt out too,
+  so a run cannot be started as the subject through them.
 - **The [MCP bridge](integrations.md).** It offers no tool in a run with a `principal`. Serve
   those specs with `SpecToolset`.
 

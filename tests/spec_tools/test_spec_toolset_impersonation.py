@@ -7,18 +7,21 @@ from typing import Any
 import pytest
 from asgiref.sync import async_to_sync, sync_to_async
 from django.contrib.auth import get_user_model
+from django.contrib.auth.models import Permission
 from django.core.exceptions import ImproperlyConfigured
 from django.http import HttpRequest
 from django.test import RequestFactory
 from django_service_specs import (
     ActingFor,
     Affordance,
+    Grant,
     Impersonating,
     NotPermitted,
     PermissionCheck,
     PermissionCheckDenied,
     PrincipalUnavailable,
     ServiceSpec,
+    authorize,
 )
 from pydantic_ai import Agent
 from pydantic_ai.messages import ModelRequest, ToolReturnPart
@@ -28,13 +31,19 @@ from django_spec_agents import AgentDeps
 from django_spec_agents.agent.agent_factory import build_agent
 from django_spec_agents.agent.types.agent_config import AgentConfig
 from django_spec_agents.contrib.store.default_conversation_store import DefaultConversationStore
+from django_spec_agents.headless.run_headless import run_headless
 from django_spec_agents.integrations.build_spec_capability import build_spec_capability
 from django_spec_agents.persistence.types.conversation import Conversation
 from django_spec_agents.policy.failure.utils import is_vouched_for_the_caller
 from django_spec_agents.registry.tool_registry import ToolRegistry
+from django_spec_agents.routines.run_agent_spec import run_agent_spec
 from django_spec_agents.spec_tools import SpecToolset
 from django_spec_agents.spec_tools.types.unguarded_spec_warning import UnguardedSpecWarning
+from django_spec_agents.work_items.run_work_item import run_work_item
 from tests import impersonation_policy
+from tests.named_agents.testapp.models import TeamWork
+from tests.routines.firing import AgentRunner
+from tests.routines.testapp.models import TeamRoutine
 from tests.spec_tools.kernel_specs import allow
 from tests.spec_tools.test_spec_toolset import ctx_for
 
@@ -184,6 +193,24 @@ async def test_a_right_withdrawn_between_two_calls_stops_the_second(
     await _refused(toolset, deps, NotPermitted)
 
 
+@pytest.mark.parametrize("withdrawn", ["permission", "account"])
+async def test_a_policy_that_loads_the_actor_again_sees_a_right_withdrawn_mid_run(
+    settings: Any, staff: Any, customer: Any, withdrawn: str
+) -> None:
+    settings.SERVICE_SPECS_IMPERSONATION_POLICY = "tests.impersonation_policy.may_change_users"
+    permission = await Permission.objects.aget(codename="change_user")
+    await staff.user_permissions.aadd(permission)
+    toolset, deps = _toolset(), _deps(staff, customer)
+    await _call(toolset, deps)
+    SEEN.clear()
+    if withdrawn == "permission":
+        await staff.user_permissions.aremove(permission)
+    else:
+        await get_user_model().objects.filter(pk=staff.pk).aupdate(is_active=False)
+
+    await _refused(toolset, deps, NotPermitted)
+
+
 @pytest.mark.parametrize("side", ["actor", "subject"])
 async def test_either_person_deactivated_mid_run_refuses_the_call(
     staff: Any, customer: Any, side: str
@@ -237,12 +264,13 @@ async def test_a_condition_is_asked_of_the_subject_when_listing(staff: Any, cust
     assert asked and all(user == customer for user in asked)
 
 
-@pytest.mark.parametrize("refused_by", ["policy", "spec"])
+@pytest.mark.parametrize("refused_by", ["policy", "spec", "deactivated"])
 async def test_a_refused_impersonation_is_told_no_condition(
     staff: Any, customer: Any, refused_by: str
 ) -> None:
     if refused_by == "policy":
         impersonation_policy.ALLOWED.clear()
+    staff.is_active = refused_by != "deactivated"
     asked: list[Any] = []
     opts_out = {"allow_impersonation": False} if refused_by == "spec" else {}
     toolset = _toolset(affordances=[_closed(asked)], **opts_out)
@@ -287,6 +315,50 @@ async def test_a_get_user_may_not_impersonate_behind_the_runs_back(
         await _call(toolset, AgentDeps(user=staff))
 
     assert SEEN == []
+
+
+@pytest.mark.parametrize("own_deps", [True, False], ids=["own-deps-type", "set-afterwards"])
+async def test_an_impersonation_beside_another_user_is_refused_at_the_call(
+    staff: Any, customer: Any, own_deps: bool
+) -> None:
+    deps: Any = SimpleNamespace() if own_deps else AgentDeps(user=customer)
+    deps.user, deps.principal = customer, Impersonating(staff, customer)
+    toolset = _toolset(get_user=lambda ctx: ctx.deps.principal)
+
+    with pytest.raises(ImproperlyConfigured, match="whose actor is not"):
+        await toolset.call_tool("orders", {}, ctx_for(deps=deps), None)  # ty: ignore[invalid-argument-type]
+
+    assert SEEN == []
+
+
+@pytest.mark.parametrize(
+    "spec",
+    [
+        run_headless(AgentRunner(model=None), permissions=list(allow())),
+        run_agent_spec(TeamRoutine, AgentRunner(model=None), timeout=5.0),
+        run_work_item(TeamWork, AgentRunner(model=None), timeout=5.0),
+    ],
+    ids=["run_headless", "run_agent_spec", "run_work_item"],
+)
+async def test_no_run_is_started_as_the_subject(staff: Any, customer: Any, spec: Any) -> None:
+    whom = Impersonating(staff, customer)
+
+    with pytest.raises(NotPermitted):
+        await sync_to_async(authorize)(spec, whom, grant=Grant(spec, whom))
+
+
+async def test_a_bare_refusal_from_a_service_that_deactivates_its_user_is_not_vouched(
+    staff: Any,
+) -> None:
+    def close(user: Any) -> None:
+        """Close the account."""
+        user.is_active = False
+        raise NotPermitted("order 7 is not yours")
+
+    with pytest.raises(NotPermitted) as raised:
+        await _call(_toolset(service=close), AgentDeps(user=staff))
+
+    assert not is_vouched_for_the_caller(raised.value)
 
 
 async def test_a_run_with_no_impersonation_asks_no_policy_and_names_no_actor(staff: Any) -> None:

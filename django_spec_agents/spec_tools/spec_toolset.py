@@ -946,6 +946,11 @@ class SpecToolset(AbstractToolset[Any]):
                 "them is an Impersonating. Set it on deps.principal, which connectors and named "
                 "agents read, and answer with ctx.deps.principal."
             )
+        if isinstance(user, Impersonating) and user.actor != getattr(ctx.deps, "user", None):
+            raise ImproperlyConfigured(
+                "SpecToolset: this run's deps.principal is an Impersonating whose actor is not "
+                "deps.user. Set user to the actor: the run's thread, memory and spend are theirs."
+            )
         return user
 
     async def _unavailable_operations(self, ctx: RunContext[Any]) -> dict[str, Affordance]:

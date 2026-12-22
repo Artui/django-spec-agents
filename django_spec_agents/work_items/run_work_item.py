@@ -158,6 +158,7 @@ def run_work_item(
         presenter=DataclassPresenter(RunStop),
         atomic=False,
         idempotent=False,
+        allow_impersonation=False,
     )
 
 

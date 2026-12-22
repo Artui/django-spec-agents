@@ -62,6 +62,7 @@ def run_headless(runner: HeadlessRunner, *, permissions: Sequence[PermissionChec
         presenter=DataclassPresenter(RunStop),
         atomic=False,
         idempotent=False,
+        allow_impersonation=False,
     )
 
 
