@@ -48,10 +48,17 @@ def _context_suffix(event: AuditEvent) -> str:
             ("connector", event.connector_id),
             ("connector_host", event.connector_host),
             ("started_by", event.started_by),
+            ("chain", _chain(event)),
         )
         if value is not None
     ]
     return "".join(parts)
+
+
+def _chain(event: AuditEvent) -> str | None:
+    if event.chain is None:
+        return None
+    return ",".join(f"{kind}:{identifier}" for kind, identifier in event.chain)
 
 
 def _target(event: AuditEvent) -> str | None:

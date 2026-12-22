@@ -201,11 +201,12 @@ async def test_a_surface_with_no_button_opens_no_toolset() -> None:
 
 async def test_the_audit_line_names_the_tenant_and_the_address() -> None:
     audit = CapturingAuditLogger()
-    deps = AgentDeps(user="saver", ip_address="192.0.2.1")
+    deps = AgentDeps(user="saver", ip_address="192.0.2.1", chain=(("agent", "triage"),))
 
     await _bind(_Binder([]), audit=audit, deps=deps, organization_id="acme")
 
     assert (audit.events[0].organization_id, audit.events[0].ip_address) == ("acme", "192.0.2.1")
+    assert audit.events[0].chain == (("agent", "triage"),)
 
 
 async def test_toolsets_given_once_are_enough() -> None:

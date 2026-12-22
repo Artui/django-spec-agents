@@ -19,7 +19,7 @@ from pydantic_ai.usage import RunUsage, UsageLimits
 
 from django_spec_agents.policy.audit.types.audit_event import AuditEvent
 from django_spec_agents.policy.audit.types.audit_logger import AuditLogger
-from django_spec_agents.policy.audit.utils import arguments_repr
+from django_spec_agents.policy.audit.utils import agent_chain, arguments_repr
 from django_spec_agents.policy.guard.tool_guard import ToolGuard
 from django_spec_agents.widgets.compiler.draft_trials import DraftTrials
 from django_spec_agents.widgets.compiler.gather_evidence import gather_evidence
@@ -201,6 +201,7 @@ async def compile_recipe(
             organization_id=organization_id,
             ip_address=getattr(deps, "ip_address", None),
             started_by=_STARTED_BY,
+            chain=agent_chain(deps),
         )
         _record(audit_logger, event)
     return compiled

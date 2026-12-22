@@ -71,3 +71,13 @@ def test_a_call_a_view_started_says_so_on_the_log_line(caplog) -> None:  # noqa:
     first, second = (record.message for record in caplog.records)
     assert first.endswith("connector=3 started_by=view")
     assert "started_by" not in second
+
+
+def test_a_named_agents_call_names_the_whole_chain_on_the_log_line(caplog) -> None:  # noqa: ANN001
+    logger = LoggingAuditLogger("test_logger.chain")
+    caplog.set_level(logging.INFO, logger="test_logger.chain")
+    logger.record(_event(chain=(("agent", "triage"), ("user", "7"))))
+    logger.record(_event())
+    first, second = (record.message for record in caplog.records)
+    assert first.endswith(" chain=agent:triage,user:7")
+    assert "chain" not in second

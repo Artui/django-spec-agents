@@ -125,7 +125,7 @@ async def _replay(
     result = await replay_tool_call(
         wrap(await sync_to_async(build)()),
         ReplayCall(f"connector-{connector.pk}", name, {"word": "hi"}),
-        AgentDeps(user=viewer, ip_address="203.0.113.9"),
+        AgentDeps(user=viewer, ip_address="203.0.113.9", chain=(("agent", "triage"),)),
         **{"mode": ReplayMode.REFRESH, "audit_logger": audit, **options},
     )
     return result, audit
@@ -146,6 +146,7 @@ async def test_an_always_allowed_read_replays_with_the_viewers_credential() -> N
     assert (event.tool_name, event.started_by) == ("remote__whose", "widget")
     assert (event.connector_id, event.connector_host) == (str(connector.pk), "mcp.example.com")
     assert (event.ip_address, event.organization_id) == ("203.0.113.9", "org-1")
+    assert event.chain == (("agent", "triage"),)
 
 
 @pytest.mark.django_db(transaction=True)

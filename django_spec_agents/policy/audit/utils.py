@@ -5,6 +5,8 @@ from collections.abc import Callable, Iterator
 from itertools import count
 from typing import Any
 
+from django_spec_agents.types.agent_principal_kind import AGENT_PRINCIPAL_KIND
+
 _CIRCULAR = "<circular>"
 _TOO_DEEP = "<too deep>"
 _TOO_MANY = "<too many>"
@@ -20,6 +22,12 @@ def arguments_repr(arguments: Any) -> str:
         return json.dumps(arguments, default=str, sort_keys=True)
     except Exception:
         return json.dumps(_plain(arguments, (), count(1)), sort_keys=True)
+
+
+def agent_chain(deps: Any) -> tuple[tuple[str, str], ...] | None:
+    """The run's chain as text pairs when a named agent acts in it, else ``None``."""
+    pairs = tuple((str(kind), str(identifier)) for kind, identifier in getattr(deps, "chain", ()))
+    return pairs if pairs and pairs[0][0] == AGENT_PRINCIPAL_KIND else None
 
 
 def _plain(value: Any, path: tuple[int, ...], written: Iterator[int]) -> Any:

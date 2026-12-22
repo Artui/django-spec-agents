@@ -18,7 +18,7 @@ from pydantic_ai.tools import ToolDefinition
 from django_spec_agents.policy.approvals.utils import answered_by_mark
 from django_spec_agents.policy.audit.types.audit_event import AuditEvent
 from django_spec_agents.policy.audit.types.audit_logger import AuditLogger
-from django_spec_agents.policy.audit.utils import arguments_repr
+from django_spec_agents.policy.audit.utils import agent_chain, arguments_repr
 from django_spec_agents.types.connector_metadata_key import CONNECTOR_METADATA_KEY
 
 _fallback_logger = logging.getLogger("django_pydantic_agent.audit")
@@ -218,15 +218,20 @@ class AuditCapability(AbstractCapability[Any]):
         token = self._execution.set(execution)
         ip_address = self._resolve_ip_address(ctx)
         answered_by = answered_by_mark(ctx)
+        chain = agent_chain(ctx.deps)
         try:
             try:
                 result = await handler(args)
             except Exception as error:
                 execution.settle(error=error)
-                self._record(tool_def, execution, ip_address=ip_address, answered_by=answered_by)
+                self._record(
+                    tool_def, execution, ip_address=ip_address, answered_by=answered_by, chain=chain
+                )
                 raise
             execution.settle(result=result)
-            self._record(tool_def, execution, ip_address=ip_address, answered_by=answered_by)
+            self._record(
+                tool_def, execution, ip_address=ip_address, answered_by=answered_by, chain=chain
+            )
             return result
         finally:
             self._execution.reset(token)
@@ -301,6 +306,7 @@ class AuditCapability(AbstractCapability[Any]):
         *,
         ip_address: str | None,
         answered_by: str | None,
+        chain: tuple[tuple[str, str], ...] | None,
     ) -> None:
         if _did_not_execute(execution):
             return
@@ -320,6 +326,7 @@ class AuditCapability(AbstractCapability[Any]):
             answered_by=answered_by,
             connector_id=connector.get("id"),
             connector_host=connector.get("host"),
+            chain=chain,
         )
         try:
             self._logger.record(event)

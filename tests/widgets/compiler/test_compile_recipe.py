@@ -502,7 +502,7 @@ async def test_a_cancelled_save_stays_cancelled_and_is_still_audited() -> None:
 
 async def test_one_audit_line_says_what_the_save_cost_and_counts_the_paths() -> None:
     audit = CapturingAuditLogger()
-    deps = AgentDeps(user="saver", ip_address="203.0.113.9")
+    deps = AgentDeps(user="saver", ip_address="203.0.113.9", chain=(("agent", "triage"),))
 
     compiled = await _compile(
         Writer(draft({"/total": TOTAL})), audit_logger=audit, deps=deps, organization_id="org"
@@ -522,6 +522,7 @@ async def test_one_audit_line_says_what_the_save_cost_and_counts_the_paths() -> 
     assert (event.tool_name, event.started_by) == ("widget.compile", "widget")
     assert (event.success, event.error) == (True, None)
     assert (event.organization_id, event.ip_address) == ("org", "203.0.113.9")
+    assert event.chain == (("agent", "triage"),)
     assert event.duration_ms > 0
 
 

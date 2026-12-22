@@ -28,6 +28,12 @@ when the logger is null, so "auditing off" costs nothing.
 `AuditEvent` carries `tool_name`, `arguments_repr`, `duration_ms`, `success`,
 and optional `error` / `result_size`.
 
+A [named agent](named-agents.md)'s call also carries `chain`, everyone it acts for as
+`(kind, identifier)` pairs, the agent first: `(("agent", "triage"), ("user", "7"))`.
+`LoggingAuditLogger` writes it as `chain=agent:triage,user:7`. It is `None` for a run with no
+named agent. A sink that records who acted should store it, because the run's user is then only
+the person the agent worked for.
+
 **There is one record per tool execution, and it describes the tool's own
 execution**, whatever other capabilities sort ahead of audit, which is
 everything composed through `AgentConfig.capabilities` unless its own ordering

@@ -421,6 +421,35 @@ async def test_a_run_with_no_ip_falls_back_to_the_constructed_one() -> None:
     assert audit.events[0].ip_address == "10.0.0.7"
 
 
+@pytest.mark.parametrize(
+    ("chain", "recorded"),
+    [
+        ((("agent", "triage"), ("user", "7")), (("agent", "triage"), ("user", "7"))),
+        ([["agent", "triage"], ["user", 7]], (("agent", "triage"), ("user", "7"))),
+        ((("user", "7"),), None),
+        ((), None),
+    ],
+    ids=["a-named-agent", "read-back-from-a-queue", "a-person-first", "no-chain"],
+)
+@pytest.mark.parametrize("fails", [False, True], ids=["succeeds", "fails"])
+async def test_a_named_agents_call_is_recorded_with_everyone_it_acts_for(
+    chain: Any, recorded: Any, fails: bool
+) -> None:
+    def ping() -> str:
+        """Ping."""
+        if fails:
+            raise ToolFailed("down")
+        return "pong"
+
+    audit = CapturingAuditLogger()
+    deps = AgentDeps(user="ana", chain=chain)
+
+    await _toolset_agent(ping, AuditCapability(audit)).run("go", deps=deps)
+
+    [event] = audit.events
+    assert (event.success, event.chain) == (not fails, recorded)
+
+
 async def test_deps_without_an_ip_field_are_not_an_error() -> None:
     """The host picks the deps type; ``None`` is what pydantic-ai passes by default."""
     audit = CapturingAuditLogger()

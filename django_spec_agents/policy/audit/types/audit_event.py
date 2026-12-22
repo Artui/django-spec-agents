@@ -56,5 +56,10 @@ class AuditEvent:
     ``call_tool_for_view``, ``"widget"`` for one ``replay_tool_call`` made and for the
     ``widget.compile`` record of ``compile_recipe``, ``None`` for a model's call."""
 
+    chain: tuple[tuple[str, str], ...] | None = None
+    """Everyone a named agent's call acts for, as ``(kind, identifier)`` pairs from the
+    run's ``deps.chain``: the acting agent first, then whom it works for. ``None`` for a
+    run with no named agent, where the user is the only one."""
+
 
 __all__ = ["AuditEvent"]

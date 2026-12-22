@@ -27,6 +27,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   returns a `CredentialHolder`: the requester, the acting agent, or one shared by everyone. It
   follows `shared_credential` unless overridden, so no migration is needed. `credential_user` and
   `connector_credential` take `agent=`.
+- **`AuditEvent.chain` names everyone a named agent's call acts for**, as `(kind, identifier)`
+  pairs with the agent first, and `LoggingAuditLogger` writes it as `chain=agent:triage,user:7`.
+  It is `None` for a run with no named agent, whose log line is unchanged.
 - **`memory_namespace_for_agent` and `memory_namespace_for_run`** give a named agent a memory of
   its own.
 

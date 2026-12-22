@@ -141,6 +141,12 @@ from django_spec_agents.named_agents.named_agent_principals import named_agent_p
 principal = resolve_acting_for(chain, principal_resolvers=named_agent_principals(NamedAgent))
 ```
 
+## What the audit records
+
+Every tool call of a named agent's run is audited with the whole chain, in
+[`AuditEvent.chain`](policy.md#what-lands-in-a-record): the agent first, then each link it
+works for. An ordinary run's events carry `None` there.
+
 ## Its memory
 
 `memory_namespace_for_run(deps)` is the owner to give a memory capability: the agent's own
