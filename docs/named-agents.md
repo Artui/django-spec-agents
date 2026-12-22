@@ -178,6 +178,11 @@ next, so tell people that before they address one.
 Memory(DefaultMemoryStore(), namespace=lambda ctx: memory_namespace_for_run(ctx.deps))
 ```
 
+Give the store no request here. `DefaultMemoryStore(request)` keeps every row under the person
+who asks, so the agent would have a separate memory for each person and a purge by its handle
+would miss them all. A resolver that reads the request, `memory_namespace(request)`, is worse: it
+gives the agent the person's own memory.
+
 The memory belongs to the handle, not the row. A new agent given a deleted or renamed agent's
 handle reads the old memory, and agents of two concrete models with one handle share it. When
 you delete or rename an agent, clear `memory_namespace_for_agent(handle)` for the old handle:
