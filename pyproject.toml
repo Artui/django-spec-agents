@@ -78,7 +78,8 @@ google = ["pydantic-ai-slim[google]>=2.69,<3"]
 # at 0.39.0, so both spec routes serve a choice as its value; 0.20.0 has ``tool_gate``,
 # which ``build_tool_catalog`` follows through the server's listing; 0.22.0 asks the model for
 # a spec's ``context_arguments`` and ``raw_values``, as ``[specs]`` does, so a spec takes the
-# same arguments on both routes and the two floors move together. The kernel line is the
+# same arguments on both routes and the two floors move together; 0.23.0 can answer a refusal
+# as a ``permission_denied`` result, which the bridge reads. The kernel line is the
 # catalog's: kernel 0.42.0 has ``output_field_roles``, which ``build_tool_catalog`` reads
 # for an MCP tool's ``result``; below it the catalog fails at import with no ``[specs]``.
 # 0.43.0 names a row's ``affordances`` a handle, so ``result`` does not offer it as content.

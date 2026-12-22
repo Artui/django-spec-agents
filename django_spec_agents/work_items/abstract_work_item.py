@@ -1,6 +1,6 @@
 from __future__ import annotations
 
-from typing import Any
+from typing import Any, ClassVar
 
 from django.db import models
 
@@ -46,12 +46,12 @@ class AbstractWorkItem(models.Model):
 
     class Meta:
         abstract = True
-        constraints = (
+        constraints: ClassVar[list[models.BaseConstraint]] = [
             models.UniqueConstraint(
                 fields=["agent", "requester_id", "dedupe_key"],
                 name="%(app_label)s_%(class)s_dedupe",
             ),
-        )
+        ]
 
     @classmethod
     def named_agent_model(cls) -> type[AbstractNamedAgent] | None:

@@ -40,7 +40,7 @@ repos:
       # ``build_spec_capability`` reads ``spec_tools`` where the tests patch it.
       - id: import-from-the-defining-module
         name: "inside the package, import a name from the module that defines it"
-        entry: '^(from\s+django_spec_agents(\.(connectors|guides|named_agents|routines|skills|work_items|spec_tools\.types|widgets\.(compiler|recipe)|agent\.(agent_factory|attachment_toolset)|integrations\.mcp|registry\.decorator|checks))?\s+import|import\s+django_spec_agents\b)'
+        entry: '^\s*(from\s+django_spec_agents(\.(connectors|guides|named_agents|routines|skills|work_items|spec_tools\.types|widgets\.(compiler|recipe)|agent\.(agent_factory|attachment_toolset)|integrations\.mcp|registry\.decorator|checks))?\s+import|import\s+django_spec_agents\b)'
         language: pygrep
         files: '^django_spec_agents/.*\.py$'
         # Django writes a serialised callable's module path as a plain import, and the

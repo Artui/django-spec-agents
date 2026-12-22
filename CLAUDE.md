@@ -69,8 +69,8 @@ Style, layering, comment length and the like are checks, in `pyproject.toml` and
 - A dataclass rather than a `dict[str, Any]`, which is for data about to be serialised.
 - `Any` only where Django's or pydantic-ai's own type is `Any`.
 - Every parameter and return of a registered tool is typed: its schema is derived from them.
-- No mutable state at module level (a registry, a "warned once" flag). The memo in
-  `agent/build_tool_catalog.py` is the exception: an entry goes when its spec is collected.
+- No mutable state at module level (a registry, a "warned once" flag). A memo of
+  what cannot change is fine, as `agent/build_tool_catalog.py` keeps one while a spec lives.
 - A helper shared by a few modules of one package goes in its `utils.py`.
 - `TypeVar` and `Generic`, not PEP 695 syntax: Python 3.11 is supported.
 
@@ -94,6 +94,6 @@ Style, layering, comment length and the like are checks, in `pyproject.toml` and
   a PR from `release/X.Y.Z` that includes `make release-bump VERSION=X.Y.Z`.
 - If a step of the release job fails, re-run the job, whichever step it was. Do not push the tag
   by hand: it stands for a finished upload, so the re-run would never make one.
-- A floor in `pyproject.toml` carries the reason for it in a comment. Raise the two together.
+- When you raise a floor in `pyproject.toml`, add the reason to the comment beside it.
 - PyPI trusts the workflow file `release.yml` and the environment `pypi` by name. Renaming either
-  breaks the next release, and no check here fails first.
+  breaks the next release, and no check fails first for the environment.

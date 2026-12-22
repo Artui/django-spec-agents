@@ -47,6 +47,33 @@ def _opened(mime: str, content: bytes, *, name: str = "f", size: int = 3) -> Ope
     )
 
 
+_WHAT_THE_MODEL_READS = """\
+Read a file the user attached to this conversation.
+
+Pass the ``id`` from an attachment chip on the user's message. A textual
+file comes back as its text. A binary file whose type can be read —
+a PDF or an image — comes back as attached file content, so read it
+directly rather than asking the user to send it again. A file that is
+too large, or of a type that cannot be read, comes back as a short note
+giving its name, type and size.
+
+**Attached file content lasts for the turn that asked for it.** Whether
+it survives into a later turn depends on how the caller stores history,
+and under some transports it does not. So if an earlier turn read a file
+and you no longer have its contents, call this again with the same id
+rather than saying you cannot see it — the file is still there."""
+
+
+async def test_the_tool_says_to_the_model_what_it_always_has() -> None:
+    # A deployed agent's prompt is written against this text.
+    toolset = build_attachment_toolset(_FakeStore(None), RequestFactory().get("/"))
+
+    tool = toolset.tools["read_attachment"]
+
+    assert tool.description == _WHAT_THE_MODEL_READS
+    assert tool.function_schema.json_schema["required"] == ["attachment_id"]
+
+
 async def test_reads_textual_attachment_as_text() -> None:
     request = RequestFactory().get("/")
     store = _FakeStore(_opened("text/plain", b"hello world"))
