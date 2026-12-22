@@ -273,6 +273,26 @@ async def test_a_views_request_is_the_requests_stand_in_and_its_rest_its_own(
     assert seen == {"same": True, "user": deps.principal, "kwargs": {"pk": "1"}, "is_view": True}
 
 
+async def test_a_view_with_a_request_of_its_own_keeps_it(triage: TeamAgent, ana: Any) -> None:
+    request = RequestFactory().get("/")
+    request.user = ana
+    view = SimpleNamespace(request=SimpleNamespace(user=ana, query_params={"q": "x"}))
+    seen: dict[str, Any] = {}
+
+    def read(view: Any, request: Any) -> dict[str, bool]:
+        """Read both requests."""
+        seen["query"] = getattr(view.request, "query_params", None)
+        seen["users"] = [view.request.user, request.user]
+        seen["path"] = request.path
+        return {"ok": True}
+
+    deps = await _deps(ana)
+    deps.call_context = {"request": request, "view": view}
+    await _call(_toolset(*allow(), service=read), deps)
+
+    assert seen == {"query": {"q": "x"}, "users": [deps.principal] * 2, "path": "/"}
+
+
 async def test_a_view_with_no_request_is_handed_over_as_it_is(triage: TeamAgent, ana: Any) -> None:
     view = SimpleNamespace(kwargs={})
     seen: list[Any] = []

@@ -114,8 +114,9 @@ here: an answer that is not an `ActingFor` raises `ImproperlyConfigured`.
 not a user. `request.user.is_staff` does not deny: it raises `AttributeError`. A check that
 defaults a missing attribute, such as `not getattr(request.user, "is_banned", False)`, passes
 for the whole chain. Such a check must read its `principal`, one link at a time. Session
-data, a user the request had already cached, the `HttpRequest` a DRF request wraps and your
-own `call_context` entries still name the person.
+data, a user the request had already cached, the `HttpRequest` a DRF request wraps, a method or
+property of the view that reads `self.request`, a `request` or `view` that `call_seeds` returns,
+and your own `call_context` entries still name the person.
 
 A tool you registered yourself with `@tool` reads `ctx.deps.user`, which stays the person:
 check `ctx.deps.principal` there when the agent's own rights matter.
@@ -177,6 +178,11 @@ next, so tell people that before they address one.
 ```python
 Memory(DefaultMemoryStore(), namespace=lambda ctx: memory_namespace_for_run(ctx.deps))
 ```
+
+**Adding named agents to a host that already has memory? Change its resolver.** The usual one,
+`memory_namespace_for_user(ctx.deps.user)`, gives a named agent the person's own memory to read
+and write, because `deps.user` stays the person. Nothing refuses it. Use
+`memory_namespace_for_run(ctx.deps)`, which answers the same as before in every other run.
 
 Give the store no request here. `DefaultMemoryStore(request)` keeps every row under the person
 who asks, so the agent would have a separate memory for each person and a purge by its handle

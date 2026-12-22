@@ -2430,13 +2430,13 @@ def _call_context(ctx: RunContext[Any], tool_name: str, principal: Any) -> dict[
     )
     if not isinstance(principal, ActingFor) and getattr(deps, "principal", None) is None:
         return context
-    if context["request"] is not None:
-        context["request"] = _request_as(context["request"], principal)
+    own_request = context["request"]
+    if own_request is not None:
+        context["request"] = _request_as(own_request, principal)
     view_request = getattr(context["view"], "request", None)
     if view_request is not None:
-        request = context["request"]
-        if request is None:
-            request = _request_as(view_request, principal)
+        shared = view_request is own_request
+        request = context["request"] if shared else _request_as(view_request, principal)
         context["view"] = _StandIn(context["view"], request=request)
     return context
 

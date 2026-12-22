@@ -1062,6 +1062,9 @@ its namespace in the clone, so one agent built once serves every caller. The
 transport sets `AgentDeps.user` from the authenticated request, so it is
 server-resolved and not something a client can choose.
 
+If the agent may run as a [named agent](named-agents.md#its-memory), resolve with
+`memory_namespace_for_run(ctx.deps)` instead: the resolver above would give it the person's memory.
+
 ### Two scoping modes, and which one you get
 
 | Constructed as | Owner is | Use when |

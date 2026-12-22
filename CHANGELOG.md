@@ -17,7 +17,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   run's deps the agent's: a spec then runs only where both the agent and the person it works for
   may run it. A disabled agent, or one whose sponsor or identity is gone, does not act.
   `named_agent_principals` resolves a queued chain back in a worker. `MCPToolset` cannot run as
-  a principal: in such a run it offers no tool and a call raises `PermissionDenied`. See [named
+  a principal: in such a run it offers no tool and a call raises `PermissionDenied`. A host whose
+  memory resolver is `memory_namespace_for_user(ctx.deps.user)` must switch it to
+  `memory_namespace_for_run(ctx.deps)` when it adds named agents, or an agent reads and writes
+  the person's own memory. See [named
   agents](https://artui.github.io/django-spec-agents/named-agents/).
 - **`AgentDeps.principal` and `AgentDeps.chain`**, empty in an ordinary run, which behaves as
   before. When `principal` is set `SpecToolset` runs specs as it, and `request.user` and
