@@ -5,7 +5,7 @@ from collections.abc import Iterable, Mapping
 from typing import Any
 
 from asgiref.sync import sync_to_async
-from django.db import models, router, transaction
+from django.db import transaction
 from django.http import HttpRequest
 from pydantic_ai.capabilities import AgentCapability
 from pydantic_ai.toolsets import AbstractToolset
@@ -19,6 +19,7 @@ from django_spec_agents.widgets.types.widget_mode import WidgetMode
 from django_spec_agents.widgets.types.widget_policy import WidgetPolicy
 from django_spec_agents.widgets.types.widget_scope import WidgetScope
 from django_spec_agents.widgets.types.widget_t import WidgetT
+from django_spec_agents.widgets.utils import write_database
 from django_spec_agents.widgets.widget_write_refused_error import WidgetWriteRefusedError
 
 
@@ -77,7 +78,7 @@ def _write(
     checked: Mapping[str, Any],
 ) -> WidgetT | None:
     """The row with `scope`, judged again under the lock; `None` where its buttons changed."""
-    using = _write_database(widget)
+    using = write_database(widget)
     with transaction.atomic(using=using):
         stored = _judged(policy, request, widget, scope, locked_on=using)
         if stored.scope == scope:
@@ -98,7 +99,7 @@ def _judged(
     locked_on: str | None = None,
 ) -> WidgetT:
     """The stored row, once every question but the buttons' allows `scope` for it."""
-    rows = type(widget)._base_manager.using(locked_on or _write_database(widget))
+    rows = type(widget)._base_manager.using(locked_on or write_database(widget))
     stored = (rows.select_for_update() if locked_on else rows).filter(pk=widget.pk).first()
     if stored is None:
         raise type(widget).DoesNotExist("The widget is gone.")
@@ -122,11 +123,6 @@ def _judged(
         raise WidgetWriteRefusedError("A snapshot may not be shared here.")
     result._check(result.mode)
     return stored
-
-
-def _write_database(widget: models.Model) -> str:
-    """With the instance, a router with no answer leaves the row where it was read from."""
-    return router.db_for_write(type(widget), instance=widget)
 
 
 def _bindings(actions: Mapping[str, Any]) -> dict[str, ActionBinding]:
