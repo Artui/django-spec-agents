@@ -55,7 +55,7 @@ async def act_as_stored_chain(
             "act_as_stored_chain, from named_agent_principals(YourNamedAgent)."
         )
     # Imported here: the kernel is the optional [specs] extra.
-    from django_service_specs import resolve_acting_for
+    from django_service_specs import PrincipalUnavailable, resolve_acting_for
 
     chain = chain_pairs(record.chain)
     await sync_to_async(_refuse_others)(deps, chain)
@@ -63,7 +63,9 @@ async def act_as_stored_chain(
         principal = await sync_to_async(resolve_acting_for)(chain, principal_resolvers=principals)
     except Exception as error:
         child = ThreadRef(conversation.thread_id, agent_id)
-        await report_refusal(queue, conversation.parent, child, deps.user, str(error))
+        known = isinstance(error, PrincipalUnavailable)
+        reason = str(error) if known else "Who this work acts as could not be checked."
+        await report_refusal(queue, conversation.parent, child, deps.user, reason)
         raise
     return replace(deps, principal=principal, chain=chain)
 

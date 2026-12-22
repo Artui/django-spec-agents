@@ -117,7 +117,7 @@ async def test_a_link_that_may_no_longer_act_is_reported_to_the_parent(
 
     [first, second] = await _reports(ana)
     assert first == str(refused.value)
-    assert "robot" in second
+    assert second and "robot" not in second
 
 
 ANA = User(pk=7)
@@ -132,9 +132,17 @@ BOTH = SimpleNamespace(chain=("bot", ANA))
         AgentDeps(user=ANA, principal=BOTH, chain=(("agent", "other"), ("user", "7"))),
         AgentDeps(user=ANA, principal=ANA, chain=CHAIN),
         AgentDeps(user=User(pk=8), principal=BOTH, chain=CHAIN),
+        AgentDeps(user=ANA, principal=ActingFor((ANA, User(pk=8))), chain=CHAIN),
         SimpleNamespace(user=ANA),
     ],
-    ids=["the-person-alone", "another-chain", "fewer-links", "another-person", "own-deps-type"],
+    ids=[
+        "the-person-alone",
+        "another-chain",
+        "fewer-links",
+        "another-person",
+        "for-someone-else",
+        "own-deps-type",
+    ],
 )
 async def test_the_guard_refuses_deps_that_do_not_act_as_exactly_the_chain(deps: Any) -> None:
     with pytest.raises(ImproperlyConfigured, match="act_as_stored_chain"):

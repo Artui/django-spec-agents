@@ -322,6 +322,26 @@ def test_a_parked_thread_whose_sponsor_left_does_not_run_again(
     assert "no sponsor who may answer" in reason
 
 
+def test_a_later_run_whose_lookup_breaks_reports_no_error_text(
+    worker: TaskWorker,
+    runner: StoreRunner,
+    triage: TeamAgent,
+    ana: Any,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    def breaks(*_: Any) -> bool:
+        raise RuntimeError("secret dsn")
+
+    item = _park(worker, runner, ana)
+    monkeypatch.setattr(TeamPolicy, "sponsor_valid", breaks)
+
+    with pytest.raises(RuntimeError, match="secret dsn"):
+        async_to_sync(runner.run)("support", item.thread_id, ana)
+
+    [(outcome, reason)] = _reports(ana)
+    assert outcome == "failed" and reason and "secret dsn" not in reason
+
+
 def test_an_unlinked_parked_thread_still_runs_as_its_chain(
     worker: TaskWorker, runner: StoreRunner, triage: TeamAgent, bot: Bot, ana: Any
 ) -> None:
@@ -392,7 +412,7 @@ def test_a_check_that_breaks_ends_the_item_and_tells_the_parent(
     _run(worker, item)
 
     assert (item.state, runner.seen) == ("refused" if broken == "kind" else "failed", [])
-    assert item.reason
+    assert item.reason and "no policy today" not in item.reason
     assert _reports(ana) == [("failed", item.reason)]
 
 

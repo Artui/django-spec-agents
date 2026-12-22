@@ -117,7 +117,7 @@ def run_work_item(
         try:
             await sync_to_async(_check)(model, item)
         except Exception as error:
-            state, reason = WorkState.FAILED, f"This work could not be checked: {error}"
+            state, reason = WorkState.FAILED, "This work could not be checked."
             if isinstance(error, WorkRefusedError):
                 state, reason = WorkState.REFUSED, error.reason
             await mine.aupdate(state=state, reason=reason)
