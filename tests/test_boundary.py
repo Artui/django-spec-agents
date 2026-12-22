@@ -112,11 +112,15 @@ def test_the_opt_in_app_loads_skills_and_checks_and_nothing_an_extra_installs() 
         HOST_ONLY_WITH_APP,
         "import django\ndjango.setup()\n"
         "import django_spec_agents.skills\nimport django_spec_agents.checks\n"
-        "import django_spec_agents.connectors\nimport django_spec_agents.named_agents",
+        "import django_spec_agents.connectors\nimport django_spec_agents.named_agents\n"
+        "import django_spec_agents.work_items\n"
+        "import django_spec_agents.child_sessions.child_sessions_toolset\n"
+        "import django_spec_agents.child_sessions.act_as_stored_chain",
     )
 
     assert {
         "django_spec_agents.named_agents.abstract_named_agent",
+        "django_spec_agents.work_items.abstract_work_item",
         "django_spec_agents.skills",
         "django_spec_agents.checks",
         "django_spec_agents.connectors.connector_toolsets",

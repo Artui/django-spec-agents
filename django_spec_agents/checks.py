@@ -13,6 +13,7 @@ from django_spec_agents.named_agents.abstract_named_agent import AbstractNamedAg
 from django_spec_agents.routines.abstract_routine import AbstractRoutine
 from django_spec_agents.skills.abstract_skill import AbstractSkill
 from django_spec_agents.widgets.abstract_widget import AbstractWidget
+from django_spec_agents.work_items.abstract_work_item import AbstractWorkItem
 
 
 @dataclass(frozen=True)
@@ -70,6 +71,20 @@ _GUARDED_BASES = (
         hint="Declare sponsor on the model, a foreign key to whoever answers for the agent.",
         check_id="django_spec_agents.E007",
         brings="sponsor",
+    ),
+    _GuardedBase(
+        base=AbstractWorkItem,
+        value=lambda model: model.named_agent_model(),
+        hint="Override named_agent_model() on the model to return your AbstractNamedAgent model.",
+        check_id="django_spec_agents.E008",
+        brings="named agent model",
+    ),
+    _GuardedBase(
+        base=AbstractWorkItem,
+        value=lambda model: model.work_queue(),
+        hint="Override work_queue() on the model to return its WorkQueue.",
+        check_id="django_spec_agents.E009",
+        brings="work queue",
     ),
 )
 

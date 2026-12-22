@@ -12,8 +12,7 @@ from pydantic_ai.exceptions import UsageLimitExceeded
 from pydantic_ai.run import AgentRunResult
 from pydantic_ai.tools import RunContext
 
-from django_spec_agents.child_sessions.report_frame import report_frame
-from django_spec_agents.child_sessions.types.inbound_kind import InboundKind
+from django_spec_agents.child_sessions.send_report import send_report
 from django_spec_agents.child_sessions.types.inbound_queue import InboundQueue
 from django_spec_agents.child_sessions.types.report_outcome import ReportOutcome
 from django_spec_agents.persistence.types.thread_ref import ThreadRef
@@ -70,16 +69,17 @@ class ChildReport(AbstractCapability[Any]):
         try:
             if self.user_joined:
                 output = f"{output}\n\n{_USER_JOINED}"
-            frame = report_frame(child, agent_id=self.agent_id, output=output, outcome=outcome)
             request = getattr(ctx.deps, "call_context", {}).get("request")
             if not isinstance(request, HttpRequest):
                 raise RuntimeError('no request in call_context["request"]')
-            await self.queue.enqueue(
+            await send_report(
+                self.queue,
                 self.parent,
-                InboundKind.REPORT,
-                {"text": _text(frame.content), "outcome": outcome, "output": output},
+                child,
+                agent_id=self.agent_id,
+                output=output,
+                outcome=outcome,
                 request=request,
-                sender=child,
             )
         except Exception:
             logger.exception("Child %s could not report to %s.", child, self.parent)
@@ -91,10 +91,6 @@ def _failure(error: Exception) -> str:
     if isinstance(error, LoopDetectedError):
         return f"The run was stopped in a loop ({error.loop.pattern}): {error}"
     return str(error)
-
-
-def _text(content: Any) -> str:
-    return "".join(part.content for part in content)
 
 
 __all__ = ["ChildReport"]

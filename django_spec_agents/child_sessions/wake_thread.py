@@ -63,7 +63,11 @@ async def wake_thread(
     It never passes the runner ``capabilities``. With ``conversations``, the store the thread's
     mount reads (scoped as that mount scopes it), a child's thread is started with the
     ``parent`` and ``lineage`` its conversation stores, from which the runner composes its
-    bounds; a thread with neither stored, or no ``conversations``, is started with neither.
+    bounds; a thread with neither stored, or no ``conversations``, is started with neither. It
+    cannot tell why a thread has no conversation. One queued as a
+    [work item][django_spec_agents.work_items.AbstractWorkItem] has none until its worker runs it,
+    and must not run as the person before that, so never enqueue for or wake such a thread:
+    ``message_task`` and ``answer_task`` refuse to.
     It passes the stored ``routine_id`` the same way, and as ``parent_run_id`` the parked
     run a resume answers, ``None`` for any other start.
     A message another run took and has not released starts nothing: that run hands it on

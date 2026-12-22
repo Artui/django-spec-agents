@@ -20,13 +20,15 @@ class ChildLineage(AbstractCapability[Any]):
     ``depth`` counts from the root thread at 0. The child sees only the tools named in
     ``tools`` beside the child-session tools, so it is never wider than its parent, and
     a tool named in ``gated`` asks for approval in the child as it did in the parent, on
-    top of the child mount's own guards.
+    top of the child mount's own guards. ``tools`` is ``None`` for work handed to a named
+    agent, which sees its own mount's tools, and ``parent`` is ``None`` when no thread waits
+    for the report.
     """
 
     root: ThreadRef
-    parent: ThreadRef
+    parent: ThreadRef | None
     depth: int
-    tools: frozenset[str]
+    tools: frozenset[str] | None
     gated: frozenset[str] = frozenset()
     _: KW_ONLY
     id: str | None = "child_session_lineage"
@@ -34,8 +36,10 @@ class ChildLineage(AbstractCapability[Any]):
     async def prepare_tools(
         self, ctx: RunContext[Any], tool_defs: list[ToolDefinition]
     ) -> list[ToolDefinition]:
-        allowed = self.tools | CHILD_SESSION_TOOL_NAMES
-        return [_gate(d, self.gated) for d in tool_defs if d.name in allowed]
+        if self.tools is not None:
+            allowed = self.tools | CHILD_SESSION_TOOL_NAMES
+            tool_defs = [d for d in tool_defs if d.name in allowed]
+        return [_gate(d, self.gated) for d in tool_defs]
 
 
 def _gate(tool_def: ToolDefinition, gated: frozenset[str]) -> ToolDefinition:

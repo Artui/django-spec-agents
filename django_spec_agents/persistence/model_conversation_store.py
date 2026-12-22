@@ -36,8 +36,9 @@ class ModelConversationStore(ABC):
     [`UnlinkableConversationStore`][django_spec_agents.UnlinkableConversationStore])
     is offered only by a subclass that defines a synchronous
     ``_unlink_parent(thread_id, owner_id)`` hook, which clears that owner's
-    thread's parent link and lineage. A subclass without one is not unlinkable, so
-    a transport never believes a link it cannot clear was cleared.
+    thread's parent link and lineage, keeping a lineage that has a chain. A subclass
+    without one is not unlinkable, so a transport never believes a link it cannot clear
+    was cleared.
 
     Example:
 

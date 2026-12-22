@@ -2,10 +2,19 @@ from __future__ import annotations
 
 from typing import Any
 
+from pydantic_ai.tools import RunContext
+
+from django_spec_agents.child_sessions.child_lineage import ChildLineage
 from django_spec_agents.child_sessions.types.message_origin import MessageOrigin
 from django_spec_agents.child_sessions.types.message_origin_key import MESSAGE_ORIGIN_KEY
 from django_spec_agents.child_sessions.types.message_task_key import MESSAGE_TASK_KEY
 from django_spec_agents.persistence.types.thread_ref import ThreadRef
+
+
+def current_lineage(ctx: RunContext[Any]) -> ChildLineage | None:
+    """The lineage of the child thread this run is in, or ``None`` in a root thread."""
+    found = ctx.capabilities.get("child_session_lineage")
+    return found if isinstance(found, ChildLineage) else None
 
 
 def task_metadata(
