@@ -3503,6 +3503,10 @@ spec with no field to describe, has no <code>result</code> key. A field keeps it
 <code>kind</code> on a call that sent <code>raw_values</code>, where the value arrives without
 its formatting, so read the call's arguments before laying it out. It is for a display
 only: the schemas the model and an MCP client read are unchanged.</p>
+<p><code>result</code> is worked out once per process, for as long as the spec (an MCP tool's
+binding) is alive: a serializer whose <code>get_fields</code> depends on settings, the database
+or the language keeps its first result until restart. The rest of an entry is built
+on every call.</p>
 <p><strong>An MCP server's tools are the ones its own listing shows <code>user</code></strong>, with the
 arguments it shows them: its <code>tool_gate</code>, <code>FILTER_LISTINGS_BY_PERMISSIONS</code>
 and <code>PER_CALLER_TOOL_SCHEMAS</code> all apply. A tool that an <code>affordances</code>

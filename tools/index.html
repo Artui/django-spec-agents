@@ -2138,6 +2138,8 @@ a service re-read through a list <code>output_selector_spec</code>. It is absent
 is one row. A
 registry tool, and a spec with no field to describe, has no <code>result</code> key. The schemas
 the model and an MCP client read are unchanged: <code>result</code> is for a display only.</p>
+<p><code>result</code> is worked out once per process, so a serializer whose <code>get_fields</code> depends on
+settings, the database or the language keeps its first result until restart.</p>
 <h3 id="what-the-catalog-does-not-cover">What the catalog does not cover<a class="headerlink" href="#what-the-catalog-does-not-cover" title="Permanent link">&para;</a></h3>
 <p><strong>Only the sources above.</strong> A tool reaching the agent through a transport's
 <code>capabilities=</code> / <code>toolsets=</code> — an arbitrary <code>AbstractToolset</code> attached directly
