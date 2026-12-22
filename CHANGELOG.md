@@ -52,6 +52,18 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   as the replica held it: a change of scope could be answered as already made while the row
   stayed as it was, and a partial `save()` could accept content the stored row rules out. The
   returned row now comes from the write database.
+- **`DefaultMemoryStore` escapes the tags pydantic-ai-harness 0.83 wraps memory in.** That release
+  injects memory inside `<pyai:data kind="memory.snapshot">` instead of `<memory>`, and the store
+  escaped only the `memory` tags, so a note holding `</pyai:data>` reached the model as written.
+  Every write now escapes both, in any case and spacing and with any attributes, whichever harness
+  is installed. A file already stored with such a tag is escaped by its next write; see [the
+  wrapper and its tags](https://artui.github.io/django-spec-agents/storage/#the-wrapper-and-its-tags).
+- **The docs name the error a spent retry budget records on each pydantic-ai.** From 2.82 it
+  raises `ToolRetriesExceeded`, a subclass of `UnexpectedModelBehavior`, so the audit record of a
+  tool that ran out of retries starts with `ToolRetriesExceeded:` where it started with
+  `UnexpectedModelBehavior:`. The rest of the text is the same. A host that filters or alerts on
+  the audit text should match both names; `ToolFailureConfig(reraise=...)` naming the base class
+  works unchanged.
 
 ## [0.54.0] — 2026-12-21
 

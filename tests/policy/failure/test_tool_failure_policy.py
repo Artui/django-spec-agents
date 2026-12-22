@@ -15,7 +15,7 @@ from django_service_specs import (
     PermissionCheckDenied,
     PrincipalUnavailable,
 )
-from pydantic_ai import Agent, ModelRetry, RunContext
+from pydantic_ai import Agent, ModelRetry, RunContext, exceptions
 from pydantic_ai.capabilities import AbstractCapability, CapabilityOrdering
 from pydantic_ai.exceptions import ToolFailed, UnexpectedModelBehavior
 from pydantic_ai.messages import (
@@ -347,7 +347,7 @@ async def test_another_capabilitys_retry_spends_the_tools_retry_budget(
 async def test_a_tools_own_retry_with_no_budget_left_is_converted_into_a_failed_result(
     caplog: pytest.LogCaptureFixture,
 ) -> None:
-    """With retries left a tool's own ``ModelRetry`` never reaches an error hook."""
+    """The record names the class pydantic-ai raises: ``ToolRetriesExceeded`` from 2.82."""
     reg = _asks_again()
     audit = CapturingAuditLogger()
     agent = build_agent(
@@ -362,8 +362,10 @@ async def test_a_tools_own_retry_with_no_budget_left_is_converted_into_a_failed_
     ] == ["django-spec-agents: tool 'boom' failed; the run continues with a failed result"]
     [event] = audit.events
     assert event.success is False
+    raised = getattr(exceptions, "ToolRetriesExceeded", UnexpectedModelBehavior)
+    assert issubclass(raised, UnexpectedModelBehavior)
     assert event.error.startswith(
-        "UnexpectedModelBehavior: Tool 'boom' exceeded max retries count of 0."
+        f"{raised.__name__}: Tool 'boom' exceeded max retries count of 0."
     )
 
 
