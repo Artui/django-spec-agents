@@ -353,6 +353,8 @@
       
         
       
+        
+      
     
     
     
@@ -921,6 +923,34 @@
   
   
     <li class="md-nav__item">
+      <a href="../named-agents/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Named agents
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
       <a href="../widgets/" class="md-nav__link">
         
   
@@ -1005,6 +1035,8 @@
       
         
       
+        
+      
     
     
     
@@ -1017,7 +1049,7 @@
         
           
         
-        <input class="md-nav__toggle md-toggle md-toggle--indeterminate" type="checkbox" id="__nav_3_13" >
+        <input class="md-nav__toggle md-toggle md-toggle--indeterminate" type="checkbox" id="__nav_3_14" >
         
           
           <div class="md-nav__link md-nav__container">
@@ -1039,14 +1071,14 @@
             </a>
             
               
-              <label class="md-nav__link " for="__nav_3_13" id="__nav_3_13_label" tabindex="0">
+              <label class="md-nav__link " for="__nav_3_14" id="__nav_3_14_label" tabindex="0">
                 <span class="md-nav__icon md-icon"></span>
               </label>
             
           </div>
         
-        <nav class="md-nav" data-md-level="2" aria-labelledby="__nav_3_13_label" aria-expanded="false">
-          <label class="md-nav__title" for="__nav_3_13">
+        <nav class="md-nav" data-md-level="2" aria-labelledby="__nav_3_14_label" aria-expanded="false">
+          <label class="md-nav__title" for="__nav_3_14">
             <span class="md-nav__icon md-icon"></span>
             
   
@@ -1325,6 +1357,34 @@
     
   
     Child sessions
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../reference/named-agents/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Named agents
   
 
     
@@ -1897,6 +1957,11 @@ when the logger is null, so "auditing off" costs nothing.</p>
 <h3 id="what-lands-in-a-record">What lands in a record<a class="headerlink" href="#what-lands-in-a-record" title="Permanent link">&para;</a></h3>
 <p><code>AuditEvent</code> carries <code>tool_name</code>, <code>arguments_repr</code>, <code>duration_ms</code>, <code>success</code>,
 and optional <code>error</code> / <code>result_size</code>.</p>
+<p>A <a href="../named-agents/">named agent</a>'s call also carries <code>chain</code>, everyone it acts for as
+<code>(kind, identifier)</code> pairs, the agent first: <code>(("agent", "triage"), ("user", "7"))</code>.
+<code>LoggingAuditLogger</code> writes it as <code>chain=agent:triage,user:7</code>. It is <code>None</code> for a run with no
+named agent. A sink that records who acted should store it, because the run's user is then only
+the person the agent worked for.</p>
 <p><strong>There is one record per tool execution, and it describes the tool's own
 execution</strong>, whatever other capabilities sort ahead of audit, which is
 everything composed through <code>AgentConfig.capabilities</code> unless its own ordering
@@ -1941,11 +2006,31 @@ bridge's refusals arrive the same way. A <code>ModelRetry</code> is recorded as
 From a code-mode sandbox, whose nested tool manager converts neither, both are
 recorded as raised: <code>ToolFailed: model copy</code> and <code>ModelRetry: &lt;message&gt;</code>.</p>
 <p><strong>Once a tool's retry budget is spent, its <code>ModelRetry</code> is recorded
-differently.</strong> On an ordinary call pydantic-ai raises <code>UnexpectedModelBehavior</code>
-in its place, from inside the call, so it does reach the error hooks: the
-record reads <code>UnexpectedModelBehavior: Tool '&lt;name&gt;' exceeded max retries count
-of &lt;n&gt;...</code>, and the <a href="#what-a-raising-tool-costs">failure policy</a> converts it
-into a failed result like any other exception.</p>
+differently.</strong> On an ordinary call pydantic-ai raises another exception in its
+place, from inside the call, so it does reach the error hooks, and the <a href="#what-a-raising-tool-costs">failure
+policy</a> converts it into a failed result like any
+other. The record names that exception's class, which depends on the version:</p>
+<table>
+<thead>
+<tr>
+<th>pydantic-ai</th>
+<th>The record's <code>error</code></th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>2.69 to 2.81</td>
+<td><code>UnexpectedModelBehavior: Tool '&lt;name&gt;' exceeded max retries count of &lt;n&gt;...</code></td>
+</tr>
+<tr>
+<td>2.82 and later</td>
+<td><code>ToolRetriesExceeded: Tool '&lt;name&gt;' exceeded max retries count of &lt;n&gt;...</code></td>
+</tr>
+</tbody>
+</table>
+<p><code>ToolRetriesExceeded</code> subclasses <code>UnexpectedModelBehavior</code>, so code that catches the
+base class, or names it in <code>reraise</code>, works on both. A query or an alert that
+matches the record's text has to accept both names.</p>
 <p><strong>A <code>ToolFailed</code> keeps its own message, cause or not</strong>, because whoever raised
 it chose that message as the outcome: a tool, or a toolset such as the spec
 bridge. Its cause can say less than the message does: a spec tool's timeout
@@ -2169,7 +2254,8 @@ another capability recovered the call or answered for the model with its own
 when the exception never reached the error hooks at all, as a tool's own
 <code>ToolFailed</code> does not, nor its <code>ModelRetry</code> while it has retries left. A
 tool's <code>ModelRetry</code> with no retries left does reach them, as
-<code>UnexpectedModelBehavior</code>, so the policy converts it and logs it.</p>
+<code>UnexpectedModelBehavior</code> (from pydantic-ai 2.82 its subclass
+<code>ToolRetriesExceeded</code>), so the policy converts it and logs it.</p>
 <p>Three things worth knowing:</p>
 <ul>
 <li><strong>It hangs off <code>on_tool_execute_error</code>, not a <code>try</code> around the handler.</strong>
@@ -2208,8 +2294,8 @@ budget (<code>AgentConfig.retries</code>) is spent.
 Without the policy the next <code>ModelRetry</code> ends the run with
 <code>UnexpectedModelBehavior</code>. With it, that exception is converted: the model gets
 a failed result, the run continues, audit and the
-<code>django_pydantic_agent.failure</code> logger record <code>UnexpectedModelBehavior</code>, and the
-model is free to call the tool again.</p>
+<code>django_pydantic_agent.failure</code> logger record it (as <code>ToolRetriesExceeded</code> from
+pydantic-ai 2.82), and the model is free to call the tool again.</p>
 <p><strong>That default has a cost.</strong> The tool keeps executing on later calls, so any
 side effect it has repeats after its budget is spent. Two things bound it: the
 model taking the failed result's "do not retry" at its word (with
@@ -2248,7 +2334,8 @@ refusal class of any other stack your own tools call.</p>
 <li><strong>It ends the run for every <code>UnexpectedModelBehavior</code> a tool raises</strong>, not
   only for its own spent budget: a tool that lets a sub-agent's exhausted
   budget propagate ends the run too. The two cannot be told apart by type or
-  <code>__cause__</code>: both are <code>UnexpectedModelBehavior</code> with a <code>ModelRetry</code> cause.</li>
+  <code>__cause__</code>: both are <code>UnexpectedModelBehavior</code>, or both <code>ToolRetriesExceeded</code>
+  from pydantic-ai 2.82, with a <code>ModelRetry</code> cause.</li>
 </ul>
 <h3 id="a-denial-about-a-row-is-not-a-tool-failure">A denial about a row is not a tool failure<a class="headerlink" href="#a-denial-about-a-row-is-not-a-tool-failure" title="Permanent link">&para;</a></h3>
 <p>A refusal that could tell the model a row exists ends the run, exactly as it

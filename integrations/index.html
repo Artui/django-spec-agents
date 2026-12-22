@@ -353,6 +353,8 @@
       
         
       
+        
+      
     
     
     
@@ -685,6 +687,34 @@
   
   
     <li class="md-nav__item">
+      <a href="../named-agents/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Named agents
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
       <a href="../widgets/" class="md-nav__link">
         
   
@@ -966,6 +996,8 @@
       
         
       
+        
+      
     
     
     
@@ -978,7 +1010,7 @@
         
           
         
-        <input class="md-nav__toggle md-toggle md-toggle--indeterminate" type="checkbox" id="__nav_3_13" >
+        <input class="md-nav__toggle md-toggle md-toggle--indeterminate" type="checkbox" id="__nav_3_14" >
         
           
           <div class="md-nav__link md-nav__container">
@@ -1000,14 +1032,14 @@
             </a>
             
               
-              <label class="md-nav__link " for="__nav_3_13" id="__nav_3_13_label" tabindex="0">
+              <label class="md-nav__link " for="__nav_3_14" id="__nav_3_14_label" tabindex="0">
                 <span class="md-nav__icon md-icon"></span>
               </label>
             
           </div>
         
-        <nav class="md-nav" data-md-level="2" aria-labelledby="__nav_3_13_label" aria-expanded="false">
-          <label class="md-nav__title" for="__nav_3_13">
+        <nav class="md-nav" data-md-level="2" aria-labelledby="__nav_3_14_label" aria-expanded="false">
+          <label class="md-nav__title" for="__nav_3_14">
             <span class="md-nav__icon md-icon"></span>
             
   
@@ -1286,6 +1318,34 @@
     
   
     Child sessions
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../reference/named-agents/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Named agents
   
 
     
@@ -1845,8 +1905,9 @@ tool-guard capabilities use.</p>
 <div class="language-bash highlight"><pre><span></span><code><span id="__span-0-1"><a id="__codelineno-0-1" name="__codelineno-0-1" href="#__codelineno-0-1"></a>pip<span class="w"> </span>install<span class="w"> </span>django-spec-agents<span class="o">[</span>specs<span class="o">]</span>
 </span></code></pre></div>
 <p><code>build_spec_capability(specs, exclude_names=…)</code> returns a <code>SpecCapability</code> over
-the specs. It takes no request: the acting user is read at run time from
-<code>ctx.deps.user</code>, so an agent built once serves every caller. Each call runs
+the specs. It takes no request: who acts is read at run time from
+<code>ctx.deps.principal</code> where the run has one, as a <a href="../named-agents/">named agent's</a>
+does, and <code>ctx.deps.user</code> otherwise, so an agent built once serves every caller. Each call runs
 through the kernel's transport-neutral dispatch and enforces the spec's own
 <code>permissions</code>.</p>
 <p>Every spec passed here must declare <code>permissions</code>. A spec with <code>permissions=None</code>
@@ -1920,6 +1981,12 @@ kernel; it brings no Django REST Framework, and the bridge imports none.</p>
 </span></code></pre></div>
 <p>Import it where the agent is built, never at a module a host import reaches:
 django-spec-mcp needs a ready app registry to import.</p>
+<p>The bridge calls as <code>request.user</code>, and django-spec-mcp cannot call as a
+<code>ctx.deps.principal</code>, which has no primary key when it is a
+<a href="../named-agents/">named agent's</a> chain. A run with a <code>principal</code> is therefore
+offered no tool, and a call raises <code>PermissionDenied</code>: serve those specs with
+<a href="#specs-specs-as-tools"><code>SpecToolset</code></a>. The MCP App calls below are the
+viewer's own and are unchanged.</p>
 <p>Tool schemas come from the server's own <code>tools/list</code> rather than being
 re-derived locally, so the bridge advertises the <strong>same</strong> <code>inputSchema</code> the
 HTTP transport would — including a paged list tool's pagination arguments and

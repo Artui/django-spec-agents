@@ -349,6 +349,8 @@
       
         
       
+        
+      
     
     
     
@@ -683,6 +685,34 @@
   
   
     <li class="md-nav__item">
+      <a href="../../named-agents/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Named agents
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
       <a href="../../widgets/" class="md-nav__link">
         
   
@@ -767,6 +797,8 @@
       
         
       
+        
+      
     
     
     
@@ -779,7 +811,7 @@
         
           
         
-        <input class="md-nav__toggle md-toggle md-toggle--indeterminate" type="checkbox" id="__nav_3_13" >
+        <input class="md-nav__toggle md-toggle md-toggle--indeterminate" type="checkbox" id="__nav_3_14" >
         
           
           <div class="md-nav__link md-nav__container">
@@ -801,14 +833,14 @@
             </a>
             
               
-              <label class="md-nav__link " for="__nav_3_13" id="__nav_3_13_label" tabindex="0">
+              <label class="md-nav__link " for="__nav_3_14" id="__nav_3_14_label" tabindex="0">
                 <span class="md-nav__icon md-icon"></span>
               </label>
             
           </div>
         
-        <nav class="md-nav" data-md-level="2" aria-labelledby="__nav_3_13_label" aria-expanded="false">
-          <label class="md-nav__title" for="__nav_3_13">
+        <nav class="md-nav" data-md-level="2" aria-labelledby="__nav_3_14_label" aria-expanded="false">
+          <label class="md-nav__title" for="__nav_3_14">
             <span class="md-nav__icon md-icon"></span>
             
   
@@ -1087,6 +1119,34 @@
     
   
     Child sessions
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../reference/named-agents/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Named agents
   
 
     
@@ -2622,13 +2682,20 @@ derived, conditional and current.</p>
             <td>
               <div class="doc-md-description">
                 <p>Reads the acting identity off the run context. Defaults to
-<code>ctx.deps.user</code> (the
+<code>ctx.deps.principal</code> where the run sets one, as a named agent's
+does, else <code>ctx.deps.user</code> (the
 <a class="autorefs autorefs-internal" title="AgentDeps
 
 
   
       dataclass
-  " href="../../reference/agent/#django_spec_agents.AgentDeps"><code>AgentDeps</code></a> shape).</p>
+  " href="../../reference/agent/#django_spec_agents.AgentDeps"><code>AgentDeps</code></a> shape). A hook of your
+own has to read <code>principal</code> too: where <code>principal</code> is an
+<code>ActingFor</code>, an answer that is not one raises
+<code>ImproperlyConfigured</code>. A run with a <code>principal</code> has
+<code>request.user</code>, and <code>view.request.user</code>, answer with it, so a
+check or a selector reading either sees the whole <code>ActingFor</code> and
+never takes one link for all of them.</p>
               </div>
             </td>
             <td>

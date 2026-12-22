@@ -353,6 +353,8 @@
       
         
       
+        
+      
     
     
     
@@ -685,6 +687,34 @@
   
   
     <li class="md-nav__item">
+      <a href="../../named-agents/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Named agents
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
       <a href="../../widgets/" class="md-nav__link">
         
   
@@ -771,6 +801,8 @@
       
         
       
+        
+      
     
     
     
@@ -781,7 +813,7 @@
       
         
         
-        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_3_13" checked>
+        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_3_14" checked>
         
           
           <div class="md-nav__link md-nav__container">
@@ -803,14 +835,14 @@
             </a>
             
               
-              <label class="md-nav__link " for="__nav_3_13" id="__nav_3_13_label" tabindex="0">
+              <label class="md-nav__link " for="__nav_3_14" id="__nav_3_14_label" tabindex="0">
                 <span class="md-nav__icon md-icon"></span>
               </label>
             
           </div>
         
-        <nav class="md-nav" data-md-level="2" aria-labelledby="__nav_3_13_label" aria-expanded="true">
-          <label class="md-nav__title" for="__nav_3_13">
+        <nav class="md-nav" data-md-level="2" aria-labelledby="__nav_3_14_label" aria-expanded="true">
+          <label class="md-nav__title" for="__nav_3_14">
             <span class="md-nav__icon md-icon"></span>
             
   
@@ -1122,6 +1154,17 @@
     <span class="md-ellipsis">
       
         started_by
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#django_spec_agents.AuditEvent.chain" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        chain
       
     </span>
   </a>
@@ -2046,6 +2089,34 @@
   
   
     <li class="md-nav__item">
+      <a href="../named-agents/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Named agents
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
       <a href="../widgets/" class="md-nav__link">
         
   
@@ -2514,6 +2585,17 @@
     <span class="md-ellipsis">
       
         started_by
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#django_spec_agents.AuditEvent.chain" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        chain
       
     </span>
   </a>
@@ -3588,6 +3670,33 @@ approval or that a person approved.</p>
         <p><code>"view"</code> for a call a connector's MCP Apps view started through
 <code>call_tool_for_view</code>, <code>"widget"</code> for one <code>replay_tool_call</code> made and for the
 <code>widget.compile</code> record of <code>compile_recipe</code>, <code>None</code> for a model's call.</p>
+
+    </div>
+
+</div>
+
+<div class="doc doc-object doc-attribute">
+
+
+
+<h3 id="django_spec_agents.AuditEvent.chain" class="doc doc-heading">
+            <span class="doc doc-object-name doc-attribute-name">chain</span>
+
+
+  <span class="doc doc-labels">
+      <small class="doc doc-label doc-label-class-attribute"><code>class-attribute</code></small>
+      <small class="doc doc-label doc-label-instance-attribute"><code>instance-attribute</code></small>
+  </span>
+
+<a href="#django_spec_agents.AuditEvent.chain" class="headerlink" title="Permanent link">&para;</a></h3>
+<div class="language-python doc-signature highlight"><pre><span></span><code><span id="__span-0-1"><a id="__codelineno-0-1" name="__codelineno-0-1" href="#__codelineno-0-1"></a><span class="n">chain</span><span class="p">:</span> <span class="nb">tuple</span><span class="p">[</span><span class="nb">tuple</span><span class="p">[</span><span class="nb">str</span><span class="p">,</span> <span class="nb">str</span><span class="p">],</span> <span class="o">...</span><span class="p">]</span> <span class="o">|</span> <span class="kc">None</span> <span class="o">=</span> <span class="kc">None</span>
+</span></code></pre></div>
+
+    <div class="doc doc-contents ">
+
+        <p>Everyone a named agent's call acts for, as <code>(kind, identifier)</code> pairs from the
+run's <code>deps.chain</code>: the acting agent first, then whom it works for. <code>None</code> for a
+run with no named agent, where the user is the only one.</p>
 
     </div>
 

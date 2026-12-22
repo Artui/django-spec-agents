@@ -353,6 +353,8 @@
       
         
       
+        
+      
     
     
     
@@ -894,6 +896,17 @@
 </li>
         
           <li class="md-nav__item">
+  <a href="#the-wrapper-and-its-tags" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        The wrapper and its tags
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
   <a href="#app-authored-facts-do-not-belong-in-the-store" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -1143,6 +1156,34 @@
   
   
     <li class="md-nav__item">
+      <a href="../named-agents/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Named agents
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
       <a href="../widgets/" class="md-nav__link">
         
   
@@ -1227,6 +1268,8 @@
       
         
       
+        
+      
     
     
     
@@ -1239,7 +1282,7 @@
         
           
         
-        <input class="md-nav__toggle md-toggle md-toggle--indeterminate" type="checkbox" id="__nav_3_13" >
+        <input class="md-nav__toggle md-toggle md-toggle--indeterminate" type="checkbox" id="__nav_3_14" >
         
           
           <div class="md-nav__link md-nav__container">
@@ -1261,14 +1304,14 @@
             </a>
             
               
-              <label class="md-nav__link " for="__nav_3_13" id="__nav_3_13_label" tabindex="0">
+              <label class="md-nav__link " for="__nav_3_14" id="__nav_3_14_label" tabindex="0">
                 <span class="md-nav__icon md-icon"></span>
               </label>
             
           </div>
         
-        <nav class="md-nav" data-md-level="2" aria-labelledby="__nav_3_13_label" aria-expanded="false">
-          <label class="md-nav__title" for="__nav_3_13">
+        <nav class="md-nav" data-md-level="2" aria-labelledby="__nav_3_14_label" aria-expanded="false">
+          <label class="md-nav__title" for="__nav_3_14">
             <span class="md-nav__icon md-icon"></span>
             
   
@@ -1547,6 +1590,34 @@
     
   
     Child sessions
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../reference/named-agents/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Named agents
   
 
     
@@ -2252,6 +2323,17 @@
     <span class="md-ellipsis">
       
         What the store adds over the reference implementations
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#the-wrapper-and-its-tags" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        The wrapper and its tags
       
     </span>
   </a>
@@ -3317,6 +3399,8 @@ instead: pydantic-ai clones every capability per run, and <code>Memory</code> re
 its namespace in the clone, so one agent built once serves every caller. The
 transport sets <code>AgentDeps.user</code> from the authenticated request, so it is
 server-resolved and not something a client can choose.</p>
+<p>If the agent may run as a <a href="../named-agents/#its-memory">named agent</a>, resolve with
+<code>memory_namespace_for_run(ctx.deps)</code> instead: the resolver above would give it the person's memory.</p>
 <h3 id="two-scoping-modes-and-which-one-you-get">Two scoping modes, and which one you get<a class="headerlink" href="#two-scoping-modes-and-which-one-you-get" title="Permanent link">&para;</a></h3>
 <table>
 <thead>
@@ -3396,7 +3480,7 @@ namespace.</p>
 </tr>
 <tr>
 <td><strong>Fence-tag neutralisation on write</strong></td>
-<td>Injected memory is wrapped in <code>&lt;memory&gt;</code> markers, and upstream says plainly this "is not a hard prompt-injection boundary". Below pydantic-ai-harness 0.60, which escapes the tag itself, a stored note containing the closing tag ends the block early, and everything after it reads as the user's own turn — durably, on every later run. Every write here escapes the angle brackets of both tags.</td>
+<td>Injected memory is wrapped in <a href="#the-wrapper-and-its-tags">a tag the harness version decides</a>, and upstream says plainly this "is not a hard prompt-injection boundary". A stored note containing the closing tag would end the block early, and everything after it could read as the user's own turn — durably, on every later run. Every write here escapes the angle brackets of the opening and closing tags of every wrapper.</td>
 </tr>
 <tr>
 <td><strong>Per-owner ceilings</strong></td>
@@ -3418,10 +3502,48 @@ stored bytes safe for <em>every</em> consumer — the injection, <code>read_memo
 replacement working, because the model edits against the same escaped text it was
 shown. It rewrites only the literal tag forms, never the word <code>memory</code>, which
 belongs in ordinary notes.</p>
+<h3 id="the-wrapper-and-its-tags">The wrapper and its tags<a class="headerlink" href="#the-wrapper-and-its-tags" title="Permanent link">&para;</a></h3>
+<table>
+<thead>
+<tr>
+<th>pydantic-ai-harness</th>
+<th>Injected memory is wrapped in</th>
+<th>A wrapper tag in stored text, without this store</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>0.69</td>
+<td><code>&lt;memory&gt;</code></td>
+<td>escaped by the harness when it injects the memory</td>
+</tr>
+<tr>
+<td>0.70 to 0.82</td>
+<td><code>&lt;memory&gt;</code></td>
+<td>sent as written, with a note telling the model it is not the application's</td>
+</tr>
+<tr>
+<td>0.83 and later</td>
+<td><code>&lt;pyai:data kind="memory.snapshot"&gt;</code></td>
+<td>the same, for <code>&lt;pyai:data&gt;</code></td>
+</tr>
+</tbody>
+</table>
+<p>The store escapes both, whichever version is installed, so an upgrade of the harness finds
+the notes already safe: <code>&lt;memory&gt;</code> and <code>&lt;/memory&gt;</code>, and <code>&lt;pyai:data&gt;</code> and <code>&lt;/pyai:data&gt;</code> with
+any attributes, in any case and spacing.</p>
+<p><strong>A <code>pyai:data</code> tag stored before django-spec-agents 0.55.0 stays as it was written until the
+file's next write.</strong> Reading does not change it, and no migration does. Any write escapes the
+whole file, an append included. Until then the model is sent the tag as stored: up to harness
+0.82 it is not the wrapper, so it ends nothing, and 0.83 adds its note. To find such files:</p>
+<div class="language-python highlight"><pre><span></span><code><span id="__span-25-1"><a id="__codelineno-25-1" name="__codelineno-25-1" href="#__codelineno-25-1"></a><span class="kn">from</span><span class="w"> </span><span class="nn">django_spec_agents.contrib.store.models</span><span class="w"> </span><span class="kn">import</span> <span class="n">StoredMemory</span>
+</span><span id="__span-25-2"><a id="__codelineno-25-2" name="__codelineno-25-2" href="#__codelineno-25-2"></a>
+</span><span id="__span-25-3"><a id="__codelineno-25-3" name="__codelineno-25-3" href="#__codelineno-25-3"></a><span class="n">StoredMemory</span><span class="o">.</span><span class="n">objects</span><span class="o">.</span><span class="n">filter</span><span class="p">(</span><span class="n">content__iregex</span><span class="o">=</span><span class="sa">r</span><span class="s2">"&lt;\s*/?\s*pyai:data"</span><span class="p">)</span>
+</span></code></pre></div>
 <h3 id="app-authored-facts-do-not-belong-in-the-store">App-authored facts do not belong in the store<a class="headerlink" href="#app-authored-facts-do-not-belong-in-the-store" title="Permanent link">&para;</a></h3>
 <p>The store has no provenance column, so a trusted fact written there becomes
 indistinguishable from a model-written one at read time — and it is quoted back
-inside the same <code>&lt;memory&gt;</code> framing that tells the model this is unverified
+inside the same framing that tells the model this is unverified
 background. A fact the operator vouches for belongs in the operator channel:
 your transport's instructions hook, or <code>AgentDeps</code> for something a tool should
 read. The missing provenance column is not a gap to fill; it is a boundary
@@ -3433,8 +3555,8 @@ composing <code>list_paths</code> with <code>delete</code> needs each path's cur
 unbounded read-then-delete loop a concurrent <code>write_memory</code> can lose to — so the
 store carries a non-protocol <code>purge(owner_id)</code> that is one statement, plus a
 command:</p>
-<div class="language-bash highlight"><pre><span></span><code><span id="__span-25-1"><a id="__codelineno-25-1" name="__codelineno-25-1" href="#__codelineno-25-1"></a>python<span class="w"> </span>manage.py<span class="w"> </span>agent_store_purge_memory<span class="w"> </span>u-42<span class="w"> </span>--dry-run
-</span><span id="__span-25-2"><a id="__codelineno-25-2" name="__codelineno-25-2" href="#__codelineno-25-2"></a>python<span class="w"> </span>manage.py<span class="w"> </span>agent_store_purge_memory<span class="w"> </span>u-42
+<div class="language-bash highlight"><pre><span></span><code><span id="__span-26-1"><a id="__codelineno-26-1" name="__codelineno-26-1" href="#__codelineno-26-1"></a>python<span class="w"> </span>manage.py<span class="w"> </span>agent_store_purge_memory<span class="w"> </span>u-42<span class="w"> </span>--dry-run
+</span><span id="__span-26-2"><a id="__codelineno-26-2" name="__codelineno-26-2" href="#__codelineno-26-2"></a>python<span class="w"> </span>manage.py<span class="w"> </span>agent_store_purge_memory<span class="w"> </span>u-42
 </span></code></pre></div>
 <p>The argument is the owner id the memory was filed under, not the bare user key.
 With the usual mount-time namespace from <code>memory_namespace_for_user</code>, that is <code>u-</code>

@@ -13,7 +13,7 @@
         <link rel="canonical" href="https://artui.github.io/django-spec-agents/widgets/">
       
       
-        <link rel="prev" href="../child-sessions/">
+        <link rel="prev" href="../named-agents/">
       
       
         <link rel="next" href="../integrations/">
@@ -353,6 +353,8 @@
       
         
       
+        
+      
     
     
     
@@ -665,6 +667,34 @@
     
   
     Child sessions
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../named-agents/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Named agents
   
 
     
@@ -1089,6 +1119,8 @@
       
         
       
+        
+      
     
     
     
@@ -1101,7 +1133,7 @@
         
           
         
-        <input class="md-nav__toggle md-toggle md-toggle--indeterminate" type="checkbox" id="__nav_3_13" >
+        <input class="md-nav__toggle md-toggle md-toggle--indeterminate" type="checkbox" id="__nav_3_14" >
         
           
           <div class="md-nav__link md-nav__container">
@@ -1123,14 +1155,14 @@
             </a>
             
               
-              <label class="md-nav__link " for="__nav_3_13" id="__nav_3_13_label" tabindex="0">
+              <label class="md-nav__link " for="__nav_3_14" id="__nav_3_14_label" tabindex="0">
                 <span class="md-nav__icon md-icon"></span>
               </label>
             
           </div>
         
-        <nav class="md-nav" data-md-level="2" aria-labelledby="__nav_3_13_label" aria-expanded="false">
-          <label class="md-nav__title" for="__nav_3_13">
+        <nav class="md-nav" data-md-level="2" aria-labelledby="__nav_3_14_label" aria-expanded="false">
+          <label class="md-nav__title" for="__nav_3_14">
             <span class="md-nav__icon md-icon"></span>
             
   
@@ -1409,6 +1441,34 @@
     
   
     Child sessions
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../reference/named-agents/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Named agents
   
 
     
@@ -2226,6 +2286,11 @@ are not saved. <code>save_widget</code> raises
 <code>PermissionDenied</code>, when the policy says no. The database work is synchronous, so an async
 caller uses <code>sync_to_async</code>. Saving and loading never evaluate the recipe, which
 <a href="#compiling-a-recipe"><code>compile_recipe</code></a> writes and proves first.</p>
+<p>With a read replica, the <code>widget</code> you pass may have been read from it. Its row is still read,
+locked and written on the database <code>router.db_for_write</code> names for it, so the replica is not
+asked about it, and the returned row comes from there. <code>change_widget_scope</code> does the same, and
+<code>save()</code> checks content against the row on the database it writes. Queries your policy makes are
+routed as your router routes any other.</p>
 <ul>
 <li><strong>Write through <code>save_widget</code>, and change the scope through <code>change_widget_scope</code>.</strong> A plain
   <code>save()</code> checks the content too, but it cannot ask the policy, so it stores a shared snapshot,
@@ -2271,8 +2336,8 @@ changes the scope of the saved row, and nothing else:</p>
 </span></code></pre></div>
 <p>The widget keeps its id, every viewer's pin, <code>saved_by</code>, <code>saved_at</code> and <code>version</code>: the content
 did not change, and the scope is read again at every refresh and click. Asking for the scope it
-already has changes nothing and gives the same answer. The row is locked while it is judged and
-written, so of two requests at once the last one wins, and one that comes after a delete raises
+already has changes nothing and gives the same answer. The row is locked, on the database it is
+written to, while it is judged and written, so of two requests at once the last one wins, and one that comes after a delete raises
 the model's <code>DoesNotExist</code>.</p>
 <table>
 <thead>

@@ -13,7 +13,7 @@
         <link rel="canonical" href="https://artui.github.io/django-spec-agents/reference/widgets/">
       
       
-        <link rel="prev" href="../child-sessions/">
+        <link rel="prev" href="../named-agents/">
       
       
         <link rel="next" href="../../spec-tools/">
@@ -326,6 +326,8 @@
   
     
     
+      
+        
       
         
       
@@ -685,6 +687,34 @@
   
   
     <li class="md-nav__item">
+      <a href="../../named-agents/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Named agents
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
       <a href="../../widgets/" class="md-nav__link">
         
   
@@ -771,6 +801,8 @@
       
         
       
+        
+      
     
     
     
@@ -781,7 +813,7 @@
       
         
         
-        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_3_13" checked>
+        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_3_14" checked>
         
           
           <div class="md-nav__link md-nav__container">
@@ -803,14 +835,14 @@
             </a>
             
               
-              <label class="md-nav__link " for="__nav_3_13" id="__nav_3_13_label" tabindex="0">
+              <label class="md-nav__link " for="__nav_3_14" id="__nav_3_14_label" tabindex="0">
                 <span class="md-nav__icon md-icon"></span>
               </label>
             
           </div>
         
-        <nav class="md-nav" data-md-level="2" aria-labelledby="__nav_3_13_label" aria-expanded="true">
-          <label class="md-nav__title" for="__nav_3_13">
+        <nav class="md-nav" data-md-level="2" aria-labelledby="__nav_3_14_label" aria-expanded="true">
+          <label class="md-nav__title" for="__nav_3_14">
             <span class="md-nav__icon md-icon"></span>
             
   
@@ -1089,6 +1121,34 @@
     
   
     Child sessions
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../named-agents/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Named agents
   
 
     
@@ -4460,8 +4520,8 @@ content through <code>save_widget</code> raises <code>version</code>. Nothing he
 
         <p>Save, raising <code>InvalidWidgetError</code> for content that breaks its mode's or scope's rules.</p>
 <p>A save whose <code>update_fields</code> names some of that content checks what the row will hold,
-the rest read from the stored row. One that names none is not checked, so a widget
-whose recipe this release no longer reads can still be renamed.</p>
+the rest read from the stored row on the database being written. One that names none is
+not checked, so a widget whose recipe this release no longer reads can still be renamed.</p>
 
 
     </div>
@@ -4734,6 +4794,8 @@ answer you may change.</p>
 until the save ends: the <code>widget</code> passed in only names it. Saving again replaces all of
 its content but not its mode, and leaves the <code>widget</code> as it was, so unsaved changes on it
 are not saved. It evaluates no recipe, so check the recipe before, as the compiler does.</p>
+<p>The row of <code>widget</code> is read, locked and written on the database <code>router.db_for_write</code> names
+for it, so a replica it was read from is not asked about it.</p>
 <p>Raises <code>InvalidWidgetError</code> for a broken rule: a live widget without a recipe, a snapshot
 with one, a value the recipe neither binds nor freezes, a shared live widget with a frozen
 path, or an action that is on a snapshot or that no component sends. Raises
@@ -4781,6 +4843,8 @@ is answered as a change would be, after <code>can_write</code> of the row.</p>
 for the sharer as for <code>run_widget_action</code>, and none is called. To take it back, <code>can_write</code>
 is asked of the stored shared row alone, and <code>keeps_viewer</code> of the result. The row is
 locked while it is judged again and written, after the buttons were checked.</p>
+<p>The row is read, locked and written on the database <code>router.db_for_write</code> names for
+<code>widget</code>, so a replica it was read from is not asked about it.</p>
 <p>Raises <code>WidgetWriteRefusedError</code> when <code>can_write</code> or the snapshot rule refuses, and
 <code>InvalidWidgetError</code> with field <code>scope</code> for a frozen path, a button that would stop working
 once shared, or a <code>keeps_viewer</code> that answers no. Raises the model's <code>DoesNotExist</code> when the
