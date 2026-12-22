@@ -7,6 +7,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Fixed
+
+- **`build_tool_catalog` no longer asks every spec for its output on every call.** The `result`
+  of a spec tool's entry resolved each spec's output up to three times per build, which a
+  transport serving the catalog on each request paid every time. It is now worked out once per
+  process, for as long as the spec (an MCP tool's binding) is alive, so a serializer whose
+  `get_fields` depends on settings, the database or the language keeps its first result until
+  restart. It is display only. Arguments, titles and choice labels are still built on every call.
+
 ## [0.56.0] — 2026-12-22
 
 ### Added
