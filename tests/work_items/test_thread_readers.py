@@ -18,7 +18,7 @@ from django_spec_agents.persistence.types.thread_ref import ThreadRef
 from django_spec_agents.work_items.enqueue_work import enqueue_work
 from tests.headless.task_worker import TaskWorker
 from tests.named_agents.testapp.models import TeamAgent, TeamWork
-from tests.work_items.runner import StoreRunner, request_of
+from tests.work_items.runner import StoreRunner, named, request_of
 
 pytestmark = pytest.mark.django_db(transaction=True)
 
@@ -69,6 +69,18 @@ def test_every_person_in_the_chain_opens_it(thread_id: str, stranger: Any, ana: 
     assert _opened(thread_id, stranger)
 
 
+def test_an_agents_handle_is_never_read_as_a_persons_id(
+    worker: TaskWorker, runner: StoreRunner, ana: Any, sponsor: Any, stranger: Any
+) -> None:
+    named(str(stranger.pk), sponsor, agent_id="support")
+    item = enqueue_work(TeamWork, str(stranger.pk), "Go.", [("user", ana.pk)])
+    assert item.queue_run_id is not None
+    worker.run(item.queue_run_id)
+
+    assert _opened(item.thread_id, sponsor)
+    assert not _opened(item.thread_id, stranger)
+
+
 def test_with_the_option_off_only_the_owner_opens_it(
     thread_id: str, ana: Any, sponsor: Any
 ) -> None:
@@ -103,6 +115,16 @@ def test_a_child_that_acts_for_no_named_agent_opens_to_its_owner_alone(
     assert not _opened("c1", sponsor)
 
 
+def test_an_ordinary_thread_opens_to_its_owner_alone(
+    triage: TeamAgent, ana: Any, sponsor: Any
+) -> None:
+    store = DefaultConversationStore(scope="support", agent_model=TeamAgent)
+    async_to_sync(store.save)(Conversation("c1", []), request=request_of(ana))
+
+    assert _opened("c1", ana)
+    assert not _opened("c1", sponsor)
+
+
 def test_an_anonymous_reader_is_refused_or_finds_nothing(
     thread_id: str,
 ) -> None:
@@ -116,6 +138,8 @@ def test_an_anonymous_reader_is_refused_or_finds_nothing(
     open_store = DefaultConversationStore(
         scope="support", agent_model=TeamAgent, allow_anonymous=True
     )
+    assert async_to_sync(open_store.load)(thread_id, request=request) is None
+    del request.user
     assert async_to_sync(open_store.load)(thread_id, request=request) is None
 
 

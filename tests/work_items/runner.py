@@ -34,9 +34,7 @@ def request_of(user: Any) -> HttpRequest:
 @dataclass
 class StoreRunner:
     """A HeadlessRunner over the reference stores: it saves the lineage, then composes from it.
-
-    ``mounts`` holds each agent id's model and toolsets; ``seen`` is the deps of every run;
-    without ``composes`` it is a transport that rebuilds nothing from the lineage."""
+    ``seen`` is every run's deps; without ``composes`` it rebuilds nothing from the lineage."""
 
     mounts: dict[str, tuple[FunctionModel, Sequence[Any]]] = field(default_factory=dict)
     principals: Any = field(default_factory=TeamWork.principal_resolvers)
