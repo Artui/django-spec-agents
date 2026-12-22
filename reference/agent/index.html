@@ -355,6 +355,8 @@
       
         
       
+        
+      
     
     
     
@@ -715,6 +717,34 @@
   
   
     <li class="md-nav__item">
+      <a href="../../work-items/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Work items
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
       <a href="../../widgets/" class="md-nav__link">
         
   
@@ -803,6 +833,8 @@
       
         
       
+        
+      
     
     
     
@@ -813,7 +845,7 @@
       
         
         
-        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_3_14" checked>
+        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_3_15" checked>
         
           
           <div class="md-nav__link md-nav__container">
@@ -835,14 +867,14 @@
             </a>
             
               
-              <label class="md-nav__link " for="__nav_3_14" id="__nav_3_14_label" tabindex="0">
+              <label class="md-nav__link " for="__nav_3_15" id="__nav_3_15_label" tabindex="0">
                 <span class="md-nav__icon md-icon"></span>
               </label>
             
           </div>
         
-        <nav class="md-nav" data-md-level="2" aria-labelledby="__nav_3_14_label" aria-expanded="true">
-          <label class="md-nav__title" for="__nav_3_14">
+        <nav class="md-nav" data-md-level="2" aria-labelledby="__nav_3_15_label" aria-expanded="true">
+          <label class="md-nav__title" for="__nav_3_15">
             <span class="md-nav__icon md-icon"></span>
             
   
@@ -1241,6 +1273,17 @@
   
 </li>
         
+          <li class="md-nav__item">
+  <a href="#django_spec_agents.AgentDeps.mentioned_agents" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        mentioned_agents
+      
+    </span>
+  </a>
+  
+</li>
+        
       </ul>
     </nav>
   
@@ -1610,6 +1653,34 @@
     
   
     Named agents
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../work-items/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Work items
   
 
     
@@ -2263,6 +2334,17 @@
     <span class="md-ellipsis">
       
         chain
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#django_spec_agents.AgentDeps.mentioned_agents" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        mentioned_agents
       
     </span>
   </a>
@@ -3202,6 +3284,34 @@ the default, for a run that acts as its user.</p>
 <p>A chain needs a <code>principal</code>, and a principal with links of its own needs a
 chain: either alone raises <code>ValueError</code>. A principal with no links may stand
 without one.</p>
+
+    </div>
+
+</div>
+
+<div class="doc doc-object doc-attribute">
+
+
+
+<h3 id="django_spec_agents.AgentDeps.mentioned_agents" class="doc doc-heading">
+            <span class="doc doc-object-name doc-attribute-name">mentioned_agents</span>
+
+
+  <span class="doc doc-labels">
+      <small class="doc doc-label doc-label-class-attribute"><code>class-attribute</code></small>
+      <small class="doc doc-label doc-label-instance-attribute"><code>instance-attribute</code></small>
+  </span>
+
+<a href="#django_spec_agents.AgentDeps.mentioned_agents" class="headerlink" title="Permanent link">&para;</a></h3>
+<div class="language-python doc-signature highlight"><pre><span></span><code><span id="__span-0-1"><a id="__codelineno-0-1" name="__codelineno-0-1" href="#__codelineno-0-1"></a><span class="n">mentioned_agents</span><span class="p">:</span> <span class="nb">tuple</span><span class="p">[</span><span class="nb">str</span><span class="p">,</span> <span class="o">...</span><span class="p">]</span> <span class="o">=</span> <span class="p">()</span>
+</span></code></pre></div>
+
+    <div class="doc doc-contents ">
+
+        <p>The handles of the named agents the person mentioned in this conversation.</p>
+<p>The transport fills it, once it has resolved each mention as the run's user:
+<code>delegate_to</code> is offered only when it is not empty, and hands work to no
+other agent. Empty, the default, offers nothing.</p>
 
     </div>
 

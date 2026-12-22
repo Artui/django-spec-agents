@@ -355,6 +355,8 @@
       
         
       
+        
+      
     
     
     
@@ -715,6 +717,34 @@
   
   
     <li class="md-nav__item">
+      <a href="../../work-items/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Work items
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
       <a href="../../widgets/" class="md-nav__link">
         
   
@@ -803,6 +833,8 @@
       
         
       
+        
+      
     
     
     
@@ -813,7 +845,7 @@
       
         
         
-        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_3_14" checked>
+        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_3_15" checked>
         
           
           <div class="md-nav__link md-nav__container">
@@ -835,14 +867,14 @@
             </a>
             
               
-              <label class="md-nav__link " for="__nav_3_14" id="__nav_3_14_label" tabindex="0">
+              <label class="md-nav__link " for="__nav_3_15" id="__nav_3_15_label" tabindex="0">
                 <span class="md-nav__icon md-icon"></span>
               </label>
             
           </div>
         
-        <nav class="md-nav" data-md-level="2" aria-labelledby="__nav_3_14_label" aria-expanded="true">
-          <label class="md-nav__title" for="__nav_3_14">
+        <nav class="md-nav" data-md-level="2" aria-labelledby="__nav_3_15_label" aria-expanded="true">
+          <label class="md-nav__title" for="__nav_3_15">
             <span class="md-nav__icon md-icon"></span>
             
   
@@ -1293,6 +1325,50 @@
     <span class="md-ellipsis">
       
         ChildLineage
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#act_as_stored_chain" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        act_as_stored_chain
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#django_spec_agents.child_sessions.act_as_stored_chain.act_as_stored_chain" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        act_as_stored_chain
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#actingchain" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        ActingChain
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#django_spec_agents.child_sessions.acting_chain.ActingChain" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        ActingChain
       
     </span>
   </a>
@@ -1768,6 +1844,34 @@
   
   
     <li class="md-nav__item">
+      <a href="../work-items/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Work items
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
       <a href="../widgets/" class="md-nav__link">
         
   
@@ -2207,6 +2311,50 @@
     <span class="md-ellipsis">
       
         ChildLineage
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#act_as_stored_chain" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        act_as_stored_chain
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#django_spec_agents.child_sessions.act_as_stored_chain.act_as_stored_chain" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        act_as_stored_chain
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#actingchain" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        ActingChain
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#django_spec_agents.child_sessions.acting_chain.ActingChain" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        ActingChain
       
     </span>
   </a>
@@ -2715,6 +2863,16 @@ exhausted budget refuses it first. Each limit in <code>limits</code> refuses a s
   " href="#django_spec_agents.child_sessions.types.child_session_refusal.ChildSessionRefusal"><code>ChildSessionRefusal</code></a>.</p>
 <p>The run's thread is <code>ctx.conversation_id</code> and its request is
 <code>ctx.deps.call_context["request"]</code>, as a transport's default deps put it there.</p>
+<p>A run with a chain, a named agent's, starts named agents only. <code>named_agents</code> maps an id in
+<code>agents</code> to the handle of the agent it starts there, and <code>work_items</code> is the
+<a class="autorefs autorefs-internal" title="AbstractWorkItem" href="../work-items/#django_spec_agents.work_items.AbstractWorkItem"><code>AbstractWorkItem</code></a> model the start is
+queued as, with that agent in front of the run's chain. An id with no handle is refused, and
+so is an agent that may not act, that runs another <code>agent_id</code>, whose policy's
+<code>can_delegate</code> answers false, or that would make the chain too long; nothing is queued. An
+item that still waits for its worker counts against the limits, reads as running and can be
+cancelled, but takes no message or answer until its thread has a conversation. Both arguments
+are ignored in a run with no chain, and a run with a <code>principal</code> and no chain starts nothing.
+They need the <code>[specs]</code> extra.</p>
 
 
 
@@ -3196,7 +3354,123 @@ their tool names before <code>__</code>; the child gets none unless named here.<
 <p><code>depth</code> counts from the root thread at 0. The child sees only the tools named in
 <code>tools</code> beside the child-session tools, so it is never wider than its parent, and
 a tool named in <code>gated</code> asks for approval in the child as it did in the parent, on
-top of the child mount's own guards.</p>
+top of the child mount's own guards. <code>tools</code> is <code>None</code> for work handed to a named
+agent, which sees its own mount's tools, and <code>parent</code> is <code>None</code> when no thread waits
+for the report.</p>
+
+
+
+
+
+
+
+
+
+
+
+<div class="doc doc-children">
+
+
+
+
+
+
+
+
+
+
+
+
+  </div>
+
+    </div>
+
+</div><h2 id="act_as_stored_chain"><code>act_as_stored_chain</code><a class="headerlink" href="#act_as_stored_chain" title="Permanent link">&para;</a></h2>
+
+
+<div class="doc doc-object doc-function">
+
+
+<h2 id="django_spec_agents.child_sessions.act_as_stored_chain.act_as_stored_chain" class="doc doc-heading">
+            <span class="doc doc-object-name doc-function-name">act_as_stored_chain</span>
+
+
+  <span class="doc doc-labels">
+      <small class="doc doc-label doc-label-async"><code>async</code></small>
+  </span>
+
+<a href="#django_spec_agents.child_sessions.act_as_stored_chain.act_as_stored_chain" class="headerlink" title="Permanent link">&para;</a></h2>
+<div class="language-python doc-signature highlight"><pre><span></span><code><span id="__span-0-1"><a id="__codelineno-0-1" name="__codelineno-0-1" href="#__codelineno-0-1"></a><span class="nf">act_as_stored_chain</span><span class="p">(</span>
+</span><span id="__span-0-2"><a id="__codelineno-0-2" name="__codelineno-0-2" href="#__codelineno-0-2"></a>    <span class="n">deps</span><span class="p">:</span> <span class="n">DepsT</span><span class="p">,</span>
+</span><span id="__span-0-3"><a id="__codelineno-0-3" name="__codelineno-0-3" href="#__codelineno-0-3"></a>    <span class="n">conversation</span><span class="p">:</span> <span class="n">Conversation</span><span class="p">,</span>
+</span><span id="__span-0-4"><a id="__codelineno-0-4" name="__codelineno-0-4" href="#__codelineno-0-4"></a>    <span class="o">*</span><span class="p">,</span>
+</span><span id="__span-0-5"><a id="__codelineno-0-5" name="__codelineno-0-5" href="#__codelineno-0-5"></a>    <span class="n">agent_id</span><span class="p">:</span> <span class="nb">str</span><span class="p">,</span>
+</span><span id="__span-0-6"><a id="__codelineno-0-6" name="__codelineno-0-6" href="#__codelineno-0-6"></a>    <span class="n">queue</span><span class="p">:</span> <span class="n">InboundQueue</span><span class="p">,</span>
+</span><span id="__span-0-7"><a id="__codelineno-0-7" name="__codelineno-0-7" href="#__codelineno-0-7"></a>    <span class="n">principals</span><span class="p">:</span> <span class="n">Any</span> <span class="o">=</span> <span class="kc">None</span><span class="p">,</span>
+</span><span id="__span-0-8"><a id="__codelineno-0-8" name="__codelineno-0-8" href="#__codelineno-0-8"></a><span class="p">)</span> <span class="o">-&gt;</span> <span class="n">DepsT</span>
+</span></code></pre></div>
+
+    <div class="doc doc-contents first">
+
+        <p>A copy of <code>deps</code> for a run of <code>conversation</code> as the chain its lineage stores.</p>
+<p>A transport calls it on every run of every thread, once the run has claimed the thread and
+before <code>agent.run</code>, and runs with what it returns. It must come before the run: pydantic-ai
+prepares a run's capabilities side by side, so a memory capability would already have picked
+the person's memory by the time another capability changed the deps. A thread whose lineage
+has no chain gets <code>deps</code> back as they are.</p>
+<p>Every link is looked up again, now. <code>principal</code> becomes the kernel's <code>ActingFor</code> and
+<code>chain</code> the stored links, as
+<a class="autorefs autorefs-internal" title="act_as_named_agent" href="../named-agents/#django_spec_agents.named_agents.act_as_named_agent.act_as_named_agent"><code>act_as_named_agent</code></a>
+sets them, and <code>user</code> is unchanged. <code>principals</code> is the kernel's <code>PrincipalResolvers</code>,
+from
+<a class="autorefs autorefs-internal" title="named_agent_principals" href="../named-agents/#django_spec_agents.named_agents.named_agent_principals.named_agent_principals"><code>named_agent_principals</code></a>
+or a work item model's <code>principal_resolvers()</code>. <code>agent_id</code> and <code>queue</code> are the ones
+<a class="autorefs autorefs-internal" title="child_lineage_for" href="#django_spec_agents.child_sessions.child_lineage_for.child_lineage_for"><code>child_lineage_for</code></a> takes.</p>
+<p>Raises the kernel's <code>PrincipalUnavailable</code> when <code>deps.user</code> is not the person the chain
+works for, when the deps already act as someone the chain leaves out, and when a link may
+no longer act; that last refusal, or any other failed lookup, is first reported to the
+thread's parent as <code>failed</code>. Raises <code>ValueError</code> for a chain with no <code>principals</code>.
+Never run the thread after a refusal. A thread with a chain needs the <code>[specs]</code> extra.</p>
+
+
+    </div>
+
+</div><h2 id="actingchain"><code>ActingChain</code><a class="headerlink" href="#actingchain" title="Permanent link">&para;</a></h2>
+
+
+<div class="doc doc-object doc-class">
+
+
+
+<h2 id="django_spec_agents.child_sessions.acting_chain.ActingChain" class="doc doc-heading">
+            <span class="doc doc-object-name doc-class-name">ActingChain</span>
+
+
+  <span class="doc doc-labels">
+      <small class="doc doc-label doc-label-dataclass"><code>dataclass</code></small>
+  </span>
+
+<a href="#django_spec_agents.child_sessions.acting_chain.ActingChain" class="headerlink" title="Permanent link">&para;</a></h2>
+
+
+    <div class="doc doc-contents first">
+            <p class="doc doc-class-bases">
+              Bases: <code><span title="pydantic_ai.capabilities.AbstractCapability">AbstractCapability</span>[<span title="typing.Any">Any</span>]</code></p>
+
+
+
+        <p>Refuses a run whose deps do not already act as its thread's stored chain.</p>
+<p>It changes nothing. Before the first step it checks that <code>ctx.deps.chain</code> holds exactly
+these links, that <code>ctx.deps.principal</code> has as many, and that its last link and
+<code>ctx.deps.user</code> are both the person at their end. A run that fails one is refused with
+<code>ImproperlyConfigured</code>: its transport did not run with the deps that
+<a class="autorefs autorefs-internal" title="act_as_stored_chain
+
+
+  
+      async
+  " href="#django_spec_agents.child_sessions.act_as_stored_chain.act_as_stored_chain"><code>act_as_stored_chain</code></a>
+returns, and it would act as the person alone.</p>
 
 
 
@@ -3313,6 +3587,21 @@ the user joined the child's session, so its result may reflect the user's direct
 report on settle, and, with <code>spend</code>, the tree and day budgets. <code>agent_id</code> is the
 child's mount and <code>owner</code> its user's id; a thread with no stored lineage gets none.
 <code>user_joined</code> is passed to the report, for a run the user joined in the child's thread.</p>
+<p>A thread whose lineage has a chain also gets
+<a class="autorefs autorefs-internal" title="ActingChain
+
+
+  
+      dataclass
+  " href="#django_spec_agents.child_sessions.acting_chain.ActingChain"><code>ActingChain</code></a>, whether or not
+it still has a parent. That refuses a run whose deps did not come from
+<a class="autorefs autorefs-internal" title="act_as_stored_chain
+
+
+  
+      async
+  " href="#django_spec_agents.child_sessions.act_as_stored_chain.act_as_stored_chain"><code>act_as_stored_chain</code></a>,
+so none goes on as the person alone.</p>
 
 
     </div>
@@ -3341,7 +3630,10 @@ child's mount and <code>owner</code> its user's id; a thread with no stored line
 
         <p>What a child thread keeps of its lineage, so a later run of it rebuilds the same bounds.</p>
 <p><code>root</code> and <code>depth</code> place it in its tree; <code>tools</code> and <code>gated</code> are its parent's
-tools and the ones the parent gated, as sorted lists so the record crosses a queue.</p>
+tools and the ones the parent gated, as sorted lists so the record crosses a queue.
+<code>tools</code> is <code>None</code> for work handed to a named agent, which its own mount bounds.
+<code>chain</code> is whom the thread's runs act as, as <code>(kind, identifier)</code> pairs with the acting
+agent first and the person it works for last; empty for a child that runs as its user alone.</p>
 
 
 
@@ -3377,7 +3669,7 @@ tools and the ones the parent gated, as sorted lists so the record crosses a que
 
     <div class="doc doc-contents ">
 
-        <p>The record as the JSON a store keeps.</p>
+        <p>The record as the JSON a store keeps; <code>chain</code> is in it only when there is one.</p>
 
 
     </div>
@@ -3541,7 +3833,11 @@ returns it. For a runner opted in as a
 <p>It never passes the runner <code>capabilities</code>. With <code>conversations</code>, the store the thread's
 mount reads (scoped as that mount scopes it), a child's thread is started with the
 <code>parent</code> and <code>lineage</code> its conversation stores, from which the runner composes its
-bounds; a thread with neither stored, or no <code>conversations</code>, is started with neither.
+bounds; a thread with neither stored, or no <code>conversations</code>, is started with neither. It
+cannot tell why a thread has no conversation. One queued as a
+<a class="autorefs autorefs-internal" title="AbstractWorkItem" href="../work-items/#django_spec_agents.work_items.AbstractWorkItem">work item</a> has none until its worker runs it,
+and must not run as the person before that, so never enqueue for or wake such a thread:
+<code>message_task</code> and <code>answer_task</code> refuse to.
 It passes the stored <code>routine_id</code> the same way, and as <code>parent_run_id</code> the parked
 run a resume answers, <code>None</code> for any other start.
 A message another run took and has not released starts nothing: that run hands it on
@@ -3769,7 +4065,8 @@ sees, holds <code>origin</code> (<code>task_output</code>) and <code>task</code>
 
         <p>What <code>start_session</code> returns as its tool result: the child's <code>(agent_id, thread_id)</code>.</p>
 <p>The tool result is the part of a delegation that persists, so a client finds the
-child's thread here after a reload.</p>
+child's thread here after a reload. <code>run_id</code> is <code>None</code> for work queued for a named agent,
+whose run has not started yet.</p>
 
 
 

@@ -355,6 +355,8 @@
       
         
       
+        
+      
     
     
     
@@ -715,6 +717,34 @@
   
   
     <li class="md-nav__item">
+      <a href="../../work-items/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Work items
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
       <a href="../../widgets/" class="md-nav__link">
         
   
@@ -803,6 +833,8 @@
       
         
       
+        
+      
     
     
     
@@ -813,7 +845,7 @@
       
         
         
-        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_3_14" checked>
+        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_3_15" checked>
         
           
           <div class="md-nav__link md-nav__container">
@@ -835,14 +867,14 @@
             </a>
             
               
-              <label class="md-nav__link " for="__nav_3_14" id="__nav_3_14_label" tabindex="0">
+              <label class="md-nav__link " for="__nav_3_15" id="__nav_3_15_label" tabindex="0">
                 <span class="md-nav__icon md-icon"></span>
               </label>
             
           </div>
         
-        <nav class="md-nav" data-md-level="2" aria-labelledby="__nav_3_14_label" aria-expanded="true">
-          <label class="md-nav__title" for="__nav_3_14">
+        <nav class="md-nav" data-md-level="2" aria-labelledby="__nav_3_15_label" aria-expanded="true">
+          <label class="md-nav__title" for="__nav_3_15">
             <span class="md-nav__icon md-icon"></span>
             
   
@@ -3131,6 +3163,34 @@
     
   
     Named agents
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../work-items/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Work items
   
 
     
@@ -5757,8 +5817,9 @@ Pass it explicitly: this substrate reads no Django settings.</p>
 <a class="autorefs autorefs-internal" title="UnlinkableConversationStore" href="#django_spec_agents.UnlinkableConversationStore"><code>UnlinkableConversationStore</code></a>)
 is offered only by a subclass that defines a synchronous
 <code>_unlink_parent(thread_id, owner_id)</code> hook, which clears that owner's
-thread's parent link and lineage. A subclass without one is not unlinkable, so
-a transport never believes a link it cannot clear was cleared.</p>
+thread's parent link and lineage, keeping a lineage that has a chain. A subclass
+without one is not unlinkable, so a transport never believes a link it cannot clear
+was cleared.</p>
 <p>Example:</p>
 <div class="language-text highlight"><pre><span></span><code>class MyStore(ModelConversationStore):
     def _fetch(self, thread_id, owner_id):
@@ -5983,6 +6044,8 @@ one.</p>
     <div class="doc doc-contents ">
 
         <p>Clear the owner's thread's <code>parent</code> and <code>lineage</code>, leaving an ordinary thread.</p>
+<p>Keep a <code>lineage</code> that has a <code>chain</code>: without it the thread's next run would act as
+the person alone, not as the named agent working for them.</p>
 <p>Owner-scoped like every other method: a missing thread, or another
 owner's, is left alone. Saving the thread again with a <code>parent</code> links it
 again, so a caller unlinks a child once its run has ended.</p>
@@ -7705,8 +7768,22 @@ child run belongs to, with its scope, since a child often runs on another agent.
 conversation and composes
 <a class="autorefs autorefs-internal" title="child_lineage_for" href="../child-sessions/#django_spec_agents.child_sessions.child_lineage_for.child_lineage_for"><code>child_lineage_for</code></a> from them on every run of
 its thread, the first included, since capabilities cannot cross a queue; a child's
-start passes no <code>capabilities</code>.
-<code>run_id</code> on <code>run_to_first_stop</code> adopts the run already claimed under this id, as a
+start passes no <code>capabilities</code>.</p>
+<p><strong>A thread whose lineage has a <code>chain</code> runs as that chain, or not at all.</strong> On every run,
+the first included, the runner passes its deps through
+<a class="autorefs autorefs-internal" title="act_as_stored_chain
+
+
+  
+      async
+  " href="../child-sessions/#django_spec_agents.child_sessions.act_as_stored_chain.act_as_stored_chain"><code>act_as_stored_chain</code></a>
+after it claims the thread and before <code>agent.run</code>, and runs with what that returns. The
+lineage is the one the call passes or, when it passes none, the one the thread's conversation
+stores. The guard that <code>child_lineage_for</code> composes refuses a run that skipped this. A
+<code>thread_id</code> with neither a lineage nor a conversation may belong to a queued work item, whose
+row has it as its own <code>thread_id</code>: a runner that serves work items refuses to start one, and
+never runs it as the person.</p>
+<p><code>run_id</code> on <code>run_to_first_stop</code> adopts the run already claimed under this id, as a
 queued start claims its thread before a worker runs it; without one the call claims.</p>
 <p><code>answers</code> resumes a thread parked on a question: it maps each waiting call's
 <code>tool_call_id</code> to its answer's text. A runner given it must resume the thread's stored
@@ -8772,7 +8849,15 @@ those instead.</p>
 <p>It is an
 <a class="autorefs autorefs-internal" title="UnlinkableConversationStore" href="#django_spec_agents.UnlinkableConversationStore"><code>UnlinkableConversationStore</code></a>:
 <code>unlink_parent</code> writes NULL to the thread's parent columns and its lineage,
-and leaves its place in the list alone, as a rename does.</p>
+and leaves its place in the list alone, as a rename does. A thread that acts through a
+chain keeps its lineage, or its next run would act as the person alone.</p>
+<p><code>agent_model</code>, your <code>AbstractNamedAgent</code> model, opens a named agent's thread to more
+than its owner. <code>load</code>, and nothing else, then also answers every person in the thread's
+chain and its agent's sponsor, while the policy's <code>sponsor_valid</code> holds and the agent's
+<code>agent_id</code> is this store's <code>scope</code>. A list, <code>exists</code>
+and every write stay the owner's, so a reader finds the thread by its id. A bot whose user
+row is in the chain under the kind <code>"user"</code> counts as a person here. <code>None</code>, the default,
+opens each thread to its owner alone.</p>
 
 
 

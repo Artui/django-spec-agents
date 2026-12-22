@@ -355,6 +355,8 @@
       
         
       
+        
+      
     
     
     
@@ -1184,6 +1186,34 @@
   
   
     <li class="md-nav__item">
+      <a href="../work-items/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Work items
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
       <a href="../widgets/" class="md-nav__link">
         
   
@@ -1270,6 +1300,8 @@
       
         
       
+        
+      
     
     
     
@@ -1282,7 +1314,7 @@
         
           
         
-        <input class="md-nav__toggle md-toggle md-toggle--indeterminate" type="checkbox" id="__nav_3_14" >
+        <input class="md-nav__toggle md-toggle md-toggle--indeterminate" type="checkbox" id="__nav_3_15" >
         
           
           <div class="md-nav__link md-nav__container">
@@ -1304,14 +1336,14 @@
             </a>
             
               
-              <label class="md-nav__link " for="__nav_3_14" id="__nav_3_14_label" tabindex="0">
+              <label class="md-nav__link " for="__nav_3_15" id="__nav_3_15_label" tabindex="0">
                 <span class="md-nav__icon md-icon"></span>
               </label>
             
           </div>
         
-        <nav class="md-nav" data-md-level="2" aria-labelledby="__nav_3_14_label" aria-expanded="false">
-          <label class="md-nav__title" for="__nav_3_14">
+        <nav class="md-nav" data-md-level="2" aria-labelledby="__nav_3_15_label" aria-expanded="false">
+          <label class="md-nav__title" for="__nav_3_15">
             <span class="md-nav__icon md-icon"></span>
             
   
@@ -1618,6 +1650,34 @@
     
   
     Named agents
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../reference/work-items/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Work items
   
 
     
@@ -3320,7 +3380,8 @@ protocol, so a store without it still satisfies <code>ConversationStore</code>; 
 <code>callable(getattr(store, "unlink_parent", None))</code> first, since a proxy that forwards
 with <code>__getattr__</code> fails <code>isinstance</code> on Python 3.12 and later. <code>DefaultConversationStore</code> has
 it: it writes NULL to the thread's two parent columns and its lineage, owner-scoped, and
-leaves the thread's place in the list alone. <code>ScopedConversationStore</code> offers it only over
+leaves the thread's place in the list alone. A lineage with a chain, a
+<a href="../work-items/#every-run-of-the-thread">work item's</a>, is kept. <code>ScopedConversationStore</code> offers it only over
 a store that has it, and <code>ModelConversationStore</code> only to a subclass that defines the
 <code>_unlink_parent(thread_id, owner_id)</code> hook.</p>
 <p><strong>The routine link.</strong> <code>Conversation.routine_id</code> and <code>ConversationMeta.routine_id</code> name the

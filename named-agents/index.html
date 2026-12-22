@@ -16,7 +16,7 @@
         <link rel="prev" href="../child-sessions/">
       
       
-        <link rel="next" href="../widgets/">
+        <link rel="next" href="../work-items/">
       
       
         
@@ -326,6 +326,8 @@
   
     
     
+      
+        
       
         
       
@@ -873,6 +875,34 @@
   
   
     <li class="md-nav__item">
+      <a href="../work-items/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Work items
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
       <a href="../widgets/" class="md-nav__link">
         
   
@@ -959,6 +989,8 @@
       
         
       
+        
+      
     
     
     
@@ -971,7 +1003,7 @@
         
           
         
-        <input class="md-nav__toggle md-toggle md-toggle--indeterminate" type="checkbox" id="__nav_3_14" >
+        <input class="md-nav__toggle md-toggle md-toggle--indeterminate" type="checkbox" id="__nav_3_15" >
         
           
           <div class="md-nav__link md-nav__container">
@@ -993,14 +1025,14 @@
             </a>
             
               
-              <label class="md-nav__link " for="__nav_3_14" id="__nav_3_14_label" tabindex="0">
+              <label class="md-nav__link " for="__nav_3_15" id="__nav_3_15_label" tabindex="0">
                 <span class="md-nav__icon md-icon"></span>
               </label>
             
           </div>
         
-        <nav class="md-nav" data-md-level="2" aria-labelledby="__nav_3_14_label" aria-expanded="false">
-          <label class="md-nav__title" for="__nav_3_14">
+        <nav class="md-nav" data-md-level="2" aria-labelledby="__nav_3_15_label" aria-expanded="false">
+          <label class="md-nav__title" for="__nav_3_15">
             <span class="md-nav__icon md-icon"></span>
             
   
@@ -1307,6 +1339,34 @@
     
   
     Named agents
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../reference/work-items/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Work items
   
 
     
@@ -1871,8 +1931,9 @@ own access rules:</p>
 </tr>
 </tbody>
 </table>
-<p>The package asks <code>sponsor_valid</code> itself, each time an agent is resolved. The other four are
-yours to ask in the views you build, before you call anything below.</p>
+<p>The package asks <code>sponsor_valid</code> itself, each time an agent is resolved, and <code>can_delegate</code> when
+work is queued for an agent and again when a worker takes it. The other three are yours to ask in
+the views you build, before you call anything below.</p>
 <h3 id="whom-it-acts-as">Whom it acts as<a class="headerlink" href="#whom-it-acts-as" title="Permanent link">&para;</a></h3>
 <p><code>identity_resolver()</code> returns an <code>AgentIdentityResolver</code>, whose one method,
 <code>principal_for(agent)</code>, turns <code>identity_key</code> into the object your permission checks are
@@ -1923,8 +1984,9 @@ check <code>ctx.deps.principal</code> there when the agent's own rights matter.<
 <p><code>MCPToolset</code> cannot run as a principal, because django-spec-mcp calls as a user with a primary
 key. In a run with a <code>principal</code> it offers no tool and refuses every call, so serve those
 specs with <a href="../integrations/#specs-specs-as-tools"><code>SpecToolset</code></a>.</p>
-<p>Child sessions and the routine authoring tools act as the person alone, so do not offer them
-to a named agent yet.</p>
+<p>A child session it starts is another named agent's, with that agent in front of the chain: see
+<a href="../child-sessions/#in-a-named-agents-run">Child sessions</a>. The routine authoring tools act as the
+person alone, so do not offer them to a named agent yet.</p>
 <p>An agent that works for no one, a missing or anonymous <code>user</code>, is refused: it does not act on
 its own grants for someone unknown.</p>
 <h3 id="when-it-may-not-act">When it may not act<a class="headerlink" href="#when-it-may-not-act" title="Permanent link">&para;</a></h3>
@@ -1938,7 +2000,8 @@ its own grants for someone unknown.</p>
 person or an agent deactivated during a run, as far as the loaded objects say, has their next
 spec call refused.</p>
 <h3 id="in-a-worker">In a worker<a class="headerlink" href="#in-a-worker" title="Permanent link">&para;</a></h3>
-<p>A principal is not serialized. Queue <code>deps.chain</code> and resolve it where the work runs, so that
+<p><a href="../work-items/">Work items</a> do this for you: they queue the chain, run the agent and bring its
+report back. For a queue of your own, a principal is not serialized. Queue <code>deps.chain</code> and resolve it where the work runs, so that
 an agent disabled or a sponsor who left in between stops it:</p>
 <div class="language-python highlight"><pre><span></span><code><span id="__span-3-1"><a id="__codelineno-3-1" name="__codelineno-3-1" href="#__codelineno-3-1"></a><span class="kn">from</span><span class="w"> </span><span class="nn">django_service_specs</span><span class="w"> </span><span class="kn">import</span> <span class="n">resolve_acting_for</span>
 </span><span id="__span-3-2"><a id="__codelineno-3-2" name="__codelineno-3-2" href="#__codelineno-3-2"></a>
@@ -1949,6 +2012,8 @@ an agent disabled or a sponsor who left in between stops it:</p>
 </span><span id="__span-3-7"><a id="__codelineno-3-7" name="__codelineno-3-7" href="#__codelineno-3-7"></a><span class="n">principal</span> <span class="o">=</span> <span class="n">resolve_acting_for</span><span class="p">(</span><span class="n">chain</span><span class="p">,</span> <span class="n">principal_resolvers</span><span class="o">=</span><span class="n">named_agent_principals</span><span class="p">(</span><span class="n">NamedAgent</span><span class="p">))</span>
 </span><span id="__span-3-8"><a id="__codelineno-3-8" name="__codelineno-3-8" href="#__codelineno-3-8"></a><span class="n">deps</span> <span class="o">=</span> <span class="n">AgentDeps</span><span class="p">(</span><span class="n">user</span><span class="o">=</span><span class="n">principal</span><span class="o">.</span><span class="n">chain</span><span class="p">[</span><span class="o">-</span><span class="mi">1</span><span class="p">],</span> <span class="n">principal</span><span class="o">=</span><span class="n">principal</span><span class="p">,</span> <span class="n">chain</span><span class="o">=</span><span class="n">chain</span><span class="p">)</span>
 </span></code></pre></div>
+<p>For a thread that stores its chain, <code>act_as_stored_chain</code> does this and checks who asks: see
+<a href="../work-items/#every-run-of-the-thread">Every run of the thread</a>.</p>
 <p>The three go together: <code>AgentDeps</code> raises <code>ValueError</code> for a <code>chain</code> with no <code>principal</code>, and
 for an <code>ActingFor</code> with no <code>chain</code>.</p>
 <h2 id="what-the-audit-records">What the audit records<a class="headerlink" href="#what-the-audit-records" title="Permanent link">&para;</a></h2>
