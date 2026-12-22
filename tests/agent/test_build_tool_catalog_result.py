@@ -1,14 +1,20 @@
 from __future__ import annotations
 
 import datetime
+import gc
+import importlib
+import weakref
 from dataclasses import replace
 from types import SimpleNamespace
 from typing import Any
 
 import pytest
+from django.contrib.auth.models import AnonymousUser
+from django.utils import translation
 from django_service_specs import (
     AFFORDANCES_KEY,
     FieldMarking,
+    Output,
     OutputField,
     Parameter,
     Parameters,
@@ -16,12 +22,14 @@ from django_service_specs import (
     SelectorSpec,
     ServiceSpec,
     Unrestricted,
+    Validator,
     ValueFormatter,
 )
 from django_spec_mcp import MCPServer
 
 from django_spec_agents import ToolRegistry
 from django_spec_agents.agent.build_tool_catalog import build_tool_catalog
+from django_spec_agents.integrations.utils import tool_pages
 from django_spec_agents.spec_tools import SpecToolset
 from tests.spec_tools.kernel_specs import RowPresenter, widget_input
 from tests.spec_tools.test_spec_toolset import ctx_for
@@ -225,3 +233,178 @@ async def test_a_field_keeps_its_kind_on_a_call_that_asks_for_raw_values() -> No
 
     assert raw == {"amount": "9.50"}
     assert entry["result"] == {"fields": {"amount": {"role": "content", "kind": "amount"}}}
+
+
+class _CountingPresenter(RowPresenter):
+    """A presenter that counts how often it is asked what it returns."""
+
+    calls = 0
+
+    def output(self) -> Output:
+        self.calls += 1
+        return super().output()
+
+
+def _counting() -> _CountingPresenter:
+    return _CountingPresenter(*_invoice().output())
+
+
+def _silent() -> _CountingPresenter:
+    return _CountingPresenter(OutputField("id", "integer"), OutputField("note", "string"))
+
+
+def test_a_second_build_over_service_specs_asks_no_presenter_for_its_output() -> None:
+    listed, single = _counting(), _counting()
+    specs = {
+        "t": _list_spec(listed),
+        "u": replace(_retrieve_spec(), presenter=single),
+    }
+    first = build_tool_catalog(ToolRegistry(), service_specs=specs)
+    listed.calls = single.calls = 0
+
+    second = build_tool_catalog(ToolRegistry(), service_specs=specs)
+
+    assert (listed.calls, single.calls) == (0, 0)
+    assert second == first
+
+
+def test_a_second_build_over_an_mcp_server_asks_no_more_than_its_own_listing_does() -> None:
+    presenter = _counting()
+    server = MCPServer(name="catalog-result-mcp-memo")
+    server.register_tool(_list_spec(presenter), name="t", description="Invoices.", paginate=True)
+    first = build_tool_catalog(ToolRegistry(), mcp_server=server)
+    presenter.calls = 0
+    list(tool_pages(server, user=AnonymousUser()))
+    listing, presenter.calls = presenter.calls, 0
+
+    second = build_tool_catalog(ToolRegistry(), mcp_server=server)
+
+    assert presenter.calls <= listing
+    assert second == first
+
+
+def test_a_spec_with_no_result_to_describe_is_also_resolved_only_once() -> None:
+    presenter = _silent()
+    specs = {"t": _list_spec(presenter)}
+    build_tool_catalog(ToolRegistry(), service_specs=specs)
+    presenter.calls = 0
+
+    entry = _entry(service_specs=specs)
+
+    assert presenter.calls == 0
+    assert "result" not in entry
+
+
+def test_two_sources_compiling_to_one_spec_share_its_result() -> None:
+    presenter = _counting()
+    spec = _list_spec(presenter)
+
+    class Source:
+        def as_kernel_spec(self) -> SelectorSpec:
+            return spec
+
+    first, second = Source(), Source()
+    entry = _entry(service_specs={"t": first})
+    presenter.calls = 0
+
+    again = _entry(service_specs={"t": second})
+
+    assert presenter.calls == 0
+    assert again["result"] == entry["result"]
+
+
+def test_changing_a_returned_result_does_not_change_the_next_build() -> None:
+    specs = {"t": _list_spec()}
+    expected = {"rows": "items", "fields": _ROLES}
+
+    for _ in range(2):
+        result = _entry(service_specs=specs)["result"]
+        assert result == expected
+        result["fields"]["due_at"]["kind"] = "changed"
+        del result["fields"]["id"], result["rows"]
+
+    assert _entry(service_specs=specs)["result"] == expected
+
+
+def test_two_equal_specs_are_each_described_as_they_were_first_seen() -> None:
+    presenter = _counting()
+    spec = _retrieve_spec()
+    first = replace(spec, presenter=presenter)
+    second = replace(spec, presenter=presenter)
+    assert first == second and first is not second
+
+    before = _entry(service_specs={"t": first})["result"]
+    presenter._output = Output((OutputField("number", "string", marking=FieldMarking.label()),))
+
+    assert _entry(service_specs={"t": second})["result"] == {
+        "fields": {"number": {"role": "label"}}
+    }
+    assert _entry(service_specs={"t": first})["result"] == before == {"fields": _ROLES}
+
+
+def test_a_collected_spec_leaves_no_entry_behind() -> None:
+    module = importlib.import_module("django_spec_agents.agent.build_tool_catalog")
+    held = getattr(module, "_RESULTS", {})
+    spec = _list_spec()
+    build_tool_catalog(ToolRegistry(), service_specs={"t": spec})
+    key, alive = id(spec), weakref.ref(spec)
+    assert key in held
+
+    del spec
+    gc.collect()
+
+    assert alive() is None
+    assert key not in held
+
+
+def test_a_resolution_that_raised_is_tried_again_on_the_next_build() -> None:
+    class Flaky(RowPresenter):
+        failed = False
+
+        def output(self) -> Output:
+            if not self.failed:
+                self.failed = True
+                raise RuntimeError("not ready")
+            return super().output()
+
+    specs = {"t": _list_spec(Flaky(*_invoice().output()))}
+    with pytest.raises(RuntimeError, match="not ready"):
+        build_tool_catalog(ToolRegistry(), service_specs=specs)
+
+    assert _entry(service_specs=specs)["result"] == {"rows": "items", "fields": _ROLES}
+
+
+class _WordedInPlace(Validator):
+    """A Validator that words its argument in the language active when asked."""
+
+    def parameters(self) -> Parameters:
+        german = translation.get_language() == "de"
+        status = Parameter(
+            "status",
+            "string",
+            choices=("open",),
+            choice_labels=(("open", "Offen" if german else "Opened"),),
+            json_schema_extra={"title": "Aktueller Stand" if german else "Current state"},
+        )
+        return Parameters.of(status)
+
+    def validate(self, arguments: Any, context: Any) -> dict[str, Any]:
+        return dict(arguments)
+
+
+def test_argument_wording_follows_the_active_language_on_a_second_build() -> None:
+    spec = ServiceSpec(
+        service=lambda data: _row(),
+        validator=_WordedInPlace(),
+        presenter=_invoice(),
+        atomic=False,
+        permissions=[Unrestricted()],
+    )
+
+    def shown(language: str) -> tuple[str, str]:
+        with translation.override(language):
+            status = _entry(service_specs={"t": spec})["arguments"]["status"]
+        return status["title"], status["oneOf"][0]["title"]
+
+    assert shown("en") == ("Current state", "Opened")
+    assert shown("de") == ("Aktueller Stand", "Offen")

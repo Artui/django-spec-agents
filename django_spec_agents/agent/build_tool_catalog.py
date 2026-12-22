@@ -2,7 +2,9 @@ from __future__ import annotations
 
 import json
 import re
+import weakref
 from collections.abc import Mapping
+from copy import deepcopy
 from typing import Any
 
 from django_spec_agents.registry.tool_registry import ToolRegistry
@@ -12,6 +14,8 @@ from django_spec_agents.types.x_hidden_key import X_HIDDEN_KEY
 _MAX_LEVELS = 3
 _MAX_LISTS = 3
 _MAX_HOPS = 8
+
+_RESULTS: dict[int, tuple[weakref.ref[Any], dict[str, Any] | None]] = {}
 
 
 def build_tool_catalog(
@@ -63,6 +67,11 @@ def build_tool_catalog(
     ``kind`` on a call that sent ``raw_values``, where the value arrives without
     its formatting, so read the call's arguments before laying it out. It is for a display
     only: the schemas the model and an MCP client read are unchanged.
+
+    ``result`` is worked out once per process, for as long as the spec (an MCP tool's
+    binding) is alive: a serializer whose ``get_fields`` depends on settings, the database
+    or the language keeps its first result until restart. The rest of an entry is built
+    on every call.
 
     **An MCP server's tools are the ones its own listing shows ``user``**, with the
     arguments it shows them: its ``tool_gate``, ``FILTER_LISTINGS_BY_PERMISSIONS``
@@ -116,10 +125,11 @@ def build_tool_catalog(
             description = getattr(binding, "display_description", None) or binding.description
             entry = _entry(binding.name, summary, description)
             entry = _with_arguments(entry, schemas[binding.name])
-            catalog.append(_with_result(entry, binding.spec, binding.audience_projection))
+            catalog.append(_with_result(entry, binding, binding.spec, binding.audience_projection))
     if service_specs is not None:
         from django_service_specs import (  # noqa: PLC0415 - the [specs] extra
             build_call_context,
+            kernel_spec,
             spec_caller_input_schema,
             spec_description,
         )
@@ -130,7 +140,7 @@ def build_tool_catalog(
             stamp = build_call_context(AGENT_TRANSPORT, action=name)
             schema = spec_caller_input_schema(spec, call_context=stamp)
             entry = _with_arguments(_entry(name, None, spec_description(spec)), schema)
-            catalog.append(_with_result(entry, spec))
+            catalog.append(_with_result(entry, kernel_spec(spec), spec))
             seen.add(name)
     return catalog
 
@@ -174,7 +184,21 @@ def _with_arguments(entry: dict[str, Any], schema: Mapping[str, Any]) -> dict[st
     return entry
 
 
-def _with_result(entry: dict[str, Any], spec: Any, projection: Any = None) -> dict[str, Any]:
+def _with_result(
+    entry: dict[str, Any], declaration: Any, spec: Any, projection: Any = None
+) -> dict[str, Any]:
+    """Adds a copy of ``result``, kept by identity for as long as ``declaration`` lives."""
+    key = id(declaration)
+    held = _RESULTS.get(key)
+    if held is None:
+        alive = weakref.ref(declaration, lambda _dead: _RESULTS.pop(key, None))
+        held = _RESULTS.setdefault(key, (alive, _result(spec, projection)))
+    if held[1] is not None:
+        entry["result"] = deepcopy(held[1])
+    return entry
+
+
+def _result(spec: Any, projection: Any) -> dict[str, Any] | None:
     """The roles of a row's fields, under the payload key holding the rows when it is a list."""
     from django_service_specs import (  # noqa: PLC0415 - the [specs] extra
         output_field_roles,
@@ -182,10 +206,10 @@ def _with_result(entry: dict[str, Any], spec: Any, projection: Any = None) -> di
     )
 
     fields = output_field_roles(spec, projection=projection)
-    if fields:
-        many = (spec_output_schema(spec) or {}).get("type") in ("array", ["array", "null"])
-        entry["result"] = {"rows": "items", "fields": fields} if many else {"fields": fields}
-    return entry
+    if not fields:
+        return None
+    many = (spec_output_schema(spec) or {}).get("type") in ("array", ["array", "null"])
+    return {"rows": "items", "fields": fields} if many else {"fields": fields}
 
 
 def _project_fields(
