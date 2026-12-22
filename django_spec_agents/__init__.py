@@ -1,4 +1,4 @@
-from django_spec_agents.agent.agent_factory import build_agent
+from django_spec_agents.agent.build_agent import build_agent
 from django_spec_agents.agent.build_model_fallback import build_model_fallback
 from django_spec_agents.agent.build_tool_catalog import build_tool_catalog
 from django_spec_agents.agent.types.agent_config import AgentConfig
@@ -94,7 +94,7 @@ from django_spec_agents.policy.loops.types.loop_detection_config import LoopDete
 from django_spec_agents.policy.spend.types.spend_budget import SpendBudget
 from django_spec_agents.policy.spend.types.spend_limits_config import SpendLimitsConfig
 from django_spec_agents.registry.build_input_schema import build_input_schema
-from django_spec_agents.registry.decorator import tool
+from django_spec_agents.registry.tool import tool
 from django_spec_agents.registry.tool_registry import ToolRegistry
 from django_spec_agents.registry.types.tool_binding import ToolBinding
 from django_spec_agents.registry.types.tool_spec import ToolSpec

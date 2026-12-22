@@ -287,7 +287,7 @@ def test_spec_tools_imports_nothing_of_django_spec_mcp() -> None:
 # DRF, drf-services or drf-mcp, eagerly or in a function body, so the bridge runs
 # on an install with ``[mcp]`` and no DRF. The fresh-interpreter test above sees
 # only what importing the bridge loads; this scan sees every import it writes.
-_MCP_BRIDGE_FILES = ("integrations/mcp.py", "integrations/utils.py")
+_MCP_BRIDGE_FILES = ("integrations/mcp_toolset.py", "integrations/utils.py")
 
 
 @pytest.mark.parametrize("path", _MCP_BRIDGE_FILES)

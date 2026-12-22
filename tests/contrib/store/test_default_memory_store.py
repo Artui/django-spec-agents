@@ -4,6 +4,7 @@ from typing import Any
 
 import pytest
 from asgiref.sync import sync_to_async
+from django.contrib.sessions.backends.cache import SessionStore
 from django.test import override_settings
 from pydantic_ai import ModelRetry
 from pydantic_ai_harness.memory import (
@@ -218,8 +219,6 @@ async def test_an_anonymous_delete_reports_nothing_was_there() -> None:
 
 @override_settings(SESSION_ENGINE="django.contrib.sessions.backends.cache")
 async def test_an_anonymous_request_persists_when_the_store_allows_it() -> None:
-    from django.contrib.sessions.backends.cache import SessionStore
-
     request = anonymous_request()
     request.session = SessionStore()  # type: ignore[attr-defined]
     store = DefaultMemoryStore(request, allow_anonymous=True)

@@ -19,6 +19,7 @@ from collections.abc import Iterator
 import pytest
 from django.contrib.auth.models import Group, Permission
 from django.contrib.contenttypes.models import ContentType
+from django.core.management import call_command
 from django.db import connection
 from django.db.migrations.executor import MigrationExecutor
 from django.db.migrations.recorder import MigrationRecorder
@@ -155,8 +156,6 @@ def test_an_old_install_short_of_its_last_migration_is_refused() -> None:
 def test_the_models_need_no_migration_beyond_this_one() -> None:
     # The state this migration carries is the models', so the next change to a
     # model is a migration of its own rather than a silent drift from this one.
-    from django.core.management import call_command
-
     call_command("makemigrations", LABEL, "--check", "--dry-run", verbosity=0)
 
 

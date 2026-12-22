@@ -24,10 +24,10 @@ class _RefusedFunction(Exception): ...
 class _NonFinite(Exception): ...
 
 
-def main() -> None:
+def recipe_child() -> None:
     """Limit this process before any third-party line runs, then answer the job on stdin."""
     _set_limits()
-    import jsonata  # noqa: F401
+    import jsonata  # noqa: F401, PLC0415 - after the limits
 
     _refuse_functions()
     answers = sys.stdout.buffer
@@ -63,7 +63,7 @@ def _limit(kind: int, soft: int, hard: int) -> None:
 
 def _refuse_functions() -> None:
     """Refuse chance and nested source as the parser reads them, on any branch."""
-    from jsonata.tokenizer import Tokenizer
+    from jsonata.tokenizer import Tokenizer  # noqa: PLC0415 - after the limits
 
     create = Tokenizer.create
 
@@ -77,8 +77,8 @@ def _refuse_functions() -> None:
 
 def _stop_the_clock(millis: int) -> None:
     """Hold both clocks the library reads at one instant: `$now`, `$millis` and `$toMillis`."""
-    from jsonata import datetimeutils
-    from jsonata.timebox import Timebox
+    from jsonata import datetimeutils  # noqa: PLC0415 - after the limits
+    from jsonata.timebox import Timebox  # noqa: PLC0415 - after the limits
 
     class Stopped(datetime.datetime):
         @classmethod
@@ -136,7 +136,7 @@ def _error(code: str, message: str) -> bytes:
 
 def _evaluate(expr: str, calls: dict[str, Any], params: dict[str, str]) -> Any:
     """The raw answer, where the library's own null is null and `None` is no answer."""
-    from jsonata import Jsonata
+    from jsonata import Jsonata  # noqa: PLC0415 - after the limits
 
     expression = Jsonata(expr)
     expression.set_output_convert_nulls(False)
@@ -146,7 +146,7 @@ def _evaluate(expr: str, calls: dict[str, Any], params: dict[str, str]) -> Any:
 
 def _plain(value: Any, depth: int = 0) -> Any:
     """An answer as JSON data: the library's null is `None`, and its lists are plain."""
-    from jsonata.utils import Utils
+    from jsonata.utils import Utils  # noqa: PLC0415 - after the limits
 
     if depth > _OUTPUT_DEPTH:
         raise RecursionError
@@ -162,4 +162,4 @@ def _plain(value: Any, depth: int = 0) -> Any:
 
 
 if __name__ == "__main__":
-    main()
+    recipe_child()

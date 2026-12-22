@@ -5,12 +5,8 @@ from dataclasses import dataclass, field
 from typing import Any
 
 
-# NOT frozen, the one deliberate exception in this package. Pydantic-AI's
-# ``StateHandler`` protocol needs a settable ``state``: its UI adapter assigns
-# ``deps.state = state`` directly, and a frozen dataclass raises
-# ``FrozenInstanceError`` there. (The protocol's own comment claims
-# ``dataclasses.replace``; the adapter does not use it.) Deps are per-run and
-# never shared, so the mutability is contained.
+# Not frozen: pydantic-ai's UI adapter assigns ``deps.state = state``, which a frozen
+# dataclass refuses. Deps are per-run and never shared, so the mutability is contained.
 @dataclass
 class AgentDeps:
     """Per-run dependencies handed to the agent as ``ctx.deps``.

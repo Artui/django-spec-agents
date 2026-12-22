@@ -61,7 +61,7 @@ def build_spec_capability(
             its description, as ``SpecToolset``'s keyword of that name. Off by
             default: an undescribed spec warns and reaches the model with none.
     """
-    from django_spec_agents.spec_tools import SpecCapability
+    from django_spec_agents.spec_tools import SpecCapability  # noqa: PLC0415 - the [specs] extra
 
     resolved = resolve_spec_mapping(specs)
     selected = [name for name in resolved if name not in exclude_names]

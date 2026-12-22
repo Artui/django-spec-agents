@@ -54,8 +54,7 @@ async def act_as_stored_chain(
             f"Thread {conversation.thread_id!r} acts through a chain; pass principals= to "
             "act_as_stored_chain, from named_agent_principals(YourNamedAgent)."
         )
-    # Imported here: the kernel is the optional [specs] extra.
-    from django_service_specs import PrincipalUnavailable, resolve_acting_for
+    from django_service_specs import PrincipalUnavailable, resolve_acting_for  # noqa: PLC0415 - the [specs] extra
 
     chain = chain_pairs(record.chain)
     await sync_to_async(_refuse_others)(deps, chain)
@@ -71,7 +70,7 @@ async def act_as_stored_chain(
 
 
 def _refuse_others(deps: AgentDeps, chain: tuple[tuple[str, str], ...]) -> None:
-    from django_service_specs import PrincipalUnavailable
+    from django_service_specs import PrincipalUnavailable  # noqa: PLC0415 - the [specs] extra
 
     if str(getattr(deps.user, "pk", None)) != chain_requester(chain):
         raise PrincipalUnavailable("Only the person this thread works for may run it.")

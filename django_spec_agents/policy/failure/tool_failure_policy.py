@@ -161,7 +161,7 @@ class ToolFailurePolicy(AbstractCapability[Any]):
 def _denial_types() -> tuple[type[BaseException], ...]:
     """The default pass-through set: an authorization refusal, in each flavour."""
     try:
-        from django_service_specs import NotPermitted, PrincipalUnavailable
+        from django_service_specs import NotPermitted, PrincipalUnavailable  # noqa: PLC0415 - the [specs] extra
     except ImportError:
         return (DjangoPermissionDenied,)
     return (DjangoPermissionDenied, NotPermitted, PrincipalUnavailable)
@@ -172,7 +172,7 @@ def _caller_denial_types() -> tuple[
 ]:
     """The kernel's staged denial, and its refusal of a principal that cannot act."""
     try:
-        from django_service_specs import PermissionCheckDenied, PrincipalUnavailable
+        from django_service_specs import PermissionCheckDenied, PrincipalUnavailable  # noqa: PLC0415 - the [specs] extra
     except ImportError:
         return (), ()
     return (PermissionCheckDenied,), (PrincipalUnavailable,)

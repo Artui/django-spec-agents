@@ -3,6 +3,7 @@ from __future__ import annotations
 import asyncio
 import sys
 from dataclasses import dataclass, field
+from decimal import Decimal
 from typing import Any
 
 import pytest
@@ -12,6 +13,8 @@ from pydantic_ai.exceptions import RunTimedOut, UsageLimitExceeded
 from pydantic_ai.messages import ModelMessage, ModelResponse, TextPart, ToolCallPart
 from pydantic_ai.models.function import AgentInfo, FunctionModel
 from pydantic_ai.usage import UsageLimits
+from pydantic_ai_harness.detect_loops import DetectLoops, LoopDetectedError
+from pydantic_ai_harness.spend_limits import Budget, SpendLimitExceeded, SpendLimits
 
 from django_spec_agents.agent.types.agent_deps import AgentDeps
 from django_spec_agents.child_sessions.child_report import ChildReport
@@ -204,8 +207,6 @@ def _loops(_messages: list[ModelMessage], _info: AgentInfo) -> ModelResponse:
 
 
 async def test_a_child_stopped_in_a_loop_reports_failed_with_the_loop_as_its_reason() -> None:
-    from pydantic_ai_harness.detect_loops import DetectLoops, LoopDetectedError
-
     queue = _Queue()
     agent = Agent(FunctionModel(_loops), capabilities=[DetectLoops(action="error")])
 
@@ -228,10 +229,6 @@ async def test_a_child_stopped_in_a_loop_reports_failed_with_the_loop_as_its_rea
 
 
 async def test_a_child_past_a_spend_limit_reports_budget() -> None:
-    from decimal import Decimal
-
-    from pydantic_ai_harness.spend_limits import Budget, SpendLimitExceeded, SpendLimits
-
     queue = _Queue()
     agent = Agent(FunctionModel(_loops))
 

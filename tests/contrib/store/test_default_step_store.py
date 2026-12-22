@@ -5,6 +5,7 @@ from typing import Any
 
 import pytest
 from asgiref.sync import sync_to_async
+from django.contrib.sessions.backends.cache import SessionStore
 from django.db import connection, transaction
 from django.db.models import Model
 from django.db.models.signals import pre_delete
@@ -461,8 +462,6 @@ async def test_anonymous_disallowed_no_ops_every_method() -> None:
 
 @override_settings(SESSION_ENGINE="django.contrib.sessions.backends.cache")
 async def test_anonymous_allowed_persists_under_a_session_bucket() -> None:
-    from django.contrib.sessions.backends.cache import SessionStore
-
     request = anonymous_request()
     request.session = SessionStore()  # type: ignore[attr-defined]
     store = DefaultStepStore(request, allow_anonymous=True)

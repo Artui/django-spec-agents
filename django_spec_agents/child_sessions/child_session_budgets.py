@@ -12,7 +12,7 @@ def child_session_budgets(
     spend: ChildSessionSpend, root: ThreadRef, owner: str
 ) -> list[AbstractCapability[Any]]:
     """The tree and day ``SpendLimits`` a child under ``root`` carries; needs ``[harness]``."""
-    from pydantic_ai_harness.spend_limits import Budget, SpendLimits
+    from pydantic_ai_harness.spend_limits import Budget, SpendLimits  # noqa: PLC0415 - the [harness] extra
 
     tree = f"{root.scope or ''}:{root.thread_id}"
     return [

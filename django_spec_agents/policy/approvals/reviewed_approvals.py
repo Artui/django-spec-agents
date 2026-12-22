@@ -32,7 +32,7 @@ class ReviewedApprovals(AbstractCapability[Any]):
     """
 
     def __init__(self, config: ApprovalReviewerConfig) -> None:
-        from pydantic_ai_harness.approval_reviewer import ApprovalReviewer
+        from pydantic_ai_harness.approval_reviewer import ApprovalReviewer  # noqa: PLC0415 - the [harness] extra
 
         super().__init__()
         self.config = config

@@ -9,7 +9,7 @@ from django_spec_agents.policy.loops.types.loop_detection_config import LoopDete
 
 def build_detect_loops(config: LoopDetectionConfig) -> AbstractCapability[Any]:
     """The ``DetectLoops`` ``config`` describes; needs ``[harness]``."""
-    from pydantic_ai_harness.detect_loops import DetectLoops
+    from pydantic_ai_harness.detect_loops import DetectLoops  # noqa: PLC0415 - the [harness] extra
 
     stream: dict[str, Any] = {} if config.stream_checks else {"stream_detector": None}
     return DetectLoops(

@@ -16,6 +16,7 @@ from django_spec_agents import (
     memory_namespace_for_user,
 )
 from django_spec_agents.contrib.store.default_memory_store import DefaultMemoryStore
+from django_spec_agents.contrib.store.models import StoredMemory
 
 ANA = User(pk=7, username="ana")
 CHAIN = (("agent", "triage"), ("user", "7"))
@@ -53,8 +54,6 @@ def test_an_agents_namespace_is_never_a_persons_or_an_anonymous_callers() -> Non
 @pytest.mark.django_db(transaction=True)
 async def test_a_named_agents_run_writes_to_its_memory_and_not_the_persons() -> None:
     memory = pytest.importorskip("pydantic_ai_harness.memory")
-    from django_spec_agents.contrib.store.models import StoredMemory
-
     capability = memory.Memory(
         DefaultMemoryStore(), namespace=lambda ctx: memory_namespace_for_run(ctx.deps)
     )

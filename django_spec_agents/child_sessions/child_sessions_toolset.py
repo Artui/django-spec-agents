@@ -76,7 +76,7 @@ class ChildSessionsToolset(FunctionToolset[Any]):
         named_agents: Mapping[str, str] | None = None,
         work_items: type[Model] | None = None,
     ) -> None:
-        import pydantic_ai_harness.sub_agents  # noqa: F401
+        import pydantic_ai_harness.sub_agents  # noqa: F401, PLC0415 - the [harness] extra
 
         if named_agents and work_items is None:
             raise ValueError("named_agents needs work_items, the model their work is queued as")
@@ -281,8 +281,9 @@ class ChildSessionsToolset(FunctionToolset[Any]):
 
 
 def _queued_children(work_items: type[Any]) -> Any:
-    # Imported here: it needs the optional [specs] extra and a ready app registry.
-    from django_spec_agents.work_items.queued_children import QueuedChildren
+    from django_spec_agents.work_items.queued_children import (  # noqa: PLC0415 - the [specs] extra, a ready app registry
+        QueuedChildren,
+    )
 
     return QueuedChildren(work_items)
 

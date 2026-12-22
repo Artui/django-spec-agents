@@ -7,6 +7,26 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.57.0] — 2026-12-22
+
+### Changed
+
+- **Some modules are now named for what they export.** Every old path still imports, but a test
+  that patches a name a module looks up patches the new module: `agent.build_agent` (was
+  `agent.agent_factory`), `agent.build_attachment_toolset` (`agent.attachment_toolset`),
+  `integrations.mcp_toolset` (`integrations.mcp`), `registry.tool` (`registry.decorator`) and
+  `check_configured_models` (`checks`). The models of `contrib.store` and `contrib.agent_users`
+  are one per file under `models/`, imported from `models` as before. No migration is needed.
+
+### Fixed
+
+- **`build_tool_catalog` no longer asks every spec for its output on every call.** The `result`
+  of a spec tool's entry resolved each spec's output up to three times per build, which a
+  transport serving the catalog on each request paid every time. It is now worked out once per
+  process, for as long as the spec (an MCP tool's binding) is alive, so a serializer whose
+  `get_fields` depends on settings, the database or the language keeps its first result until
+  restart. It is display only. Arguments, titles and choice labels are still built on every call.
+
 ## [0.56.0] — 2026-12-22
 
 ### Added
@@ -2811,7 +2831,8 @@ starts at [Moving from the old packages](https://artui.github.io/django-spec-age
   and `UrlKwarg` from `rest_framework_services`; the `spec_tools.types` modules for
   them are gone.
 
-[Unreleased]: https://github.com/Artui/django-spec-agents/compare/v0.56.0...HEAD
+[Unreleased]: https://github.com/Artui/django-spec-agents/compare/v0.57.0...HEAD
+[0.57.0]: https://github.com/Artui/django-spec-agents/compare/v0.56.0...v0.57.0
 [0.56.0]: https://github.com/Artui/django-spec-agents/compare/v0.55.0...v0.56.0
 [0.55.0]: https://github.com/Artui/django-spec-agents/compare/v0.54.0...v0.55.0
 [0.54.0]: https://github.com/Artui/django-spec-agents/compare/v0.53.0...v0.54.0

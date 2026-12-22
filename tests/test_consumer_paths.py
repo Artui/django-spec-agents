@@ -5,6 +5,8 @@ import types
 
 import pytest
 
+from django_spec_agents.integrations import build_spec_capability
+
 # Imported by django-ag-ui and exported from no ``__all__`` of this package.
 NOT_AT_THE_ROOT = [
     (
@@ -304,6 +306,38 @@ PATCH_TARGETS = [
     ("django_spec_agents.skills.utils", ["MAX_VISIBLE_SKILLS"]),
 ]
 
+# Old module paths whose names now live in a file of their own.
+MOVED_NAMES = [
+    ("django_spec_agents.checks", ["check_configured_models"]),
+    ("django_spec_agents.contrib.agent_users.models", ["AgentUser"]),
+    (
+        "django_spec_agents.contrib.store.models",
+        [
+            "ConversationAttachment",
+            "StoredAttachment",
+            "StoredConversation",
+            "StoredInboundMessage",
+            "StoredInboxClaim",
+            "StoredMemory",
+            "StoredMemoryOperation",
+            "StoredMessage",
+            "StoredRun",
+            "StoredRunEvent",
+            "StoredRunLog",
+            "StoredSnapshot",
+            "StoredSpendCounter",
+            "StoredSpendMarker",
+            "StoredStepEvent",
+            "StoredThreadRun",
+            "StoredToolEffect",
+            "WidgetAttachment",
+        ],
+    ),
+    ("django_spec_agents.registry.decorator", ["F"]),
+    ("django_spec_agents.spec_tools.spec_toolset", ["UnguardedSpecWarning"]),
+    ("django_spec_agents.widgets.actions.types.actions_draft", ["ActionsDraft", "DraftedAction"]),
+]
+
 PATHS = (
     NOT_AT_THE_ROOT
     + LEAF_PATHS_OF_ROOT_NAMES
@@ -312,6 +346,7 @@ PATHS = (
     + PACKAGE_ROOT_PATHS
     + LEAF_PATHS_OF_SUBPACKAGES
     + PATCH_TARGETS
+    + MOVED_NAMES
 )
 
 
@@ -331,6 +366,4 @@ def test_the_path_holds_the_names(module: str, names: list[str]) -> None:
 
 def test_the_integrations_package_hands_out_the_builder_module() -> None:
     # The package must re-export nothing, or a function would shadow the submodule.
-    from django_spec_agents.integrations import build_spec_capability
-
     assert isinstance(build_spec_capability, types.ModuleType)

@@ -11,13 +11,11 @@ from django_spec_agents.types.tool_category import ToolCategory
 def test_decorator_uses_function_name_and_docstring() -> None:
     reg = ToolRegistry()
 
-    @tool(reg)
     def echo(value: str) -> str:
-        """Echo the value back.
-
-        Second paragraph that should be dropped.
-        """
         return value
+
+    echo.__doc__ = "Echo the value back.\n\nSecond paragraph that should be dropped."
+    tool(reg)(echo)
 
     binding = reg.get("echo")
     assert binding.spec.description == "Echo the value back."

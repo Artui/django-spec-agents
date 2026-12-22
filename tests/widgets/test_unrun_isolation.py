@@ -152,7 +152,7 @@ def _annotated() -> dict[str, Any]:
     """`annotations`, which the lowest pydantic-ai this package allows does not have."""
     if "annotations" not in {field.name for field in fields(ToolDefinition)}:
         pytest.skip("this pydantic-ai has no annotations on a tool")
-    from pydantic_ai.tools import ToolAnnotations
+    from pydantic_ai.tools import ToolAnnotations  # noqa: PLC0415 - absent at the lowest pydantic-ai
 
     return {"annotations": ToolAnnotations(read_only=True)}
 

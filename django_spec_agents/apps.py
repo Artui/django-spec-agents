@@ -12,7 +12,8 @@ class SpecAgentsConfig(AppConfig):
     verbose_name = "django-spec-agents"
 
     def ready(self) -> None:
-        # Local: the checks import the abstract models, which need a ready app registry.
-        from django_spec_agents.checks import check_configured_models
+        from django_spec_agents.check_configured_models import (  # noqa: PLC0415 - needs the app registry
+            check_configured_models,
+        )
 
         checks.register(check_configured_models)

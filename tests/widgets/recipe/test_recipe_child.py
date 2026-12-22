@@ -5,6 +5,7 @@ import json
 import pathlib
 import resource
 import runpy
+import signal
 import sys
 from types import SimpleNamespace
 from typing import Any
@@ -34,7 +35,7 @@ class Run:
         self._patch.setattr(Tokenizer, "create", Tokenizer.create)
         self._patch.setattr(Timebox, "current_milli_time", Timebox.current_milli_time)
         self._patch.setattr(datetimeutils, "datetime", datetimeutils.datetime)
-        import jsonata  # noqa: F401
+        import jsonata  # noqa: F401, PLC0415 - it raises the recursion limit
 
         sys.setrecursionlimit(recursion)
 
@@ -143,8 +144,6 @@ def test_an_answer_may_nest_64_levels_and_no_more(run: Run, brackets: str, turns
 
 
 def test_a_signal_the_host_ignores_or_blocks_still_ends_the_child(run: Run) -> None:
-    import signal
-
     before = signal.signal(signal.SIGXCPU, signal.SIG_IGN)
     signal.pthread_sigmask(signal.SIG_BLOCK, {signal.SIGXCPU})
     try:
@@ -165,7 +164,7 @@ def test_a_signal_the_host_ignores_or_blocks_still_ends_the_child(run: Run) -> N
 def test_a_library_that_ignores_what_was_replaced_ends_the_child(
     run: Run, monkeypatch: pytest.MonkeyPatch, answer: int, words: str
 ) -> None:
-    import jsonata
+    import jsonata  # noqa: PLC0415 - it raises the recursion limit
 
     monkeypatch.setattr(jsonata.Jsonata, "evaluate", lambda *_: answer)
     monkeypatch.setattr(jsonata.Jsonata, "__init__", lambda *_: None)

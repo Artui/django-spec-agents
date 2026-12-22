@@ -96,6 +96,8 @@ from django_spec_agents.agent.utils import (
 )
 from django_spec_agents.policy.failure.utils import vouch_for_the_caller
 from django_spec_agents.spec_tools.types.agent_conventions import AgentConventions
+from django_spec_agents.spec_tools.types.undescribed_tool_warning import UndescribedToolWarning
+from django_spec_agents.spec_tools.types.unguarded_spec_warning import UnguardedSpecWarning
 from django_spec_agents.types.agent_transport import AGENT_TRANSPORT
 
 # A spec of the kernel's, or a declaration that compiles to one, read through
@@ -1415,14 +1417,6 @@ def _validate_permissions(specs: Mapping[str, Spec], *, require: bool) -> None:
     )
 
 
-class UnguardedSpecWarning(UserWarning):
-    """A spec was exposed as a tool with no ``permissions``."""
-
-
-class UndescribedToolWarning(UserWarning):
-    """A spec was exposed as a tool with nothing to tell the model it exists for."""
-
-
 def _deactivated(exc: Exception, user: Any) -> bool:
     """Whether ``exc`` is this call refusing its own deactivated user, not a nested dispatch's."""
     links = user.chain if isinstance(user, ActingFor) else (user,)
@@ -2568,4 +2562,4 @@ def _shape_list(
     return replace(shaped, items=list(shaped.items))
 
 
-__all__ = ["SpecToolset"]
+__all__ = ["SpecToolset", "UndescribedToolWarning", "UnguardedSpecWarning"]

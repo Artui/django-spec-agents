@@ -11,7 +11,10 @@ from django.utils import timezone
 from django_spec_agents.widgets.actions.surface_actions import surface_actions
 from django_spec_agents.widgets.actions.utils import parse_binding, unsent_keys
 from django_spec_agents.widgets.invalid_widget_error import InvalidWidgetError
-from django_spec_agents.widgets.recipe import Recipe, RecipeError, RecipePath, parse_recipe
+from django_spec_agents.widgets.recipe.parse_recipe import parse_recipe
+from django_spec_agents.widgets.recipe.types.recipe import Recipe
+from django_spec_agents.widgets.recipe.types.recipe_error import RecipeError
+from django_spec_agents.widgets.recipe.types.recipe_path import RecipePath
 from django_spec_agents.widgets.types.widget_mode import WidgetMode
 from django_spec_agents.widgets.types.widget_policy import WidgetPolicy
 from django_spec_agents.widgets.types.widget_scope import WidgetScope

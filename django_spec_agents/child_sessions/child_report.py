@@ -42,7 +42,7 @@ class ChildReport(AbstractCapability[Any]):
     user_joined: bool = False
 
     def __post_init__(self) -> None:
-        import pydantic_ai_harness.sub_agents  # noqa: F401
+        import pydantic_ai_harness.sub_agents  # noqa: F401, PLC0415 - the [harness] extra
 
     async def wrap_run(
         self, ctx: RunContext[Any], *, handler: WrapRunHandler
@@ -86,7 +86,7 @@ class ChildReport(AbstractCapability[Any]):
 
 
 def _failure(error: Exception) -> str:
-    from pydantic_ai_harness.detect_loops import LoopDetectedError
+    from pydantic_ai_harness.detect_loops import LoopDetectedError  # noqa: PLC0415 - the [harness] extra
 
     if isinstance(error, LoopDetectedError):
         return f"The run was stopped in a loop ({error.loop.pattern}): {error}"
