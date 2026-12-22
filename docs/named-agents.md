@@ -162,6 +162,9 @@ principal = resolve_acting_for(chain, principal_resolvers=named_agent_principals
 deps = AgentDeps(user=principal.chain[-1], principal=principal, chain=chain)
 ```
 
+For a thread that stores its chain, `act_as_stored_chain` does this and checks who asks: see
+[Every run of the thread](work-items.md#every-run-of-the-thread).
+
 The three go together: `AgentDeps` raises `ValueError` for a `chain` with no `principal`, and
 for an `ActingFor` with no `chain`.
 

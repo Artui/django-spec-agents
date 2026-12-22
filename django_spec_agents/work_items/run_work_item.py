@@ -1,20 +1,21 @@
 from __future__ import annotations
 
-import logging
 from collections.abc import Mapping
+from dataclasses import KW_ONLY, dataclass
 from typing import Any
 
 from asgiref.sync import sync_to_async
-from django.http import HttpRequest
 from django_service_specs import (
     DataclassPresenter,
     DataclassValidator,
     PermissionCheck,
     ServiceSpec,
 )
+from pydantic_ai.capabilities import AbstractCapability
+from pydantic_ai.tools import RunContext
 
 from django_spec_agents.child_sessions.acting_chain import ActingChain
-from django_spec_agents.child_sessions.send_report import send_report
+from django_spec_agents.child_sessions.report_refusal import report_refusal
 from django_spec_agents.child_sessions.types.inbound_queue import InboundQueue
 from django_spec_agents.headless.types.headless_runner import HeadlessRunner
 from django_spec_agents.headless.types.run_stop import RunStop
@@ -25,8 +26,6 @@ from django_spec_agents.work_items.types.work_dispatch import WorkDispatch
 from django_spec_agents.work_items.types.work_state import WorkState
 from django_spec_agents.work_items.utils import authorize_chain, written_rows
 from django_spec_agents.work_items.work_refused_error import WorkRefusedError
-
-logger = logging.getLogger(__name__)
 
 _STATES = {
     RunOutcome.COMPLETED: WorkState.DONE,
@@ -53,6 +52,25 @@ class _IsRequester(PermissionCheck):
         return item is not None and item.requester_id == str(getattr(principal, "pk", None))
 
 
+class _WorkCancelled(Exception): ...
+
+
+@dataclass
+class _StopCancelled(AbstractCapability[Any]):
+    """Stops a run whose item was cancelled before it claimed the thread, unseen by the runner."""
+
+    item: Any
+    stopped: bool = False
+    _: KW_ONLY
+    id: str | None = "work_item_cancelled"
+
+    async def for_run(self, ctx: RunContext[Any]) -> AbstractCapability[Any]:
+        self.stopped = await self.item.filter(state=WorkState.CANCELLED).aexists()
+        if self.stopped:
+            raise _WorkCancelled("This work was cancelled before its run began.")
+        return self
+
+
 def run_work_item(
     model: type[AbstractWorkItem],
     runner: HeadlessRunner,
@@ -72,14 +90,18 @@ def run_work_item(
     Nothing is trusted from when the item was queued. The worker refuses a chain with no
     person at its end, looks every link up again, and asks the agent's `can_delegate` again. An
     item refused there becomes `refused` with its `reason`, no run starts, and
-    `WorkRefusedError` is raised. With `queue`, the child sessions' inbound queue, the item's
-    parent thread is told, as it is of a run that failed. An item that is no longer queued, such
-    as a cancelled one, runs nothing and presents `cancelled`.
+    `WorkRefusedError` is raised. A check that raises anything else, as a malformed chain does,
+    leaves the item `failed` with a `reason`, and that error is raised. With `queue`, the child
+    sessions' inbound queue, the item's parent thread is told of either, as it is of a run that
+    failed. An item that is no longer queued, such as a cancelled one, runs nothing and presents
+    `cancelled`, and so does one cancelled before its run's first step.
 
-    The run itself acts as the chain:
-    [`ActingChain`][django_spec_agents.child_sessions.acting_chain.ActingChain] is passed to the
-    runner beside the item's `lineage`, which the runner saves on the thread and gives to
-    `child_lineage_for` with `principals=model.principal_resolvers()` on every later run.
+    The run itself acts as the chain in the item's `lineage`, which the runner saves on the thread
+    and gives to
+    [`act_as_stored_chain`][django_spec_agents.child_sessions.act_as_stored_chain.act_as_stored_chain],
+    with `principals=model.principal_resolvers()`, before this run and every later one. A runner
+    that does not is refused by the
+    [`ActingChain`][django_spec_agents.child_sessions.acting_chain.ActingChain] passed to it.
 
     It declares `atomic=False` and `idempotent=False`, as a routine's firing spec does.
     """
@@ -89,17 +111,22 @@ def run_work_item(
         mine = rows.filter(pk=data.work_item_id)
         taken = await mine.filter(state=WorkState.QUEUED).aupdate(state=WorkState.RUNNING)
         item = await mine.aget()
+        cancelled = RunStop(item.thread_id, "", RunOutcome.CANCELLED)
         if not taken:
-            return RunStop(item.thread_id, "", RunOutcome.CANCELLED)
+            return cancelled
         try:
             await sync_to_async(_check)(model, item)
-        except WorkRefusedError as error:
-            await mine.aupdate(state=WorkState.REFUSED, reason=error.reason)
-            await _tell_parent(queue, item, user, error.reason)
+        except Exception as error:
+            state, reason = WorkState.FAILED, f"This work could not be checked: {error}"
+            if isinstance(error, WorkRefusedError):
+                state, reason = WorkState.REFUSED, error.reason
+            await mine.aupdate(state=state, reason=reason)
+            await report_refusal(queue, item.parent, item.thread, user, reason)
             raise
-        acting = ActingChain(
-            chain_pairs(item.chain), model.principal_resolvers(), id="work_item_chain"
-        )
+        if not await mine.filter(state=WorkState.RUNNING).aexists():
+            return cancelled
+        acting = ActingChain(chain_pairs(item.chain), id="work_item_chain")
+        cancel = _StopCancelled(mine)
         state = WorkState.FAILED
         try:
             stop = await runner.run_to_first_stop(
@@ -110,11 +137,16 @@ def run_work_item(
                 thread_id=item.thread_id,
                 parent=item.parent,
                 lineage=item.get_lineage(),
-                capabilities=[acting],
+                capabilities=[acting, cancel],
                 parent_run_id=item.parent_run_id,
                 routine_id=None,
             )
+            stop = cancelled if cancel.stopped else stop
             state = _STATES.get(stop.outcome, WorkState.FAILED)
+        except Exception:
+            if not cancel.stopped:
+                raise
+            stop, state = cancelled, WorkState.CANCELLED
         finally:
             await mine.aupdate(state=state)
         return stop
@@ -134,24 +166,4 @@ def _check(model: type[AbstractWorkItem], item: AbstractWorkItem) -> None:
     if chain_requester(chain) is None:
         raise WorkRefusedError("chain", "This work names no person it is for.")
     authorize_chain(model, chain, item.agent_id)
-
-
-async def _tell_parent(
-    queue: InboundQueue | None, item: AbstractWorkItem, user: Any, reason: str
-) -> None:
-    if queue is None or item.parent is None:
-        return
-    request = HttpRequest()
-    request.user = user
-    try:
-        await send_report(
-            queue,
-            item.parent,
-            item.thread,
-            agent_id=item.agent_id,
-            output=reason,
-            outcome="failed",
-            request=request,
-        )
-    except Exception:
-        logger.exception("Work item %s could not report its refusal.", item.pk)
+    item.get_lineage()

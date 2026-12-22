@@ -1,16 +1,18 @@
 from __future__ import annotations
 
-from collections.abc import Sequence
+from collections.abc import Callable, Sequence
 from dataclasses import dataclass, field
 from datetime import timedelta
 from typing import Any
 
+from asgiref.sync import sync_to_async
 from django.http import HttpRequest
 from pydantic_ai import Agent, DeferredToolRequests
 from pydantic_ai.models.function import FunctionModel
 from pydantic_ai.toolsets import FunctionToolset
 
 from django_spec_agents.agent.types.agent_deps import AgentDeps
+from django_spec_agents.child_sessions.act_as_stored_chain import act_as_stored_chain
 from django_spec_agents.child_sessions.child_lineage_for import child_lineage_for
 from django_spec_agents.contrib.store.default_conversation_store import DefaultConversationStore
 from django_spec_agents.contrib.store.default_inbound_queue import DefaultInboundQueue
@@ -34,13 +36,18 @@ def request_of(user: Any) -> HttpRequest:
 @dataclass
 class StoreRunner:
     """A HeadlessRunner over the reference stores: it saves the lineage, then composes from it.
-    ``seen`` is every run's deps; without ``composes`` it rebuilds nothing from the lineage."""
+    ``seen`` is every run's deps; without ``acts`` it forgets to act as the stored chain, and
+    without ``composes`` it rebuilds nothing from the lineage."""
 
     mounts: dict[str, tuple[FunctionModel, Sequence[Any]]] = field(default_factory=dict)
     principals: Any = field(default_factory=TeamWork.principal_resolvers)
+    acts: bool = True
     composes: bool = True
+    mounted: Sequence[Any] = ()
+    on_claim: Callable[[], Any] = lambda: None
+    holds: bool = True
+    quiet: bool = False
     seen: list[AgentDeps] = field(default_factory=list)
-    offered: list[list[str]] = field(default_factory=list)
     cancelled: list[str] = field(default_factory=list)
     started: list[dict[str, Any]] = field(default_factory=list)
 
@@ -55,7 +62,7 @@ class StoreRunner:
 
     async def cancel(self, thread_id: str, principal: Any) -> bool:
         self.cancelled.append(thread_id)
-        return True
+        return self.holds
 
     async def run_to_first_stop(
         self,
@@ -92,17 +99,26 @@ class StoreRunner:
             agent_id=agent_id,
             owner=str(user.pk),
             queue=DefaultInboundQueue(),
-            principals=self.principals,
         )
         deps = AgentDeps(user=user, call_context={"request": request})
         run_id = f"r{len(self.seen) + 1}-{thread_id}"
         await runs.claim(thread_id, run_id, request=request, lease=timedelta(minutes=1))
+        await sync_to_async(self.on_claim)()
         outcome, waiting = RunOutcome.ERROR, ()
         try:
+            if self.acts:
+                deps = await act_as_stored_chain(
+                    deps,
+                    stored,
+                    agent_id=agent_id,
+                    queue=DefaultInboundQueue(),
+                    principals=self.principals,
+                )
             agent = Agent(
                 model,
                 toolsets=[*toolsets, FunctionToolset([own_tool])],
                 output_type=[str, DeferredToolRequests],
+                capabilities=self.mounted,
             )
             result = await agent.run(
                 "go",
@@ -115,6 +131,9 @@ class StoreRunner:
                 [call] = [*result.output.approvals, *result.output.calls]
                 outcome = RunOutcome.WAITING
                 waiting = (RunWaiting("approval", call.tool_name, call.tool_call_id, True),)
+        except Exception:
+            if not self.quiet:
+                raise
         finally:
             self.seen.append(deps)
             await runs.finish(thread_id, run_id, outcome, request=request, waiting=waiting)

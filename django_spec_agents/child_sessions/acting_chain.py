@@ -3,7 +3,7 @@ from __future__ import annotations
 from dataclasses import KW_ONLY, dataclass
 from typing import Any
 
-from asgiref.sync import sync_to_async
+from django.core.exceptions import ImproperlyConfigured
 from pydantic_ai.capabilities import AbstractCapability
 from pydantic_ai.tools import RunContext
 
@@ -12,36 +12,33 @@ from django_spec_agents.utils import chain_pairs, chain_requester
 
 @dataclass
 class ActingChain(AbstractCapability[Any]):
-    """Makes a run act as a stored chain: every link is looked up again as the run starts.
+    """Refuses a run whose deps do not already act as its thread's stored chain.
 
-    It sets ``ctx.deps.principal`` and ``ctx.deps.chain`` before the run's first step. The run is
-    refused with the kernel's ``PrincipalUnavailable`` when a link may no longer act, when
-    its user is not the person the chain works for, and when its deps already act as someone
-    the chain does not name. Needs the ``[specs]`` extra.
+    It changes nothing. Before the first step it checks that ``ctx.deps.chain`` holds exactly
+    these links, that ``ctx.deps.principal`` has as many, and that ``ctx.deps.user`` is the person
+    at their end. A run that fails one is refused with ``ImproperlyConfigured``: its transport did
+    not run with the deps that
+    [`act_as_stored_chain`][django_spec_agents.child_sessions.act_as_stored_chain.act_as_stored_chain]
+    returns, and it would act as the person alone.
     """
 
     chain: tuple[tuple[str, str], ...]
-    principals: Any
     _: KW_ONLY
     id: str | None = "acting_chain"
 
     async def for_run(self, ctx: RunContext[Any]) -> AbstractCapability[Any]:
-        await sync_to_async(self._act)(ctx.deps)
+        deps = ctx.deps
+        links = getattr(getattr(deps, "principal", None), "chain", ())
+        if (
+            chain_pairs(getattr(deps, "chain", ())) != self.chain
+            or len(links) != len(self.chain)
+            or str(getattr(deps.user, "pk", None)) != chain_requester(self.chain)
+        ):
+            raise ImproperlyConfigured(
+                "This run does not act as its thread's stored chain. Run it with the deps that "
+                "act_as_stored_chain(deps, conversation, ...) returns, called before agent.run."
+            )
         return self
-
-    def _act(self, deps: Any) -> None:
-        from django_service_specs import PrincipalUnavailable, resolve_acting_for
-
-        if str(getattr(deps.user, "pk", None)) != chain_requester(self.chain):
-            raise PrincipalUnavailable("Only the person this thread works for may run it.")
-        if getattr(deps, "principal", None) is not None:
-            held = chain_pairs(getattr(deps, "chain", ()))
-            if not held or not set(held) <= set(self.chain):
-                raise PrincipalUnavailable(
-                    "This run acts as someone its thread's chain leaves out."
-                )
-        deps.principal = resolve_acting_for(self.chain, principal_resolvers=self.principals)
-        deps.chain = self.chain
 
 
 __all__ = ["ActingChain"]

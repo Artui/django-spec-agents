@@ -5,6 +5,7 @@ from typing import Any
 import pytest
 from asgiref.sync import async_to_sync
 from pydantic_ai import Agent
+from pydantic_ai.messages import ModelResponse, TextPart
 from pydantic_ai.models.function import FunctionModel
 
 from django_spec_agents import AgentDeps
@@ -13,6 +14,7 @@ from django_spec_agents.child_sessions.child_sessions_toolset import ChildSessio
 from django_spec_agents.child_sessions.types.child_session import ChildSession
 from django_spec_agents.child_sessions.types.child_session_limits import ChildSessionLimits
 from django_spec_agents.child_sessions.types.child_session_receipt import ChildSessionReceipt
+from django_spec_agents.child_sessions.waking_inbound_queue import WakingInboundQueue
 from django_spec_agents.contrib.store.default_child_session_index import DefaultChildSessionIndex
 from django_spec_agents.contrib.store.default_inbound_queue import DefaultInboundQueue
 from django_spec_agents.contrib.store.default_run_store import DefaultRunStore
@@ -23,8 +25,15 @@ from django_spec_agents.persistence.types.thread_run_status import ThreadRunStat
 from django_spec_agents.testing import tool_calling_model
 from django_spec_agents.work_items import WorkQueue
 from django_spec_agents.work_items.enqueue_work import enqueue_work
+from django_spec_agents.work_items.queued_children import QueuedChildren
 from tests.headless.task_worker import TaskWorker
-from tests.named_agents.testapp.models import CLOSED, QUEUES, TeamAgent, TeamWork
+from tests.named_agents.testapp.models import (
+    CLOSED,
+    QUEUES,
+    TeamAgent,
+    TeamPolicy,
+    TeamWork,
+)
 from tests.work_items.runner import StoreRunner, in_chat, request_of
 
 pytestmark = pytest.mark.django_db(transaction=True)
@@ -34,14 +43,19 @@ START = {"agent": "research", "prompt": "Look."}
 
 
 def _toolset(
-    runner: StoreRunner, *, named_agents: Any = None, limits: Any = None, items: Any = TeamWork
+    runner: StoreRunner,
+    *,
+    named_agents: Any = None,
+    limits: Any = None,
+    items: Any = TeamWork,
+    queue: Any = None,
 ) -> ChildSessionsToolset:
     return ChildSessionsToolset(
         "main",
         agents={"research": "Finds things out."},
         runner=runner,
         index=DefaultChildSessionIndex(DefaultRunStore()),
-        queue=DefaultInboundQueue(),
+        queue=queue or DefaultInboundQueue(),
         limits=limits or ChildSessionLimits(timeout=30.0),
         named_agents={"research": "research"} if named_agents is None else named_agents,
         work_items=items,
@@ -270,7 +284,7 @@ def test_a_cancelled_child_that_waited_for_its_worker_never_runs(
 
     item.refresh_from_db()
     assert answer == "cancelled 1 running session(s)"
-    assert (item.state, runner.seen, runner.cancelled) == ("cancelled", [], [])
+    assert (item.state, runner.seen) == ("cancelled", [])
     assert _call(_toolset(runner), "list_tasks", {}, _deps(ana)) == []
 
 
@@ -287,7 +301,7 @@ def test_cancelling_a_child_a_worker_has_goes_through_the_runner_and_reaches_its
     grandchild.refresh_from_db()
     others.refresh_from_db()
     assert answer == "cancelled 2 running session(s)"
-    assert runner.cancelled == [child.thread_id]
+    assert runner.cancelled == [grandchild.thread_id, child.thread_id]
     assert (grandchild.state, others.state) == ("cancelled", "queued")
 
 
@@ -308,3 +322,122 @@ def test_a_thread_with_no_parent_is_not_offered_a_question_to_it(
     )
 
     assert ("ask_parent" in offered) is linked
+
+
+def _waking(runner: StoreRunner) -> WakingInboundQueue:
+    stores = {"research": runner.store("research")}
+    return WakingInboundQueue(DefaultInboundQueue(), runner, DefaultRunStore(), 30.0, stores)
+
+
+@pytest.mark.parametrize("tool", ["message_task", "answer_task"])
+@pytest.mark.parametrize(
+    ("state", "why"),
+    [("queued", "not started"), ("running", "not started"), ("refused", "never ran")],
+)
+def test_a_child_with_no_conversation_yet_takes_no_message_and_is_not_woken(
+    worker: TaskWorker,
+    runner: StoreRunner,
+    triage: TeamAgent,
+    research: TeamAgent,
+    ana: Any,
+    tool: str,
+    state: str,
+    why: str,
+) -> None:
+    waking = _waking(runner)
+    item = _queue(ana)
+    TeamWork.objects.update(state=state)
+    said = {"message_task": "message", "answer_task": "answer"}[tool]
+
+    toolset = _toolset(runner, queue=waking)
+    refusal = _call(toolset, tool, {"thread_id": item.thread_id, said: "Hurry."}, _deps(ana))
+
+    pending = async_to_sync(waking.pending)(item.thread, request=request_of(ana))
+    assert (runner.started, pending) == ([], [])
+    assert refusal.refused == "thread_id"
+    assert why in refusal.reason
+
+
+def test_a_child_that_ran_takes_a_message_and_wakes_with_its_chain(
+    worker: TaskWorker, runner: StoreRunner, triage: TeamAgent, research: TeamAgent, ana: Any
+) -> None:
+    item = _queue(ana)
+    _run(worker, item)
+
+    toolset = _toolset(runner, queue=_waking(runner))
+    said = {"thread_id": item.thread_id, "message": "More."}
+    answer = _call(toolset, "message_task", said, _deps(ana))
+
+    assert answer == f"sent to {item.thread_id}"
+    [start] = runner.started
+    assert (start["thread_id"], start["lineage"].chain) == (item.thread_id, item.chain)
+
+
+def test_a_principal_with_no_chain_starts_no_child(
+    worker: TaskWorker, runner: StoreRunner, ana: Any, sponsor: Any
+) -> None:
+    deps = AgentDeps(user=ana, principal=sponsor, call_context={"request": request_of(ana)})
+
+    refusal = _call(_toolset(runner), "start_session", START, deps)
+
+    assert getattr(refusal, "refused", None) == "principal"
+    assert (worker.rows, runner.started) == ({}, [])
+
+
+def test_items_under_a_thread_of_another_scope_are_not_listed(
+    worker: TaskWorker, runner: StoreRunner, research: TeamAgent, ana: Any
+) -> None:
+    _queue(ana, ThreadRef("chat", "elsewhere"))
+
+    assert _call(_toolset(runner), "list_tasks", {}, _deps(ana, chained=False)) == []
+
+
+@pytest.mark.parametrize("other", ["requester", "agent"])
+def test_only_the_requesters_item_of_that_agent_is_cancelled(
+    worker: TaskWorker, research: TeamAgent, ana: Any, sponsor: Any, other: str
+) -> None:
+    item, queued = _queue(ana), QueuedChildren(TeamWork)
+    thread = ThreadRef(item.thread_id, "support") if other == "agent" else item.thread
+
+    assert not queued.cancel(thread, sponsor if other == "requester" else ana)
+    item.refresh_from_db()
+    assert item.state == "queued"
+    assert queued.cancel(item.thread, ana)
+
+
+@pytest.mark.parametrize("when", ["checking", "claimed", "claimed-and-not-raised"])
+def test_a_cancel_between_the_worker_and_the_run_stops_it_and_says_so(
+    worker: TaskWorker,
+    runner: StoreRunner,
+    triage: TeamAgent,
+    research: TeamAgent,
+    ana: Any,
+    monkeypatch: pytest.MonkeyPatch,
+    when: str,
+) -> None:
+    item, answers, asked = _queue(ana), [], []
+    deps, toolset = _deps(ana), _toolset(runner)
+
+    def cancel(*_: Any) -> bool:
+        answers.append(_call(toolset, "cancel_task", {"thread_id": item.thread_id}, deps))
+        return True
+
+    def model(*_: Any) -> ModelResponse:
+        asked.append("model")
+        return ModelResponse([TextPart("done")])
+
+    runner.mounts["research"], runner.holds = (FunctionModel(model), ()), False
+    if when == "checking":
+        monkeypatch.setattr(TeamPolicy, "can_delegate", cancel)
+    else:
+        runner.on_claim, runner.quiet = cancel, when != "claimed"
+    _run(worker, item)
+
+    item.refresh_from_db()
+    assert answers == ["cancelled 1 running session(s)"]
+    assert (item.state, asked) == ("cancelled", [])
+    assert len(runner.seen) == (when != "checking")
+    assert item.queue_run_id is not None
+    assert worker.rows[item.queue_run_id].output["outcome"] == "cancelled"
+    pending = async_to_sync(DefaultInboundQueue().pending)(HERE, request=request_of(ana))
+    assert pending == []

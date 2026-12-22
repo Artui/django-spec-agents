@@ -39,6 +39,17 @@ class HeadlessRunner(Protocol):
     [`child_lineage_for`][django_spec_agents.child_lineage_for] from them on every run of
     its thread, the first included, since capabilities cannot cross a queue; a child's
     start passes no ``capabilities``.
+
+    **A thread whose lineage has a ``chain`` runs as that chain, or not at all.** On every run,
+    the first included, the runner passes its deps through
+    [`act_as_stored_chain`][django_spec_agents.child_sessions.act_as_stored_chain.act_as_stored_chain]
+    after it claims the thread and before ``agent.run``, and runs with what that returns. The
+    lineage is the one the call passes or, when it passes none, the one the thread's conversation
+    stores. The guard that ``child_lineage_for`` composes refuses a run that skipped this. A
+    ``thread_id`` with neither a lineage nor a conversation may belong to a queued work item, whose
+    row has it as its own ``thread_id``: a runner that serves work items refuses to start one, and
+    never runs it as the person.
+
     ``run_id`` on ``run_to_first_stop`` adopts the run already claimed under this id, as a
     queued start claims its thread before a worker runs it; without one the call claims.
 

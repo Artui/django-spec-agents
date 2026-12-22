@@ -114,7 +114,8 @@ def test_the_opt_in_app_loads_skills_and_checks_and_nothing_an_extra_installs() 
         "import django_spec_agents.skills\nimport django_spec_agents.checks\n"
         "import django_spec_agents.connectors\nimport django_spec_agents.named_agents\n"
         "import django_spec_agents.work_items\n"
-        "import django_spec_agents.child_sessions.child_sessions_toolset",
+        "import django_spec_agents.child_sessions.child_sessions_toolset\n"
+        "import django_spec_agents.child_sessions.act_as_stored_chain",
     )
 
     assert {

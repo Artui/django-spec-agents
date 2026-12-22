@@ -140,3 +140,24 @@ def test_a_queue_that_refuses_the_call_leaves_no_item(
 
     assert not TeamWork.objects.exists()
     assert WorkState.QUEUED == "queued"
+
+
+def test_a_dedupe_key_another_chain_used_is_refused_and_not_answered_with_its_item(
+    worker: TaskWorker, triage: TeamAgent, research: TeamAgent, ana: Any
+) -> None:
+    person = [("user", ana.pk)]
+    enqueue_work(TeamWork, "triage", "x", person, dedupe_key="order-1")
+
+    with pytest.raises(WorkRefusedError) as error:
+        enqueue_work(
+            TeamWork, "triage", "x", [("agent", "research"), *person], dedupe_key="order-1"
+        )
+
+    assert error.value.refused == "dedupe_key"
+    assert (len(worker.rows), TeamWork.objects.count()) == (1, 1)
+
+
+def test_a_link_of_a_kind_nobody_registered_is_refused_at_enqueue(
+    worker: TaskWorker, triage: TeamAgent, ana: Any
+) -> None:
+    assert _refused(worker, "triage", "x", [("robot", "r2"), ("user", ana.pk)]) == "principal"

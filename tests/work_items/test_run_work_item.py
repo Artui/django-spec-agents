@@ -1,9 +1,11 @@
 from __future__ import annotations
 
+import time
 from typing import Any
 
 import pytest
 from asgiref.sync import async_to_sync
+from django.core.exceptions import ImproperlyConfigured
 from django_service_specs import (
     ActingFor,
     NotPermitted,
@@ -15,8 +17,12 @@ from django_service_specs import (
 from pydantic_ai.messages import ModelResponse, ToolCallPart
 from pydantic_ai.models.function import FunctionModel
 from pydantic_ai.toolsets import ApprovalRequiredToolset, FunctionToolset
+from pydantic_ai_harness.memory import Memory
 
+from django_spec_agents import AgentDeps, memory_namespace_for_run
 from django_spec_agents.contrib.store.default_inbound_queue import DefaultInboundQueue
+from django_spec_agents.contrib.store.default_memory_store import DefaultMemoryStore
+from django_spec_agents.contrib.store.models import StoredMemory
 from django_spec_agents.headless.types.headless_runner import HeadlessRunner
 from django_spec_agents.persistence.types.thread_ref import ThreadRef
 from django_spec_agents.spec_tools import SpecToolset
@@ -24,12 +30,19 @@ from django_spec_agents.testing import tool_calling_model
 from django_spec_agents.work_items.enqueue_work import enqueue_work
 from django_spec_agents.work_items.run_work_item import run_work_item
 from tests.headless.task_worker import TaskWorker
-from tests.named_agents.testapp.models import CLOSED, Bot, TeamAgent, TeamWork
+from tests.named_agents.testapp.models import (
+    CLOSED,
+    Bot,
+    TeamAgent,
+    TeamPolicy,
+    TeamWork,
+)
 from tests.work_items.runner import StoreRunner, own_tool, request_of
 
 pytestmark = pytest.mark.django_db(transaction=True)
 
 CHAT = ThreadRef("chat", "main")
+NOTES = {"file": "MEMORY.md", "content": "Prefers tables."}
 
 
 class _MayRefund(PermissionCheck):
@@ -94,16 +107,6 @@ def test_an_item_with_no_parent_still_runs_as_its_chain_and_reports_to_no_one(
     assert item.state == "done"
     assert [deps.principal for deps in runner.seen] == [ActingFor((bot, ana))] * 2
     assert _reports(ana) == []
-
-
-def test_the_first_run_acts_as_the_chain_even_where_the_transport_rebuilds_nothing(
-    worker: TaskWorker, runner: StoreRunner, triage: TeamAgent, bot: Bot, ana: Any
-) -> None:
-    runner.composes = False
-
-    _run(worker, _queue(ana))
-
-    assert [deps.principal for deps in runner.seen] == [ActingFor((bot, ana))]
 
 
 def test_work_sees_its_own_mounts_tools(
@@ -314,6 +317,10 @@ def test_a_parked_thread_whose_sponsor_left_does_not_run_again(
     with pytest.raises(PrincipalUnavailable, match="no sponsor who may answer"):
         async_to_sync(runner.run)("support", item.thread_id, ana)
 
+    [(outcome, reason)] = _reports(ana)
+    assert outcome == "failed"
+    assert "no sponsor who may answer" in reason
+
 
 def test_an_unlinked_parked_thread_still_runs_as_its_chain(
     worker: TaskWorker, runner: StoreRunner, triage: TeamAgent, bot: Bot, ana: Any
@@ -327,3 +334,89 @@ def test_an_unlinked_parked_thread_still_runs_as_its_chain(
     assert unlinked is not None and unlinked.parent is None
     assert runner.seen[-1].principal == ActingFor((bot, ana))
     assert own_tool() == "mine"
+
+
+def _remembering() -> Memory[AgentDeps]:
+    return Memory(DefaultMemoryStore(), namespace=lambda ctx: memory_namespace_for_run(ctx.deps))
+
+
+def _remembered() -> set[str]:
+    return {path.split("/")[0] for path in StoredMemory.objects.values_list("path", flat=True)}
+
+
+def test_every_run_of_a_chained_thread_writes_the_agents_memory_and_never_the_persons(
+    worker: TaskWorker,
+    runner: StoreRunner,
+    triage: TeamAgent,
+    ana: Any,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    def slowly(*_: Any) -> bool:
+        time.sleep(0.05)
+        return True
+
+    monkeypatch.setattr(TeamPolicy, "sponsor_valid", slowly)
+    runner.mounted = [_remembering()]
+    runner.mounts["support"] = (tool_calling_model("write_memory", NOTES), ())
+
+    item = _run(worker, _queue(ana))
+    first = _remembered()
+    StoredMemory.objects.all().delete()
+    async_to_sync(runner.run)("support", item.thread_id, ana)
+
+    assert item.state == "done"
+    assert (first, _remembered()) == ({"agent-triage"}, {"agent-triage"})
+
+
+@pytest.mark.parametrize("broken", ["chain", "kind", "lineage", "policy"])
+def test_a_check_that_breaks_ends_the_item_and_tells_the_parent(
+    worker: TaskWorker,
+    runner: StoreRunner,
+    triage: TeamAgent,
+    ana: Any,
+    monkeypatch: pytest.MonkeyPatch,
+    broken: str,
+) -> None:
+    def breaks(*_: Any) -> bool:
+        raise RuntimeError("no policy today")
+
+    item, person = _queue(ana), ["user", str(ana.pk)]
+    if broken == "policy":
+        monkeypatch.setattr(TeamPolicy, "can_delegate", breaks)
+    elif broken == "lineage":
+        TeamWork.objects.update(lineage={})
+    else:
+        first = ["agent"] if broken == "chain" else ["robot", "r2"]
+        TeamWork.objects.update(chain=[first, person])
+
+    _run(worker, item)
+
+    assert (item.state, runner.seen) == ("refused" if broken == "kind" else "failed", [])
+    assert item.reason
+    assert _reports(ana) == [("failed", item.reason)]
+
+
+def test_a_runner_that_reads_nothing_of_the_lineage_is_refused_on_the_first_run(
+    worker: TaskWorker, runner: StoreRunner, triage: TeamAgent, ana: Any
+) -> None:
+    runner.acts = runner.composes = False
+    runner.mounted = [_remembering()]
+    runner.mounts["support"] = (tool_calling_model("write_memory", NOTES), ())
+
+    assert _run(worker, _queue(ana)).state == "failed"
+    assert _remembered() == set()
+
+
+def test_a_runner_that_forgets_to_act_as_the_chain_is_refused_before_any_step(
+    worker: TaskWorker, runner: StoreRunner, triage: TeamAgent, ana: Any
+) -> None:
+    asked: list[Any] = []
+    runner.acts, runner.mounted = False, [_remembering()]
+    runner.mounts["support"] = (FunctionModel(lambda *_: asked.append(_) or 1 / 0), ())
+
+    item = _run(worker, _queue(ana))
+    with pytest.raises(ImproperlyConfigured, match="act_as_stored_chain"):
+        async_to_sync(runner.run)("support", item.thread_id, ana)
+
+    assert item.state == "failed"
+    assert (asked, _remembered()) == ([], set())

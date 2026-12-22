@@ -69,7 +69,7 @@ class AbstractWorkItem(models.Model):
 
         People and the agents of `named_agent_model()`. Override it with
         `named_agent_principals(model, principal_resolvers=...)` when a chain may hold another
-        kind. Pass it to `child_lineage_for` as `principals=`. Needs the `[specs]` extra.
+        kind. Pass it to `act_as_stored_chain` as `principals=`. Needs the `[specs]` extra.
         """
         # Imported here: the kernel is the optional `[specs]` extra.
         from django_spec_agents.named_agents.named_agent_principals import named_agent_principals

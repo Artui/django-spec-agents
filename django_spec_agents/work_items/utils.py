@@ -22,8 +22,12 @@ def authorize_chain(
     """The configuration of the chain's agent and whom it is for, once every link may act now."""
     agents = model.named_agent_model()
     assert agents is not None
+    resolvers = model.principal_resolvers()
+    known = {USER_PRINCIPAL_KIND, *dict(resolvers.resolvers)}
+    if unknown := sorted({kind for kind, _ in chain} - known):
+        raise WorkRefusedError("principal", f"No principal has the kind {unknown[0]!r} here.")
     try:
-        principals = [model.principal_resolvers().resolve(kind, key) for kind, key in chain]
+        principals = [resolvers.resolve(kind, key) for kind, key in chain]
         agent = agents._default_manager.get(handle=chain[0][1])
     except (PrincipalUnavailable, agents.DoesNotExist) as error:
         raise WorkRefusedError("principal", str(error)) from error

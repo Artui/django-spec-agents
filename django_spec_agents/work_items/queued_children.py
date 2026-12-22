@@ -67,12 +67,12 @@ class QueuedChildren:
         return sum(self._session(item).live for item in items)
 
     def cancel(self, thread: ThreadRef, user: Any) -> bool:
-        """Cancel the item queued for `thread`; `False` once a worker has it."""
+        """Cancel `thread`'s item before its run, which reads this once it has the thread."""
         items = written_rows(self._model).filter(
             requester_id=str(user.pk),
             agent_id=thread.scope,
             thread_id=thread.thread_id,
-            state=WorkState.QUEUED,
+            state__in=(WorkState.QUEUED, WorkState.RUNNING),
         )
         return bool(items.update(state=WorkState.CANCELLED))
 

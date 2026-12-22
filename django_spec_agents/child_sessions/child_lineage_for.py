@@ -22,7 +22,6 @@ def child_lineage_for(
     queue: InboundQueue,
     spend: ChildSessionSpend | None = None,
     user_joined: bool = False,
-    principals: Any = None,
 ) -> list[AbstractCapability[Any]]:
     """The capabilities a run of a child's thread composes, rebuilt from its stored lineage.
 
@@ -33,23 +32,16 @@ def child_lineage_for(
 
     A thread whose lineage has a chain also gets
     [`ActingChain`][django_spec_agents.child_sessions.acting_chain.ActingChain], whether or not
-    it still has a parent, so every run of it acts as the named agent for its person. Pass
-    ``principals``, the kernel's ``PrincipalResolvers`` that
-    [`named_agent_principals`][django_spec_agents.named_agents.named_agent_principals.named_agent_principals]
-    returns for your model, or a work item model's ``principal_resolvers()``. Without it such a
-    thread raises ``ValueError``: its run must never go on as the person alone.
+    it still has a parent. That refuses a run whose deps did not come from
+    [`act_as_stored_chain`][django_spec_agents.child_sessions.act_as_stored_chain.act_as_stored_chain],
+    so none goes on as the person alone.
     """
     record, parent = conversation.lineage, conversation.parent
     if record is None or (parent is None and not record.chain):
         return []
-    if record.chain and principals is None:
-        raise ValueError(
-            f"Thread {conversation.thread_id!r} acts through a chain; pass principals= to "
-            "child_lineage_for, from named_agent_principals(YourNamedAgent)."
-        )
     capabilities: list[AbstractCapability[Any]] = []
     if record.chain:
-        capabilities.append(ActingChain(chain_pairs(record.chain), principals))
+        capabilities.append(ActingChain(chain_pairs(record.chain)))
     tools = None if record.tools is None else frozenset(record.tools)
     capabilities.append(
         ChildLineage(record.root, parent, record.depth, tools, frozenset(record.gated))

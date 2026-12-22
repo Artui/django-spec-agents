@@ -34,7 +34,7 @@ class WorkItem(AbstractWorkItem):
 | `chain`, `requester_id` | the `[kind, identifier]` pairs, and the person's id from the last one |
 | `task` | what the agent is asked to do |
 | `source` | `chat`, `routine`, `agent` or `host` |
-| `state`, `reason` | where it stands, and why a worker refused it |
+| `state`, `reason` | where it stands, and why a worker refused it or could not check it |
 | `thread_id` | the thread it runs in, under the scope `agent_id` |
 | `parent_thread_id`, `parent_scope` | the thread its report goes to, when there is one |
 | `budget` | an amount in dollars, for you to read: **nothing in the package enforces it** |
@@ -80,31 +80,53 @@ The worker trusts nothing from when the item was queued. It refuses a chain with
 its end, looks up every link again, and asks the agent's `can_delegate` again. A sponsor who
 was deactivated, or for whom `sponsor_valid` now answers `False`, therefore stops every item
 still queued. A refused item becomes `refused`, no run starts, and its parent thread gets a
-`failed` report with the reason.
+`failed` report with the reason. A check that breaks, on a malformed chain or a policy that
+raises, leaves the item `failed` with a `reason` and tells the parent too.
 
 The run goes into the item's thread and acts as the chain. When a tool needs an approval it
 parks, and the person answers it in that thread, as with a routine. When it settles, the report
 arrives in the parent thread as a child session's does.
 
-### Every later run of the thread
+### Every run of the thread
 
-A run that resumes the thread must act as the chain too. The item's lineage is saved on the
-thread, and the runner rebuilds the bounds from it, given your resolvers:
+The item's lineage, with its chain, is saved on the thread. Every run of it must act as that
+chain: the first, one the person types, a resume after an approval, a wake. The runner does two
+things on each run, after it claims the thread and before `agent.run`:
 
 ```python
-capabilities = child_lineage_for(
+from django_spec_agents.child_sessions.act_as_stored_chain import act_as_stored_chain
+
+deps = await act_as_stored_chain(
+    deps,
     conversation,
     agent_id="research",
-    owner=str(user.pk),
     queue=inbound_queue,
     principals=WorkItem.principal_resolvers(),
 )
+capabilities = child_lineage_for(
+    conversation, agent_id="research", owner=str(user.pk), queue=inbound_queue
+)
+result = await agent.run(prompt, deps=deps, capabilities=capabilities, ...)
 ```
 
-Call it for **every** thread, one with no parent included: work a host enqueued may have none. A
-thread with a chain and no `principals=` raises `ValueError`, because its run would otherwise go
-on as the person alone. The chain is looked up again as each run starts, so an approval given
-after the sponsor left starts nothing. Unlinking such a thread from its parent keeps its chain.
+Call both for **every** thread, one with no parent included: work a host enqueued may have none.
+Both do nothing for a thread that stores no lineage.
+
+`act_as_stored_chain` looks every link up again and returns deps with the `principal` and the
+`chain` set. It refuses with `PrincipalUnavailable` when the user is not the person the chain works
+for, when the deps already act as someone the chain leaves out, and when a link may no longer act,
+so an approval given after the sponsor left starts nothing. For that last one the thread's parent
+gets a `failed` report first. A thread with a chain and no `principals=` raises `ValueError`.
+
+It has to come before the run. pydantic-ai prepares all of a run's capabilities at once, so a
+memory capability picks its namespace before any other capability could change the deps, and it
+would pick the person's. `child_lineage_for` therefore only adds a guard, `ActingChain`: a run
+whose deps do not already act as exactly the stored chain is refused with `ImproperlyConfigured`
+before its first step.
+
+A thread id with no conversation may belong to an item that is still queued. Never run or wake one
+as the person: look for it among your items' `thread_id` first. Unlinking a thread from its parent
+keeps its chain.
 
 ## Hand work on
 
@@ -118,8 +140,10 @@ item = enqueue_work(WorkItem, "triage", "Sort today's inbox.", [("user", ana.pk)
 
 The chain is whom the agent works for, nearest first: a person, or the `AgentDeps.chain` of a
 named agent's run. The agent goes in front of it. `parent=` names the person's thread that gets
-the report, and `dedupe_key=` makes a second call for the same agent and person return the first
-item. It is an ordinary function: call it from your write path or an event handler you wire.
+the report, and `dedupe_key=` makes a second call for the same agent and chain return the first
+item. The key is held per agent and person, so a call that reuses it through another chain is
+refused rather than answered with work that acts as someone else. It is an ordinary function:
+call it from your write path or an event handler you wire.
 
 It raises `WorkRefusedError`, and queues nothing, for one of these. `refused` holds the code and
 `reason` a sentence a model can read:
@@ -128,9 +152,10 @@ It raises `WorkRefusedError`, and queues nothing, for one of these. `refused` ho
 | --- | --- |
 | `chain` | no person is at the end of the chain |
 | `max_chain_length` | the work would pass through too many agents |
-| `principal` | the agent, or someone in the chain, may not act now |
+| `principal` | the agent, or someone in the chain, may not act now, or is of a kind your `principal_resolvers()` does not know |
 | `agent` | the agent runs another configuration than the `agent_id` asked for |
 | `can_delegate` | the agent's policy refuses work from this chain |
+| `dedupe_key` | the key names work for this agent and person through another chain |
 
 **Never put a bot's user row in a chain as `("user", pk)`.** The kind `"user"` means a person: a
 bot named that way satisfies the rule that someone is there to answer for the work, and may
@@ -150,6 +175,9 @@ It is offered only when the run's `AgentDeps.mentioned_agents` names someone. Yo
 fills that field with the handles the person mentioned, once it has resolved each one with
 `can_mention`. An empty field offers no tool, and a handle that is not in it is refused.
 
+Work handed on from a child session keeps that child's bounds. A tool its parent gated asks for
+approval in the new thread too, and when the child was held to its parent's tools, so is the work.
+
 ### From a named agent's child session
 
 [Child sessions](child-sessions.md#in-a-named-agents-run) started by a named agent are work items
@@ -164,10 +192,15 @@ it, tell the store which model your agents are:
 store = DefaultConversationStore(scope="support", agent_model=NamedAgent)
 ```
 
-`load` then also answers every person in the thread's chain, and the sponsor of the agent it
-runs as while `sponsor_valid` holds. The agent's own identity is never a reader. This widens
-opening a thread by its id and nothing else: lists, `exists`, saving, renaming, deleting and
-claiming a run stay the owner's, and so do the attachments.
+`load` then also answers every person in the thread's chain, and the sponsor of the agent it runs
+as, while `sponsor_valid` holds and the agent's `agent_id` is still the store's `scope`. The
+agent's own identity is never a reader. This widens opening a thread by its id and nothing else:
+lists, `exists`, saving, renaming, deleting and claiming a run stay the owner's, and so do the
+attachments.
+
+The sponsor is found by handle, not by row. A new agent given a deleted or renamed agent's handle,
+on the same `agent_id`, opens the old agent's threads to the new sponsor, and sets whom those
+threads act as when they run again. Do not reuse a handle, or delete its threads first.
 
 **Reading is not running.** A run of the thread by anyone but the person it works for is refused
 before its first step, with the kernel's `PrincipalUnavailable`. Without `agent_model`, the

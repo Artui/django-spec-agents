@@ -51,19 +51,10 @@ def test_a_child_the_user_joined_reports_that_it_did() -> None:
 _CHAIN = [["agent", "triage"], ["user", "7"]]
 
 
-def test_a_chain_with_no_principals_raises_and_never_runs_as_the_person() -> None:
-    record = ChildLineageRecord(_ROOT, 1, None, chain=_CHAIN)
-    conversation = Conversation("c1", parent=_PARENT, lineage=record)
-
-    with pytest.raises(ValueError, match="pass principals="):
-        child_lineage_for(conversation, agent_id="research", owner="7", queue=object())
-
-
 @pytest.mark.parametrize("parent", [_PARENT, None])
-def test_a_thread_with_a_chain_acts_as_it_with_or_without_a_parent(
+def test_a_thread_with_a_chain_is_guarded_with_or_without_a_parent(
     parent: ThreadRef | None,
 ) -> None:
-    queue, principals = object(), object()
     record = ChildLineageRecord.from_json(
         ChildLineageRecord(_ROOT, 1, None, chain=_CHAIN).to_json()
     )
@@ -72,12 +63,11 @@ def test_a_thread_with_a_chain_acts_as_it_with_or_without_a_parent(
         Conversation("c1", parent=parent, lineage=record),
         agent_id="research",
         owner="7",
-        queue=queue,
-        principals=principals,
+        queue=object(),
     )
 
     assert rebuilt[:2] == [
-        ActingChain((("agent", "triage"), ("user", "7")), principals),
+        ActingChain((("agent", "triage"), ("user", "7"))),
         ChildLineage(_ROOT, parent, 1, None),
     ]
     assert len(rebuilt) == (2 if parent is None else 3)

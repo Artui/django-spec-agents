@@ -970,7 +970,7 @@ protocol, so a store without it still satisfies `ConversationStore`; a caller ch
 with `__getattr__` fails `isinstance` on Python 3.12 and later. `DefaultConversationStore` has
 it: it writes NULL to the thread's two parent columns and its lineage, owner-scoped, and
 leaves the thread's place in the list alone. A lineage with a chain, a
-[work item's](work-items.md#every-later-run-of-the-thread), is kept. `ScopedConversationStore` offers it only over
+[work item's](work-items.md#every-run-of-the-thread), is kept. `ScopedConversationStore` offers it only over
 a store that has it, and `ModelConversationStore` only to a subclass that defines the
 `_unlink_parent(thread_id, owner_id)` hook.
 

@@ -6,8 +6,9 @@ import pytest
 from asgiref.sync import async_to_sync
 from django.contrib.auth.models import AnonymousUser
 from pydantic_ai import Agent
-from pydantic_ai.messages import ModelResponse, TextPart
+from pydantic_ai.messages import ModelResponse, TextPart, ToolCallPart
 from pydantic_ai.models.function import AgentInfo, FunctionModel
+from pydantic_ai.toolsets import FunctionToolset
 
 from django_spec_agents import AgentDeps
 from django_spec_agents.child_sessions.child_lineage import ChildLineage
@@ -20,7 +21,7 @@ from django_spec_agents.work_items import WorkQueue
 from django_spec_agents.work_items.delegation_toolset import DelegationToolset
 from tests.headless.task_worker import TaskWorker
 from tests.named_agents.testapp.models import CLOSED, QUEUES, TeamAgent, TeamWork
-from tests.work_items.runner import in_chat
+from tests.work_items.runner import StoreRunner, in_chat
 
 pytestmark = pytest.mark.django_db(transaction=True)
 
@@ -131,3 +132,38 @@ def test_a_run_that_does_not_act_for_its_own_signed_in_user_hands_nothing_on(
 
     assert _delegate(deps).refused == "principal"
     assert _nothing_queued(worker)
+
+
+@pytest.mark.parametrize("bound", [None, frozenset({"delete", "delegate_to"})])
+def test_work_a_child_hands_on_keeps_what_its_parent_gated_and_bound(
+    worker: TaskWorker,
+    runner: StoreRunner,
+    triage: TeamAgent,
+    ana: Any,
+    bound: frozenset[str] | None,
+) -> None:
+    deleted: list[str] = []
+    offered: list[list[str]] = []
+
+    def delete() -> str:
+        """Delete it."""
+        deleted.append("it")
+        return "deleted"
+
+    def model(messages: Any, info: AgentInfo) -> ModelResponse:
+        offered.append(sorted(tool.name for tool in info.function_tools))
+        return ModelResponse([ToolCallPart("delete", {})])
+
+    runner.mounts["support"] = (FunctionModel(model), [FunctionToolset([delete])])
+    root = ThreadRef("root", "main")
+    child = ChildLineage(root, root, 1, bound, frozenset({"delete"}))
+    _delegate(AgentDeps(user=ana, mentioned_agents=("triage",)), capabilities=[child])
+    item = TeamWork.objects.get()
+    assert item.queue_run_id is not None
+    worker.run(item.queue_run_id)
+
+    item.refresh_from_db()
+    kept = item.get_lineage()
+    assert (kept.tools, kept.gated) == (None if bound is None else sorted(bound), ["delete"])
+    assert (item.state, deleted) == ("waiting", [])
+    assert offered == [["delete"] if bound else ["delete", "own_tool"]]

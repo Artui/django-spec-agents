@@ -78,7 +78,8 @@ class DefaultConversationStore(ModelConversationStore):
 
     ``agent_model``, your ``AbstractNamedAgent`` model, opens a named agent's thread to more
     than its owner. ``load``, and nothing else, then also answers every person in the thread's
-    chain and its agent's sponsor, while the policy's ``sponsor_valid`` holds. A list, ``exists``
+    chain and its agent's sponsor, while the policy's ``sponsor_valid`` holds and the agent's
+    ``agent_id`` is this store's ``scope``. A list, ``exists``
     and every write stay the owner's, so a reader finds the thread by its id. A bot whose user
     row is in the chain under the kind ``"user"`` counts as a person here. ``None``, the default,
     opens each thread to its owner alone.
@@ -117,7 +118,7 @@ class DefaultConversationStore(ModelConversationStore):
         )
 
     def _may_read(self, lineage: Any, reader: Any) -> bool:
-        """Whether ``reader`` is a person in the thread's chain, or its agent's sponsor."""
+        """A person in the chain, or the sponsor of its agent, which must still run this scope."""
         chain = chain_pairs(ChildLineageRecord.from_json(lineage).chain)
         if (USER_PRINCIPAL_KIND, str(reader.pk)) in chain:
             return True
@@ -126,6 +127,7 @@ class DefaultConversationStore(ModelConversationStore):
         agent = self._agent_model._default_manager.filter(handle=chain[0][1]).first()
         return (
             agent is not None
+            and agent.agent_id == self._scope
             and agent.sponsor == reader
             and self._agent_model.agent_policy().sponsor_valid(agent)
         )
@@ -221,12 +223,14 @@ class DefaultConversationStore(ModelConversationStore):
         self._thread_rows(thread_id, owner_id).update(title=title)
 
     def _unlink_parent(self, thread_id: str, owner_id: str | None) -> None:
-        rows = self._thread_rows(thread_id, owner_id)
-        cleared: dict[str, None] = {"parent_thread_id": None, "parent_scope": None}
-        lineage = rows.values_list("lineage", flat=True).first()
-        if not (lineage or {}).get("chain"):
-            cleared["lineage"] = None
-        rows.update(**cleared)
+        database = router.db_for_write(StoredConversation)
+        rows = self._thread_rows(thread_id, owner_id).using(database)
+        with transaction.atomic(using=database):
+            # A write comes first, as in a save; the lineage is then read where it is written.
+            rows.update(parent_thread_id=None, parent_scope=None)
+            lineage = rows.select_for_update().values_list("lineage", flat=True).first()
+            if not (lineage or {}).get("chain"):
+                rows.update(lineage=None)
 
     def _thread_rows(self, thread_id: str, owner_id: str | None) -> QuerySet[StoredConversation]:
         """The owner's row for ``thread_id`` in this scope; anonymous is stored as ``""``."""

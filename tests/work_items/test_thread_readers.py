@@ -1,11 +1,13 @@
 from __future__ import annotations
 
+from collections.abc import Callable
 from types import SimpleNamespace
 from typing import Any
 
 import pytest
 from asgiref.sync import async_to_sync
 from django.contrib.auth.models import AnonymousUser
+from django.db.models import Model
 from django_service_specs import PrincipalUnavailable
 
 from django_spec_agents.contrib.agent_users.models import AgentUser
@@ -18,6 +20,7 @@ from django_spec_agents.persistence.types.thread_ref import ThreadRef
 from django_spec_agents.work_items.enqueue_work import enqueue_work
 from tests.headless.task_worker import TaskWorker
 from tests.named_agents.testapp.models import TeamAgent, TeamWork
+from tests.widgets.record.test_widget_databases import copy_to_second, locks  # noqa: F401
 from tests.work_items.runner import StoreRunner, named, request_of
 
 pytestmark = pytest.mark.django_db(transaction=True)
@@ -168,3 +171,44 @@ def test_the_sponsor_cannot_run_anything_in_the_thread_they_can_read(
 
     [refused] = runner.seen[ran:]
     assert (refused.principal, refused.chain) == (None, ())
+
+
+def test_a_sponsor_opens_no_thread_of_a_configuration_the_agent_left(
+    thread_id: str, ana: Any, sponsor: Any
+) -> None:
+    TeamAgent.objects.update(agent_id="research")
+
+    assert not _opened(thread_id, sponsor)
+    assert _opened(thread_id, ana)
+
+
+class _ReadsTheSecond:
+    """Reads threads from the second database and writes them to the first."""
+
+    def db_for_read(self, model: type[Model], **hints: Any) -> str | None:
+        return "second" if model is StoredConversation else None
+
+    def db_for_write(self, model: type[Model], **hints: Any) -> str | None:
+        return "default" if model is StoredConversation else None
+
+
+def test_unlinking_asks_the_written_row_for_its_chain_and_never_a_replica_behind(
+    thread_id: str,
+    copy_to_second: Callable[[], None],  # noqa: F811
+    locks: list[tuple[str, bool]],  # noqa: F811
+    settings: Any,
+    ana: Any,
+) -> None:
+    rows = StoredConversation.objects.filter(thread_id=thread_id)
+    stored = rows.get().lineage
+    rows.update(lineage=None, parent_thread_id="chat")
+    copy_to_second()
+    rows.update(lineage=stored)
+    settings.DATABASE_ROUTERS = [_ReadsTheSecond()]
+
+    store = DefaultConversationStore(scope="support")
+    async_to_sync(store.unlink_parent)(thread_id, request=request_of(ana))
+
+    row = StoredConversation.objects.using("default").get(thread_id=thread_id)
+    assert (row.lineage, row.parent_thread_id) == (stored, None)
+    assert locks == [("default", True)]

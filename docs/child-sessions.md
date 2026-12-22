@@ -138,9 +138,16 @@ long (`max_chain_length`).
 
 The start is queued, so its receipt has a `thread_id` and a `run_id` of `None`. Until a worker
 takes it the child reads as `running`, counts against the limits below, and can be cancelled,
-after which it never runs. One the worker refused reads as `failed`.
+after which it never runs. A cancel that lands after the worker took it and before its run began
+stops it too. One the worker refused reads as `failed`.
 
-A run with no chain ignores both arguments and starts its child as above.
+`message_task` and `answer_task` refuse a child that has no conversation yet, still waiting or
+refused, and enqueue nothing: a message would wake its thread, which would then run as the person
+alone.
+
+A run with no chain ignores both arguments and starts its child as above. A run whose deps hold a
+`principal` and no `chain` starts no child, refused as `principal`: a child would lose whom the run
+acts as.
 
 ## Limits
 
@@ -211,9 +218,13 @@ capabilities = child_lineage_for(
 ```
 
 It returns nothing for a thread with no stored lineage, so a runner can call it on
-every run, and should: a named agent's thread needs its chain rebuilt even with no parent, from
-`principals=`, as [Work items](work-items.md#every-later-run-of-the-thread) shows. Until 0.21.0 `start_session` passed these capabilities to the first run
-itself; a runner that composes only on later runs leaves a child's first run unbounded.
+every run, and should, a thread with no parent included. Until 0.21.0 `start_session` passed
+these capabilities to the first run itself; a runner that composes only on later runs leaves a
+child's first run unbounded.
+
+A named agent's thread also stores a chain, and a runner passes its deps through
+`act_as_stored_chain` before each run, as
+[Work items](work-items.md#every-run-of-the-thread) shows.
 
 The runner is also told which run started the child: `start_session` passes the parent
 run's id as `parent_run_id`, and a runner reports it as the child's first
@@ -446,7 +457,9 @@ the run with the `parent` and `lineage` the child's conversation stores. The run
 composes the child's bounds from them, as
 [Every run of a child's thread](#every-run-of-a-childs-thread) describes.
 `wake_thread` never passes `capabilities`. A thread with no stored conversation, or a call
-with no `conversations`, is started with neither.
+with no `conversations`, is started with neither. **Never wake a queued
+[work item](work-items.md)'s thread**: it has no conversation yet, so nothing says that it must
+not run as the person. `wake_thread` cannot tell it from a thread that never ran.
 
 ### Waking on every message
 

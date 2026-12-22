@@ -45,12 +45,14 @@ def enqueue_work(
     Raises `WorkRefusedError`, with nothing queued, when no person is at the end of the chain,
     when the chain would hold more agents than the queue's `max_chain_length`, when the
     agent or a link may not act now, when the agent does not run `agent_id`, or when its policy's
-    `can_delegate` answers false. The worker checks all but the length again.
+    `can_delegate` answers false. A link of a kind the model's `principal_resolvers()` does not
+    know may not act. The worker checks all but the length again.
 
     The item and its queue entry are written in one transaction, and the run goes into a fresh
     thread of the agent's configuration. `parent` is the thread of the same person that gets
-    its report. With `dedupe_key`, a second call for the same agent and person returns the first
-    item and queues nothing. `lineage` and `parent_run_id` place the thread in a tree, as a child
+    its report. With `dedupe_key`, a second call for the same agent and chain returns the first
+    item and queues nothing, and one for the same agent and person through another chain is
+    refused. `lineage` and `parent_run_id` place the thread in a tree, as a child
     session's start does. It queries, so async code calls it through `sync_to_async`. Needs the
     `[specs]` extra.
     """
@@ -94,4 +96,8 @@ def enqueue_work(
                 work_queue.spec_name, params, actor=requester
             )
             item.save(update_fields=["queue_run_id"])
+    if item.chain != pairs:
+        raise WorkRefusedError(
+            "dedupe_key", f"{dedupe_key!r} already names work through another chain."
+        )
     return item

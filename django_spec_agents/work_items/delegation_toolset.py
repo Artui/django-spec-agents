@@ -21,8 +21,9 @@ class DelegationToolset(FunctionToolset[Any]):
 
     It is offered only in a run whose `ctx.deps.mentioned_agents` names someone, and refuses any
     other handle. The work becomes an item of `work_items` with the agent in front of the run's
-    chain, runs in a thread of its own and reports back to this one. `agent_id` is this mount's,
-    the scope of its threads. The tool answers with a
+    chain, runs in a thread of its own and reports back to this one. In a child session it keeps
+    the child's bounds: the tools its parent gated stay gated, and its tools are the only ones.
+    `agent_id` is this mount's, the scope of its threads. The tool answers with a
     [`ChildSessionReceipt`][django_spec_agents.child_sessions.types.child_session_receipt.ChildSessionReceipt],
     or a
     [`ChildSessionRefusal`][django_spec_agents.child_sessions.types.child_session_refusal.ChildSessionRefusal]
@@ -49,7 +50,11 @@ class DelegationToolset(FunctionToolset[Any]):
             known = ", ".join(mentioned)
             return ChildSessionRefusal("handle", f"{handle!r} was not mentioned; only: {known}")
         here, lineage = ThreadRef(str(ctx.conversation_id), self._agent_id), current_lineage(ctx)
-        root, depth = (here, 0) if lineage is None else (lineage.root, lineage.depth)
+        placed = ChildLineageRecord(here, 1, None)
+        if lineage is not None:
+            tools = None if lineage.tools is None else sorted(lineage.tools)
+            gated = sorted(lineage.gated)
+            placed = ChildLineageRecord(lineage.root, lineage.depth + 1, tools, gated)
         return await sync_to_async(hand_on)(
             self._work_items,
             ctx.deps,
@@ -57,7 +62,7 @@ class DelegationToolset(FunctionToolset[Any]):
             task,
             source=WorkSource.AGENT if getattr(ctx.deps, "chain", ()) else WorkSource.CHAT,
             parent=here,
-            lineage=ChildLineageRecord(root, depth + 1, None),
+            lineage=placed,
             parent_run_id=ctx.run_id,
         )
 

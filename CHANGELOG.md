@@ -15,7 +15,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   front of the chain and queues the item on a `FiringQueue` the host names, and the
   `run_work_item` spec runs it on a worker. The worker looks every link of the chain up again, so
   an agent disabled or a sponsor who left in between stops the item, and a chain with no person
-  at its end is refused when it is queued and again when it is run. The report comes back through
+  at its end is refused when it is queued and again when it is run. A check that raises leaves the
+  item `failed` with a reason, never `running`, and tells the parent. A `dedupe_key` that names work
+  through another chain is refused. The report comes back through
   the child sessions' inbound queue. System checks E008 and E009 refuse a model with no named
   agent model or no queue. `budget` is stored and not enforced. See [work
   items](https://artui.github.io/django-spec-agents/work-items/).
@@ -23,25 +25,32 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   through. Work past it is refused with an answer the model can read, and nothing is queued.
 - **`delegate_to(handle, task)`**, from `DelegationToolset`, hands work to a named agent the
   person mentioned. It is offered only when the new `AgentDeps.mentioned_agents`, which the
-  transport fills, names someone.
+  transport fills, names someone. Work handed on from a child session keeps that child's gated tools
+  and its bound.
 - **A named agent can start child sessions.** `ChildSessionsToolset` takes `named_agents=`, which
   maps an agent id to the handle it starts, and `work_items=`. In a run with a chain the child is
   a work item with its own agent in front of the parent's chain. An id with no handle, or an agent
   that may not take the work, is refused. A child still queued counts against the limits, is
-  listed as running and can be cancelled. Such a start's `ChildSessionReceipt.run_id` is `None`.
+  listed as running and can be cancelled, up to its run's first step. It takes no message or answer
+  until its thread has a conversation. Such a start's `ChildSessionReceipt.run_id` is `None`.
   A run with no chain starts its child as before.
-- **`child_lineage_for(principals=)`** takes the result of `named_agent_principals(Model)` and
-  makes every run of a thread that has a chain act through it. `ChildLineageRecord` has a `chain`,
-  and its `tools` may be `None`. A stored chain with no `principals=` raises `ValueError`. A
-  runner must call `child_lineage_for` for a thread with no parent too.
+- **`act_as_stored_chain(deps, conversation, agent_id=, queue=, principals=)`** returns deps that
+  act as the chain a thread stores, with every link looked up again. A runner must call it on every
+  run of every thread, before `agent.run`, and call `child_lineage_for` for a thread with no parent
+  too. The latter then adds `ActingChain`, which refuses a run whose deps do not act as exactly that
+  chain. A link that may no longer act refuses the run and sends the parent a `failed` report.
+  `ChildLineageRecord` has a `chain`, and its `tools` may be `None`.
 - **`DefaultConversationStore(agent_model=)`** lets every person in a thread's chain, and its
-  agent's sponsor, open it. Lists and writes stay the owner's, and only the person the thread
-  works for can run it. Off by default.
+  agent's sponsor, open it, the sponsor while the agent still runs the store's `scope`. Lists and
+  writes stay the owner's, and only the person the thread works for can run it. Off by default.
 
 ### Changed
 
 - **`unlink_parent` keeps the lineage of a thread that acts through a chain**, so a parked run
-  resumes as the agent and never as the person alone. A store of your own should do the same.
+  resumes as the agent and never as the person alone. A store of your own should do the same, and
+  read the lineage from the database it writes, not from a replica.
+- **`start_session` refuses a run whose deps have a `principal` and no `chain`**, as `principal`.
+  It used to start the child as the user alone, without the principal.
 
 ## [0.55.0] — 2026-12-22
 

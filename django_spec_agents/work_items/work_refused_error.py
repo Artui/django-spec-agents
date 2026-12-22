@@ -12,7 +12,8 @@ class WorkRefusedError(PermissionDenied):
     - `max_chain_length`: the chain would hold too many agents;
     - `principal`: the agent, or someone in the chain, may not act now;
     - `agent`: the agent runs another configuration than the one asked for;
-    - `can_delegate`: the agent's policy refuses work from this chain.
+    - `can_delegate`: the agent's policy refuses work from this chain;
+    - `dedupe_key`: the key already names work for the same agent and person through another chain.
     """
 
     def __init__(self, refused: str, reason: str) -> None:

@@ -48,7 +48,7 @@ The host was published as `django-pydantic-agent` and `spec_tools` as
 | `policy/` | `audit/`, `guard/` and `failure/`: the capabilities composed around every tool call |
 | `persistence/` | the store protocols, the session, model, scoped and null stores, and the memory namespaces |
 | `integrations/` | the `[mcp]` bridge (`mcp.py`, with the wording it teaches the model), `build_spec_capability` and `resolve_spec_mapping` |
-| `child_sessions/` | `ChildSessionsToolset`, `ChildLineage`, `ChildReport`, `child_lineage_for`, `report_frame` and the limits and spend types (`[harness]`), and `ModelInboundQueue` with, in `types/`, the `InboundQueue` protocol, `InboundMessage` and `InboundKind`: a thread's durable queue of reports, questions and steering |
+| `child_sessions/` | `ChildSessionsToolset`, `ChildLineage`, `ChildReport`, `child_lineage_for`, `act_as_stored_chain`, `report_frame` and the limits and spend types (`[harness]`), and `ModelInboundQueue` with, in `types/`, the `InboundQueue` protocol, `InboundMessage` and `InboundKind`: a thread's durable queue of reports, questions and steering |
 | `named_agents/` | persistent agents that act as themselves: `AbstractNamedAgent`, `NamedAgentPolicy`, `AgentIdentityResolver`, and, by leaf path and `[specs]` only, `resolve_named_agent`, `act_as_named_agent` and `named_agent_principals` |
 | `work_items/` | work queued for a named agent: `AbstractWorkItem`, `WorkQueue`, and, by leaf path and `[specs]` only, `enqueue_work`, the `run_work_item` spec and `DelegationToolset` |
 | `headless/` | the `run_headless` spec and its types: a run with no browser, started by a queue (`[specs]` only, see the boundary) |

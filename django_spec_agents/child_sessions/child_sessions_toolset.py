@@ -58,7 +58,9 @@ class ChildSessionsToolset(FunctionToolset[Any]):
     so is an agent that may not act, that runs another ``agent_id``, whose policy's
     ``can_delegate`` answers false, or that would make the chain too long; nothing is queued. An
     item that still waits for its worker counts against the limits, reads as running and can be
-    cancelled. Both arguments are ignored in a run with no chain. They need the ``[specs]`` extra.
+    cancelled, but takes no message or answer until its thread has a conversation. Both arguments
+    are ignored in a run with no chain, and a run with a ``principal`` and no chain starts nothing.
+    They need the ``[specs]`` extra.
     """
 
     def __init__(
@@ -124,6 +126,9 @@ class ChildSessionsToolset(FunctionToolset[Any]):
             return ChildSessionRefusal("agent", f"no agent {agent!r}; the agents are: {known}")
         if not getattr(ctx.deps.user, "is_authenticated", False):
             return ChildSessionRefusal("principal", "a child session needs a signed-in user")
+        chain = getattr(ctx.deps, "chain", ())
+        if not chain and getattr(ctx.deps, "principal", None) is not None:
+            return ChildSessionRefusal("principal", "this run acts as someone no child can name")
         request, here = _request(ctx), self._here(ctx)
         lineage = current_lineage(ctx)
         depth = 1 if lineage is None else lineage.depth + 1
@@ -147,7 +152,7 @@ class ChildSessionsToolset(FunctionToolset[Any]):
             if refused := await _exhausted(budgets):
                 return ChildSessionRefusal(refused, "the spend budget is exhausted")
         record = ChildLineageRecord(root, depth, sorted(tools), sorted(gated))
-        if getattr(ctx.deps, "chain", ()):
+        if chain:
             handle = self._named_agents.get(agent)
             if handle is None or self._queued is None:
                 return ChildSessionRefusal("agent", f"no named agent runs {agent!r} from here")
@@ -256,22 +261,23 @@ class ChildSessionsToolset(FunctionToolset[Any]):
     async def _send(
         self, ctx: RunContext[Any], thread_id: str, kind: InboundKind, text: str
     ) -> str | ChildSessionRefusal:
-        request = _request(ctx)
-        child = await self._child(ctx, thread_id, request)
-        if child is None:
-            return _not_a_child(thread_id)
-        await self._queue.enqueue(
-            child.thread, kind, {"text": text}, request=request, sender=self._here(ctx)
-        )
+        request, here = _request(ctx), self._here(ctx)
+        started = await self._index.children(here, request=request)
+        thread = next((c.thread for c in started if c.thread.thread_id == thread_id), None)
+        if thread is None:
+            child = await self._child(ctx, thread_id, request)
+            return _not_a_child(thread_id) if child is None else _not_started(child)
+        await self._queue.enqueue(thread, kind, {"text": text}, request=request, sender=here)
         return f"sent to {thread_id}"
 
     async def _cancel_tree(self, thread: ThreadRef, user: Any, request: HttpRequest) -> int:
         cancelled = 0
         for child in await self._children(thread, user, request):
             cancelled += await self._cancel_tree(child.thread, user, request)
-        if self._queued is not None and await sync_to_async(self._queued.cancel)(thread, user):
-            return cancelled + 1
-        return cancelled + await self._runner.cancel(thread.thread_id, user)
+        # Marked before the runner is asked: a run that claims the thread later reads the mark.
+        marked = self._queued is not None and await sync_to_async(self._queued.cancel)(thread, user)
+        stopped = await self._runner.cancel(thread.thread_id, user)
+        return cancelled + (marked or stopped)
 
 
 def _queued_children(work_items: type[Any]) -> Any:
@@ -312,6 +318,15 @@ def _owner(ctx: RunContext[Any]) -> str:
 
 def _not_a_child(thread_id: str) -> ChildSessionRefusal:
     return ChildSessionRefusal("thread_id", f"{thread_id!r} is not a child of this conversation")
+
+
+def _not_started(child: ChildSession) -> ChildSessionRefusal:
+    thread_id = child.thread.thread_id
+    if child.live:
+        why = f"{thread_id!r} has not started yet, so it takes no message; wait, or cancel it"
+    else:
+        why = f"{thread_id!r} never ran, so it takes no message; start another"
+    return ChildSessionRefusal("thread_id", why)
 
 
 async def _exhausted(budgets: list[Any]) -> str | None:
