@@ -3,7 +3,8 @@ from __future__ import annotations
 from typing import Any
 
 from django.db import router, transaction
-from django.db.models import F, QuerySet
+from django.db.models import F, Model, QuerySet
+from django.http import HttpRequest
 from django.utils import timezone
 
 from django_spec_agents.contrib.store.models import (
@@ -27,7 +28,15 @@ from django_spec_agents.persistence.types.conversation_meta import (
     ConversationMetaList,
 )
 from django_spec_agents.persistence.types.thread_ref import ThreadRef
-from django_spec_agents.persistence.utils import DEFAULT_TITLE, derive_preview, derive_title
+from django_spec_agents.persistence.utils import (
+    DEFAULT_TITLE,
+    derive_preview,
+    derive_title,
+    owner_id_for,
+)
+from django_spec_agents.types.agent_principal_kind import AGENT_PRINCIPAL_KIND
+from django_spec_agents.types.user_principal_kind import USER_PRINCIPAL_KIND
+from django_spec_agents.utils import chain_pairs
 
 
 class DefaultConversationStore(ModelConversationStore):
@@ -64,13 +73,28 @@ class DefaultConversationStore(ModelConversationStore):
     It is an
     [`UnlinkableConversationStore`][django_spec_agents.UnlinkableConversationStore]:
     ``unlink_parent`` writes NULL to the thread's parent columns and its lineage,
-    and leaves its place in the list alone, as a rename does.
+    and leaves its place in the list alone, as a rename does. A thread that acts through a
+    chain keeps its lineage, or its next run would act as the person alone.
+
+    ``agent_model``, your ``AbstractNamedAgent`` model, opens a named agent's thread to more
+    than its owner. ``load``, and nothing else, then also answers every person in the thread's
+    chain and its agent's sponsor, while the policy's ``sponsor_valid`` holds. A list, ``exists``
+    and every write stay the owner's, so a reader finds the thread by its id. A bot whose user
+    row is in the chain under the kind ``"user"`` counts as a person here. ``None``, the default,
+    opens each thread to its owner alone.
     """
 
-    def __init__(self, *, scope: str | None = None, allow_anonymous: bool = False) -> None:
+    def __init__(
+        self,
+        *,
+        scope: str | None = None,
+        allow_anonymous: bool = False,
+        agent_model: type[Model] | None = None,
+    ) -> None:
         check_column_widths(StoredConversation, scope=scope)
         super().__init__(allow_anonymous=allow_anonymous)
         self._scope = scope
+        self._agent_model: Any = agent_model
 
     def check_identifiers(self, *, thread_id: str) -> None:
         """Raise ``IdentifierTooLongError`` for a ``thread_id`` its column cannot hold.
@@ -80,18 +104,35 @@ class DefaultConversationStore(ModelConversationStore):
         """
         check_column_widths(StoredConversation, thread_id=thread_id)
 
+    def _load(self, thread_id: str, request: HttpRequest) -> Conversation | None:
+        found = super()._load(thread_id, request)
+        reader = getattr(request, "user", None)
+        if found is not None or self._agent_model is None or owner_id_for(request) is None:
+            return found
+        rows = StoredConversation.objects.filter(
+            scope=self._scope, thread_id=thread_id, lineage__isnull=False
+        )
+        return next(
+            (_conversation(row) for row in rows if self._may_read(row.lineage, reader)), None
+        )
+
+    def _may_read(self, lineage: Any, reader: Any) -> bool:
+        """Whether ``reader`` is a person in the thread's chain, or its agent's sponsor."""
+        chain = chain_pairs(ChildLineageRecord.from_json(lineage).chain)
+        if (USER_PRINCIPAL_KIND, str(reader.pk)) in chain:
+            return True
+        if not chain or chain[0][0] != AGENT_PRINCIPAL_KIND:
+            return False
+        agent = self._agent_model._default_manager.filter(handle=chain[0][1]).first()
+        return (
+            agent is not None
+            and agent.sponsor == reader
+            and self._agent_model.agent_policy().sponsor_valid(agent)
+        )
+
     def _fetch(self, thread_id: str, owner_id: str | None) -> Conversation | None:
         row = self._thread_rows(thread_id, owner_id).first()
-        if row is None:
-            return None
-        return Conversation(
-            thread_id=row.thread_id,
-            messages=list(_message_rows(row).order_by("position").values_list("body", flat=True)),
-            owner_id=row.owner_id or None,
-            parent=_parent(row.parent_thread_id, row.parent_scope),
-            lineage=None if row.lineage is None else ChildLineageRecord.from_json(row.lineage),
-            routine_id=row.routine_id,
-        )
+        return None if row is None else _conversation(row)
 
     def _store(self, conversation: Conversation, owner_id: str | None) -> None:
         parent = conversation.parent
@@ -180,15 +221,29 @@ class DefaultConversationStore(ModelConversationStore):
         self._thread_rows(thread_id, owner_id).update(title=title)
 
     def _unlink_parent(self, thread_id: str, owner_id: str | None) -> None:
-        self._thread_rows(thread_id, owner_id).update(
-            parent_thread_id=None, parent_scope=None, lineage=None
-        )
+        rows = self._thread_rows(thread_id, owner_id)
+        cleared: dict[str, None] = {"parent_thread_id": None, "parent_scope": None}
+        lineage = rows.values_list("lineage", flat=True).first()
+        if not (lineage or {}).get("chain"):
+            cleared["lineage"] = None
+        rows.update(**cleared)
 
     def _thread_rows(self, thread_id: str, owner_id: str | None) -> QuerySet[StoredConversation]:
         """The owner's row for ``thread_id`` in this scope; anonymous is stored as ``""``."""
         return StoredConversation.objects.filter(
             owner_id=owner_id or "", scope=self._scope, thread_id=thread_id
         )
+
+
+def _conversation(row: StoredConversation) -> Conversation:
+    return Conversation(
+        thread_id=row.thread_id,
+        messages=list(_message_rows(row).order_by("position").values_list("body", flat=True)),
+        owner_id=row.owner_id or None,
+        parent=_parent(row.parent_thread_id, row.parent_scope),
+        lineage=None if row.lineage is None else ChildLineageRecord.from_json(row.lineage),
+        routine_id=row.routine_id,
+    )
 
 
 def _gains_title(row: StoredConversation, title: str) -> bool:

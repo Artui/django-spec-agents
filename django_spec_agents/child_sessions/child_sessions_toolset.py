@@ -1,13 +1,15 @@
 from __future__ import annotations
 
+from collections.abc import Mapping
 from typing import Any
 
+from asgiref.sync import sync_to_async
+from django.db.models import Model
 from django.http import HttpRequest
 from pydantic_ai import CallDeferred
 from pydantic_ai.tools import RunContext, ToolDefinition
 from pydantic_ai.toolsets import FunctionToolset
 
-from django_spec_agents.child_sessions.child_lineage import ChildLineage
 from django_spec_agents.child_sessions.child_session_budgets import child_session_budgets
 from django_spec_agents.child_sessions.types.child_session import ChildSession
 from django_spec_agents.child_sessions.types.child_session_index import ChildSessionIndex
@@ -17,12 +19,12 @@ from django_spec_agents.child_sessions.types.child_session_refusal import ChildS
 from django_spec_agents.child_sessions.types.child_session_spend import ChildSessionSpend
 from django_spec_agents.child_sessions.types.inbound_kind import InboundKind
 from django_spec_agents.child_sessions.types.inbound_queue import InboundQueue
+from django_spec_agents.child_sessions.utils import current_lineage
 from django_spec_agents.headless.types.headless_runner import HeadlessRunner
 from django_spec_agents.persistence.types.child_lineage_record import ChildLineageRecord
 from django_spec_agents.persistence.types.thread_ref import ThreadRef
 from django_spec_agents.types.connector_metadata_key import CONNECTOR_METADATA_KEY
 
-_LINEAGE_ID = "child_session_lineage"
 _START_DESCRIPTION = (
     "Start a child session on another agent, which runs in its own thread and reports back."
 )
@@ -48,6 +50,15 @@ class ChildSessionsToolset(FunctionToolset[Any]):
 
     The run's thread is ``ctx.conversation_id`` and its request is
     ``ctx.deps.call_context["request"]``, as a transport's default deps put it there.
+
+    A run with a chain, a named agent's, starts named agents only. ``named_agents`` maps an id in
+    ``agents`` to the handle of the agent it starts there, and ``work_items`` is the
+    [`AbstractWorkItem`][django_spec_agents.work_items.AbstractWorkItem] model the start is
+    queued as, with that agent in front of the run's chain. An id with no handle is refused, and
+    so is an agent that may not act, that runs another ``agent_id``, whose policy's
+    ``can_delegate`` answers false, or that would make the chain too long; nothing is queued. An
+    item that still waits for its worker counts against the limits, reads as running and can be
+    cancelled. Both arguments are ignored in a run with no chain. They need the ``[specs]`` extra.
     """
 
     def __init__(
@@ -60,9 +71,15 @@ class ChildSessionsToolset(FunctionToolset[Any]):
         queue: InboundQueue,
         limits: ChildSessionLimits,
         spend: ChildSessionSpend | None = None,
+        named_agents: Mapping[str, str] | None = None,
+        work_items: type[Model] | None = None,
     ) -> None:
         import pydantic_ai_harness.sub_agents  # noqa: F401
 
+        if named_agents and work_items is None:
+            raise ValueError("named_agents needs work_items, the model their work is queued as")
+        if unknown := set(named_agents or ()) - set(agents):
+            raise ValueError(f"named_agents maps ids that agents does not list: {sorted(unknown)}")
         super().__init__(id="child_sessions")
         self._agent_id = agent_id
         self._agents = dict(agents)
@@ -71,6 +88,8 @@ class ChildSessionsToolset(FunctionToolset[Any]):
         self._queue = queue
         self._limits = limits
         self._spend = spend
+        self._named_agents = dict(named_agents or {})
+        self._queued = None if work_items is None else _queued_children(work_items)
         listed = "\n".join(f"- {key}: {text}" for key, text in sorted(self._agents.items()))
         self.add_function(
             self.start_session,
@@ -106,14 +125,17 @@ class ChildSessionsToolset(FunctionToolset[Any]):
         if not getattr(ctx.deps.user, "is_authenticated", False):
             return ChildSessionRefusal("principal", "a child session needs a signed-in user")
         request, here = _request(ctx), self._here(ctx)
-        lineage = _lineage(ctx)
+        lineage = current_lineage(ctx)
         depth = 1 if lineage is None else lineage.depth + 1
         if depth > self._limits.max_depth:
             return ChildSessionRefusal("max_depth", f"a child here would be {depth} deep")
-        siblings = await self._index.children(here, request=request)
+        siblings = await self._children(here, ctx.deps.user, request)
         if sum(child.live for child in siblings) >= self._limits.max_running_per_thread:
             return ChildSessionRefusal("max_running_per_thread", "this thread's children are busy")
-        if await self._index.live_count(request=request) >= self._limits.max_running_per_user:
+        live = await self._index.live_count(request=request)
+        if self._queued is not None:
+            live += await sync_to_async(self._queued.live_count)(ctx.deps.user)
+        if live >= self._limits.max_running_per_user:
             return ChildSessionRefusal("max_running_per_user", "your child sessions are busy")
         root = here if lineage is None else lineage.root
         tools, gated = _tool_names(ctx), _tool_names(ctx, "unapproved")
@@ -124,13 +146,21 @@ class ChildSessionsToolset(FunctionToolset[Any]):
             budgets = child_session_budgets(self._spend, root, _owner(ctx))
             if refused := await _exhausted(budgets):
                 return ChildSessionRefusal(refused, "the spend budget is exhausted")
+        record = ChildLineageRecord(root, depth, sorted(tools), sorted(gated))
+        if getattr(ctx.deps, "chain", ()):
+            handle = self._named_agents.get(agent)
+            if handle is None or self._queued is None:
+                return ChildSessionRefusal("agent", f"no named agent runs {agent!r} from here")
+            return await sync_to_async(self._queued.start)(
+                ctx.deps, handle, agent, prompt, here, record, ctx.run_id
+            )
         started = await self._runner.start(
             agent,
             prompt,
             ctx.deps.user,
             timeout=self._limits.timeout,
             parent=here,
-            lineage=ChildLineageRecord(root, depth, sorted(tools), sorted(gated)),
+            lineage=record,
             parent_run_id=ctx.run_id,
             routine_id=None,
         )
@@ -140,7 +170,7 @@ class ChildSessionsToolset(FunctionToolset[Any]):
 
     async def list_tasks(self, ctx: RunContext[Any]) -> list[ChildSession]:
         """List the child sessions this conversation started, and where each stands."""
-        return await self._index.children(self._here(ctx), request=_request(ctx))
+        return await self._children(self._here(ctx), ctx.deps.user, _request(ctx))
 
     async def check_task(
         self, ctx: RunContext[Any], thread_id: str
@@ -194,8 +224,8 @@ class ChildSessionsToolset(FunctionToolset[Any]):
         Args:
             question: The question, complete in itself.
         """
-        lineage = _lineage(ctx)
-        assert lineage is not None
+        lineage = current_lineage(ctx)
+        assert lineage is not None and lineage.parent is not None
         await self._queue.enqueue(
             lineage.parent,
             InboundKind.QUESTION,
@@ -208,10 +238,19 @@ class ChildSessionsToolset(FunctionToolset[Any]):
     def _here(self, ctx: RunContext[Any]) -> ThreadRef:
         return ThreadRef(str(ctx.conversation_id), self._agent_id)
 
+    async def _children(
+        self, parent: ThreadRef, user: Any, request: HttpRequest
+    ) -> list[ChildSession]:
+        found = await self._index.children(parent, request=request)
+        if self._queued is None:
+            return found
+        listed = {child.thread for child in found}
+        return [*found, *await sync_to_async(self._queued.under)(parent, user, listed)]
+
     async def _child(
         self, ctx: RunContext[Any], thread_id: str, request: HttpRequest
     ) -> ChildSession | None:
-        children = await self._index.children(self._here(ctx), request=request)
+        children = await self._children(self._here(ctx), ctx.deps.user, request)
         return next((c for c in children if c.thread.thread_id == thread_id), None)
 
     async def _send(
@@ -228,20 +267,25 @@ class ChildSessionsToolset(FunctionToolset[Any]):
 
     async def _cancel_tree(self, thread: ThreadRef, user: Any, request: HttpRequest) -> int:
         cancelled = 0
-        for child in await self._index.children(thread, request=request):
+        for child in await self._children(thread, user, request):
             cancelled += await self._cancel_tree(child.thread, user, request)
+        if self._queued is not None and await sync_to_async(self._queued.cancel)(thread, user):
+            return cancelled + 1
         return cancelled + await self._runner.cancel(thread.thread_id, user)
+
+
+def _queued_children(work_items: type[Any]) -> Any:
+    # Imported here: it needs the optional [specs] extra and a ready app registry.
+    from django_spec_agents.work_items.queued_children import QueuedChildren
+
+    return QueuedChildren(work_items)
 
 
 async def _offer_to_children(
     ctx: RunContext[Any], tool_def: ToolDefinition
 ) -> ToolDefinition | None:
-    return tool_def if _lineage(ctx) is not None else None
-
-
-def _lineage(ctx: RunContext[Any]) -> ChildLineage | None:
-    found = ctx.capabilities.get(_LINEAGE_ID)
-    return found if isinstance(found, ChildLineage) else None
+    lineage = current_lineage(ctx)
+    return tool_def if lineage is not None and lineage.parent is not None else None
 
 
 def _request(ctx: RunContext[Any]) -> HttpRequest:

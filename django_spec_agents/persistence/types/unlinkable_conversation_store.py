@@ -25,6 +25,9 @@ class UnlinkableConversationStore(ConversationStore, Protocol):
     async def unlink_parent(self, thread_id: str, *, request: HttpRequest) -> None:
         """Clear the owner's thread's ``parent`` and ``lineage``, leaving an ordinary thread.
 
+        Keep a ``lineage`` that has a ``chain``: without it the thread's next run would act as
+        the person alone, not as the named agent working for them.
+
         Owner-scoped like every other method: a missing thread, or another
         owner's, is left alone. Saving the thread again with a ``parent`` links it
         again, so a caller unlinks a child once its run has ended.

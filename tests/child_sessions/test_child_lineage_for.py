@@ -4,6 +4,7 @@ from typing import Any
 
 import pytest
 
+from django_spec_agents.child_sessions.acting_chain import ActingChain
 from django_spec_agents.child_sessions.child_lineage import ChildLineage
 from django_spec_agents.child_sessions.child_lineage_for import child_lineage_for
 from django_spec_agents.child_sessions.child_report import ChildReport
@@ -45,3 +46,38 @@ def test_a_child_the_user_joined_reports_that_it_did() -> None:
 
     [report] = [c for c in rebuilt if isinstance(c, ChildReport)]
     assert report.user_joined is True
+
+
+_CHAIN = [["agent", "triage"], ["user", "7"]]
+
+
+def test_a_chain_with_no_principals_raises_and_never_runs_as_the_person() -> None:
+    record = ChildLineageRecord(_ROOT, 1, None, chain=_CHAIN)
+    conversation = Conversation("c1", parent=_PARENT, lineage=record)
+
+    with pytest.raises(ValueError, match="pass principals="):
+        child_lineage_for(conversation, agent_id="research", owner="7", queue=object())
+
+
+@pytest.mark.parametrize("parent", [_PARENT, None])
+def test_a_thread_with_a_chain_acts_as_it_with_or_without_a_parent(
+    parent: ThreadRef | None,
+) -> None:
+    queue, principals = object(), object()
+    record = ChildLineageRecord.from_json(
+        ChildLineageRecord(_ROOT, 1, None, chain=_CHAIN).to_json()
+    )
+
+    rebuilt = child_lineage_for(
+        Conversation("c1", parent=parent, lineage=record),
+        agent_id="research",
+        owner="7",
+        queue=queue,
+        principals=principals,
+    )
+
+    assert rebuilt[:2] == [
+        ActingChain((("agent", "triage"), ("user", "7")), principals),
+        ChildLineage(_ROOT, parent, 1, None),
+    ]
+    assert len(rebuilt) == (2 if parent is None else 3)

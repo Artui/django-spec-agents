@@ -12,21 +12,28 @@ class ChildLineageRecord:
 
     ``root`` and ``depth`` place it in its tree; ``tools`` and ``gated`` are its parent's
     tools and the ones the parent gated, as sorted lists so the record crosses a queue.
+    ``tools`` is ``None`` for work handed to a named agent, which its own mount bounds.
+    ``chain`` is whom the thread's runs act as, as ``(kind, identifier)`` pairs with the acting
+    agent first and the person it works for last; empty for a child that runs as its user alone.
     """
 
     root: ThreadRef
     depth: int
-    tools: list[str]
+    tools: list[str] | None
     gated: list[str] = field(default_factory=list)
+    chain: list[list[str]] = field(default_factory=list)
 
     def to_json(self) -> dict[str, Any]:
-        """The record as the JSON a store keeps."""
-        return {
+        """The record as the JSON a store keeps; ``chain`` is in it only when there is one."""
+        kept: dict[str, Any] = {
             "root": {"thread_id": self.root.thread_id, "scope": self.root.scope},
             "depth": self.depth,
-            "tools": list(self.tools),
+            "tools": None if self.tools is None else list(self.tools),
             "gated": list(self.gated),
         }
+        if self.chain:
+            kept["chain"] = [list(pair) for pair in self.chain]
+        return kept
 
     @classmethod
     def from_json(cls, data: dict[str, Any]) -> ChildLineageRecord:
@@ -35,8 +42,9 @@ class ChildLineageRecord:
         return cls(
             root=ThreadRef(root["thread_id"], root["scope"]),
             depth=data["depth"],
-            tools=list(data["tools"]),
+            tools=None if data["tools"] is None else list(data["tools"]),
             gated=list(data["gated"]),
+            chain=[list(pair) for pair in data.get("chain", ())],
         )
 
 

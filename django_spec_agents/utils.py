@@ -1,6 +1,6 @@
 from __future__ import annotations
 
-from collections.abc import Awaitable, Callable
+from collections.abc import Awaitable, Callable, Iterable, Sequence
 from inspect import isawaitable
 from typing import Any
 
@@ -17,6 +17,7 @@ from django.db.models import Model
 from django.http import HttpRequest, JsonResponse
 
 from django_spec_agents.types.agent_principal_kind import AGENT_PRINCIPAL_KIND
+from django_spec_agents.types.user_principal_kind import USER_PRINCIPAL_KIND
 
 # The ``get_user`` hook: sync or async, returning the acting user. Sync hooks may
 # use the ORM freely — the async callers below run them off the event loop.
@@ -115,6 +116,16 @@ def acting_agent(deps: Any) -> tuple[str, Any] | None:
         return None
     principal = deps.principal
     return chain[0][1], principal.chain[0] if len(chain) > 1 else principal
+
+
+def chain_pairs(chain: Iterable[Sequence[Any]]) -> tuple[tuple[str, str], ...]:
+    """A chain's ``(kind, identifier)`` pairs as text, so one read back from JSON compares equal."""
+    return tuple((str(kind), str(identifier)) for kind, identifier in chain)
+
+
+def chain_requester(chain: Sequence[tuple[str, str]]) -> str | None:
+    """The id of the person a chain works for, its last link; ``None`` when that is no person."""
+    return chain[-1][1] if chain and chain[-1][0] == USER_PRINCIPAL_KIND else None
 
 
 def call_on_write(on_write: OnWrite | None, row: Model) -> None:

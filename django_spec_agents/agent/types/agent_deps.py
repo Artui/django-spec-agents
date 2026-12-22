@@ -124,6 +124,13 @@ class AgentDeps:
     chain: either alone raises ``ValueError``. A principal with no links may stand
     without one."""
 
+    mentioned_agents: tuple[str, ...] = ()
+    """The handles of the named agents the person mentioned in this conversation.
+
+    The transport fills it, once it has resolved each mention as the run's user:
+    ``delegate_to`` is offered only when it is not empty, and hands work to no
+    other agent. Empty, the default, offers nothing."""
+
     def __post_init__(self) -> None:
         """Refuse half of an acting chain, which some readers would take for a person's run."""
         if self.chain and self.principal is None:

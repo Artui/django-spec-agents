@@ -12,6 +12,10 @@ from django_spec_agents.named_agents import (
     AgentIdentityResolver,
     NamedAgentPolicy,
 )
+from django_spec_agents.work_items import AbstractWorkItem, WorkQueue
+
+ASKED: list[tuple[tuple[Any, ...], str]] = []
+CLOSED: set[str] = set()
 
 
 class Bot(models.Model):
@@ -51,10 +55,26 @@ class TeamPolicy:
         return bool(request.user.email)
 
     def can_delegate(self, chain: Sequence[Any], agent: TeamAgent) -> bool:
-        return True
+        ASKED.append((tuple(chain), agent.handle))
+        return agent.handle not in CLOSED
 
     def can_write(self, request: HttpRequest, agent: TeamAgent) -> bool:
         return request.user == agent.sponsor
 
     def sponsor_valid(self, agent: TeamAgent) -> bool:
         return bool(agent.sponsor.email)
+
+
+QUEUES: dict[str, WorkQueue] = {}
+
+
+class TeamWork(AbstractWorkItem):
+    """Work for a `TeamAgent`, on the queue a test puts in `QUEUES`."""
+
+    @classmethod
+    def named_agent_model(cls) -> type[AbstractNamedAgent]:
+        return TeamAgent
+
+    @classmethod
+    def work_queue(cls) -> WorkQueue | None:
+        return QUEUES.get("team") or WorkQueue(queue=None, spec_name="unset")
