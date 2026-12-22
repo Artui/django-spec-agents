@@ -10,7 +10,8 @@ from django_spec_agents.connectors.types.credential import Credential
 class CredentialStore(Protocol):
     """Where a credential for a connector lives; the consumer's, never a default.
 
-    `user` is `None` for a connector's shared credential (`credential_user` decides).
+    `user` is `None` for a connector's shared credential, and a named agent's principal for one
+    the agent holds (`credential_user` decides).
     """
 
     async def get(self, connector: models.Model, user: Any) -> Credential | None:

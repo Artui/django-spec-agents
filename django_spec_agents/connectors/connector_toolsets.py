@@ -12,14 +12,19 @@ from pydantic_ai.toolsets import AbstractToolset
 from django_spec_agents.connectors.abstract_connector import AbstractConnector
 from django_spec_agents.connectors.connector_auth import connector_auth
 from django_spec_agents.connectors.connector_credential import connector_credential
+from django_spec_agents.connectors.connector_not_connected_error import ConnectorNotConnectedError
 from django_spec_agents.connectors.connector_prefix import connector_prefix
 from django_spec_agents.connectors.connector_server_toolset import connector_server_toolset
 from django_spec_agents.connectors.connector_toolset import ConnectorToolset
 from django_spec_agents.connectors.types.connector_policy import ConnectorPolicy
+from django_spec_agents.connectors.types.credential_holder import CredentialHolder
 from django_spec_agents.connectors.types.credential_store import CredentialStore
 from django_spec_agents.connectors.utils import ClientOwningToolset, server_toolset_and_client
+from django_spec_agents.utils import acting_agent
 
 _NOT_CONNECTED = "the user has not connected it; they connect it with Connect"
+_NOT_CONNECTED_AGENT = "the agent acting here holds no credential for it"
+_NO_REQUESTER = "it connects as the person who asks, and no one asked for this run"
 _NOT_CONNECTED_SHARED = "no one has connected this shared connector; an editor connects it"
 
 
@@ -37,7 +42,9 @@ def connector_toolsets(
     does, whose id is `connector-<pk>`, never derived from the URL. Each run resolves its
     credential once with `connector_credential`: what `store` holds for the run's
     `ctx.deps.user`, or for `None` on a `shared_credential` connector, a token pair refreshed
-    and saved back first, so every run opens its own session. With none, a per-member
+    and saved back first, so every run opens its own session. A run as a named agent asks for
+    whom the connector's `credential_holder()` names, and leaves out one that connects as the
+    requester when no one asked. With none, a per-member
     connector makes no connection and leaves the run as `"not_connected"`; a shared one
     connects with none, as a public server needs. Each run connects on a client of its own,
     whose transport refuses an address the model's `url_policy` refuses at connect time,
@@ -95,15 +102,23 @@ class _RunToolset(ClientOwningToolset):
     async def for_run(self, ctx: RunContext[Any]) -> ConnectorToolset:
         """The run's copy: its credential resolved once, then a client of its own that it closes."""
         try:
-            credential = await connector_credential(self.connector, self.store, ctx.deps.user)
+            _, agent = acting_agent(ctx.deps) or (None, None)
+            credential = await connector_credential(
+                self.connector, self.store, ctx.deps.user, agent=agent
+            )
+        except ConnectorNotConnectedError:
+            unasked = replace(self)
+            unasked._unconnected(_NO_REQUESTER)
+            return unasked
         except Exception:
             unreachable = replace(self)
             unreachable._left(during="resolving its credential")
             return unreachable
-        shared = self.connector.shared_credential
-        if credential is None and not shared:
+        holder = self.connector.credential_holder()
+        if credential is None and holder is not CredentialHolder.SHARED:
             unconnected = replace(self)
-            unconnected._unconnected(_NOT_CONNECTED)
+            by_agent = agent is not None and holder is CredentialHolder.AGENT
+            unconnected._unconnected(_NOT_CONNECTED_AGENT if by_agent else _NOT_CONNECTED)
             return unconnected
         server, client = server_toolset_and_client(self.connector, credential)
         run = replace(self, wrapped=server, client=client)

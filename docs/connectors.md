@@ -242,6 +242,30 @@ test). Who may set the flag is your policy's `can_write`, which sees the unsaved
 connector with the flag already set. Approval is unchanged: every call still asks the
 member running it. The field is new in 0.33.0, so a concrete model needs a migration.
 
+### Whose credential
+
+`credential_holder()` on your model answers with a `CredentialHolder`. As shipped it follows
+the flag, `SHARED` when `shared_credential` is set and `REQUESTER` otherwise. Override it when
+[named agents](named-agents.md) use the connector; whether you read a field of your own or a
+setting there is up to you:
+
+| `CredentialHolder` | In a named agent's run | In any other run |
+| --- | --- | --- |
+| `REQUESTER` | the person's it works for; refused when there is none | the user's |
+| `AGENT` | the agent's own, kept in the store under its principal | the user's |
+| `SHARED` | the connector's, kept under `user=None` | the same |
+
+```python
+def credential_holder(self):
+    return CredentialHolder.AGENT if self.held_by_agent else super().credential_holder()
+```
+
+`credential_user(connector, user, agent=principal)` applies it, and raises
+`ConnectorNotConnectedError` for the refused case. With `AGENT`, your `CredentialStore` is
+asked for the principal your identity resolver returned, so key its rows on something both
+that and your users have. A [view](#views) is always the viewer's own: it never uses a
+credential an agent holds.
+
 ## Removing a connector
 
 `delete_connector(connector, store)` is how a connector leaves: it calls
@@ -275,7 +299,8 @@ Each toolset:
 - has the id `connector-<pk>`, never one derived from the URL, so renaming a host does
   not change it and two connectors on one host do not collide;
 - resolves its credential once at the start of each run with `connector_credential`,
-  which asks `store.get` under `credential_user(connector, ctx.deps.user)` and refreshes
+  which asks `store.get` under `credential_user(connector, ctx.deps.user)`, or the named agent's principal when it
+  holds the credential, and refreshes
   a token pair first, so every run opens its own MCP session with its own user's
   credential;
 - with no credential, connects only when it is `shared_credential`, with none, which is
@@ -298,6 +323,8 @@ toolset says which in `left`, final once its tools are listed:
 | `left` | When | The model is told |
 | --- | --- | --- |
 | `"not_connected"` | a per-member connector whose member holds no credential (no request is sent) | the user has not connected it; they connect it with Connect |
+| `"not_connected"` | one the acting named agent holds, with no credential kept for it (no request is sent) | the agent acting here holds no credential for it |
+| `"not_connected"` | one that connects as the requester, in a named agent's run no one asked for (the store is not asked) | it connects as the person who asks, and no one asked for this run |
 | `"not_connected"` | a `shared_credential` connector with no key whose connect or listing fails | no one has connected this shared connector; an editor connects it |
 | `"unreachable"` | any other failure, a token refresh that raised included | its server could not be reached, or it is not signed in; the user, or an editor of a shared connector, connects it |
 | `None` | it connected and listed its tools | |

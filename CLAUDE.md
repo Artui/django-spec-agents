@@ -49,6 +49,7 @@ The host was published as `django-pydantic-agent` and `spec_tools` as
 | `persistence/` | the store protocols, the session, model, scoped and null stores, and the memory namespaces |
 | `integrations/` | the `[mcp]` bridge (`mcp.py`, with the wording it teaches the model), `build_spec_capability` and `resolve_spec_mapping` |
 | `child_sessions/` | `ChildSessionsToolset`, `ChildLineage`, `ChildReport`, `child_lineage_for`, `report_frame` and the limits and spend types (`[harness]`), and `ModelInboundQueue` with, in `types/`, the `InboundQueue` protocol, `InboundMessage` and `InboundKind`: a thread's durable queue of reports, questions and steering |
+| `named_agents/` | persistent agents that act as themselves: `AbstractNamedAgent`, `NamedAgentPolicy`, `AgentIdentityResolver`, and, by leaf path and `[specs]` only, `resolve_named_agent`, `act_as_named_agent` and `named_agent_principals` |
 | `headless/` | the `run_headless` spec and its types: a run with no browser, started by a queue (`[specs]` only, see the boundary) |
 | `skills/` | stored user skills: `AbstractSkill`, `SkillPolicy`, the writes, `StoredSkills` and `build_skill_tools` |
 | `routines/` | stored scheduled runs: `AbstractRoutine`, the schedule, the policy-checked writes and the `due_routines` sweep |
@@ -56,6 +57,7 @@ The host was published as `django-pydantic-agent` and `spec_tools` as
 | `widgets/` | what a saved widget's refresh needs without a database, imported by leaf path (`widgets/__init__.py` stays empty): `replay_tool_call`, one saved call for a viewer with no run, `apply_path_outcomes`, `recipe/`, the stored recipe and its evaluator, and `actions/`, the tool each button calls (`actions/__init__.py` stays empty: `AbstractWidget` imports from it, and `run_widget_action` imports `AbstractWidget`). Only `recipe_child.py` imports `jsonata`: it is run by path in a limited child process, imports nothing from this package, and nothing is evaluated in the web process |
 | `management/commands/` | `run_due_routines`, the sweep as a command the project schedules |
 | `contrib/store/` | the opt-in store app: models, its migrations, reference stores, management commands |
+| `contrib/agent_users/` | the opt-in app giving a named agent a plain user: `AgentUser` and `AgentUserResolver` |
 | `types/` | the package-wide enums and constants, one per file |
 | `spec_tools/` | the tool half, with its own `types/` |
 | `testing.py`, `utils.py`, `version.py` | the test doubles, the request and authorization helpers, the version |
@@ -85,13 +87,18 @@ from `django_spec_agents.spec_tools`, and `AgentDeps` from the root.
   `integrations/mcp.py`. The package root, `headless/__init__.py` and
   `routines/__init__.py` never import them; `headless/types/` and `routines/types/` are
   host-safe.
+- **`named_agents/resolve_named_agent.py`, `act_as_named_agent.py` and
+  `named_agent_principals.py` import the kernel at module top** under the same rule:
+  `named_agents/__init__.py` never imports them. `persistence` and `connectors` read the
+  acting agent through `utils.acting_agent`, never from `named_agents`, whose package defines
+  a model and so needs a ready app registry.
 - **`spec_tools` imports nothing from the host but what `SPEC_TOOLS_MAY_IMPORT` in
   `tests/test_boundary.py` lists**: `AgentDeps`, the file rendering it shares with
   `read_attachment` (`AttachmentInlineConfig` and `agent/utils.py`, which import
   pydantic-ai alone), the failure policy's vouch and `AGENT_TRANSPORT` from `types/`,
   **and never `contrib.store`.**
-  It reads the acting user structurally, as `ctx.deps.user`, so a project's own
-  deps type works as long as it has a `user`.
+  It reads the acting user structurally, as `ctx.deps.principal` when there is one and
+  `ctx.deps.user` otherwise, so a project's own deps type works as long as it has a `user`.
 - **`spec_tools` imports nothing from Django REST Framework or drf-services**,
   eagerly or in a function body. It reads every spec through the kernel.
 

@@ -37,6 +37,10 @@ from django_spec_agents.persistence.django_session_conversation_store import (
 )
 from django_spec_agents.persistence.identifier_too_long_error import IdentifierTooLongError
 from django_spec_agents.persistence.memory_namespace import memory_namespace
+from django_spec_agents.persistence.memory_namespace_for_agent import (
+    memory_namespace_for_agent,
+)
+from django_spec_agents.persistence.memory_namespace_for_run import memory_namespace_for_run
 from django_spec_agents.persistence.memory_namespace_for_user import (
     memory_namespace_for_user,
 )
@@ -201,6 +205,8 @@ __all__ = [
     "build_tool_catalog",
     "child_lineage_for",
     "memory_namespace",
+    "memory_namespace_for_agent",
+    "memory_namespace_for_run",
     "memory_namespace_for_user",
     "preflight_identifiers",
     "report_frame",

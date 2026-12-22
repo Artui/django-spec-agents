@@ -15,7 +15,8 @@ def build_spec_capability(
     attachment_inline: AttachmentInlineConfig | None = None,
     docstring_descriptions: bool = False,
 ) -> Any:
-    """A ``SpecCapability`` over ``specs``, acting as the run's ``deps.user``.
+    """A ``SpecCapability`` over ``specs``, acting as the run's ``deps.user``, or its
+    ``deps.principal`` where that is set.
 
     Each spec is called in process through the kernel's ``dispatch``, which
     enforces its ``permissions``. Nothing here closes over

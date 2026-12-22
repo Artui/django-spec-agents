@@ -93,6 +93,7 @@ nav:
       - Routines: routines.md
       - Connectors: connectors.md
       - Child sessions: child-sessions.md
+      - Named agents: named-agents.md
       - Saved widgets: widgets.md
       - Integrations: integrations.md
       - Reference:
@@ -107,6 +108,7 @@ nav:
           - Routines: reference/routines.md
           - Connectors: reference/connectors.md
           - Child sessions: reference/child-sessions.md
+          - Named agents: reference/named-agents.md
           - Widgets: reference/widgets.md
   - Spec tools:
       - spec-tools/index.md

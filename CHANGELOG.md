@@ -7,6 +7,29 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- **Named agents: a persistent agent that acts as itself.** `AbstractNamedAgent`, in the new
+  `django_spec_agents.named_agents`, has a handle, the configuration it runs, an identity and a
+  sponsor who answers for it. The host brings a `NamedAgentPolicy` and an
+  `AgentIdentityResolver`, so no user model is assumed, and system checks E005 to E007 refuse a
+  model without them or without a `sponsor`. `act_as_named_agent(deps, model, handle)` makes a
+  run's deps the agent's: a spec then runs only where both the agent and the person it works for
+  may run it. A disabled agent, or one whose sponsor or identity is gone, does not act.
+  `named_agent_principals` resolves a queued chain back in a worker. See [named
+  agents](https://artui.github.io/django-spec-agents/named-agents/).
+- **`AgentDeps.principal` and `AgentDeps.chain`**, empty in an ordinary run, which behaves as
+  before. When `principal` is set `SpecToolset` runs specs as it, and `request.user` reads as it
+  too, so a check that reads the request does not judge the person in the agent's place.
+- **`django_spec_agents.contrib.agent_users`**, an opt-in app whose `AgentUser` profile gives an
+  agent a plain user to act as.
+- **A connector says whose credential it connects with.** `AbstractConnector.credential_holder()`
+  returns a `CredentialHolder`: the requester, the acting agent, or one shared by everyone. It
+  follows `shared_credential` unless overridden, so no migration is needed. `credential_user` and
+  `connector_credential` take `agent=`.
+- **`memory_namespace_for_agent` and `memory_namespace_for_run`** give a named agent a memory of
+  its own.
+
 ### Changed
 
 - **The kernel floor is django-service-specs 0.49.0**, in `[specs]` and `[mcp]`. `SpecToolset`

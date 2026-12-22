@@ -36,6 +36,10 @@ imports from `django_spec_agents.connectors`.
 
 ::: django_spec_agents.connectors.connector_credential
 
+## `CredentialHolder`
+
+::: django_spec_agents.connectors.CredentialHolder
+
 ## `credential_user`
 
 ::: django_spec_agents.connectors.credential_user

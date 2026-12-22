@@ -1,0 +1,159 @@
+# Named agents
+
+An ordinary run acts as the person in front of it: its tools run with that person's
+permissions, and its memory is theirs. A **named agent** is a persistent participant with an
+identity of its own. It has a handle, a configuration it runs, a principal it acts as, a
+memory, and a **sponsor**, the person who answers for it.
+
+It never gains anything from the person it works for, nor they from it: a spec runs only
+where **both** may run it. The package ships no user interface and assumes no user model.
+
+## Declare one
+
+Subclass `AbstractNamedAgent`, add the `sponsor` foreign key, and return the policy and the
+identities:
+
+```python
+from django.conf import settings
+from django.db import models
+
+from django_spec_agents.named_agents import AbstractNamedAgent
+
+
+class NamedAgent(AbstractNamedAgent):
+    sponsor = models.ForeignKey(settings.AUTH_USER_MODEL, null=True, on_delete=models.SET_NULL)
+
+    @classmethod
+    def agent_policy(cls):
+        return TeamAgents()
+
+    @classmethod
+    def identity_resolver(cls):
+        return BotAccounts()
+```
+
+| Field | What it holds |
+| --- | --- |
+| `handle` | the unique name it is addressed by: lowercase letters, digits, `-` and `_`, at most 64 characters, starting with a letter or a digit. `save()` refuses any other |
+| `agent_id` | the configuration it runs, one of yours; many named agents may share it |
+| `identity_key` | what your identity resolver looks its principal up by |
+| `enabled`, `paused_reason` | whether it may act, and why not |
+
+The handle keys the agent's memory, so changing one starts that memory afresh.
+
+With `django_spec_agents` in `INSTALLED_APPS`, `manage.py check` refuses a concrete model
+that brings no policy (`django_spec_agents.E005`), no identity resolver (`E006`) or no
+`sponsor` (`E007`).
+
+### The policy
+
+`NamedAgentPolicy` has five methods and no defaults, because each is a decision about your
+own access rules:
+
+| Method | Answers |
+| --- | --- |
+| `visible(request)` | which agents the caller sees |
+| `can_mention(request, agent)` | whether they may have it work for them |
+| `can_delegate(chain, agent)` | whether those acting, the actor first, may hand it work |
+| `can_write(request, agent)` | whether they may create, edit, disable or delete it |
+| `sponsor_valid(agent)` | whether its sponsor may still answer for it |
+
+The package asks `sponsor_valid` itself, each time an agent is resolved. The other four are
+yours to ask in the views you build, before you call anything below.
+
+### Whom it acts as
+
+`identity_resolver()` returns an `AgentIdentityResolver`, whose one method,
+`principal_for(agent)`, turns `identity_key` into the object your permission checks are
+asked about: a service account, an API client, a user row. Nothing requires a user:
+
+```python
+class BotAccounts:
+    def principal_for(self, agent):
+        return BotAccount.objects.get(key=agent.identity_key)
+```
+
+When plain users are what your checks read, the opt-in
+`django_spec_agents.contrib.agent_users` app has a profile for them. Add it to
+`INSTALLED_APPS`, migrate, create a user and an `AgentUser(user=..., identity_key=...)` for
+each agent, and return `AgentUserResolver()`. The app gives the user no permission and no
+password: what the agent may do is what you grant that user.
+
+## Run as one
+
+`act_as_named_agent` turns the run's deps into the agent's. It needs the `[specs]` extra and
+is imported from its module:
+
+```python
+from asgiref.sync import sync_to_async
+
+from django_spec_agents import AgentDeps
+from django_spec_agents.named_agents.act_as_named_agent import act_as_named_agent
+
+if not NamedAgent.agent_policy().can_mention(request, agent):
+    raise PermissionDenied
+deps = await sync_to_async(act_as_named_agent)(AgentDeps(user=ana), NamedAgent, "triage")
+```
+
+The copy has the same `user`, the person it works for, and two fields an ordinary run leaves
+empty:
+
+- `principal`, the kernel's `ActingFor`: the agent first, the person last;
+- `chain`, the same links as `("agent", "triage")` and `("user", "7")`, which is what a queue
+  can carry.
+
+Deps that already act through a chain keep every link, and the new agent goes in front, so
+work handed from one agent to another can only narrow what may be done.
+
+`SpecToolset` runs every spec as `principal`. The kernel then asks each permission check
+about one link at a time, and all must pass. Services, selectors and conditions receive the
+whole `ActingFor` as `user`. **`request.user` is the `ActingFor` too** in such a call, so a
+check that reads `request.user.is_staff` finds no such attribute and refuses, rather than
+judge the person alone and let the agent through. Read the check's `principal` instead. A
+tool you registered yourself with `@tool` reads `ctx.deps.user`, which stays the person: check
+`ctx.deps.principal` there when the agent's own rights matter.
+
+An agent that works for no one, a missing or anonymous `user`, is refused: it does not act on
+its own grants for someone unknown.
+
+### When it may not act
+
+`act_as_named_agent` raises the kernel's `PrincipalUnavailable`, and no run starts, when:
+
+- no agent has the handle, or it is disabled;
+- it has no sponsor, the sponsor is deactivated, or `sponsor_valid` answers `False`;
+- its identity names no one, or someone deactivated.
+
+The refusal is terminal. Nothing falls back to the sponsor's rights or the person's. A
+person or an agent deactivated during a run, as far as the loaded objects say, has their next
+spec call refused.
+
+### In a worker
+
+A principal is not serialized. Queue `deps.chain` and resolve it where the work runs, so that
+an agent disabled or a sponsor who left in between stops it:
+
+```python
+from django_service_specs import resolve_acting_for
+
+from django_spec_agents.named_agents.named_agent_principals import named_agent_principals
+
+principal = resolve_acting_for(chain, principal_resolvers=named_agent_principals(NamedAgent))
+```
+
+## Its memory
+
+`memory_namespace_for_run(deps)` is the owner to give a memory capability: the agent's own
+(`agent-<handle>`) in a named agent's run, and `memory_namespace_for_user(deps.user)` in any
+other. What an agent learns working for one person is therefore read when it works for the
+next, so tell people that before they address one.
+
+```python
+Memory(DefaultMemoryStore(), namespace=lambda ctx: memory_namespace_for_run(ctx.deps))
+```
+
+## Its connectors
+
+Each connector says whose credential it connects with through
+[`credential_holder()`](connectors.md#whose-credential): the person who asks, the agent, or
+one for everyone.
