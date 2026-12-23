@@ -15,20 +15,26 @@ from pydantic_ai.messages import ModelRequest
 from pydantic_ai.models import ModelRequestContext
 from pydantic_ai.tools import ToolDefinition
 
+from django_spec_agents.child_sessions.acting_chain import ActingChain
 from django_spec_agents.headless.types.headless_runner import HeadlessRunner
 from django_spec_agents.headless.types.run_stop import RunStop
+from django_spec_agents.persistence.types.child_lineage_record import ChildLineageRecord
+from django_spec_agents.persistence.types.thread_ref import ThreadRef
 from django_spec_agents.policy.approvals.granted_approvals import GrantedApprovals
+from django_spec_agents.policy.charter.charter_guard import CharterGuard
 from django_spec_agents.routines.abstract_routine import AbstractRoutine
+from django_spec_agents.routines.authorize_firing import authorize_firing
 from django_spec_agents.routines.preapproved_exempt import preapproved_exempt
+from django_spec_agents.routines.routine_firing_refused_error import RoutineFiringRefusedError
 from django_spec_agents.routines.types.routine_authoring_tools import ROUTINE_AUTHORING_TOOLS
 from django_spec_agents.routines.types.routine_firing import RoutineFiring
 from django_spec_agents.routines.types.routine_grant_key import ROUTINE_GRANT_KEY
 
 
 class _CanRun(PermissionCheck):
-    """The routine exists, the caller is its principal, and its policy's `can_run` agrees.
-    Tests per conjunct: `..._does_not_exist`, `..._not_the_routines_principal`,
-    `..._its_policy_may_not_run`, `..._asked_without_arguments_refuses`."""
+    """The routine exists, `authorize_firing` admits it, and the caller owns its threads.
+    Tests: `..._does_not_exist`, `..._not_the_routines_requester`, `..._its_policy_may_not_run`,
+    `..._asked_without_arguments_refuses`."""
 
     message = "This routine may not fire as this user."
 
@@ -41,11 +47,15 @@ class _CanRun(PermissionCheck):
         if arguments is None:
             return False
         routine = self.model._default_manager.filter(pk=arguments["routine_id"]).first()
-        if routine is None or routine.principal_id != getattr(principal, "pk", None):
+        if routine is None:
             return False
         policy = self.model.routine_policy()
         assert policy is not None
-        return policy.can_run(principal, routine)
+        try:
+            owner = authorize_firing(policy, routine)
+        except RoutineFiringRefusedError:
+            return False
+        return owner.pk == getattr(principal, "pk", None)
 
 
 class _FiringRecord(AbstractCapability[Any]):
@@ -75,15 +85,24 @@ def run_agent_spec(
 
     Register it in the queue's registry under the
     [`RoutineSweep`][django_spec_agents.routines.RoutineSweep]'s `spec_name`. It takes the
-    sweep's `{"routine_id", "thread_id"}` and runs the routine's prompt on its agent, as its
-    principal, into that thread, within `timeout` seconds. It presents the
+    sweep's `{"routine_id", "thread_id"}` and runs the routine's prompt on its agent, for its
+    requester, into that thread, within `timeout` seconds. It presents the
     [`RunStop`][django_spec_agents.RunStop]: `completed`, `waiting` when a gated call parked
     the thread, `timed_out` or `error`, so a parked firing ends `SUCCEEDED` with `waiting`
     and the thread's approval card takes it from there.
 
-    Its permission check refuses a routine that does not exist, a caller who is not the
-    routine's principal, and a routine the model's policy `can_run` refuses, at enqueue and
-    again on the worker, so a routine disabled in between lapses its firing.
+    Its permission check refuses a routine that does not exist, one
+    [`authorize_firing`][django_spec_agents.routines.authorize_firing] refuses, and a caller who
+    is not its `thread_owner()`, at enqueue and again on the worker, so a routine or an agent
+    disabled in between lapses its firing.
+
+    A routine with an `actor` runs as its chain: the named agent and the requester, or the agent
+    alone within its charter. The runner gets the chain in `lineage`, saves it on the thread and
+    gives it to
+    [`act_as_stored_chain`][django_spec_agents.child_sessions.act_as_stored_chain.act_as_stored_chain]
+    before this run and every later one. A runner that does not is refused by the
+    [`ActingChain`][django_spec_agents.child_sessions.acting_chain.ActingChain] passed to it,
+    rather than run as the requester or the sponsor alone.
 
     The run gets [`GrantedApprovals`][django_spec_agents.GrantedApprovals] over
     [`preapproved_exempt`][django_spec_agents.routines.preapproved_exempt], marked
@@ -109,18 +128,32 @@ def run_agent_spec(
                 for tool in routine.get_preapproved_tools()
             ],
         }
+        chain = routine.get_chain()
+        if not chain:
+            raise RoutineFiringRefusedError("It names neither an actor nor a requester.")
+        capabilities: list[AbstractCapability[Any]] = [
+            GrantedApprovals(preapproved_exempt(routine), answered_by),
+            _FiringRecord(grant),
+        ]
+        chained: dict[str, Any] = {}
+        if routine.actor:
+            capabilities += [
+                ActingChain(chain, id="routine_chain"),
+                CharterGuard(id="routine_charter"),
+            ]
+            root = ThreadRef(data.thread_id, routine.agent_id)
+            pairs = [list(pair) for pair in chain]
+            chained["lineage"] = ChildLineageRecord(root, 0, None, chain=pairs)
         return await runner.run_to_first_stop(
             routine.agent_id,
             routine.prompt,
             user,
             timeout=timeout,
             thread_id=data.thread_id,
-            capabilities=[
-                GrantedApprovals(preapproved_exempt(routine), answered_by),
-                _FiringRecord(grant),
-            ],
+            capabilities=capabilities,
             parent_run_id=None,
             routine_id=str(routine.pk),
+            **chained,
         )
 
     return ServiceSpec(

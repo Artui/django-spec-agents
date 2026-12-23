@@ -130,7 +130,8 @@ specs with [`SpecToolset`](integrations.md#specs-specs-as-tools).
 
 A child session it starts is another named agent's, with that agent in front of the chain: see
 [Child sessions](child-sessions.md#in-a-named-agents-run). The routine authoring tools act as the
-person alone, so do not offer them to a named agent yet.
+person alone, so do not offer them to a named agent yet. A [routine](routines.md#a-routine-as-a-named-agent)
+may still run as one: you set its `actor`.
 
 A missing or anonymous `user` is refused: `act_as_named_agent` never lets an agent act on its own
 grants for someone unknown. Work that no person asked for is a [standing duty](#its-charter),
@@ -185,6 +186,9 @@ agent.save()
 
 enqueue_work(WorkItem, "triage", "Flag the invoices that are overdue.", [])
 ```
+
+To run one on a schedule, use a [routine](routines.md#a-routine-as-a-named-agent) with an `actor`
+and no `requester`. This section holds for both.
 
 A duty needs the `[harness]` extra, and so does an amount: without it the run is refused with
 `ImproperlyConfigured`.
@@ -244,7 +248,8 @@ when:
   A-B cycles, or a text repeated three times. Set `AgentConfig.loop_detection` on the mount to
   change a threshold, or turn one off with `None`, such as for a tool the duty polls;
 - `charter_max_failures` duties in a row failed. One whose worker died counts once
-  [you settle it](work-items.md#when-a-worker-dies). A duty that ends well starts the count over;
+  [you settle it](work-items.md#when-a-worker-dies); a routine's is not counted, and pauses the
+  routine. A duty that ends well starts the count over;
   one that is cancelled or waits for an answer changes nothing.
 
 A run stopped from outside, as by `asyncio.wait_for`, looks cancelled. Give your runner's timeout

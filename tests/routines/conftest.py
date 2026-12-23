@@ -14,6 +14,7 @@ from django_spec_agents.policy.guard.types.tool_guard_config import ToolGuardCon
 from django_spec_agents.registry.tool_registry import ToolRegistry
 from django_spec_agents.routines import RoutineDraft, WeeklySchedule
 from django_spec_agents.types.destructive_metadata_key import DESTRUCTIVE_METADATA_KEY
+from tests.named_agents.conftest import ana, bot, sponsor, triage  # noqa: F401
 from tests.routines.testapp.models import OwnRoutinesPolicy
 
 

@@ -153,8 +153,8 @@ async def _rows() -> list[TeamRoutine]:
     return await sync_to_async(lambda: list(TeamRoutine.objects.order_by("pk")))()
 
 
-async def _routine(principal: Any, **changes: Any) -> TeamRoutine:
-    return await sync_to_async(routine)(principal, None, **changes)
+async def _routine(requester: Any, **changes: Any) -> TeamRoutine:
+    return await sync_to_async(routine)(requester, None, **changes)
 
 
 async def test_create_waits_for_the_user_though_the_guard_exempts_it(
@@ -168,7 +168,7 @@ async def test_create_waits_for_the_user_though_the_guard_exempts_it(
     await _approve(member, waiting)
 
     [row] = await _rows()
-    assert (row.name, row.agent_id, row.principal_id, row.timezone) == (
+    assert (row.name, row.agent_id, row.requester_id, row.timezone) == (
         "Digest",
         "assistant",
         member.pk,
@@ -255,7 +255,7 @@ async def test_the_listing_gives_the_next_firing_as_an_iso_instant(
     assert part.content[0]["next_fire_at"] == "2026-11-20T08:00:00+00:00"
 
 
-async def test_the_card_names_the_principal_prompt_schedule_and_each_destructive_grant(
+async def test_the_card_names_the_requester_prompt_schedule_and_each_destructive_grant(
     member: AbstractBaseUser,
 ) -> None:
     args = _create_args(preapproved_tools=["send_email", "search"])
@@ -317,7 +317,7 @@ async def test_a_created_routine_always_runs_as_the_caller(
     await _approve(member, waiting)
 
     [row] = await _rows()
-    assert (row.principal_id, row.created_by_id) == (member.pk, member.pk)
+    assert (row.requester_id, row.created_by_id) == (member.pk, member.pk)
 
 
 async def test_an_update_reaches_only_a_routine_on_this_agent(member: AbstractBaseUser) -> None:
