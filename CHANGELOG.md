@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.62.0] — 2026-12-23
+
 ### Fixed
 
 - **The note beside a spec tool's attached file names a tool the model can call.** With the
@@ -17,8 +19,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   says to "repeat the call that returned it, with the same arguments", and a service's that "making
   the call that returned it again repeats what it does". A tool the model calls with no prefix keeps
   its note. Stored notes are still recognised, and one written under a prefix is replaced by text
-  with the prefixed name. The note counts against `max_result_bytes`, so with a longer name a file close under that
-  ceiling can now be described instead of attached. See
+  with the prefixed name. The note counts against `max_result_bytes`, so with a longer name a file
+  close under that ceiling can now be described instead of attached. See
   [files from a spec tool](https://artui.github.io/django-spec-agents/spec-tools/quickstart/#a-file-result).
 
 ## [0.61.0] — 2026-12-23
@@ -3043,7 +3045,8 @@ starts at [Moving from the old packages](https://artui.github.io/django-spec-age
   and `UrlKwarg` from `rest_framework_services`; the `spec_tools.types` modules for
   them are gone.
 
-[Unreleased]: https://github.com/Artui/django-spec-agents/compare/v0.61.0...HEAD
+[Unreleased]: https://github.com/Artui/django-spec-agents/compare/v0.62.0...HEAD
+[0.62.0]: https://github.com/Artui/django-spec-agents/compare/v0.61.0...v0.62.0
 [0.61.0]: https://github.com/Artui/django-spec-agents/compare/v0.60.0...v0.61.0
 [0.60.0]: https://github.com/Artui/django-spec-agents/compare/v0.59.0...v0.60.0
 [0.59.0]: https://github.com/Artui/django-spec-agents/compare/v0.58.0...v0.59.0
