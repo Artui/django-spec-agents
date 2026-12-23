@@ -172,7 +172,7 @@ def test_a_frozen_path_is_refused_by_name_and_the_widget_stays_personal(
     with pytest.raises(InvalidWidgetError, match='freeze "/note"') as raised:
         _change(TeamPolicy(), member, widget, SHARED)
 
-    assert raised.value.field == "scope"
+    assert (raised.value.field, raised.value.code) == ("scope", "frozen_path")
     assert TeamWidget.objects.get().scope == PERSONAL
 
 
@@ -205,7 +205,7 @@ def test_a_button_whose_fixed_value_the_schema_does_not_list_is_refused_by_name(
     with pytest.raises(InvalidWidgetError, match='"mark_paid".*does not list') as raised:
         _change(TeamPolicy(), member, widget, SHARED, [toolset])
 
-    assert raised.value.field == "scope"
+    assert (raised.value.field, raised.value.code) == ("scope", "unavailable_button")
     assert "from the chat" in str(raised.value)
     assert TeamWidget.objects.get().scope == PERSONAL
 
@@ -216,8 +216,9 @@ def test_a_button_whose_tool_the_sharer_cannot_reach_is_refused_by_name(
     widget = _saved(TeamPolicy(), member, _invoices())
 
     for toolsets in ([], [Ledger().toolset.filtered(lambda ctx, tool: False)]):
-        with pytest.raises(InvalidWidgetError, match='"mark_paid".*cannot be reached'):
+        with pytest.raises(InvalidWidgetError, match='"mark_paid".*cannot be reached') as raised:
             _change(TeamPolicy(), member, widget, SHARED, toolsets)
+        assert raised.value.code == "unavailable_button"
 
     assert TeamWidget.objects.get().scope == PERSONAL
 
@@ -301,7 +302,7 @@ def test_a_policy_that_would_keep_no_viewer_refuses_taking_it_back(
     with pytest.raises(InvalidWidgetError, match="delete it instead") as raised:
         _change(_KeepsNobody(), member, widget, PERSONAL)
 
-    assert raised.value.field == "scope"
+    assert (raised.value.field, raised.value.code) == ("scope", "no_viewer")
     assert TeamWidget.objects.get().scope == SHARED
 
 
@@ -333,7 +334,7 @@ def test_an_unknown_scope_is_refused(member: AbstractBaseUser) -> None:
     with pytest.raises(InvalidWidgetError, match="personal or shared") as raised:
         _change(TeamPolicy(), member, widget, "public")
 
-    assert raised.value.field == "scope"
+    assert (raised.value.field, raised.value.code) == ("scope", None)
 
 
 def test_a_widget_whose_row_is_gone_is_not_found(member: AbstractBaseUser) -> None:

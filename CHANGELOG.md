@@ -7,6 +7,19 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- **`InvalidWidgetError.code` says which rule refused a widget's scope**: `frozen_path`,
+  `unavailable_button` or `no_viewer`, and `None` for every other refusal. The message can name a
+  key of the data and the code cannot, so a client can word the refusal itself. The messages are
+  unchanged. See
+  [why a scope was refused](https://artui.github.io/django-spec-agents/widgets/#why-a-scope-was-refused).
+
+### Fixed
+
+- **An `InvalidWidgetError` can be pickled and copied.** Rebuilding one raised a `TypeError` about
+  its missing `field`.
+
 ## [0.60.0] — 2026-12-23
 
 ### Added

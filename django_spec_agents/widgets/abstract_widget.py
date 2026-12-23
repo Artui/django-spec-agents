@@ -126,7 +126,9 @@ class AbstractWidget(models.Model):
             )
         if self.scope == WidgetScope.SHARED and recipe.frozen:
             raise InvalidWidgetError(
-                f"A shared live widget cannot freeze {_named(recipe.frozen)}.", field="scope"
+                f"A shared live widget cannot freeze {_named(recipe.frozen)}.",
+                field="scope",
+                code="frozen_path",
             )
         _check_actions(self.actions, self.operations)
 

@@ -147,7 +147,7 @@ routed as your router routes any other.
 - **`visible` must show a personal widget only to its owner.** Pin only a widget that
   `visible` returns.
 - **An `InvalidWidgetError` message may name a key of the data.** Show it only to the person
-  saving.
+  saving. Its [`code`](#why-a-scope-was-refused) names no data, so a client can word that instead.
 - **Text inside a component is not data.** The check covers the surface's data, not a label
   the model wrote straight into a component. Such a text reaches every viewer of a shared
   widget, so have the agent draw what came from a tool through the data.
@@ -192,18 +192,19 @@ the model's `DoesNotExist`.
 | the content | no frozen path, and every button reachable and listed | what any save of the scope checks |
 
 `WidgetWriteRefusedError` says that `can_write` or the snapshot rule refused. `InvalidWidgetError`,
-with field `scope`, names what stops it:
+with field `scope`, names what stops it, and its `code` says which it was:
 
-- **A frozen path.** A shared live widget cannot freeze one, and compiling again cannot help,
-  since the row keeps no chat to compile from.
-- **A button that would stop working.** Each button's tool is looked up in `toolsets`, as a click
-  would, and none is called. A tool the sharer cannot reach refuses too, and so does a fixed value
-  the schema does not list. Saving it again as shared, from the chat, may bind the button another
-  way.
-- **A widget nobody would see.** Once it is personal, `visible` decides who sees it, the saver
-  in one app and the owner in another. A widget whose saver's account is gone may be seen by
-  nobody, who then cannot delete it either. Override `keeps_viewer` to refuse it, and the message
-  says to delete the widget instead. The package decides nothing on `saved_by`; your policy does.
+- **A frozen path**, `frozen_path`. A shared live widget cannot freeze one, and compiling again
+  cannot help, since the row keeps no chat to compile from.
+- **A button that would stop working**, `unavailable_button`. Each button's tool is looked up in
+  `toolsets`, as a click would, and none is called. A tool the sharer cannot reach refuses too, and
+  so does a fixed value the schema does not list. Saving it again as shared, from the chat, may
+  bind the button another way.
+- **A widget nobody would see**, `no_viewer`. Once it is personal, `visible` decides who sees
+  it, the saver in one app and the owner in another. A widget whose saver's account is gone may be
+  seen by nobody, who then cannot delete it either. Override `keeps_viewer` to refuse it, and the
+  message says to delete the widget instead. The package decides nothing on `saved_by`; your policy
+  does.
 
 A shared widget is **listed, not pinned**, for its viewers: each pins it for themselves. A home
 page that lists only pinned widgets does not show it until they do. Taking it back leaves the
@@ -218,6 +219,19 @@ other viewers' pins in the table, unshown, and they come back if it is shared ag
 Nothing makes a person review the recipe before it is shared, and the sharer never sees it, so
 let the question you ask before sharing say who will see it and that the title and labels reach
 everyone as written.
+
+#### Why a scope was refused
+
+`InvalidWidgetError.code` is for a client that words the refusal itself, in its reader's language.
+The list is closed:
+
+| `code` | Raised by | What the person can do |
+| --- | --- | --- |
+| `frozen_path` | saving as shared, and sharing later | keep it personal, or ask for a widget that freezes nothing |
+| `unavailable_button` | sharing later | save it again as shared, from the chat |
+| `no_viewer` | taking it back | leave it shared, or delete it |
+
+`code` is `None` for every other `InvalidWidgetError`, whose `field` still names the part at fault.
 
 ## Refreshing
 
