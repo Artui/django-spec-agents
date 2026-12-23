@@ -33,7 +33,7 @@ class AbstractNamedAgent(models.Model):
     sponsor: Any
     _read_enabled: bool | None = None
     _read_reason: str | None = ""
-    _enabled_over: tuple[Any, ...] = ()
+    _wrote_over: tuple[tuple[str, Any], ...] = ()
 
     handle = models.CharField(
         max_length=MAX_HANDLE_LENGTH,
@@ -93,6 +93,8 @@ class AbstractNamedAgent(models.Model):
         fields = args[1] if len(args) > 1 else kwargs.get("fields")
         if fields is None or "enabled" in fields:
             self._read_enabled = self.enabled
+            seen = ("row_enabled", self.__dict__.get("updated_at"))
+            self._wrote_over = tuple(wrote for wrote in self._wrote_over if wrote != seen)
         if fields is None or "paused_reason" in fields:
             self._read_reason = self.paused_reason
 
@@ -110,11 +112,21 @@ class AbstractNamedAgent(models.Model):
         rows = self._rows(using)
         if not connections[using].features.has_select_for_update:
             rows.update(enabled=models.F("enabled"))
-        return next(iter(rows.select_for_update()), None)
+        no_key = connections[using].features.has_select_for_no_key_update
+        return next(iter(rows.select_for_update(no_key=no_key)), None)
+
+    def _note(self, write: str, held: Any) -> None:
+        self._wrote_over = (*self._wrote_over, (write, held))
+
+    def _undone(self, write: str, held: Any) -> bool:
+        """Whether the row holds again what a save of ours replaced: that save was rolled back."""
+        return (write, held) in self._wrote_over
 
     def _saw_enabled(self, row: Any) -> bool:
-        """Read or saved as enabled, unless `row` is back as it was before: a rollback undid it."""
-        return bool(self._read_enabled) and _pause_of(row) not in self._enabled_over
+        """Read or saved as enabled, counting no save that a rollback has undone."""
+        if self._undone("row_enabled", row.updated_at):
+            return True
+        return bool(self._read_enabled) and not self._undone("enabling", _pause_of(row))
 
     def _enabling(self, row: Any) -> bool:
         if row is None or row.enabled or not self.enabled or self._saw_enabled(row):
@@ -129,39 +141,57 @@ class AbstractNamedAgent(models.Model):
         """Save, refusing with `ValidationError` a malformed `handle`, or to enable a disabled
         agent whose sponsor may not answer for it. Enabling one clears why it was paused. An
         instance read before the agent was disabled neither enables it again nor changes why it
-        was paused. The row is locked from the check to the end of the transaction."""
+        was paused, unless a disable it saved was rolled back and another save of the agent
+        came before the pause. The row is locked from the check to the end of the transaction,
+        and a save of `enabled` or `paused_reason` writes `updated_at` too."""
         handle: Any = type(self)._meta.get_field("handle")
         handle.clean(self.handle, self)
         kwargs.update(zip(_SAVE_ARGUMENTS, args, strict=False))
         fields = kwargs.get("update_fields")
-        if fields is None or "enabled" in fields:
+        if fields is not None:
+            fields = kwargs["update_fields"] = frozenset(fields)
+        writes_enabled = fields is None or "enabled" in fields
+        writes_reason = fields is None or "paused_reason" in fields
+        if writes_enabled or writes_reason:
             using = kwargs.get("using") or router.db_for_write(type(self), instance=self)
             kwargs["using"] = using
             with transaction.atomic(using=using):
-                self._settle_pause(self._locked_row(using), kwargs)
+                row = self._locked_row(using)
+                self._settle_pause(row, kwargs)
                 super().save(**kwargs)
-            self._read_enabled = self.enabled
+            if writes_enabled:
+                if row is not None and row.enabled and self.updated_at != row.updated_at:
+                    self._note("row_enabled", row.updated_at)
+                self._read_enabled = self.enabled
         else:
             super().save(**kwargs)
-        if fields is None or "paused_reason" in fields:
+        if writes_reason:
             self._read_reason = self.paused_reason
 
     def _settle_pause(self, row: Any, kwargs: dict[str, Any]) -> None:
-        if self._enabling(row):
-            self._enabled_over = (*self._enabled_over, _pause_of(row))
+        fields = kwargs.get("update_fields")
+        if fields is not None:
+            kwargs["update_fields"] = fields | {"updated_at"}
+        writes_enabled = fields is None or "enabled" in fields
+        if writes_enabled and self._enabling(row):
+            self._note("enabling", _pause_of(row))
             self.paused_reason = self._read_reason = ""
             self.charter_failures = 0
-            if kwargs.get("update_fields") is not None:
-                also = {"paused_reason", "charter_failures", "sponsor", "updated_at"}
-                kwargs["update_fields"] = {*kwargs["update_fields"], *also}
+            if fields is not None:
+                kwargs["update_fields"] |= {"paused_reason", "charter_failures", "sponsor"}
         elif row is not None:
             self.charter_failures = row.charter_failures
             if not row.enabled:
-                if self._saw_enabled(row) or self.paused_reason == self._read_reason:
+                changed = self.paused_reason != self._read_reason
+                changed = changed or self._undone("reason", _pause_of(row))
+                if self._saw_enabled(row) or not changed:
                     self.paused_reason = self._read_reason = row.paused_reason
-                self.enabled = False
+                if writes_enabled:
+                    self.enabled = False
+            if self.paused_reason != row.paused_reason:
+                self._note("reason", _pause_of(row))
 
 
 def _pause_of(row: Any) -> tuple[Any, str]:
-    """What tells one pause from the next: every save that enables an agent moves `updated_at`."""
+    """What tells one pause from the next: a save of the flag or reason moves `updated_at`."""
     return row.updated_at, row.paused_reason

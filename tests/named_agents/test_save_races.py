@@ -129,6 +129,28 @@ def test_a_save_that_begins_during_a_pause_waits_for_it(triage: TeamAgent) -> No
     assert (held.enabled, held.paused_reason) == (False, "why")
 
 
+@on_postgresql
+def test_saves_by_two_transactions_that_each_point_a_row_here_both_end(triage: TeamAgent) -> None:
+    table, both = TeamAgent._meta.db_table, threading.Barrier(2)
+    with connection.cursor() as cursor:
+        cursor.execute(f"CREATE TABLE referrer (agent_id bigint REFERENCES {table} (id))")
+
+    def point_and_save() -> None:
+        with transaction.atomic():
+            held = TeamAgent.objects.get()
+            with connection.cursor() as cursor:
+                cursor.execute("INSERT INTO referrer VALUES (%s)", [held.pk])
+            both.wait(timeout=GUARD)
+            held.save()
+
+    try:
+        with _beside(point_and_save):
+            point_and_save()
+    finally:
+        with connection.cursor() as cursor:
+            cursor.execute("DROP TABLE referrer")
+
+
 @on_sqlite
 def test_a_save_on_sqlite_lets_no_other_write_begin_before_its_own(triage: TeamAgent) -> None:
     held, refused = TeamAgent.objects.get(), []

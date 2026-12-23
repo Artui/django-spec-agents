@@ -24,6 +24,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- **A named agent saved with a generator as `update_fields` is written.** `save()` used it up while
+  looking for `enabled`, so fields were left out with no error.
 - **A widget refreshes, takes a click and is saved where a capability keeps state on the run**, as
   `ToolGuardrail` of pydantic-ai-harness does from 0.83. With pydantic-ai 2.83 or later each refresh
   and click ended `failed`, with "requires capability state" in the log, and a save bound no tool.
@@ -36,11 +38,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   and wrote it with nothing between them held, so a pause that landed there was overwritten and the
   agent ran on. It now locks the row until its transaction ends; on SQLite it holds the database for
   writing. A `post_save` receiver therefore runs before the commit: queue a task from it with
-  `transaction.on_commit`.
+  `transaction.on_commit`. The lock does not block inserting a row that points at the agent. A save
+  of `enabled` or `paused_reason` with `update_fields` now also writes `updated_at`.
 - **An enable that was rolled back can be done again.** Saving the same instance once more left the
-  agent disabled, with no error.
+  agent disabled, with no error. A disable that was rolled back no longer lets `enabled = True` undo
+  a later pause; if someone else saved the agent since the rollback, read it again first.
 - **A named agent read before it was paused keeps `paused_reason` when it is saved disabled.** The
-  save cleared it. A reason you change on an agent you read as disabled is still written. See
+  save cleared it, and so did one whose `update_fields` names `paused_reason`. A reason you change on an agent you read as disabled is still written. See
   [When its sponsor is lost](https://artui.github.io/django-spec-agents/named-agents/#when-its-sponsor-is-lost).
 - **A work item whose run failed says why.** It ended `failed` with an empty `reason`. It now names
   the kind of failure, such as a server without the extra a duty needs, and never the error's text.
