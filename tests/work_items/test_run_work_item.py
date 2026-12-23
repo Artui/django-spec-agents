@@ -1,11 +1,15 @@
 from __future__ import annotations
 
 import time
+from collections.abc import Callable
+from datetime import timedelta
 from typing import Any
 
 import pytest
-from asgiref.sync import async_to_sync
+from asgiref.sync import async_to_sync, sync_to_async
 from django.core.exceptions import ImproperlyConfigured
+from django.db.models import F
+from django.utils import timezone
 from django_service_specs import (
     ActingFor,
     NotPermitted,
@@ -14,7 +18,7 @@ from django_service_specs import (
     ServiceSpec,
     kernel_spec,
 )
-from pydantic_ai.messages import ModelResponse, ToolCallPart
+from pydantic_ai.messages import ModelResponse, TextPart, ToolCallPart
 from pydantic_ai.models.function import FunctionModel
 from pydantic_ai.toolsets import ApprovalRequiredToolset, FunctionToolset
 from pydantic_ai_harness.memory import Memory
@@ -29,6 +33,9 @@ from django_spec_agents.spec_tools import SpecToolset
 from django_spec_agents.testing import tool_calling_model
 from django_spec_agents.work_items.enqueue_work import enqueue_work
 from django_spec_agents.work_items.run_work_item import run_work_item
+from django_spec_agents.work_items.settle_stranded_work import settle_stranded_work
+from django_spec_agents.work_items.types.work_dispatch import WorkDispatch
+from django_spec_agents.work_items.work_refused_error import WorkRefusedError
 from tests.headless.task_worker import TaskWorker
 from tests.named_agents.testapp.models import (
     CLOSED,
@@ -284,7 +291,9 @@ def test_a_run_that_raises_leaves_the_item_failed(
 
     runner.mounts["support"] = (FunctionModel(broken), ())
 
-    assert _run(worker, _queue(ana)).state == "failed"
+    item = _run(worker, _queue(ana))
+
+    assert (item.state, worker.rows[str(item.queue_run_id)].state) == ("failed", "FAILED")
     assert _reports(ana) == [("failed", "no model")]
 
 
@@ -440,3 +449,204 @@ def test_a_runner_that_forgets_to_act_as_the_chain_is_refused_before_any_step(
 
     assert item.state == "failed"
     assert (asked, _remembered()) == ([], set())
+
+
+def _lose_worker(item: TeamWork, *, seconds: float = 100.0, state: str = "running") -> TeamWork:
+    """The row a killed worker leaves behind; the spec's timeout here is 30 seconds."""
+    started = timezone.now() - timedelta(seconds=seconds)
+    TeamWork.objects.filter(pk=item.pk).update(state=state, started_at=started)
+    return item
+
+
+def _settle(queue: Any = None) -> list[Any]:
+    settled = settle_stranded_work(TeamWork, timeout=30.0, queue=queue or DefaultInboundQueue())
+    return [item.pk for item in settled]
+
+
+def _settle_as_if_late(*_: Any) -> None:
+    TeamWork.objects.update(started_at=F("started_at") - timedelta(hours=1))
+    assert len(_settle()) == 1
+
+
+def _deliver_again(worker: TaskWorker, item: TeamWork) -> Any:
+    row = worker.rows[str(item.queue_run_id)]
+    row.state, row.output = "PENDING", None
+    _run(worker, item)
+    return row
+
+
+def test_an_item_whose_worker_died_is_failed_and_its_parent_told_once(
+    worker: TaskWorker, runner: StoreRunner, triage: TeamAgent, ana: Any
+) -> None:
+    item = _lose_worker(_queue(ana))
+
+    assert (_settle(), _settle()) == ([item.pk], [])
+
+    item.refresh_from_db()
+    assert (item.state, runner.seen) == ("failed", [])
+    assert "stopped before it said how it ended" in item.reason
+    assert _reports(ana) == [("failed", item.reason)]
+
+
+@pytest.mark.parametrize(
+    ("state", "seconds"),
+    [("running", 80.0), ("queued", 100.0), ("waiting", 100.0), ("done", 100.0), ("cancelled", 100)],
+    ids=["within-its-limit", "queued", "waiting", "done", "cancelled"],
+)
+def test_an_item_that_may_be_alive_or_does_not_run_is_not_settled(
+    worker: TaskWorker, triage: TeamAgent, ana: Any, state: str, seconds: float
+) -> None:
+    item = _lose_worker(_queue(ana), seconds=seconds, state=state)
+
+    assert _settle() == []
+
+    item.refresh_from_db()
+    assert (item.state, item.reason, _reports(ana)) == (state, "", [])
+
+
+def test_an_item_that_ran_before_there_was_a_start_time_is_not_settled(
+    worker: TaskWorker, triage: TeamAgent, ana: Any
+) -> None:
+    _queue(ana)
+    TeamWork.objects.update(state="running")
+
+    assert _settle() == []
+
+
+def test_two_sweeps_that_both_read_an_item_tell_its_parent_once(
+    worker: TaskWorker, triage: TeamAgent, ana: Any
+) -> None:
+    class Overtaken(DefaultInboundQueue):
+        async def enqueue(self, *args: Any, **kwargs: Any) -> int:
+            others.extend(await sync_to_async(_settle)())
+            return await super().enqueue(*args, **kwargs)
+
+    others: list[Any] = []
+    first, second = _lose_worker(_queue(ana)), _lose_worker(_queue(ana))
+
+    assert (_settle(Overtaken()), others) == ([first.pk], [second.pk])
+    assert len(_reports(ana)) == 2
+
+
+def test_an_item_of_a_person_who_may_not_act_is_settled_and_wakes_nothing_of_theirs(
+    worker: TaskWorker, triage: TeamAgent, ana: Any, caplog: pytest.LogCaptureFixture
+) -> None:
+    item = _lose_worker(_queue(ana))
+    type(ana).objects.filter(pk=ana.pk).update(is_active=False)
+
+    assert _settle() == [item.pk]
+    assert _reports(ana) == []
+    assert "no one was told" in caplog.text
+
+
+def test_a_duty_whose_worker_died_is_reported_to_its_sponsors_thread(
+    worker: TaskWorker, triage: TeamAgent, sponsor: Any
+) -> None:
+    TeamAgent.objects.update(charter_tools=["refund"])
+    item = _lose_worker(enqueue_work(TeamWork, "triage", "Go.", [], parent=CHAT))
+
+    assert _settle() == [item.pk]
+    assert [outcome for outcome, _ in _reports(sponsor)] == ["failed"]
+
+
+@pytest.mark.parametrize(
+    ("state", "outcome"),
+    [
+        ("done", "completed"),
+        ("failed", "error"),
+        ("refused", "error"),
+        ("cancelled", "cancelled"),
+    ],
+)
+def test_an_item_delivered_again_presents_how_it_ended(
+    worker: TaskWorker,
+    runner: StoreRunner,
+    triage: TeamAgent,
+    ana: Any,
+    state: str,
+    outcome: str,
+) -> None:
+    item = _lose_worker(_queue(ana), state=state)
+
+    row = _deliver_again(worker, item)
+
+    assert (row.output["outcome"], row.output["thread_id"]) == (outcome, item.thread_id)
+    assert (item.state, runner.seen, _reports(ana)) == (state, [], [])
+
+
+@pytest.mark.parametrize("state", ["running", "waiting"])
+def test_an_item_delivered_again_with_no_end_yet_says_so_and_is_left_alone(
+    worker: TaskWorker, runner: StoreRunner, triage: TeamAgent, ana: Any, state: str
+) -> None:
+    item = _lose_worker(_queue(ana), seconds=80.0, state=state)
+    service: Any = kernel_spec(worker.specs["work"]).service
+
+    row = _deliver_again(worker, item)
+    with pytest.raises(WorkRefusedError, match=f"started before, and is {state}") as refusal:
+        async_to_sync(service)(ana, WorkDispatch(str(item.pk)))
+
+    assert (refusal.value.refused, row.state, row.output) == ("started", "FAILED", None)
+    assert (item.state, runner.seen, _reports(ana)) == (state, [], [])
+
+
+def test_an_item_delivered_again_past_its_limit_is_settled_and_presents_that(
+    worker: TaskWorker, runner: StoreRunner, triage: TeamAgent, ana: Any
+) -> None:
+    item, other = _lose_worker(_queue(ana)), _lose_worker(_queue(ana))
+
+    row = _deliver_again(worker, item)
+
+    other.refresh_from_db()
+    assert row.output["outcome"] == "error"
+    assert (item.state, other.state, runner.seen) == ("failed", "running", [])
+    assert _reports(ana) == [("failed", item.reason)]
+
+
+def _model(during: Callable[[], Any]) -> FunctionModel:
+    async def answer(*_: Any) -> ModelResponse:
+        await sync_to_async(during)()
+        return ModelResponse([TextPart("done")])
+
+    return FunctionModel(answer)
+
+
+def test_a_run_that_outlives_its_settling_changes_nothing_and_still_reports(
+    worker: TaskWorker, runner: StoreRunner, triage: TeamAgent, ana: Any
+) -> None:
+    runner.mounts["support"] = (_model(_settle_as_if_late), ())
+
+    item = _run(worker, _queue(ana))
+
+    assert item.state == "failed"
+    assert worker.rows[str(item.queue_run_id)].output["outcome"] == "error"
+    assert _reports(ana) == [("failed", item.reason), ("ok", "done")]
+
+
+def test_a_run_whose_item_was_settled_before_its_first_step_does_not_begin(
+    worker: TaskWorker, runner: StoreRunner, triage: TeamAgent, ana: Any
+) -> None:
+    asked: list[str] = []
+    runner.mounts["support"] = (_model(lambda: asked.append("model")), ())
+    runner.on_claim = _settle_as_if_late
+
+    item = _run(worker, _queue(ana))
+
+    assert (item.state, asked) == ("failed", [])
+    assert worker.rows[str(item.queue_run_id)].output["outcome"] == "error"
+    assert _reports(ana) == [("failed", item.reason)]
+
+
+def test_an_item_settled_while_it_is_checked_is_not_refused_as_well(
+    worker: TaskWorker,
+    runner: StoreRunner,
+    triage: TeamAgent,
+    ana: Any,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    item = _queue(ana)
+    monkeypatch.setattr(TeamPolicy, "can_delegate", _settle_as_if_late)
+
+    _run(worker, item)
+
+    assert (item.state, runner.seen) == ("failed", [])
+    assert _reports(ana) == [("failed", item.reason)]

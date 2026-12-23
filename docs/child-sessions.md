@@ -76,7 +76,7 @@ queued); only a runner with no such attribute is woken without the mark.
 | `check_task(thread_id)` | Shows where one child stands now, and why its last run ended early, without waiting for its report |
 | `message_task(thread_id, message)` | Sends a child more instructions, through its inbound queue |
 | `answer_task(thread_id, answer)` | Answers a child's question, through its inbound queue |
-| `cancel_task(thread_id)` | Cancels a child and every session under it |
+| `cancel_task(thread_id)` | Cancels a child and every session under it, and says which it could only ask to stop |
 | `ask_parent(question)` | Offered to a child only: queues a question to its parent and parks |
 
 `start_session` returns a `ChildSessionReceipt`, and that receipt becomes the tool's result.
@@ -142,8 +142,14 @@ long (`max_chain_length`).
 
 The start is queued, so its receipt has a `thread_id` and a `run_id` of `None`. Until a worker
 takes it the child reads as `running`, counts against the limits below, and can be cancelled,
-after which it never runs. A cancel that lands after the worker took it and before its run began
-stops it too. One the worker refused reads as `failed`.
+after which it never runs. One the worker refused, or [died on](work-items.md#when-a-worker-dies)
+before its run began, reads as `failed`.
+
+Once a worker has it, `cancel_task` asks the runner. When the runner has a live run to cancel, the
+item is `cancelled` and stays so, even if the run finishes before it sees the cancel; its report
+then still arrives. When the runner has none, the tool answers that it asked the child to stop and
+that it is still running. The item stays `running`, with `cancel_requested_at` set: a run that has
+not taken its first step ends `cancelled` there, and any other ends as it would have.
 
 `message_task` and `answer_task` refuse a child that has no conversation yet, still waiting or
 refused, and enqueue nothing: a message would wake its thread, which would then run as the person

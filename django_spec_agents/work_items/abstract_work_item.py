@@ -24,6 +24,7 @@ class AbstractWorkItem(models.Model):
     `agent_id` is the configuration it was queued for, and with `thread_id` names its thread.
     `parent_thread_id` and `parent_scope` are the thread its report goes to, when there is one.
     `budget` is yours to read, in dollars: nothing in the package enforces it.
+    `started_at` is when a worker took it, and `cancel_requested_at` when its run was asked to stop.
     """
 
     agent = models.CharField(max_length=MAX_HANDLE_LENGTH)
@@ -42,6 +43,8 @@ class AbstractWorkItem(models.Model):
     budget = models.DecimalField(max_digits=12, decimal_places=4, null=True, blank=True)
     dedupe_key = models.CharField(max_length=255, null=True, blank=True)
     queue_run_id = models.CharField(max_length=255, null=True, blank=True)
+    started_at = models.DateTimeField(null=True, blank=True)
+    cancel_requested_at = models.DateTimeField(null=True, blank=True)
     created_at = models.DateTimeField(auto_now_add=True)
     updated_at = models.DateTimeField(auto_now=True)
 

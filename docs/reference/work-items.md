@@ -35,6 +35,10 @@ These need the `[specs]` extra, so each is imported from its module, never from 
 
 ::: django_spec_agents.work_items.run_work_item.run_work_item
 
+### `settle_stranded_work`
+
+::: django_spec_agents.work_items.settle_stranded_work.settle_stranded_work
+
 ### `DelegationToolset`
 
 ::: django_spec_agents.work_items.delegation_toolset.DelegationToolset

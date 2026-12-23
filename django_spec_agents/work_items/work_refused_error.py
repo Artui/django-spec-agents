@@ -14,7 +14,8 @@ class WorkRefusedError(PermissionDenied):
     - `agent`: the agent runs another configuration than the one asked for;
     - `can_delegate`: the agent's policy refuses work from this chain;
     - `charter`: the agent was asked to work for no one, and its charter permits no tool;
-    - `dedupe_key`: the key already names work for the same agent and person through another chain.
+    - `dedupe_key`: the key already names work for the same agent and person through another chain;
+    - `started`: the item was delivered again, and its run may be alive or waits for an answer.
     """
 
     def __init__(self, refused: str, reason: str) -> None:
