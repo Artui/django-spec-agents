@@ -7,6 +7,23 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- **The model is told when a file a tool read earlier is no longer attached.** A run over posted
+  or stored messages can have the note a tool left beside a file and not the file. The model now
+  reads "[name] is no longer attached." in place of that note, and how to get the file back:
+  `read_attachment` with the id, a selector's tool with the same arguments, and for a service to
+  say so, since calling it again repeats what it does. Notes stored before 0.59.0 are covered. Only
+  the model's copy changes, and a request that still has the file keeps its note. `build_agent`
+  composes the new `DetachedFileNotes` capability, so a host that uses it has nothing to do; add
+  it to an `Agent` you construct yourself. See
+  [the `read_attachment` tool](https://artui.github.io/django-spec-agents/storage/#the-read_attachment-tool).
+
+### Changed
+
+- **The result of a tool that attached a file has `metadata`**, `{"attached_file": <the file's
+  identifier>}`, where it had none. The model never sees it.
+
 ## [0.59.0] — 2026-12-23
 
 ### Added
