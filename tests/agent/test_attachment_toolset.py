@@ -57,11 +57,12 @@ directly rather than asking the user to send it again. A file that is
 too large, or of a type that cannot be read, comes back as a short note
 giving its name, type and size.
 
-**Attached file content lasts for the turn that asked for it.** Whether
-it survives into a later turn depends on how the caller stores history,
-and under some transports it does not. So if an earlier turn read a file
-and you no longer have its contents, call this again with the same id
-rather than saying you cannot see it — the file is still there."""
+**Attached file content lasts for the run that asked for it.** A run that
+continues after an approval or an answer is a later run, as is the one for
+the user's next message. Whether the content survives into it depends on
+how the caller stores history, and under some transports it does not. So
+if you read a file and can no longer see its contents, call this again with
+the same id rather than saying you cannot see it — the file is still there."""
 
 
 async def test_the_tool_says_to_the_model_what_it_always_has() -> None:
@@ -230,7 +231,7 @@ async def test_a_text_file_under_the_cap_still_comes_back_whole() -> None:
 
 
 @pytest.mark.django_db
-async def test_the_attached_result_says_the_content_is_for_this_turn() -> None:
+async def test_the_attached_result_says_a_later_run_may_not_have_the_content() -> None:
     """The persisted half must not out-claim what actually persists."""
     store = _FakeStore(_opened("application/pdf", b"%PDF-1.4", name="doc.pdf", size=8))
     read = _read_attachment(store, RequestFactory().get("/"))
@@ -239,9 +240,10 @@ async def test_the_attached_result_says_the_content_is_for_this_turn() -> None:
 
     assert isinstance(result, ToolReturn)
     assert result.return_value == (
-        "[doc.pdf] is a application/pdf file (8 bytes); its contents are attached to this "
-        "tool result, for this turn. Call read_attachment again with the same id if a later "
-        "turn needs them."
+        "[doc.pdf] is a application/pdf file (8 bytes); its contents were attached when this "
+        "tool ran. A later run, such as one that continues after an approval or an answer, may "
+        "not have them. If you cannot see them now, call read_attachment again with the same id "
+        "before using them."
     )
 
 

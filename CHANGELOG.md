@@ -37,6 +37,19 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **`enqueue_work` with an empty chain no longer raises `WorkRefusedError("chain")`.** It is
   a standing duty now, refused as `charter` until you give the agent one.
 
+### Fixed
+
+- **The note beside an attached file no longer says the contents are attached "for this turn".**
+  The stored tool result keeps the note after the bytes are gone, as in a run that continues
+  after an approval or an answer, and a model could take it at its word and make up what the
+  file held. It now reads that the contents were attached when the tool ran, that a later run
+  may not have them, and what to do then: `read_attachment` says to call it again with the same
+  id, a selector tool to call it again with the same arguments, and a service tool to say so
+  instead of guessing, since calling it again repeats what it does. The `read_attachment`
+  description says the same of runs rather than turns. Notes already stored keep the old text.
+  The longer note counts against a spec tool's `max_result_bytes`, so a file close under that
+  ceiling is now described rather than attached.
+
 ## [0.58.0] — 2026-12-22
 
 ### Added

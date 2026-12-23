@@ -48,11 +48,12 @@ def unread_note(name: str, mime: str, size: str) -> str:
 
 
 def attached_file(data: bytes, *, name: str, mime: str, again: str) -> ToolReturn:
-    """``data`` attached to the tool result as file content, for this turn."""
+    """``data`` attached as file content; ``again`` is how to get it back in a later run."""
     return ToolReturn(
         return_value=(
-            f"[{name}] is a {mime} file ({len(data)} bytes); its contents are attached "
-            f"to this tool result, for this turn.{again}"
+            f"[{name}] is a {mime} file ({len(data)} bytes); its contents were attached "
+            "when this tool ran. A later run, such as one that continues after an approval "
+            f"or an answer, may not have them. If you cannot see them now, {again}"
         ),
         content=[BinaryContent(data=data, media_type=mime)],
     )
