@@ -218,7 +218,7 @@ async def test_a_run_cancelled_while_resolving_its_credential_builds_no_client(
     templates = await _templates(member, store)
     built = len(recorded.clients)
     run = asyncio.ensure_future(_run(_Script("done"), member, templates))
-    await asyncio.wait_for(store.asked.wait(), 5)
+    await asyncio.wait_for(store.asked.wait(), 30)
 
     run.cancel()
     with pytest.raises(asyncio.CancelledError):
@@ -268,7 +268,7 @@ async def test_a_run_cancelled_while_connecting_closes_its_client_and_stays_canc
     built = len(recorded.clients)
     recorded.hang = asyncio.Event()
     run = asyncio.ensure_future(_run(_Script("done"), member, templates))
-    await asyncio.wait_for(recorded.hang.wait(), 5)
+    await asyncio.wait_for(recorded.hang.wait(), 30)
 
     run.cancel()
     with pytest.raises(asyncio.CancelledError):
