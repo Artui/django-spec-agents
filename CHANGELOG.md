@@ -24,6 +24,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   and click ended `failed`, with "requires capability state" in the log, and a save bound no tool.
   The state is fresh for each call, so a budget does not count across refreshes. See
   [the hooks of a capability](https://artui.github.io/django-spec-agents/widgets/#the-hooks-of-a-capability).
+- **`InvalidWidgetError.code` says which rule refused a widget's scope**: `frozen_path`,
+  `unavailable_button` or `no_viewer`, and `None` for every other refusal. The message can name a
+  key of the data and the code cannot, so a client can word the refusal itself. The messages are
+  unchanged. See
+  [why a scope was refused](https://artui.github.io/django-spec-agents/widgets/#why-a-scope-was-refused).
+- **An `InvalidWidgetError` can be pickled and copied.** Rebuilding one raised a `TypeError` about
+  its missing `field`.
 
 ## [0.60.0] — 2026-12-23
 

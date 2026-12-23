@@ -65,8 +65,9 @@ def test_an_unbound_path_is_kept_personally_and_refused_shared(member: AbstractB
     kept = save_widget(TeamPolicy(), request_as(member), draft)
 
     assert kept.get_recipe() == recipe("/total", frozen=("/note",))
-    with pytest.raises(InvalidWidgetError, match='cannot freeze "/note"'):
+    with pytest.raises(InvalidWidgetError, match='cannot freeze "/note"') as refused:
         save_widget(TeamPolicy(), request_as(member), replace(draft, scope=SHARED))
+    assert (refused.value.field, refused.value.code) == ("scope", "frozen_path")
     assert TeamWidget.objects.get() == kept
 
 

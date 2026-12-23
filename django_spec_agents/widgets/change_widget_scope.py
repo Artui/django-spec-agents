@@ -49,9 +49,10 @@ async def change_widget_scope(
     `widget`, so a replica it was read from is not asked about it.
 
     Raises `WidgetWriteRefusedError` when `can_write` or the snapshot rule refuses, and
-    `InvalidWidgetError` with field `scope` for a frozen path, a button that would stop working
-    once shared, or a `keeps_viewer` that answers no. Raises the model's `DoesNotExist` when the
-    row is gone. The database work runs in a thread, so a sync caller uses `async_to_sync`.
+    `InvalidWidgetError` with field `scope` for a frozen path (code `frozen_path`), a button that
+    would stop working once shared (`unavailable_button`), or a `keeps_viewer` that answers no
+    (`no_viewer`). Raises the model's `DoesNotExist` when the row is gone. The database work runs
+    in a thread, so a sync caller uses `async_to_sync`.
     """
     if scope not in list(WidgetScope):
         raise InvalidWidgetError("The scope is personal or shared.", field="scope")
@@ -114,6 +115,7 @@ def _judged(
             raise InvalidWidgetError(
                 "Nobody would see the widget once it is personal, so delete it instead.",
                 field="scope",
+                code="no_viewer",
             )
         return stored
     if not policy.can_write(request, result):
@@ -150,6 +152,7 @@ async def _check_buttons(
                 f'The button "{name}" would stop working once shared: {fault}. Saving the '
                 "widget again as shared, from the chat, may bind the button another way.",
                 field="scope",
+                code="unavailable_button",
             )
 
 
