@@ -373,6 +373,20 @@ async def test_the_stored_messages_keep_the_note() -> None:
     assert _results(result.all_messages()) == [_note()]
 
 
+async def test_a_prompt_that_follows_the_result_directly_is_sent_as_it_is() -> None:
+    """A run cut off after the tool ran leaves no response between its result and the prompt."""
+    history = _history([_call("make")], [_result("make", _old_note())])[:-1]
+
+    sent, result = await _sent(history)
+
+    assert sent == ["[doc.pdf] is no longer attached. Say so instead of guessing at its contents."]
+    assert _results(result.all_messages()) == [_old_note()]
+    prompts = [
+        p.content for m in result.all_messages() for p in m.parts if type(p) is UserPromptPart
+    ]
+    assert prompts == ["read it", "and now?"]
+
+
 async def test_a_file_another_capability_drops_from_the_request_is_missed() -> None:
     history = _history([_call("read_attachment")], [_result("read_attachment", _note()), _pdf()])
     drop = ProcessHistory(lambda messages: _without_file(messages, PDF))
