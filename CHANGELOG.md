@@ -7,6 +7,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Fixed
+
+- **A widget refreshes, takes a click and is saved where a capability keeps state on the run**, as
+  `ToolGuardrail` of pydantic-ai-harness does from 0.83. With pydantic-ai 2.83 or later each refresh
+  and click ended `failed`, with "requires capability state" in the log, and a save bound no tool.
+  The state is fresh for each call, so a budget does not count across refreshes. See
+  [the hooks of a capability](https://artui.github.io/django-spec-agents/widgets/#the-hooks-of-a-capability).
+
 ## [0.60.0] — 2026-12-23
 
 ### Added

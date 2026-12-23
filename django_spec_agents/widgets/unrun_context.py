@@ -21,10 +21,10 @@ def unrun_context(
     *,
     tool_call_id: str | None = None,
 ) -> RunContext[Any]:
-    """The context of a call no run makes, with every capability known and each deferred loaded."""
+    """A call's context with no run: all loaded, with the state only a run gives (from 2.83)."""
     given = [one for one in capabilities if isinstance(one, AbstractCapability)]
     known = capabilities_by_key([*given, *function_capabilities(toolsets)])
-    return RunContext(
+    ctx = RunContext(
         deps=deps,
         model=_NoModel(),
         usage=RunUsage(),
@@ -35,6 +35,8 @@ def unrun_context(
             one.id or key for key, one in known.items() if one.defer_loading is True
         },
     )
+    with_state = getattr(ctx, "with_capability_state", None)
+    return ctx if with_state is None else with_state()
 
 
 class _NoModel(Model):

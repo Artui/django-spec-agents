@@ -431,8 +431,10 @@ these capabilities still run.
 
 How this differs from a run:
 
-- **Each call starts from fresh state**: `for_run` is called for each one. A hook that counts calls
-  starts at zero every time, so a limit for a run does not limit refreshes.
+- **Each call starts from fresh state**: `for_run` is called for each one, and a `CapabilityState`,
+  which pydantic-ai keeps on the run from 2.83, starts empty. A hook that counts calls starts at
+  zero every time, so a limit for a run, such as that of `ToolBudgets`, does not limit refreshes. A
+  save starts afresh for each toolset it lists.
 - **A hook sees one toolset at a time**, the one with the tool, under the names the tools have now.
   One that decides on a tool because another is there may decide otherwise here.
 - **A wrapper that renames a tool hides it.** A tool is found by the name its own toolset gives it.
