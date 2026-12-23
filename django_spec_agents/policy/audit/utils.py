@@ -6,6 +6,8 @@ from itertools import count
 from typing import Any
 
 from django_spec_agents.types.agent_principal_kind import AGENT_PRINCIPAL_KIND
+from django_spec_agents.types.user_principal_kind import USER_PRINCIPAL_KIND
+from django_spec_agents.utils import is_impersonation
 
 _CIRCULAR = "<circular>"
 _TOO_DEEP = "<too deep>"
@@ -29,6 +31,20 @@ def agent_chain(deps: Any) -> tuple[tuple[str, str], ...] | None:
     chain = getattr(deps, "chain", None) or ()
     pairs = tuple((str(kind), str(identifier)) for kind, identifier in chain)
     return pairs if pairs and pairs[0][0] == AGENT_PRINCIPAL_KIND else None
+
+
+def impersonated_subject(deps: Any) -> tuple[str, str] | None:
+    """The person a run impersonates as a ``(kind, identifier)`` text pair, else ``None``."""
+    principal: Any = getattr(deps, "principal", None)
+    if not is_impersonation(principal):
+        return None
+    return USER_PRINCIPAL_KIND, _guarded(lambda: _identifier(principal.subject))
+
+
+def _identifier(person: Any) -> str:
+    """The primary key as text, or the person's own text where there is none."""
+    key = getattr(person, "pk", None)
+    return str(person if key is None else key)
 
 
 def _plain(value: Any, path: tuple[int, ...], written: Iterator[int]) -> Any:

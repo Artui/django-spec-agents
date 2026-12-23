@@ -105,8 +105,19 @@ run. Any other answer, or an `Impersonating` the deps do not carry, raises
 - **The [MCP bridge](integrations.md).** It offers no tool in a run with a `principal`. Serve
   those specs with `SpecToolset`.
 
-## What the audit does not record
+## What the audit records
 
-An `AuditEvent` has no field for the subject, so the record of an impersonated call reads like the
-actor's own. Until it has one, record `impersonator` in the services that matter, or log the
-switch where your transport builds the deps.
+Every tool call of such a run is audited with the subject, in
+[`AuditEvent.impersonated`](policy.md#what-lands-in-a-record), as a `(kind, identifier)` pair such
+as `("user", "42")`. The identifier is the primary key, or the subject's own text where it has
+none. `LoggingAuditLogger` writes `impersonated=user:42`. A call the policy or the spec refused is
+recorded too, as a failure that names the subject. So is a function tool's call, though such a tool
+acts as the actor, and a [widget](widgets.md)'s calls made with the same deps.
+
+The event does not name the actor: as in any run, that is the run's `user`, for your sink to add.
+`chain` stays `None`, since it means a named agent working for someone. In any other run
+`impersonated` is `None`, so a sink that stores its own columns should add one for it, or an
+impersonated call will still read like the actor's own.
+
+[The `agent.run` record](policy.md#the-run-level-record) of a run that was cut off is written by
+your transport, not here, and names the subject only if the transport sets `impersonated` on it.

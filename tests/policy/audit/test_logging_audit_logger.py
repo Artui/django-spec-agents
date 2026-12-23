@@ -81,3 +81,15 @@ def test_a_named_agents_call_names_the_whole_chain_on_the_log_line(caplog) -> No
     first, second = (record.message for record in caplog.records)
     assert first.endswith(" chain=agent:triage,user:7")
     assert "chain" not in second
+
+
+def test_an_impersonated_call_names_the_subject_on_the_log_line_and_no_other_does(caplog) -> None:  # noqa: ANN001
+    logger = LoggingAuditLogger("test_logger.impersonated")
+    caplog.set_level(logging.INFO, logger="test_logger.impersonated")
+    logger.record(_event(impersonated=("user", "42")))
+    logger.record(_event(success=False, error="E: no", impersonated=("user", "42")))
+    logger.record(_event())
+    done, failed, plain = (record.message for record in caplog.records)
+    assert done == "tool=ping duration_ms=1.00 result_size=None args={} impersonated=user:42"
+    assert failed == "tool=ping duration_ms=1.00 error=E: no args={} impersonated=user:42"
+    assert plain == "tool=ping duration_ms=1.00 result_size=None args={}"

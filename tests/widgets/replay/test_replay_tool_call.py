@@ -4,11 +4,13 @@ import datetime
 import sys
 from collections.abc import Callable
 from dataclasses import dataclass, replace
+from types import SimpleNamespace
 from typing import Any
 from unittest import mock
 
 import pytest
 from django.core.exceptions import PermissionDenied
+from django_service_specs import Impersonating
 from pydantic import BaseModel, Field
 from pydantic_ai import ApprovalRequired, RunContext, ToolReturn
 from pydantic_ai.messages import ModelRequest
@@ -26,6 +28,7 @@ from pydantic_ai.toolsets import (
 from django_spec_agents import AgentDeps, ToolGuard, ToolGuardConfig, ToolRegistry
 from django_spec_agents.types.self_gated_metadata_key import SELF_GATED_METADATA_KEY
 from django_spec_agents.types.x_destructive_key import X_DESTRUCTIVE_KEY
+from django_spec_agents.widgets.actions.run_widget_action import run_widget_action
 from django_spec_agents.widgets.replay_tool_call import replay_tool_call
 from django_spec_agents.widgets.types.replay_call import ReplayCall
 from django_spec_agents.widgets.types.replay_mode import ReplayMode
@@ -33,6 +36,7 @@ from django_spec_agents.widgets.types.replay_result import ReplayResult
 from django_spec_agents.widgets.types.replay_status import ReplayStatus
 from django_spec_agents.widgets.utils import is_denial
 from tests.policy.audit.capturing_audit_logger import CapturingAuditLogger
+from tests.widgets.actions.utils import CLICK, PAY, Ledger, widget
 
 READ = {"annotations": {"readOnlyHint": True}}
 _CONSENTED: dict[str, Any] = {"mode": ReplayMode.ACTION, "consent": True}
@@ -84,6 +88,41 @@ async def test_the_context_is_the_viewers_and_holds_no_model_that_answers() -> N
     assert (ctx.model.system, ctx.model.model_name) == ("widget-replay", "none")
     with pytest.raises(RuntimeError, match="no model to ask"):
         await ctx.model.request([ModelRequest(parts=[])], None, mock.Mock())
+
+
+async def test_the_audit_line_names_whom_an_impersonated_replay_was_for() -> None:
+    audit, subject = CapturingAuditLogger(), SimpleNamespace(pk=42)
+    tools = _Tools(answer=lambda ctx: setattr(subject, "pk", None), metadata=None)
+    deps = AgentDeps(user="staff", principal=Impersonating("staff", subject))
+    action: dict[str, Any] = {**_CONSENTED, "audit_logger": audit}
+
+    refused = await replay_tool_call(
+        [tools.toolset], ReplayCall("tools", "read"), deps, **{**action, "consent": False}
+    )
+    ran = await replay_tool_call([tools.toolset], ReplayCall("tools", "read"), deps, **action)
+
+    assert (refused.status, ran.status) == (ReplayStatus.REFUSED, ReplayStatus.OK)
+    assert subject.pk is None
+    assert [e.impersonated for e in audit.events] == [("user", "42"), ("user", "42")]
+    assert [e.chain for e in audit.events] == [None, None]
+
+
+@pytest.mark.parametrize("bound", ["set_status", "gone"], ids=["runs", "fails-before-its-tool"])
+async def test_the_audit_line_names_whom_an_impersonated_click_was_for(bound: str) -> None:
+    audit = CapturingAuditLogger()
+
+    await run_widget_action(
+        widget(replace(PAY, tool=bound)),
+        "mark_paid",
+        CLICK,
+        toolsets=[Ledger().toolset],
+        deps=AgentDeps(user="staff", principal=Impersonating("staff", "ana")),
+        audit_logger=audit,
+        one_click=True,
+    )
+
+    [event] = audit.events
+    assert (event.success, event.impersonated) == (bound == "set_status", ("user", "ana"))
 
 
 async def test_a_mode_no_one_knows_grants_what_a_refresh_does() -> None:
