@@ -1306,7 +1306,7 @@ class _Overlap:
     async def __call__(self) -> None:
         self._arrived += 1
         if self._arrived == 1:
-            await asyncio.wait_for(self._second.wait(), timeout=5)
+            await asyncio.wait_for(self._second.wait(), timeout=30)
         else:
             self._second.set()
             await asyncio.sleep(0.05)

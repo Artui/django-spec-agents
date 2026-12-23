@@ -7,6 +7,7 @@ from pydantic_ai.tools import RunContext
 
 from django_spec_agents.policy.spend.types.spend_budget import SpendBudget
 from django_spec_agents.policy.spend.types.spend_limits_config import SpendLimitsConfig
+from django_spec_agents.utils import is_standing_duty
 
 
 def build_spend_limits(config: SpendLimitsConfig) -> AbstractCapability[Any]:
@@ -34,6 +35,9 @@ def _budget(budget: SpendBudget) -> Any:
 
 
 def _user_key(ctx: RunContext[Any]) -> str:
+    chain: Any = getattr(ctx.deps, "chain", ())
+    if is_standing_duty(chain):
+        return f"agent:{chain[0][1]}"
     user: Any = getattr(ctx.deps, "user", None)
     if not getattr(user, "is_authenticated", False):
         return "anonymous"

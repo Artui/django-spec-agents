@@ -61,6 +61,17 @@ def _attached(result: Any) -> list[BinaryContent]:
     ]
 
 
+def _attached_note(way_back: str) -> str:
+    return (
+        f"[chart.png] is a image/png file ({len(PNG)} bytes); its contents were attached "
+        "when this tool ran. A later run, such as one that continues after an approval or an "
+        f"answer, may not have them. If you cannot see them now, {way_back}"
+    )
+
+
+_SERVICE_WAY_BACK = "say so instead of guessing; calling make again repeats what it does."
+
+
 class _Closing(io.BytesIO):
     def __init__(self, data: bytes) -> None:
         super().__init__(data)
@@ -79,17 +90,32 @@ async def test_a_text_file_within_the_ceiling_is_its_text():
     assert _attached(result) == []
 
 
-async def test_a_media_file_within_the_ceiling_reaches_the_next_request_as_file_content():
+async def test_a_service_tools_attached_file_note_says_calling_it_again_repeats_it():
     spec = _file_spec(lambda: FileResult(PNG, "chart.png"), content_type="image/png")
     result = await _run(spec)
 
-    assert _answer(result) == (
-        f"[chart.png] is a image/png file ({len(PNG)} bytes); its contents are attached "
-        "to this tool result, for this turn."
-    )
+    assert _answer(result) == _attached_note(_SERVICE_WAY_BACK)
     (attached,) = _attached(result)
     assert attached.data == PNG
     assert attached.media_type == "image/png"
+
+
+async def test_a_selector_tools_attached_file_note_names_the_tool_to_call_again():
+    spec = SelectorSpec(
+        selector=lambda user: FileResult(PNG, "chart.png"),
+        kind=SelectorKind.RETRIEVE,
+        presenter=FilePresenter("image/png"),
+        permissions=allow(),
+    )
+    toolset = SpecToolset({"fetch_chart": spec})
+    agent = Agent(tool_calling_model("fetch_chart"), deps_type=AgentDeps, toolsets=[toolset])
+    result = await agent.run("go", deps=AgentDeps(user="alice"))
+
+    assert _answer(result) == _attached_note(
+        "call fetch_chart again with the same arguments before using them."
+    )
+    (attached,) = _attached(result)
+    assert attached.data == PNG
 
 
 async def test_a_file_over_the_ceiling_is_a_one_line_manifest():
@@ -155,8 +181,7 @@ async def test_the_byte_ceiling_measures_a_text_file_by_its_length_not_its_json(
 
 async def test_the_byte_ceiling_measures_a_media_file_by_its_bytes_not_their_repr():
     spec = _file_spec(lambda: FileResult(PNG, "chart.png"), content_type="image/png")
-    note = len(f"[chart.png] is a image/png file ({len(PNG)} bytes); its contents are")
-    ceiling = len(PNG) + note + 80
+    ceiling = len(PNG) + len(_attached_note(_SERVICE_WAY_BACK))
     assert (
         len(
             json.dumps(

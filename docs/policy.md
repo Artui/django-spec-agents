@@ -555,6 +555,9 @@ that check off. A tool polled on purpose with unchanging arguments is a loop to 
 checks, so raise or turn off the thresholds it trips. `stream_checks=False` drops the
 checks within a response.
 
+A named agent's [standing duty](named-agents.md#what-disables-it) is always held to these checks,
+with `action="error"` and the thresholds you set here, or the defaults when you set none.
+
 ## Spend limits
 
 `AgentConfig.spend_limits` composes pydantic-ai-harness's `SpendLimits` (the
@@ -584,7 +587,8 @@ config = AgentConfig(
 
 A budget's `window` is one `run`, one `conversation`, a UTC `day` or `month`, or the
 `total`. `per_user` counts each acting user (`AgentDeps.user`) apart; every run with no
-authenticated user shares one `anonymous` counter. Without it, the whole mount shares one
+authenticated user shares one `anonymous` counter, except a named agent's
+[standing duty](named-agents.md#its-charter), which counts under the agent. Without it, the whole mount shares one
 counter, as long as the same `store` holds it. A budget with neither `usd` nor `tokens`
 only counts.
 

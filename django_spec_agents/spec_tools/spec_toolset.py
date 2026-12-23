@@ -1247,9 +1247,11 @@ class SpecToolset(AbstractToolset[Any]):
         the toolset's ``attachment_inline`` config (``AttachmentInlineConfig()``
         when none was given). A spec presenting a ``FileResult`` (through the
         kernel's ``FilePresenter``) is answered with its text when its type is
-        textual and it fits; with its bytes attached to the tool result, for
-        that turn, when its type is one of the config's ``media_types`` and it
-        fits; and otherwise with a one-line note giving its name, type and size.
+        textual and it fits; with its bytes attached to the tool result when
+        its type is one of the config's ``media_types`` and it fits; and
+        otherwise with a one-line note giving its name, type and size. The note
+        beside attached bytes says that a later run may not have them, and for
+        a selector to call the tool again, for a service to say so instead.
 
         **It fits under the smaller of two limits**: the config's ``max_bytes``
         and ``max_bytes`` here, the tool's ``max_result_bytes`` (``None`` when
@@ -1261,11 +1263,18 @@ class SpecToolset(AbstractToolset[Any]):
         read no further than it, and one of a type the model cannot read is
         closed unread.
         """
-        del ctx
         compiled = kernel_spec(spec)
         presented = self._with_tool_links(compiled, present(compiled, result))
         if isinstance(presented, FileResult):
-            return _file_for_the_model(presented, self._attachment_inline, ceiling=max_bytes)
+            again = (
+                f"call {ctx.tool_name} again with the same arguments before using them."
+                if isinstance(compiled, KernelSelectorSpec)
+                else "say so instead of guessing; "
+                f"calling {ctx.tool_name} again repeats what it does."
+            )
+            return _file_for_the_model(
+                presented, self._attachment_inline, ceiling=max_bytes, again=again
+            )
         if projection is None:
             projection = audience_projection_for_spec(compiled)
         return project_payload(presented, projection)
@@ -2319,7 +2328,7 @@ def _json_bytes(payload: Any) -> int:
 
 
 def _file_for_the_model(
-    file: FileResult, inline: AttachmentInlineConfig, *, ceiling: int | None
+    file: FileResult, inline: AttachmentInlineConfig, *, ceiling: int | None, again: str
 ) -> str | ToolReturn:
     """A file as ``read_attachment`` answers one, within ``ceiling`` too: text, bytes or a note."""
     name, mime = file.filename, file.content_type or ""
@@ -2339,7 +2348,7 @@ def _file_for_the_model(
     if text is not None:
         rendered: str | ToolReturn = ToolReturn(return_value=text)
     elif mime in inline.media_types:
-        rendered = attached_file(data, name=name, mime=mime, again="")
+        rendered = attached_file(data, name=name, mime=mime, again=again)
     else:
         rendered = _FileNote(unread_note(name, mime, f"{len(data)} bytes"))
     if ceiling is not None and _payload_bytes(rendered) > ceiling:

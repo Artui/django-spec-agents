@@ -7,6 +7,67 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.59.0] — 2026-12-23
+
+### Added
+
+- **A named agent has a charter, and may do work of its own.** `enqueue_work` with an empty chain
+  queues a standing duty, work no person asked for. It runs only the tools in the agent's
+  `charter_tools`, and an empty charter permits nothing. Its sponsor owns the thread and answers
+  its approvals, and specs ask their permission checks about the agent alone. It needs the
+  `[harness]` extra. `WorkRefusedError` has a new code, `charter`. See
+  [its charter](https://artui.github.io/django-spec-agents/named-agents/#its-charter).
+- **A named agent can be held to an amount a run and a day**, with `charter_run_usd` and
+  `charter_day_usd`, in every run of it. Return a store from the new `spend_store()` on your
+  model first: an agent with an amount and no store is refused.
+- **A runaway duty disables its agent**, with the cause in `paused_reason`: one that reaches an
+  amount, one that loops, and `charter_max_failures` failures in a row. A duty's loop checks take
+  their thresholds from `AgentConfig.loop_detection`; a run for a person has only the mount's own.
+- **`disable_unsponsored_agents(model)`** disables each named agent whose sponsor may no longer
+  answer for it.
+- **`CharterGuard`**, the capability that enforces this. `build_agent` and `child_lineage_for`
+  add it; add it to an `Agent` you construct yourself.
+
+### Changed
+
+- **`AbstractNamedAgent` has five new fields, so a host with a named agent model owes a
+  migration**: run `makemigrations` and `migrate`. `AbstractWorkItem` has two, `started_at` and
+  `cancel_requested_at`, so one with a work item model owes the same.
+- **`run_due_routines` disables the named agents whose sponsor is lost** before it fires a
+  routine. A host that installs no named agent model sees no change.
+- **Enabling a disabled named agent needs a valid sponsor.** `save()` and `full_clean()` raise
+  `ValidationError` without one, and `save()` clears `paused_reason` when it enables one. An
+  instance read before the agent was disabled no longer enables it again when saved.
+- **`enqueue_work` with an empty chain no longer raises `WorkRefusedError("chain")`.** It is
+  a standing duty now, refused as `charter` until you give the agent one.
+
+### Fixed
+
+- **A work item whose worker was killed no longer stays `running` for good.** Schedule the new
+  `settle_stranded_work(model, timeout=..., queue=...)`: an item past its limit becomes `failed`
+  with a `reason`, and its parent thread is told once. Nothing runs again. See
+  [when a worker dies](https://artui.github.io/django-spec-agents/work-items/#when-a-worker-dies).
+- **A work item delivered twice no longer presents `cancelled` when nobody cancelled it.** The
+  second delivery presents how the item ended, and settles one whose worker died. While the first
+  run may be alive or waits for an answer, it raises `WorkRefusedError` with the new code `started`.
+- **A work item that has ended keeps how it ended.** A run that finished late could overwrite
+  `cancelled` with `done`.
+- **`cancel_task` no longer reports a work item cancelled when its run could not be stopped.** It
+  answers that it asked the session to stop and that it is still running, and the item stays
+  `running`.
+- **A child that failed before its conversation existed is listed as `failed`** by `list_tasks`,
+  where it was missing.
+- **The note beside an attached file no longer says the contents are attached "for this turn".**
+  The stored tool result keeps the note after the bytes are gone, as in a run that continues
+  after an approval or an answer, and a model could take it at its word and make up what the
+  file held. It now reads that the contents were attached when the tool ran, that a later run
+  may not have them, and what to do then: `read_attachment` says to call it again with the same
+  id, a selector tool to call it again with the same arguments, and a service tool to say so
+  instead of guessing, since calling it again repeats what it does. The `read_attachment`
+  description says the same of runs rather than turns. Notes already stored keep the old text.
+  The longer note counts against a spec tool's `max_result_bytes`, so a file close under that
+  ceiling is now described rather than attached.
+
 ## [0.58.0] — 2026-12-22
 
 ### Added
@@ -2854,7 +2915,8 @@ starts at [Moving from the old packages](https://artui.github.io/django-spec-age
   and `UrlKwarg` from `rest_framework_services`; the `spec_tools.types` modules for
   them are gone.
 
-[Unreleased]: https://github.com/Artui/django-spec-agents/compare/v0.58.0...HEAD
+[Unreleased]: https://github.com/Artui/django-spec-agents/compare/v0.59.0...HEAD
+[0.59.0]: https://github.com/Artui/django-spec-agents/compare/v0.58.0...v0.59.0
 [0.58.0]: https://github.com/Artui/django-spec-agents/compare/v0.57.0...v0.58.0
 [0.57.0]: https://github.com/Artui/django-spec-agents/compare/v0.56.0...v0.57.0
 [0.56.0]: https://github.com/Artui/django-spec-agents/compare/v0.55.0...v0.56.0

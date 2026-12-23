@@ -526,14 +526,20 @@ Below, the limit is the smaller of the config's `max_bytes` and the tool's
 | The file | What the model gets |
 | --- | --- |
 | Textual (`text/*`, JSON, XML, JavaScript, YAML, SVG), valid UTF-8, within the limit | Its text. |
-| A type in `media_types` (PDF, PNG, JPEG, GIF, WebP) within the limit | The bytes, attached to the tool result as file content for that turn, beside a one-line note. |
+| A type in `media_types` (PDF, PNG, JPEG, GIF, WebP) within the limit | The bytes, attached to the tool result as file content, beside a note that a later run may not have them. |
 | A file over the limit | A one-line note giving its name, type and size, and the limit it is over: the config's, or the tool's ceiling on one result. |
 | Anything else: another type, undecodable "text" | A one-line note giving its name, type and size. |
 
 A file over the limit is read no further than the limit, and one of a type the
-model cannot read is closed without being read. Unlike `read_attachment`, the
-note does not ask the model to call the tool again for a later turn: calling a
-service again runs it again.
+model cannot read is closed without being read.
+
+Attached content lasts for the run that called the tool. A run that continues
+after an approval or an answer is a later run, as is the one for the user's next
+message, and it may not have the bytes while the stored tool result still has the
+note. So the note says the contents were attached when the tool ran, and what to
+do when the model cannot see them. For a selector it says to call the tool again
+with the same arguments. For a service it says to say so instead of guessing,
+since calling the tool again repeats what it does.
 
 A file spec has no `return_schema`, since a file has no JSON shape. One the
 kernel's `file_output` refuses, such as a `LIST` selector presenting a file per

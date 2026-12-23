@@ -1,14 +1,30 @@
 from __future__ import annotations
 
-from typing import Any
+import logging
+from datetime import timedelta
+from typing import Any, TypeVar
 
+from asgiref.sync import async_to_sync
 from django.db import router
+from django.utils import timezone
 from django_service_specs import PrincipalUnavailable
 
+from django_spec_agents.child_sessions.report_refusal import report_refusal
+from django_spec_agents.child_sessions.types.inbound_queue import InboundQueue
+from django_spec_agents.named_agents.utils import settle_duty
 from django_spec_agents.types.user_principal_kind import USER_PRINCIPAL_KIND
-from django_spec_agents.utils import chain_pairs
+from django_spec_agents.utils import chain_pairs, is_standing_duty
 from django_spec_agents.work_items.abstract_work_item import AbstractWorkItem
+from django_spec_agents.work_items.types.work_state import WorkState
 from django_spec_agents.work_items.work_refused_error import WorkRefusedError
+
+WorkItemT = TypeVar("WorkItemT", bound=AbstractWorkItem)
+
+logger = logging.getLogger(__name__)
+
+# Beyond the run's own timeout: the checks before it, recording its end, and clocks that differ.
+_MARGIN = timedelta(seconds=60)
+_STRANDED = "This work stopped before it said how it ended. Part of it may have been done."
 
 
 def written_rows(model: type[AbstractWorkItem]) -> Any:
@@ -19,7 +35,7 @@ def written_rows(model: type[AbstractWorkItem]) -> Any:
 def authorize_chain(
     model: type[AbstractWorkItem], chain: tuple[tuple[str, str], ...], agent_id: str | None
 ) -> tuple[str, Any]:
-    """The configuration of the chain's agent and whom it is for, once every link may act now."""
+    """The configuration the chain's agent runs, and who answers for the work, once all may act."""
     agents = model.named_agent_model()
     assert agents is not None
     resolvers = model.principal_resolvers()
@@ -33,6 +49,10 @@ def authorize_chain(
         raise WorkRefusedError("principal", str(error)) from error
     if agent_id is not None and agent.agent_id != agent_id:
         raise WorkRefusedError("agent", f"{agent.handle!r} does not run {agent_id!r}.")
+    if is_standing_duty(chain):
+        if not agent.charter_tools:
+            raise WorkRefusedError("charter", f"The charter of {agent.handle!r} permits no tool.")
+        return agent.agent_id, agent.sponsor
     policy = agents.agent_policy()
     assert policy is not None
     if not policy.can_delegate(principals[1:], agent):
@@ -51,3 +71,31 @@ def run_chain(deps: Any) -> tuple[tuple[str, str], ...]:
     if not chain or chain[-1] != person:
         raise WorkRefusedError("principal", "This run does not act for its own user.")
     return chain
+
+
+def settle_stranded(
+    model: type[WorkItemT], rows: Any, timeout: float, queue: InboundQueue | None
+) -> list[WorkItemT]:
+    """Fail those of `rows` running past `timeout`; whoever changed an item tells its parent."""
+    limit = timezone.now() - timedelta(seconds=timeout) - _MARGIN
+    running = rows.filter(state=WorkState.RUNNING, started_at__lt=limit)
+    settled = []
+    for item in list(running.order_by("pk")):
+        if running.filter(pk=item.pk).update(state=WorkState.FAILED, reason=_STRANDED):
+            item.state, item.reason = WorkState.FAILED, _STRANDED
+            settled.append(item)
+            if is_standing_duty(chain_pairs(item.chain)):
+                settle_duty(model.named_agent_model(), item.agent, _STRANDED, False)
+            _report_stranded(model, item, queue)
+    return settled
+
+
+def _report_stranded(
+    model: type[AbstractWorkItem], item: AbstractWorkItem, queue: InboundQueue | None
+) -> None:
+    try:
+        person = model.principal_resolvers().resolve(USER_PRINCIPAL_KIND, item.requester_id)
+    except Exception:
+        logger.exception("Work item %s stopped, and no one was told.", item.pk)
+        return
+    async_to_sync(report_refusal)(queue, item.parent, item.thread, person, item.reason)

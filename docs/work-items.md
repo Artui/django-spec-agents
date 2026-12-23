@@ -1,14 +1,14 @@
 # Work items
 
 A **work item** is one piece of work for one [named agent](named-agents.md), on behalf of a
-person. It is a row you own: whom it is for, what to do, where it stands and the thread it
+person or as a [duty of its own](#a-standing-duty). It is a row you own: whom it is for, what to do, where it stands and the thread it
 runs in. A queue of yours runs it, with no browser attached, and its report comes back to the
 conversation that asked.
 
 Every item carries a **chain**: the agent first, then whoever handed it the work, and the person
 it is for last. A spec runs only where every link may run it, so handing work on can narrow what
-may be done and never widen it. This page needs the `[specs]` extra, and child sessions the
-`[harness]` extra too.
+may be done and never widen it. This page needs the `[specs]` extra, and child sessions and
+standing duties the `[harness]` extra too.
 
 ## Declare the model
 
@@ -31,10 +31,12 @@ class WorkItem(AbstractWorkItem):
 | Field | What it holds |
 | --- | --- |
 | `agent`, `agent_id` | the named agent's handle, and the configuration it was queued for |
-| `chain`, `requester_id` | the `[kind, identifier]` pairs, and the person's id from the last one |
+| `chain`, `requester_id` | the `[kind, identifier]` pairs, and the person's id from the last one, or the sponsor's in a standing duty |
 | `task` | what the agent is asked to do |
 | `source` | `chat`, `routine`, `agent` or `host` |
-| `state`, `reason` | where it stands, and why a worker refused it or could not check it |
+| `state`, `reason` | where it stands, and why it was refused, could not be checked or [lost its worker](#when-a-worker-dies) |
+| `started_at` | when a worker took it |
+| `cancel_requested_at` | when its run was asked to stop |
 | `thread_id` | the thread it runs in, under the scope `agent_id` |
 | `parent_thread_id`, `parent_scope` | the thread its report goes to, when there is one |
 | `budget` | an amount in dollars, for you to read: **nothing in the package enforces it** |
@@ -43,7 +45,8 @@ class WorkItem(AbstractWorkItem):
 
 `state` follows the item to the first stop of its run: `queued`, `running`, then `done`,
 `waiting`, `failed` or `cancelled`, or `refused` when no run started. The runs after a `waiting`
-one belong to your transport, so read the thread's run state for those.
+one belong to your transport, so read the thread's run state for those. An item that has ended
+keeps how it ended.
 
 With `django_spec_agents` in `INSTALLED_APPS`, `manage.py check` refuses a concrete model that
 brings no named agent model (`django_spec_agents.E008`) or no queue (`E009`). A `Meta` of your
@@ -76,8 +79,8 @@ registry.register(
 `queue` the [inbound queue](child-sessions.md#delivery) of your child sessions. The package
 depends on no task library: `FiringQueue` is the seam.
 
-The worker trusts nothing from when the item was queued. It refuses a chain with no person at
-its end, looks up every link again, and asks the agent's `can_delegate` again. A sponsor who
+The worker trusts nothing from when the item was queued. It refuses a chain that names someone and
+has no person at its end, looks up every link again, and asks the agent's `can_delegate` again. A sponsor who
 was deactivated, or for whom `sponsor_valid` now answers `False`, therefore stops every item
 still queued. A refused item becomes `refused`, no run starts, and its parent thread gets a
 `failed` report with the reason. A check that breaks, on a malformed chain or a policy that
@@ -86,6 +89,39 @@ raises, leaves the item `failed` with a `reason` and tells the parent too.
 The run goes into the item's thread and acts as the chain. When a tool needs an approval it
 parks, and the person answers it in that thread, as with a routine. When it settles, the report
 arrives in the parent thread as a child session's does.
+
+### When a worker dies
+
+A worker that is killed, or runs out of memory, cannot record how its item ended. The item stays
+`running` and its parent thread hears nothing. Settle such items from your scheduler, every few
+minutes, with the `timeout` and `queue` you gave `run_work_item`:
+
+```python
+from django_spec_agents.work_items.settle_stranded_work import settle_stranded_work
+
+settled = settle_stranded_work(WorkItem, timeout=600.0, queue=inbound_queue)
+```
+
+An item that has been `running` for a minute longer than `timeout` becomes `failed` with a
+`reason`, and its parent thread gets one `failed` report, however many sweeps race for it. The
+sweep never runs an item again, since part of the work may have been done: read the thread, then
+queue new work if you want it. `manage.py run_due_routines` does not call it, as it knows neither
+value. Mind these:
+
+- **An item that was already `running` when you added `started_at` is left alone**, since nothing
+  says when it began. Set its `state` yourself.
+- **The parent is not told when its person may no longer act**, as after a deactivation. The item
+  is settled and the log says so.
+- **A run can outlive the settling**, if your runner does not hold it to `timeout`. The item stays
+  `failed`. The run's own report still reaches the parent after the `failed` one, because it says
+  what was really done. A run that had not taken its first step is stopped instead.
+- **A worker killed just after its run ended or parked** leaves the same `running` row, so that item
+  is settled as `failed` too. Its thread shows what happened.
+
+**A queue that delivers an item twice does not run it twice.** The second delivery presents how the
+item ended: `completed`, `cancelled`, or `error` for one that failed or was refused. Past the limit
+above it settles the item first. While the first run may be alive, or waits for an answer, there is
+no end to present: it raises `WorkRefusedError` with the code `started` and changes nothing.
 
 ### Every run of the thread
 
@@ -114,7 +150,7 @@ Both do nothing for a thread that stores no lineage.
 
 `act_as_stored_chain` looks every link up again and returns deps with the `principal` and the
 `chain` set. It refuses with `PrincipalUnavailable` when the user is not the person the chain works
-for, when the deps already act as someone the chain leaves out, and when a link may no longer act,
+for (the sponsor, in a standing duty), when the deps already act as someone the chain leaves out, and when a link may no longer act,
 so an approval given after the sponsor left starts nothing. For that last one the thread's parent
 gets a `failed` report first. A thread with a chain and no `principals=` raises `ValueError`.
 
@@ -150,7 +186,8 @@ It raises `WorkRefusedError`, and queues nothing, for one of these. `refused` ho
 
 | `refused` | Why |
 | --- | --- |
-| `chain` | no person is at the end of the chain |
+| `chain` | the chain names someone, and no person is at its end |
+| `charter` | the chain is empty, and the agent's charter permits no tool |
 | `max_chain_length` | the work would pass through too many agents |
 | `principal` | the agent, or someone in the chain, may not act now, or is of a kind your `principal_resolvers()` does not know |
 | `agent` | the agent runs another configuration than the `agent_id` asked for |
@@ -160,6 +197,28 @@ It raises `WorkRefusedError`, and queues nothing, for one of these. `refused` ho
 **Never put a bot's user row in a chain as `("user", pk)`.** The kind `"user"` means a person: a
 bot named that way satisfies the rule that someone is there to answer for the work, and may
 read its thread. Name an agent `("agent", handle)`.
+
+### A standing duty
+
+An empty chain queues work that no person asked for, which the agent does within its
+[charter](named-agents.md#its-charter):
+
+```python
+item = enqueue_work(WorkItem, "triage", "Flag the invoices that are overdue.", [])
+```
+
+The chain is then the agent alone, and its **sponsor** stands where the person would: the thread
+is theirs, they answer its approvals, `parent=` is a thread of theirs and `requester_id` is their
+id. Every spec asks about the agent only, not about them, but the run's request
+[is theirs](named-agents.md#its-charter). `can_delegate` is not asked,
+since no one hands the work on. The worker looks the agent up and reads its charter again, and
+refuses the item when the charter permits nothing any more or the agent has another sponsor.
+A thread that parked before the sponsor changed is refused too, so queue the duty again.
+
+An agent in a duty hands no work on: `delegate_to` and child sessions need a person.
+
+**Never pass an empty chain for work a person asked for.** It drops their permissions from every
+check, and leaves only the charter.
 
 ### From a chat
 
@@ -185,7 +244,7 @@ as well.
 
 ## Who reads the thread
 
-A thread belongs to the person at the end of the chain. To open it to the others who answer for
+A thread belongs to the person at the end of the chain, or to the sponsor in a standing duty. To open it to the others who answer for
 it, tell the store which model your agents are:
 
 ```python

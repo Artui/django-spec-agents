@@ -16,6 +16,7 @@ from django_spec_agents.work_items import AbstractWorkItem, WorkQueue
 
 ASKED: list[tuple[tuple[Any, ...], str]] = []
 CLOSED: set[str] = set()
+STORES: dict[str, Any] = {}
 
 
 class Bot(models.Model):
@@ -38,6 +39,10 @@ class TeamAgent(AbstractNamedAgent):
     @classmethod
     def identity_resolver(cls) -> AgentIdentityResolver:
         return BotIdentities()
+
+    @classmethod
+    def spend_store(cls) -> Any:
+        return STORES.get("team")
 
 
 class BotIdentities:

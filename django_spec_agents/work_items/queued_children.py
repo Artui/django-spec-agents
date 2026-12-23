@@ -2,6 +2,9 @@ from __future__ import annotations
 
 from typing import Any
 
+from django.db.models import Q
+from django.utils import timezone
+
 from django_spec_agents.child_sessions.types.child_session import ChildSession
 from django_spec_agents.child_sessions.types.child_session_receipt import ChildSessionReceipt
 from django_spec_agents.child_sessions.types.child_session_refusal import ChildSessionRefusal
@@ -16,7 +19,10 @@ from django_spec_agents.work_items.types.work_source import WorkSource
 from django_spec_agents.work_items.types.work_state import WorkState
 from django_spec_agents.work_items.utils import written_rows
 
-_NOT_YET_LISTED = (WorkState.QUEUED, WorkState.RUNNING, WorkState.REFUSED)
+# A failed item has a reason only when no run of its own recorded the failure.
+_NOT_YET_LISTED = Q(state__in=(WorkState.QUEUED, WorkState.RUNNING, WorkState.REFUSED)) | (
+    Q(state=WorkState.FAILED) & ~Q(reason="")
+)
 
 
 class QueuedChildren:
@@ -51,10 +57,10 @@ class QueuedChildren:
     def under(self, parent: ThreadRef, user: Any, listed: set[ThreadRef]) -> list[ChildSession]:
         """`parent`'s items whose threads are not in `listed`, oldest first."""
         items = written_rows(self._model).filter(
+            _NOT_YET_LISTED,
             requester_id=str(user.pk),
             parent_thread_id=parent.thread_id,
             parent_scope=parent.scope,
-            state__in=_NOT_YET_LISTED,
         )
         items = items.order_by("created_at", "pk")
         return [self._session(i) for i in items if i.thread not in listed]
@@ -67,17 +73,28 @@ class QueuedChildren:
         return sum(self._session(item).live for item in items)
 
     def cancel(self, thread: ThreadRef, user: Any) -> bool:
-        """Cancel `thread`'s item before its run, which reads this once it has the thread."""
-        items = written_rows(self._model).filter(
-            requester_id=str(user.pk),
-            agent_id=thread.scope,
-            thread_id=thread.thread_id,
-            state__in=(WorkState.QUEUED, WorkState.RUNNING),
+        """Cancel `thread`'s queued item, or ask its running one to stop; whether it had one."""
+        items = self._of(thread, user)
+        return bool(
+            items.filter(state=WorkState.QUEUED).update(state=WorkState.CANCELLED)
+            or items.filter(state=WorkState.RUNNING).update(cancel_requested_at=timezone.now())
         )
-        return bool(items.update(state=WorkState.CANCELLED))
+
+    def after_cancel(self, thread: ThreadRef, user: Any, stopped: bool) -> tuple[bool, bool]:
+        """Whether `thread`'s item is cancelled, or still runs, now the runner said `stopped`."""
+        items = self._of(thread, user)
+        if stopped:
+            items.filter(state=WorkState.RUNNING).update(state=WorkState.CANCELLED)
+        state = items.values_list("state", flat=True).get()
+        return state == WorkState.CANCELLED, state == WorkState.RUNNING
+
+    def _of(self, thread: ThreadRef, user: Any) -> Any:
+        return written_rows(self._model).filter(
+            requester_id=str(user.pk), agent_id=thread.scope, thread_id=thread.thread_id
+        )
 
     def _session(self, item: AbstractWorkItem) -> ChildSession:
-        if item.state == WorkState.REFUSED:
+        if item.state in (WorkState.REFUSED, WorkState.FAILED):
             return ChildSession(item.thread, ThreadRunStatus.FAILED, reason=RunEndReason.ERROR)
         work_queue = self._model.work_queue()
         assert work_queue is not None and item.queue_run_id is not None

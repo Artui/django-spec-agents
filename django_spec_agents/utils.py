@@ -134,6 +134,11 @@ def chain_requester(chain: Sequence[tuple[str, str]]) -> str | None:
     return chain[-1][1] if chain and chain[-1][0] == USER_PRINCIPAL_KIND else None
 
 
+def is_standing_duty(chain: Sequence[Sequence[Any]]) -> bool:
+    """Whether a chain is one named agent and no one else: work that no person asked for."""
+    return len(chain) == 1 and chain[0][0] == AGENT_PRINCIPAL_KIND
+
+
 def call_on_write(on_write: OnWrite | None, row: Model) -> None:
     """Hand ``row``, just saved by a tool, to the host's ``on_write`` callback when there is one."""
     if on_write is not None:

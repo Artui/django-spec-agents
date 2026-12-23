@@ -10,6 +10,7 @@ from django_spec_agents.policy.approvals.answered_by_metadata import AnsweredByM
 from django_spec_agents.policy.approvals.reviewed_approvals import ReviewedApprovals
 from django_spec_agents.policy.audit.audit_capability import AuditCapability
 from django_spec_agents.policy.audit.null_audit_logger import NullAuditLogger
+from django_spec_agents.policy.charter.charter_guard import CharterGuard
 from django_spec_agents.policy.failure.tool_failure_policy import ToolFailurePolicy
 from django_spec_agents.policy.guard.tool_guard import ToolGuard
 from django_spec_agents.policy.loops.build_detect_loops import build_detect_loops
@@ -47,7 +48,10 @@ def build_agent(registry: ToolRegistry, config: AgentConfig) -> Agent[AgentDeps,
     Two more are composed: ``config.approval_reviewer``'s
     [`ReviewedApprovals`][django_spec_agents.ReviewedApprovals], when set, and always an
     [`AnsweredByMetadata`][django_spec_agents.AnsweredByMetadata], which copies an in-run
-    answerer's ``answered_by`` mark onto the call's result. ``config.loop_detection``
+    answerer's ``answered_by`` mark onto the call's result. A
+    [`CharterGuard`][django_spec_agents.policy.charter.charter_guard.CharterGuard] is always
+    composed too: it holds a named agent's run to its charter and leaves any other alone.
+    ``config.loop_detection``
     adds a ``DetectLoops`` and ``config.spend_limits`` a ``SpendLimits`` (both
     ``[harness]``); ``DetectLoops`` sorts outermost.
 
@@ -77,6 +81,7 @@ def build_agent(registry: ToolRegistry, config: AgentConfig) -> Agent[AgentDeps,
     if config.approval_reviewer is not None:
         capabilities.append(ReviewedApprovals(config.approval_reviewer))
     capabilities.append(AnsweredByMetadata())
+    capabilities.append(CharterGuard(config.loop_detection))
     if config.loop_detection is not None:
         capabilities.append(build_detect_loops(config.loop_detection))
     if config.spend_limits is not None:

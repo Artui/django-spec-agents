@@ -6,6 +6,7 @@ from django.core.exceptions import ImproperlyConfigured, ObjectDoesNotExist
 from django_service_specs import PrincipalUnavailable, is_deactivated
 
 from django_spec_agents.named_agents.abstract_named_agent import AbstractNamedAgent
+from django_spec_agents.named_agents.utils import sponsor_answers
 
 
 def resolve_named_agent(model: type[AbstractNamedAgent], handle: str) -> Any:
@@ -29,7 +30,7 @@ def resolve_named_agent(model: type[AbstractNamedAgent], handle: str) -> Any:
         raise PrincipalUnavailable(f"No named agent has the handle {handle!r}.")
     if not agent.enabled:
         raise PrincipalUnavailable(f"The named agent {handle!r} is disabled.")
-    if agent.sponsor is None or is_deactivated(agent.sponsor) or not policy.sponsor_valid(agent):
+    if not sponsor_answers(agent):
         raise PrincipalUnavailable(f"The named agent {handle!r} has no sponsor who may answer.")
     try:
         principal = identities.principal_for(agent)

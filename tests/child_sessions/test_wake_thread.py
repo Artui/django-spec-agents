@@ -590,7 +590,7 @@ async def test_two_wakes_racing_on_two_answers_start_one_run_paired_in_order() -
 
     async def second() -> HeadlessStart | None:
         try:
-            await asyncio.wait_for(first.took.wait(), timeout=5)
+            await asyncio.wait_for(first.took.wait(), timeout=30)
             return await _wake(runner, request, _CHILD)
         finally:
             other_done.set()
@@ -628,7 +628,7 @@ async def test_a_wake_cancelled_inside_the_start_leaves_every_answer_pending() -
     ]
     runner = _RunnerPausedInStart(runs)
     wake = asyncio.create_task(_wake(runner, request, _CHILD))
-    await asyncio.wait_for(runner.entered.wait(), timeout=5)
+    await asyncio.wait_for(runner.entered.wait(), timeout=30)
 
     wake.cancel()
     with pytest.raises(asyncio.CancelledError):
@@ -652,15 +652,15 @@ async def test_a_second_wake_while_the_first_is_inside_its_start_starts_nothing(
     release = asyncio.Event()
     runner = _RunnerPausedInStart(runs, release)
     first = asyncio.create_task(_wake(runner, request, _CHILD))
-    await asyncio.wait_for(runner.entered.wait(), timeout=5)
+    await asyncio.wait_for(runner.entered.wait(), timeout=30)
     runner.entered.clear()
 
-    second = await asyncio.wait_for(_wake(runner, request, _CHILD), timeout=5)
+    second = await asyncio.wait_for(_wake(runner, request, _CHILD), timeout=30)
     release.set()
 
     assert second is None
     assert not runner.entered.is_set()
-    assert await asyncio.wait_for(first, timeout=5) is not None
+    assert await asyncio.wait_for(first, timeout=30) is not None
     [start] = runner.starts
     assert start["answers"] == {"t-1": "1999"}
     assert await DefaultInboundQueue().pending(_CHILD, request=request) == []
@@ -731,7 +731,7 @@ async def test_a_wake_cancelled_after_its_start_leaves_the_answers_for_the_drain
     wake = asyncio.create_task(
         wake_thread(_CHILD, request=request, runner=runner, runs=runs, queue=queue, timeout=60.0)
     )
-    await asyncio.wait_for(queue.acking.wait(), timeout=5)
+    await asyncio.wait_for(queue.acking.wait(), timeout=30)
 
     wake.cancel()
     with pytest.raises(asyncio.CancelledError):

@@ -118,6 +118,9 @@ class AgentDeps:
     chain: tuple[tuple[str, Any], ...] = ()
     """The links of ``principal`` as ``(kind, identifier)`` pairs, the actor first.
 
+    A named agent alone, with no person behind it, is a standing duty: ``user`` is then ``None``,
+    and the run is held to ``charter``.
+
     What a queue carries in place of ``principal``, which cannot be serialized: a
     named agent is ``("agent", handle)`` and a person ``("user", primary key)``. The
     first pair is also what tells memory and connectors that an agent acts. Empty,
@@ -133,6 +136,12 @@ class AgentDeps:
     The transport fills it, once it has resolved each mention as the run's user:
     ``delegate_to`` is offered only when it is not empty, and hands work to no
     other agent. Empty, the default, offers nothing."""
+
+    charter: Any = field(default=None, compare=False)
+    """What bounds the named agent this run acts as, for ``CharterGuard`` to enforce.
+
+    ``act_as_named_agent`` and ``act_as_stored_chain`` set it from the agent's row. Never build
+    one yourself. ``None`` in a run that acts as no named agent."""
 
     def __post_init__(self) -> None:
         """Refuse half of an acting chain, which some readers would take for a person's run."""

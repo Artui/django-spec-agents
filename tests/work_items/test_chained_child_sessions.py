@@ -3,7 +3,7 @@ from __future__ import annotations
 from typing import Any
 
 import pytest
-from asgiref.sync import async_to_sync
+from asgiref.sync import async_to_sync, sync_to_async
 from pydantic_ai import Agent
 from pydantic_ai.messages import ModelResponse, TextPart
 from pydantic_ai.models.function import FunctionModel
@@ -434,10 +434,122 @@ def test_a_cancel_between_the_worker_and_the_run_stops_it_and_says_so(
     _run(worker, item)
 
     item.refresh_from_db()
-    assert answers == ["cancelled 1 running session(s)"]
+    assert answers == ["asked 1 session(s) to stop, still running"]
     assert (item.state, asked) == ("cancelled", [])
     assert len(runner.seen) == (when != "checking")
     assert item.queue_run_id is not None
     assert worker.rows[item.queue_run_id].output["outcome"] == "cancelled"
     pending = async_to_sync(DefaultInboundQueue().pending)(HERE, request=request_of(ana))
     assert pending == []
+
+
+@pytest.mark.parametrize(
+    ("holds", "answer", "during", "after", "outcome"),
+    [
+        (False, "asked 1 session(s) to stop, still running", "running", "done", "completed"),
+        (True, "cancelled 1 running session(s)", "cancelled", "cancelled", "cancelled"),
+    ],
+    ids=["not-stopped", "stopped"],
+)
+def test_cancelling_a_run_that_goes_on_says_what_the_item_then_shows(
+    worker: TaskWorker,
+    runner: StoreRunner,
+    triage: TeamAgent,
+    research: TeamAgent,
+    ana: Any,
+    holds: bool,
+    answer: str,
+    during: str,
+    after: str,
+    outcome: str,
+) -> None:
+    item, seen = _queue(ana), []
+    deps, toolset, runner.holds = _deps(ana), _toolset(runner), holds
+
+    def cancel() -> None:
+        seen.append(_call(toolset, "cancel_task", {"thread_id": item.thread_id}, deps))
+        seen.append(TeamWork.objects.get().state)
+
+    async def model(*_: Any) -> ModelResponse:
+        await sync_to_async(cancel)()
+        return ModelResponse([TextPart("done")])
+
+    runner.mounts["research"] = (FunctionModel(model), ())
+    _run(worker, item)
+
+    item.refresh_from_db()
+    assert (seen, item.state) == ([answer, during], after)
+    assert item.queue_run_id is not None
+    assert worker.rows[item.queue_run_id].output["outcome"] == outcome
+
+
+@pytest.mark.parametrize("holds", [True, False])
+def test_a_run_that_ends_while_it_is_cancelled_is_not_counted(
+    worker: TaskWorker,
+    runner: StoreRunner,
+    triage: TeamAgent,
+    research: TeamAgent,
+    ana: Any,
+    monkeypatch: pytest.MonkeyPatch,
+    holds: bool,
+) -> None:
+    async def ends(*_: Any) -> bool:
+        await TeamWork.objects.aupdate(state="done")
+        return holds
+
+    item = _queue(ana)
+    TeamWork.objects.update(state="running")
+    monkeypatch.setattr(runner, "cancel", ends)
+
+    answer = _call(_toolset(runner), "cancel_task", {"thread_id": item.thread_id}, _deps(ana))
+
+    item.refresh_from_db()
+    assert (answer, item.state) == ("cancelled 0 running session(s)", "done")
+
+
+def test_cancelling_a_later_run_of_an_items_thread_leaves_the_item_as_it_ended(
+    worker: TaskWorker, runner: StoreRunner, triage: TeamAgent, research: TeamAgent, ana: Any
+) -> None:
+    item = _queue(ana)
+    _run(worker, item)
+
+    answer = _call(_toolset(runner), "cancel_task", {"thread_id": item.thread_id}, _deps(ana))
+
+    item.refresh_from_db()
+    assert (answer, item.state) == ("cancelled 1 running session(s)", "done")
+
+
+def test_cancelling_a_tree_counts_what_was_cancelled_apart_from_what_goes_on(
+    worker: TaskWorker, runner: StoreRunner, triage: TeamAgent, research: TeamAgent, ana: Any
+) -> None:
+    child = _queue(ana)
+    grandchild = _queue(ana, child.thread)
+    TeamWork.objects.update(state="running")
+    queued, runner.holds = _queue(ana, child.thread), False
+
+    answer = _call(_toolset(runner), "cancel_task", {"thread_id": child.thread_id}, _deps(ana))
+
+    states = dict(TeamWork.objects.values_list("pk", "state"))
+    assert answer == ("cancelled 1 running session(s); asked 2 session(s) to stop, still running")
+    assert states == {child.pk: "running", grandchild.pk: "running", queued.pk: "cancelled"}
+
+
+@pytest.mark.parametrize(
+    ("state", "reason", "listed"),
+    [("failed", "Its worker died.", 1), ("failed", "", 0), ("cancelled", "By hand.", 0)],
+)
+def test_a_child_that_failed_before_its_conversation_is_listed_and_one_that_ran_is_not(
+    worker: TaskWorker,
+    runner: StoreRunner,
+    triage: TeamAgent,
+    research: TeamAgent,
+    ana: Any,
+    state: str,
+    reason: str,
+    listed: int,
+) -> None:
+    item = _queue(ana)
+    TeamWork.objects.update(state=state, reason=reason)
+
+    failed = ChildSession(item.thread, ThreadRunStatus.FAILED, reason=RunEndReason.ERROR)
+    assert _call(_toolset(runner), "list_tasks", {}, _deps(ana)) == [failed] * listed

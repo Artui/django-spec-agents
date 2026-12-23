@@ -8,7 +8,7 @@ import pytest
 from asgiref.sync import sync_to_async
 from django.contrib.auth.models import User
 from django.core.exceptions import ImproperlyConfigured
-from django_service_specs import ActingFor, PrincipalUnavailable
+from django_service_specs import ActingFor, PrincipalResolvers, PrincipalUnavailable
 
 from django_spec_agents import AgentDeps
 from django_spec_agents.child_sessions.act_as_stored_chain import act_as_stored_chain
@@ -155,3 +155,45 @@ async def test_the_guard_lets_deps_that_act_as_the_chain_through_unchanged() -> 
 
     assert await guard.for_run(SimpleNamespace(deps=deps)) is guard  # ty: ignore[invalid-argument-type]
     assert deps == AgentDeps(user=ANA, principal=BOTH, chain=(("agent", "triage"), ("user", 7)))
+
+
+@pytest.mark.parametrize(
+    ("principal", "user", "acts"),
+    [("bot", None, True), (None, None, False), (BOTH, None, False), ("bot", ANA, False)],
+    ids=["the-agent-alone", "no-principal", "for-someone", "as-its-sponsor"],
+)
+async def test_the_guard_of_a_duty_wants_the_agent_and_no_one_else(
+    principal: Any, user: Any, acts: bool
+) -> None:
+    duty = (("agent", "triage"),)
+    ctx: Any = SimpleNamespace(deps=SimpleNamespace(user=user, principal=principal, chain=duty))
+    guard = ActingChain(duty)
+
+    if acts:
+        assert await guard.for_run(ctx) is guard
+    else:
+        with pytest.raises(ImproperlyConfigured, match="stored chain"):
+            await guard.for_run(ctx)
+
+
+@pytest.mark.parametrize("first", ["agent", "robot"])
+async def test_a_chain_carries_a_charter_only_where_its_agent_has_one(
+    triage: Any,
+    bot: Any,
+    ana: Any,
+    first: str,  # noqa: F811
+) -> None:
+    person = ("user", str(ana.pk))
+    known = named_agent_principals(TeamAgent).extend(robot=lambda _: bot)
+    if first == "agent":
+        known = PrincipalResolvers().extend(agent=lambda _: bot)
+
+    deps = await act_as_stored_chain(
+        AgentDeps(user=ana),
+        _thread((first, "r2"), person),
+        agent_id="support",
+        queue=QUEUE,
+        principals=known,
+    )
+
+    assert (deps.principal, deps.charter) == (ActingFor((bot, ana)), None)

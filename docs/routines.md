@@ -209,6 +209,9 @@ management command every minute or so, from cron, a systemd timer or its task sc
 and each run fires the routines that have come due since the last. It needs
 `django_spec_agents` in `INSTALLED_APPS`.
 
+First it disables each [named agent](named-agents.md#when-its-sponsor-is-lost) whose sponsor is
+lost, of every named agent model installed.
+
 The command sweeps every installed routine model whose `routine_sweep()` returns a
 `RoutineSweep`; a model that keeps the default `None` is left alone:
 

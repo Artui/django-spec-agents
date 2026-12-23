@@ -47,6 +47,13 @@ Reading one has three outcomes:
 | A type providers can read — PDF, PNG, JPEG, GIF, WebP — within the size cap | The bytes, as attached file content it can look at directly. |
 | Anything else: an unreadable type, an oversized file, undecodable "text" | A one-line note with the name, type and size. |
 
+Attached file content lasts for the run that read it. A run that continues after
+an approval or an answer is a later run, as is the one for the user's next
+message, and whether it has the bytes depends on how the caller stores history.
+The note beside them therefore says they were attached when the tool ran, and
+tells a model that cannot see them to call `read_attachment` again with the same
+id before using them.
+
 Tune the middle row with `AttachmentInlineConfig`:
 
 ```python

@@ -31,11 +31,12 @@ directly rather than asking the user to send it again. A file that is
 too large, or of a type that cannot be read, comes back as a short note
 giving its name, type and size.
 
-**Attached file content lasts for the turn that asked for it.** Whether
-it survives into a later turn depends on how the caller stores history,
-and under some transports it does not. So if an earlier turn read a file
-and you no longer have its contents, call this again with the same id
-rather than saying you cannot see it — the file is still there."""
+**Attached file content lasts for the run that asked for it.** A run that
+continues after an approval or an answer is a later run, as is the one for
+the user's next message. Whether the content survives into it depends on
+how the caller stores history, and under some transports it does not. So
+if you read a file and can no longer see its contents, call this again with
+the same id rather than saying you cannot see it — the file is still there."""
 
 
 def build_attachment_toolset(
@@ -92,7 +93,7 @@ def _render(opened: OpenedAttachment, inline: AttachmentInlineConfig) -> str | T
     if text is not None:
         return text
     if ref.mime in inline.media_types:
-        again = " Call read_attachment again with the same id if a later turn needs them."
+        again = "call read_attachment again with the same id before using them."
         return attached_file(data, name=ref.name, mime=ref.mime, again=again)
     return unread_note(ref.name, ref.mime, f"{len(data)} bytes")
 
