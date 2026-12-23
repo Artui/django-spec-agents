@@ -1864,9 +1864,8 @@ composes capabilities:</p>
 capability to <code>config.capabilities</code> doesn't have to think about where. Audit is
 <strong>innermost</strong>, closest to the tool, and the failure policy <strong>outermost</strong>, so it
 converts a failure only after every other capability has seen it; the guard is
-orthogonal. Within a tier list order breaks ties, which is why <code>build_agent</code>
-appends audit after <code>config.capabilities</code> and places the policy before them.
-<a href="../policy/#ordering">Ordering</a> says what each position buys.</p>
+orthogonal. The order among innermost capabilities is not promised.
+<a href="../policy/#ordering">Ordering</a> says what each position buys, and how to fix one's place.</p>
 <p>The agent's <code>output_type</code> includes <code>DeferredToolRequests</code>, which turns on the
 tool-approval interrupt loop for <strong>server-side</strong> tools. That is deliberate and
 not merely a default: the AG-UI adapter only augments <code>output_type</code> when a run

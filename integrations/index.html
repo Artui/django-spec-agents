@@ -2071,12 +2071,17 @@ kernel; it brings no Django REST Framework, and the bridge imports none.</p>
 </span></code></pre></div>
 <p>Import it where the agent is built, never at a module a host import reaches:
 django-spec-mcp needs a ready app registry to import.</p>
-<p>The bridge calls as <code>request.user</code>, and django-spec-mcp cannot call as a
-<code>ctx.deps.principal</code>, which has no primary key when it is a
-<a href="../named-agents/">named agent's</a> chain or an <a href="../impersonation/">impersonation</a>. A run with a <code>principal</code> is therefore
-offered no tool, and a call raises <code>PermissionDenied</code>: serve those specs with
-<a href="#specs-specs-as-tools"><code>SpecToolset</code></a>. The MCP App calls below are the
-viewer's own and are unchanged.</p>
+<p>The bridge calls as <code>request.user</code>, or as <code>ctx.deps.principal</code> in a run that has one:</p>
+<ul>
+<li>In a <a href="../named-agents/">named agent's</a> run, a spec's permissions are asked of the agent and of
+  the person, and the first refusal refuses the call. A tool either may not use is left out of the
+  listing where the server sets <code>SPEC_MCP["FILTER_LISTINGS_BY_PERMISSIONS"]</code>; without it the
+  tool is offered, and the call refused.</li>
+<li>In an <a href="../impersonation/">impersonated</a> run, a tool runs as the subject. The run is offered no
+  tool while <code>SERVICE_SPECS_IMPERSONATION_POLICY</code> refuses it.</li>
+</ul>
+<p>A refused call ends the run unless the server answers denials as results: see
+<a href="#error-semantics">Error semantics</a>.</p>
 <p>Tool schemas come from the server's own <code>tools/list</code> rather than being
 re-derived locally, so the bridge advertises the <strong>same</strong> <code>inputSchema</code> the
 HTTP transport would — including a paged list tool's pagination arguments and
@@ -2118,6 +2123,9 @@ tool's <code>_meta</code> and acts on <code>_meta.ui</code>:</p>
   signatures. The first answers <code>-32602</code> for a tool whose visibility omits <code>"app"</code>. Both
   run as the request's user and return the wire result, or a <code>JsonRpcError</code> for a protocol
   fault.</li>
+<li>A page belongs to the person looking at it, so both methods run as the request's user after
+  a named agent's run too. An impersonated run returns no <code>mcp_app</code> record: the page would
+  show the subject's data and act as the member of staff.</li>
 </ul>
 <h3 id="a-tool-that-cannot-run-now">A tool that cannot run now<a class="headerlink" href="#a-tool-that-cannot-run-now" title="Permanent link">&para;</a></h3>
 <p>A service's <code>affordances</code> can say when the operation is possible at all: a

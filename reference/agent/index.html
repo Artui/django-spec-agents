@@ -1353,6 +1353,56 @@
 </li>
       
         <li class="md-nav__item">
+  <a href="#detachedfilenotes" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        DetachedFileNotes
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#django_spec_agents.DetachedFileNotes" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        DetachedFileNotes
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="DetachedFileNotes">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#django_spec_agents.DetachedFileNotes.get_ordering" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        get_ordering
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#django_spec_agents.DetachedFileNotes.before_model_request" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        before_model_request
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+      
+        <li class="md-nav__item">
   <a href="#build_model_fallback" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -2431,6 +2481,56 @@
 </li>
       
         <li class="md-nav__item">
+  <a href="#detachedfilenotes" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        DetachedFileNotes
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#django_spec_agents.DetachedFileNotes" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        DetachedFileNotes
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="DetachedFileNotes">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#django_spec_agents.DetachedFileNotes.get_ordering" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        get_ordering
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#django_spec_agents.DetachedFileNotes.before_model_request" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        before_model_request
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+      
+        <li class="md-nav__item">
   <a href="#build_model_fallback" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -3448,11 +3548,9 @@ turned off, so a raising tool fails its own call rather than the whole run.
 Each declares its position through <code>get_ordering</code> and pydantic-ai sorts
 them: audit innermost, so it records the tool's own execution, and the
 policy outermost, so it converts a failure only after every other
-capability has seen it. Within a tier list order breaks ties, so audit is
-appended after <code>config.capabilities</code> and the policy placed before them.
-What sorts after audit regardless, such as an innermost capability passed
-to a single run, can still reach the record; <code>AuditCapability</code> states
-that exception.</p>
+capability has seen it. The order among innermost capabilities is not
+promised, so another one can sort after audit and reach the record;
+<code>AuditCapability</code> says how to fix its place.</p>
 <p>Two more are composed: <code>config.approval_reviewer</code>'s
 <a class="autorefs autorefs-internal" title="ReviewedApprovals" href="../policy/#django_spec_agents.ReviewedApprovals"><code>ReviewedApprovals</code></a>, when set, and always an
 <a class="autorefs autorefs-internal" title="AnsweredByMetadata" href="../policy/#django_spec_agents.AnsweredByMetadata"><code>AnsweredByMetadata</code></a>, which copies an in-run
@@ -3463,7 +3561,9 @@ answerer's <code>answered_by</code> mark onto the call's result. A
   
       dataclass
   " href="../named-agents/#django_spec_agents.policy.charter.charter_guard.CharterGuard"><code>CharterGuard</code></a> is always
-composed too: it holds a named agent's run to its charter and leaves any other alone.
+composed too: it holds a named agent's run to its charter and leaves any other alone. So is
+<a class="autorefs autorefs-internal" title="DetachedFileNotes" href="#django_spec_agents.DetachedFileNotes"><code>DetachedFileNotes</code></a>, which tells the model when a file
+a tool read earlier is no longer attached.
 <code>config.loop_detection</code>
 adds a <code>DetectLoops</code> and <code>config.spend_limits</code> a <code>SpendLimits</code> (both
 <code>[harness]</code>); <code>DetectLoops</code> sorts outermost.</p>
@@ -3487,6 +3587,112 @@ the model should say which of the two it configured.</p>
       dataclass
   " href="#django_spec_agents.AgentDeps"><code>AgentDeps</code></a> through <code>deps=</code>.</p>
 
+
+    </div>
+
+</div><h2 id="detachedfilenotes"><code>DetachedFileNotes</code><a class="headerlink" href="#detachedfilenotes" title="Permanent link">&para;</a></h2>
+
+
+<div class="doc doc-object doc-class">
+
+
+
+<h2 id="django_spec_agents.DetachedFileNotes" class="doc doc-heading">
+            <span class="doc doc-object-name doc-class-name">DetachedFileNotes</span>
+
+
+<a href="#django_spec_agents.DetachedFileNotes" class="headerlink" title="Permanent link">&para;</a></h2>
+
+
+    <div class="doc doc-contents first">
+            <p class="doc doc-class-bases">
+              Bases: <code><span title="pydantic_ai.capabilities.AbstractCapability">AbstractCapability</span>[<span title="typing.Any">Any</span>]</code></p>
+
+
+
+        <p>Tells the model when a file that a tool attached is not in the request any more.</p>
+<p><code>read_attachment</code> and a spec tool that returns a file answer with a note, and the file goes
+to the model beside it. A later run may have the note alone, as when its history is what a
+client posted. In each model request, a note whose own file is missing becomes "[name] is no
+longer attached." and how to get it back: call <code>read_attachment</code> with the id, call a
+selector's tool again, or, for a service, say so, since calling it repeats what it does.
+A note whose file is there is left as it is.</p>
+<p>Only the request changes: the run's messages, and whatever stores them, keep the note. The
+notes written before 0.59.0 are recognised too. One of a spec tool does not say what kind of
+tool it was, so it suggests a call only when the request offers that tool as read-only.</p>
+<p><a class="autorefs autorefs-internal" title="build_agent" href="#django_spec_agents.build_agent"><code>build_agent</code></a> always composes it. Add it to the
+<code>capabilities</code> of an <code>Agent</code> you construct yourself.</p>
+
+
+
+
+
+
+
+
+
+
+
+<div class="doc doc-children">
+
+
+
+
+
+
+
+
+
+
+<div class="doc doc-object doc-function">
+
+
+<h3 id="django_spec_agents.DetachedFileNotes.get_ordering" class="doc doc-heading">
+            <span class="doc doc-object-name doc-function-name">get_ordering</span>
+
+
+<a href="#django_spec_agents.DetachedFileNotes.get_ordering" class="headerlink" title="Permanent link">&para;</a></h3>
+<div class="language-python doc-signature highlight"><pre><span></span><code><span id="__span-0-1"><a id="__codelineno-0-1" name="__codelineno-0-1" href="#__codelineno-0-1"></a><span class="nf">get_ordering</span><span class="p">()</span> <span class="o">-&gt;</span> <span class="n">CapabilityOrdering</span>
+</span></code></pre></div>
+
+    <div class="doc doc-contents ">
+
+        <p>Innermost, so no compaction stores its rewrite. Its place among others there varies.</p>
+
+
+    </div>
+
+</div>
+
+<div class="doc doc-object doc-function">
+
+
+<h3 id="django_spec_agents.DetachedFileNotes.before_model_request" class="doc doc-heading">
+            <span class="doc doc-object-name doc-function-name">before_model_request</span>
+
+
+  <span class="doc doc-labels">
+      <small class="doc doc-label doc-label-async"><code>async</code></small>
+  </span>
+
+<a href="#django_spec_agents.DetachedFileNotes.before_model_request" class="headerlink" title="Permanent link">&para;</a></h3>
+<div class="language-python doc-signature highlight"><pre><span></span><code><span id="__span-0-1"><a id="__codelineno-0-1" name="__codelineno-0-1" href="#__codelineno-0-1"></a><span class="nf">before_model_request</span><span class="p">(</span>
+</span><span id="__span-0-2"><a id="__codelineno-0-2" name="__codelineno-0-2" href="#__codelineno-0-2"></a>    <span class="n">ctx</span><span class="p">:</span> <span class="n">RunContext</span><span class="p">[</span><span class="n">Any</span><span class="p">],</span> <span class="n">request_context</span><span class="p">:</span> <span class="n">ModelRequestContext</span>
+</span><span id="__span-0-3"><a id="__codelineno-0-3" name="__codelineno-0-3" href="#__codelineno-0-3"></a><span class="p">)</span> <span class="o">-&gt;</span> <span class="n">ModelRequestContext</span>
+</span></code></pre></div>
+
+    <div class="doc doc-contents ">
+
+        <p>The request with each note whose file it lacks rewritten, on copies.</p>
+
+
+    </div>
+
+</div>
+
+
+
+  </div>
 
     </div>
 
@@ -3754,6 +3960,17 @@ logged in, pass an <code>AnonymousUser</code>: <code>None</code> means nobody wa
             <td>
               <div class="doc-md-description">
                 <p>The server's listing depends on the caller, and no <code>user</code> was given.</p>
+              </div>
+            </td>
+          </tr>
+          <tr class="doc-section-item">
+            <td>
+                  <code><span title="PermissionDenied">PermissionDenied</span></code>
+            </td>
+            <td>
+              <div class="doc-md-description">
+                <p>The server refuses <code>user</code> its listing, as it does an <code>Impersonating</code>
+that <code>SERVICE_SPECS_IMPERSONATION_POLICY</code> does not allow.</p>
               </div>
             </td>
           </tr>

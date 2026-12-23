@@ -2051,12 +2051,12 @@ and optional <code>error</code> / <code>result_size</code>.</p>
 <code>(kind, identifier)</code> pairs, the agent first: <code>(("agent", "triage"), ("user", "7"))</code>.
 <code>LoggingAuditLogger</code> writes it as <code>chain=agent:triage,user:7</code>. It is <code>None</code> for a run with no
 named agent. A sink that records who acted should store it, because the run's user is then only
-the person the agent worked for. An <a href="../impersonation/">impersonated run</a>'s record does not name
-the person impersonated.</p>
+the person the agent worked for.</p>
+<p>An <a href="../impersonation/#what-the-audit-records">impersonated run</a>'s call carries <code>impersonated</code>, the
+person the run is logged in as: <code>("user", "42")</code>, or <code>impersonated=user:42</code> on the log line.</p>
 <p><strong>There is one record per tool execution, and it describes the tool's own
 execution</strong>, whatever other capabilities sort ahead of audit, which is
-everything composed through <code>AgentConfig.capabilities</code> unless its own ordering
-places it inside audit, and on every supported pydantic-ai release:</p>
+every capability that is not innermost, and on every supported pydantic-ai release:</p>
 <ul>
 <li><code>arguments_repr</code> holds the arguments the tool received, after every other
   capability's <code>before_tool_execute</code> has rewritten them.</li>
@@ -2069,8 +2069,7 @@ places it inside audit, and on every supported pydantic-ai release:</p>
   <code>before_tool_execute</code> to before any <code>on_tool_execute_error</code> or
   <code>after_tool_execute</code>. Time spent in other capabilities' hooks is not in it.</li>
 </ul>
-<p>A capability that <strong>sorts after audit</strong>, such as an innermost one passed to a
-single run, is outside that promise. It runs between audit and the tool, so
+<p>A capability that <strong>sorts after audit</strong>, as another innermost one may, is outside that promise. It runs between audit and the tool, so
 what it does can reach the record, on every pydantic-ai release and through
 any of its hooks, and the record is then not the tool's own.
 <a href="#a-capability-that-sorts-after-audit">A capability that sorts after audit</a>
@@ -2570,38 +2569,33 @@ store app's tables, so every worker on the database enforces one budget (see
 process on its own.</p>
 <h2 id="ordering">Ordering<a class="headerlink" href="#ordering" title="Permanent link">&para;</a></h2>
 <p>Each capability here declares its own place through <code>get_ordering()</code>, and
-pydantic-ai's <code>CombinedCapability</code> sorts them topologically, with list order
-breaking ties within a tier. Add your own to <code>AgentConfig.capabilities</code> in any
+pydantic-ai's <code>CombinedCapability</code> sorts them topologically. Do not rely on list
+order among innermost capabilities: it is not always kept. Add your own to <code>AgentConfig.capabilities</code> in any
 order; <code>build_agent</code> positions its own around them.</p>
 <ul>
 <li><strong>Audit is innermost</strong>, the capability closest to the tool: its
   <code>before_tool_execute</code> runs last, and its <code>on_tool_execute_error</code> and
-  <code>after_tool_execute</code> run first. <code>build_agent</code> appends it after
-  <code>config.capabilities</code>, which keeps it inside other innermost capabilities
-  too, such as pydantic-ai-harness's guardrail and tool-call judge, so the
-  record carries the arguments after their rewrites and a call they veto never
-  reaches audit's <code>before_tool_execute</code>.</li>
+  <code>after_tool_execute</code> run first. So the record carries the arguments after
+  the rewrites of every capability that is not innermost, and a call one vetoes
+  never reaches audit's <code>before_tool_execute</code>. Another innermost one may
+  <a href="#a-capability-that-sorts-after-audit">sort after audit</a>.</li>
 <li><strong>The failure policy is outermost</strong>, and <code>build_agent</code> places it first, which
   keeps it outside other outermost capabilities. pydantic-ai runs error hooks
   innermost first, so the policy's runs last.</li>
 <li><strong>The guard is orthogonal.</strong> It touches only <code>prepare_tools</code>, before any call
   is made.</li>
 </ul>
-<p>Composing these by hand rather than through <code>build_agent</code>, keep the same
-places: <code>AuditCapability</code> after any other innermost capability, and
-<code>ToolFailurePolicy</code> before any other outermost one.</p>
+<p>Composing these by hand rather than through <code>build_agent</code>, put
+<code>ToolFailurePolicy</code> before any other outermost capability.</p>
 <h3 id="a-capability-that-sorts-after-audit">A capability that sorts after audit<a class="headerlink" href="#a-capability-that-sorts-after-audit" title="Permanent link">&para;</a></h3>
-<p>A capability that sorts after audit <strong>runs between audit and the tool</strong>. Three
-compositions put one there, whatever <code>build_agent</code> did:</p>
+<p>A capability that sorts after audit <strong>runs between audit and the tool</strong>. Only an
+innermost one can, and whether it does is not promised: it can change with how many
+capabilities the agent has, and with whether this one is in <code>AgentConfig.capabilities</code> or
+passed to a single run. Say it in the capability's own <code>get_ordering()</code>, which holds wherever it
+is composed:</p>
 <ul>
-<li>an <strong>innermost capability passed to a single run</strong>, as in
-  <code>agent.run(..., capabilities=[...])</code>, which pydantic-ai sorts after the
-  agent's own capabilities;</li>
-<li>an innermost capability <strong>composed by hand after audit</strong>;</li>
-<li>a capability whose <strong>own ordering places it inside audit</strong>, wherever it is
-  composed, <code>AgentConfig.capabilities</code> included, as
-  <code>CapabilityOrdering(position="innermost", wrapped_by=[AuditCapability])</code>
-  does.</li>
+<li><code>CapabilityOrdering(position="innermost", wraps=[AuditCapability])</code> keeps it ahead of audit;</li>
+<li><code>CapabilityOrdering(position="innermost", wrapped_by=[AuditCapability])</code> places it inside.</li>
 </ul>
 <p><strong>The rule: what such a capability does can reach the record, through any of
 its hooks, and the record is then not the tool's own.</strong> The examples below were
@@ -2632,12 +2626,9 @@ measured with real agent runs; they are examples, not a list of the only ways.</
 </ul>
 <p>A veto it raises is still not recorded, because a
 <code>SkipToolExecution</code> is a call that did not execute.</p>
-<p><strong>Everything composed through <code>AgentConfig.capabilities</code> is unaffected,
-unless its own ordering places it inside audit.</strong> <code>build_agent</code> appends audit
-after all of it, so audit sorts last among the innermost capabilities there,
-and the record is the tool's own. pydantic-ai-harness's tool
-guardrail and tool-call judge are innermost: in <code>config.capabilities</code> they sort
-before audit, and passed to a single run they sort after it. There,
+<p><strong>A capability that is not innermost is unaffected</strong>: it sorts ahead of audit.
+pydantic-ai-harness's tool guardrail and tool-call judge are innermost, so either
+may sort after audit. To fix one's place, subclass it and return the ordering above. After audit,
 a guardrail's <code>retry</code> verdict is recorded as a failure, a <code>retry</code> from its
 <code>result_guard</code> turns the tool's success into a failure, and its
 <code>result_guard</code>'s <code>replace</code> is what the record measures. Its <code>result_guard</code>

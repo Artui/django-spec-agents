@@ -823,10 +823,10 @@
 </li>
       
         <li class="md-nav__item">
-  <a href="#what-the-audit-does-not-record" class="md-nav__link">
+  <a href="#what-the-audit-records" class="md-nav__link">
     <span class="md-ellipsis">
       
-        What the audit does not record
+        What the audit records
       
     </span>
   </a>
@@ -1724,10 +1724,10 @@
 </li>
       
         <li class="md-nav__item">
-  <a href="#what-the-audit-does-not-record" class="md-nav__link">
+  <a href="#what-the-audit-records" class="md-nav__link">
     <span class="md-ellipsis">
       
-        What the audit does not record
+        What the audit records
       
     </span>
   </a>
@@ -1850,6 +1850,9 @@ has agreed. See <a href="../policy/">what a refusal does</a>.</p>
 <p>A <code>get_user=</code> of your own on <code>SpecToolset</code> must answer with <code>ctx.deps.principal</code> itself in such a
 run. Any other answer, or an <code>Impersonating</code> the deps do not carry, raises
 <code>ImproperlyConfigured</code>.</p>
+<p>Through the MCP bridge a refused call ends the run, unless the server answers
+<a href="../integrations/#error-semantics">denials as results</a>. While the policy refuses the pair, the bridge
+offers no tool.</p>
 <h2 id="what-stays-the-actors">What stays the actor's<a class="headerlink" href="#what-stays-the-actors" title="Permanent link">&para;</a></h2>
 <ul>
 <li><strong>The thread.</strong> A conversation store reads the request it is handed, so hand it the actor's.
@@ -1864,13 +1867,23 @@ run. Any other answer, or an <code>Impersonating</code> the deps do not carry, r
 <li><strong>Named agents.</strong> <code>delegate_to</code> is not offered, and a named agent refuses to act in the run.</li>
 <li><strong>Child sessions.</strong> None starts. <code>run_headless</code>, <code>run_agent_spec</code> and <code>run_work_item</code> opt out too,
   so a run cannot be started as the subject through them.</li>
-<li><strong>The <a href="../integrations/">MCP bridge</a>.</strong> It offers no tool in a run with a <code>principal</code>. Serve
-  those specs with <code>SpecToolset</code>.</li>
+<li><strong>Interactive views.</strong> A tool served through the <a href="../integrations/">MCP bridge</a> runs as the
+  subject, as <code>SpecToolset</code>'s do, and its answer carries no MCP App view: the view's page would
+  act as the actor.</li>
 </ul>
-<h2 id="what-the-audit-does-not-record">What the audit does not record<a class="headerlink" href="#what-the-audit-does-not-record" title="Permanent link">&para;</a></h2>
-<p>An <code>AuditEvent</code> has no field for the subject, so the record of an impersonated call reads like the
-actor's own. Until it has one, record <code>impersonator</code> in the services that matter, or log the
-switch where your transport builds the deps.</p>
+<h2 id="what-the-audit-records">What the audit records<a class="headerlink" href="#what-the-audit-records" title="Permanent link">&para;</a></h2>
+<p>Every tool call of such a run is audited with the subject, in
+<a href="../policy/#what-lands-in-a-record"><code>AuditEvent.impersonated</code></a>, as a <code>(kind, identifier)</code> pair such
+as <code>("user", "42")</code>. The identifier is the primary key, or the subject's own text where it has
+none. <code>LoggingAuditLogger</code> writes <code>impersonated=user:42</code>. A call the policy or the spec refused is
+recorded too, as a failure that names the subject. So is a function tool's call, though such a tool
+acts as the actor, and a <a href="../widgets/">widget</a>'s calls made with the same deps.</p>
+<p>The event does not name the actor: as in any run, that is the run's <code>user</code>, for your sink to add.
+<code>chain</code> stays <code>None</code>, since it means a named agent working for someone. In any other run
+<code>impersonated</code> is <code>None</code>, so a sink that stores its own columns should add one for it, or an
+impersonated call will still read like the actor's own.</p>
+<p><a href="../policy/#the-run-level-record">The <code>agent.run</code> record</a> of a run that was cut off is written by
+your transport, not here, and names the subject only if the transport sets <code>impersonated</code> on it.</p>
 
 
 

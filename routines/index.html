@@ -689,6 +689,34 @@
 </li>
       
         <li class="md-nav__item">
+  <a href="#a-routine-as-a-named-agent" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        A routine as a named agent
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="A routine as a named agent">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#who-sees-and-edits-a-standing-duty" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Who sees and edits a standing duty
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+      
+        <li class="md-nav__item">
   <a href="#the-schedule" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -765,6 +793,17 @@
     <span class="md-ellipsis">
       
         The firing spec
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#upgrading-from-059" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Upgrading from 0.59
       
     </span>
   </a>
@@ -1763,6 +1802,34 @@
 </li>
       
         <li class="md-nav__item">
+  <a href="#a-routine-as-a-named-agent" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        A routine as a named agent
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="A routine as a named agent">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#who-sees-and-edits-a-standing-duty" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Who sees and edits a standing duty
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+      
+        <li class="md-nav__item">
   <a href="#the-schedule" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -1846,6 +1913,17 @@
 </li>
       
         <li class="md-nav__item">
+  <a href="#upgrading-from-059" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Upgrading from 0.59
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
   <a href="#finding-the-model-and-refusing-one-with-no-policy-at-startup" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -1882,9 +1960,10 @@
 
 
 <h1 id="routines">Routines<a class="headerlink" href="#routines" title="Permanent link">&para;</a></h1>
-<p>A routine is a stored prompt for one agent, a schedule, and the user it runs as: "every
-weekday at 8, run /what-is-on and tell me what is overdue". The package gives you the
-model's fields, a policy protocol, the schedule vocabulary, the next-firing computation,
+<p>A routine is a stored prompt for one agent, a schedule, and whom it runs as: "every
+weekday at 8, run /what-is-on and tell me what is overdue". It runs as a person, as a
+<a href="../named-agents/">named agent</a> working for one, or as a named agent on its own. The
+package gives you the model's fields, a policy protocol, the schedule vocabulary, the next-firing computation,
 and the functions that write a routine. You bring the concrete model, its tenant
 relation, its migration and the policy. No concrete routine model ships in the package,
 and no default policy.</p>
@@ -1907,16 +1986,19 @@ the spec each firing runs. Showing a firing's thread is the transport's.</p>
 </span><span id="__span-0-13"><a id="__codelineno-0-13" name="__codelineno-0-13" href="#__codelineno-0-13"></a>
 </span><span id="__span-0-14"><a id="__codelineno-0-14" name="__codelineno-0-14" href="#__codelineno-0-14"></a><span class="k">class</span><span class="w"> </span><span class="nc">OwnRoutinesPolicy</span><span class="p">:</span>
 </span><span id="__span-0-15"><a id="__codelineno-0-15" name="__codelineno-0-15" href="#__codelineno-0-15"></a>    <span class="k">def</span><span class="w"> </span><span class="nf">visible</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">request</span><span class="p">):</span>
-</span><span id="__span-0-16"><a id="__codelineno-0-16" name="__codelineno-0-16" href="#__codelineno-0-16"></a>        <span class="k">return</span> <span class="n">Routine</span><span class="o">.</span><span class="n">objects</span><span class="o">.</span><span class="n">filter</span><span class="p">(</span><span class="n">principal</span><span class="o">=</span><span class="n">request</span><span class="o">.</span><span class="n">user</span><span class="p">)</span>
+</span><span id="__span-0-16"><a id="__codelineno-0-16" name="__codelineno-0-16" href="#__codelineno-0-16"></a>        <span class="k">return</span> <span class="n">Routine</span><span class="o">.</span><span class="n">objects</span><span class="o">.</span><span class="n">filter</span><span class="p">(</span><span class="n">requester</span><span class="o">=</span><span class="n">request</span><span class="o">.</span><span class="n">user</span><span class="p">)</span>
 </span><span id="__span-0-17"><a id="__codelineno-0-17" name="__codelineno-0-17" href="#__codelineno-0-17"></a>
 </span><span id="__span-0-18"><a id="__codelineno-0-18" name="__codelineno-0-18" href="#__codelineno-0-18"></a>    <span class="k">def</span><span class="w"> </span><span class="nf">can_write</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">request</span><span class="p">,</span> <span class="n">routine</span><span class="p">):</span>
-</span><span id="__span-0-19"><a id="__codelineno-0-19" name="__codelineno-0-19" href="#__codelineno-0-19"></a>        <span class="k">return</span> <span class="n">routine</span><span class="o">.</span><span class="n">principal_id</span> <span class="o">==</span> <span class="n">request</span><span class="o">.</span><span class="n">user</span><span class="o">.</span><span class="n">pk</span>
+</span><span id="__span-0-19"><a id="__codelineno-0-19" name="__codelineno-0-19" href="#__codelineno-0-19"></a>        <span class="k">return</span> <span class="n">routine</span><span class="o">.</span><span class="n">requester_id</span> <span class="o">==</span> <span class="n">request</span><span class="o">.</span><span class="n">user</span><span class="o">.</span><span class="n">pk</span>
 </span><span id="__span-0-20"><a id="__codelineno-0-20" name="__codelineno-0-20" href="#__codelineno-0-20"></a>
-</span><span id="__span-0-21"><a id="__codelineno-0-21" name="__codelineno-0-21" href="#__codelineno-0-21"></a>    <span class="k">def</span><span class="w"> </span><span class="nf">can_run</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">principal</span><span class="p">,</span> <span class="n">routine</span><span class="p">):</span>
-</span><span id="__span-0-22"><a id="__codelineno-0-22" name="__codelineno-0-22" href="#__codelineno-0-22"></a>        <span class="k">return</span> <span class="n">principal</span><span class="o">.</span><span class="n">is_active</span> <span class="ow">and</span> <span class="n">routine</span><span class="o">.</span><span class="n">team</span><span class="o">.</span><span class="n">members</span><span class="o">.</span><span class="n">filter</span><span class="p">(</span><span class="n">pk</span><span class="o">=</span><span class="n">principal</span><span class="o">.</span><span class="n">pk</span><span class="p">)</span><span class="o">.</span><span class="n">exists</span><span class="p">()</span>
-</span><span id="__span-0-23"><a id="__codelineno-0-23" name="__codelineno-0-23" href="#__codelineno-0-23"></a>
-</span><span id="__span-0-24"><a id="__codelineno-0-24" name="__codelineno-0-24" href="#__codelineno-0-24"></a>    <span class="k">def</span><span class="w"> </span><span class="nf">new_routine</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">request</span><span class="p">):</span>
-</span><span id="__span-0-25"><a id="__codelineno-0-25" name="__codelineno-0-25" href="#__codelineno-0-25"></a>        <span class="k">return</span> <span class="n">Routine</span><span class="p">(</span><span class="n">team</span><span class="o">=</span><span class="n">request</span><span class="o">.</span><span class="n">user</span><span class="o">.</span><span class="n">team</span><span class="p">)</span>
+</span><span id="__span-0-21"><a id="__codelineno-0-21" name="__codelineno-0-21" href="#__codelineno-0-21"></a>    <span class="k">def</span><span class="w"> </span><span class="nf">can_run</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">chain</span><span class="p">,</span> <span class="n">routine</span><span class="p">):</span>
+</span><span id="__span-0-22"><a id="__codelineno-0-22" name="__codelineno-0-22" href="#__codelineno-0-22"></a>        <span class="n">person</span> <span class="o">=</span> <span class="n">routine</span><span class="o">.</span><span class="n">requester</span>
+</span><span id="__span-0-23"><a id="__codelineno-0-23" name="__codelineno-0-23" href="#__codelineno-0-23"></a>        <span class="k">if</span> <span class="n">person</span> <span class="ow">is</span> <span class="kc">None</span><span class="p">:</span>
+</span><span id="__span-0-24"><a id="__codelineno-0-24" name="__codelineno-0-24" href="#__codelineno-0-24"></a>            <span class="k">return</span> <span class="kc">False</span>
+</span><span id="__span-0-25"><a id="__codelineno-0-25" name="__codelineno-0-25" href="#__codelineno-0-25"></a>        <span class="k">return</span> <span class="n">person</span><span class="o">.</span><span class="n">is_active</span> <span class="ow">and</span> <span class="n">routine</span><span class="o">.</span><span class="n">team</span><span class="o">.</span><span class="n">members</span><span class="o">.</span><span class="n">filter</span><span class="p">(</span><span class="n">pk</span><span class="o">=</span><span class="n">person</span><span class="o">.</span><span class="n">pk</span><span class="p">)</span><span class="o">.</span><span class="n">exists</span><span class="p">()</span>
+</span><span id="__span-0-26"><a id="__codelineno-0-26" name="__codelineno-0-26" href="#__codelineno-0-26"></a>
+</span><span id="__span-0-27"><a id="__codelineno-0-27" name="__codelineno-0-27" href="#__codelineno-0-27"></a>    <span class="k">def</span><span class="w"> </span><span class="nf">new_routine</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">request</span><span class="p">):</span>
+</span><span id="__span-0-28"><a id="__codelineno-0-28" name="__codelineno-0-28" href="#__codelineno-0-28"></a>        <span class="k">return</span> <span class="n">Routine</span><span class="p">(</span><span class="n">team</span><span class="o">=</span><span class="n">request</span><span class="o">.</span><span class="n">user</span><span class="o">.</span><span class="n">team</span><span class="p">)</span>
 </span></code></pre></div>
 <table>
 <thead>
@@ -1947,8 +2029,12 @@ the spec each firing runs. Showing a firing's thread is the transport's.</p>
 <td>The IANA zone the schedule's wall times are read in; <code>get_timezone()</code> loads it</td>
 </tr>
 <tr>
-<td><code>principal</code></td>
-<td>The user each firing runs as: always the user who created the routine</td>
+<td><code>requester</code></td>
+<td>The user each firing runs for, whoever created the routine; <code>None</code> for a <a href="#a-routine-as-a-named-agent">standing duty</a>. Deleting the user deletes the routine</td>
+</tr>
+<tr>
+<td><code>actor</code></td>
+<td>The handle of the named agent each firing runs as; empty for none</td>
 </tr>
 <tr>
 <td><code>enabled</code>, <code>paused_reason</code></td>
@@ -1982,11 +2068,104 @@ the spec each firing runs. Showing a firing's thread is the transport's.</p>
 <li><code>visible(request)</code> returns every routine the caller may see, disabled ones too.</li>
 <li><code>can_write(request, routine)</code> decides whether the caller may save <code>routine</code>, a new
   unsaved one or an existing row.</li>
-<li><code>can_run(principal, routine)</code> decides whether <code>routine</code> may fire now as its principal.
-  A firing has no request, so it is asked with the user alone.</li>
+<li><code>can_run(chain, routine)</code> decides whether <code>routine</code> may fire now. A firing has no request,
+  so it is asked with the principals it runs as: the named agent first and the requester last.
+  A routine with no <code>actor</code> has the requester alone. A standing duty has no person in it, so do
+  not look its principal up among your users by <code>pk</code>: the policy above refuses one.</li>
 <li><code>new_routine(request)</code> returns the unsaved routine a create writes to, with its scope
-  already set.</li>
+  already set. <code>list_routines</code> also asks it, to learn the model, so it must not raise for a
+  user who may only read.</li>
 </ul>
+<p>It may also set one attribute, <code>decides_standing_duties</code>, which says
+<a href="#who-sees-and-edits-a-standing-duty">who sees a standing duty</a>.</p>
+<h2 id="a-routine-as-a-named-agent">A routine as a named agent<a class="headerlink" href="#a-routine-as-a-named-agent" title="Permanent link">&para;</a></h2>
+<p>A routine with an <code>actor</code> runs as that <a href="../named-agents/">named agent</a>. Return the model of your
+agents, and set the two fields where you create the routine:</p>
+<div class="language-python highlight"><pre><span></span><code><span id="__span-1-1"><a id="__codelineno-1-1" name="__codelineno-1-1" href="#__codelineno-1-1"></a><span class="k">class</span><span class="w"> </span><span class="nc">Routine</span><span class="p">(</span><span class="n">AbstractRoutine</span><span class="p">):</span>
+</span><span id="__span-1-2"><a id="__codelineno-1-2" name="__codelineno-1-2" href="#__codelineno-1-2"></a>    <span class="o">...</span>
+</span><span id="__span-1-3"><a id="__codelineno-1-3" name="__codelineno-1-3" href="#__codelineno-1-3"></a>
+</span><span id="__span-1-4"><a id="__codelineno-1-4" name="__codelineno-1-4" href="#__codelineno-1-4"></a>    <span class="nd">@classmethod</span>
+</span><span id="__span-1-5"><a id="__codelineno-1-5" name="__codelineno-1-5" href="#__codelineno-1-5"></a>    <span class="k">def</span><span class="w"> </span><span class="nf">named_agent_model</span><span class="p">(</span><span class="bp">cls</span><span class="p">):</span>
+</span><span id="__span-1-6"><a id="__codelineno-1-6" name="__codelineno-1-6" href="#__codelineno-1-6"></a>        <span class="k">return</span> <span class="n">NamedAgent</span>
+</span></code></pre></div>
+<table>
+<thead>
+<tr>
+<th><code>actor</code></th>
+<th><code>requester</code></th>
+<th>Each firing runs as</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>empty</td>
+<td>a user</td>
+<td>that user</td>
+</tr>
+<tr>
+<td>a handle</td>
+<td>a user</td>
+<td>the agent working for that user: a spec runs only where both may run it</td>
+</tr>
+<tr>
+<td>a handle</td>
+<td><code>None</code></td>
+<td>the agent alone, a <strong>standing duty</strong>, within <a href="../named-agents/#its-charter">its charter</a></td>
+</tr>
+<tr>
+<td>empty</td>
+<td><code>None</code></td>
+<td>no one: it never fires</td>
+</tr>
+</tbody>
+</table>
+<p><code>create_routine</code> always makes the caller the requester. It keeps an <code>actor</code> that your policy's
+<code>new_routine</code> set, and the authoring card then names the agent too. A standing duty is yours to
+create, in your own code or your admin: no function here makes one.</p>
+<p>A firing never drops a link. The sweep, and the worker again, look every link up, and refuse the
+firing when:</p>
+<ul>
+<li>the agent does not exist, is disabled, or has no valid sponsor or identity;</li>
+<li>the requester may no longer act;</li>
+<li>the agent runs another configuration than the routine's <code>agent_id</code>;</li>
+<li>the agent's policy <code>can_delegate</code> refuses the requester, or a standing duty's charter is empty.</li>
+</ul>
+<p>The routine is then paused with that reason. It does not run as the requester, nor as the
+sponsor. A model with no <code>named_agent_model()</code> cannot fire a routine with an <code>actor</code>: the sweep
+logs it and counts it as failed.</p>
+<p>The thread of a standing duty belongs to the agent's sponsor, who answers its approvals. A routine
+with an <code>actor</code> needs the <code>[specs]</code> extra, and a standing duty the <code>[harness]</code> extra too.</p>
+<h3 id="who-sees-and-edits-a-standing-duty">Who sees and edits a standing duty<a class="headerlink" href="#who-sees-and-edits-a-standing-duty" title="Permanent link">&para;</a></h3>
+<p>No person asked for it, so your policy says. Set <code>decides_standing_duties</code> once <code>visible</code> and
+<code>can_write</code> answer for routines with no requester:</p>
+<div class="language-python highlight"><pre><span></span><code><span id="__span-2-1"><a id="__codelineno-2-1" name="__codelineno-2-1" href="#__codelineno-2-1"></a><span class="kn">from</span><span class="w"> </span><span class="nn">django.db.models</span><span class="w"> </span><span class="kn">import</span> <span class="n">Q</span>
+</span><span id="__span-2-2"><a id="__codelineno-2-2" name="__codelineno-2-2" href="#__codelineno-2-2"></a>
+</span><span id="__span-2-3"><a id="__codelineno-2-3" name="__codelineno-2-3" href="#__codelineno-2-3"></a>
+</span><span id="__span-2-4"><a id="__codelineno-2-4" name="__codelineno-2-4" href="#__codelineno-2-4"></a><span class="k">class</span><span class="w"> </span><span class="nc">TeamRoutinesPolicy</span><span class="p">(</span><span class="n">OwnRoutinesPolicy</span><span class="p">):</span>
+</span><span id="__span-2-5"><a id="__codelineno-2-5" name="__codelineno-2-5" href="#__codelineno-2-5"></a>    <span class="n">decides_standing_duties</span> <span class="o">=</span> <span class="kc">True</span>
+</span><span id="__span-2-6"><a id="__codelineno-2-6" name="__codelineno-2-6" href="#__codelineno-2-6"></a>
+</span><span id="__span-2-7"><a id="__codelineno-2-7" name="__codelineno-2-7" href="#__codelineno-2-7"></a>    <span class="k">def</span><span class="w"> </span><span class="nf">visible</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">request</span><span class="p">):</span>
+</span><span id="__span-2-8"><a id="__codelineno-2-8" name="__codelineno-2-8" href="#__codelineno-2-8"></a>        <span class="n">mine</span> <span class="o">=</span> <span class="n">Q</span><span class="p">(</span><span class="n">requester</span><span class="o">=</span><span class="n">request</span><span class="o">.</span><span class="n">user</span><span class="p">)</span>
+</span><span id="__span-2-9"><a id="__codelineno-2-9" name="__codelineno-2-9" href="#__codelineno-2-9"></a>        <span class="k">return</span> <span class="n">Routine</span><span class="o">.</span><span class="n">objects</span><span class="o">.</span><span class="n">filter</span><span class="p">(</span><span class="n">mine</span> <span class="o">|</span> <span class="n">Q</span><span class="p">(</span><span class="n">requester</span><span class="o">=</span><span class="kc">None</span><span class="p">,</span> <span class="n">team</span><span class="o">=</span><span class="n">request</span><span class="o">.</span><span class="n">user</span><span class="o">.</span><span class="n">team</span><span class="p">))</span>
+</span><span id="__span-2-10"><a id="__codelineno-2-10" name="__codelineno-2-10" href="#__codelineno-2-10"></a>
+</span><span id="__span-2-11"><a id="__codelineno-2-11" name="__codelineno-2-11" href="#__codelineno-2-11"></a>    <span class="k">def</span><span class="w"> </span><span class="nf">can_write</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">request</span><span class="p">,</span> <span class="n">routine</span><span class="p">):</span>
+</span><span id="__span-2-12"><a id="__codelineno-2-12" name="__codelineno-2-12" href="#__codelineno-2-12"></a>        <span class="k">if</span> <span class="n">routine</span><span class="o">.</span><span class="n">requester_id</span> <span class="ow">is</span> <span class="kc">None</span><span class="p">:</span>
+</span><span id="__span-2-13"><a id="__codelineno-2-13" name="__codelineno-2-13" href="#__codelineno-2-13"></a>            <span class="k">return</span> <span class="n">routine</span><span class="o">.</span><span class="n">team</span><span class="o">.</span><span class="n">leads</span><span class="o">.</span><span class="n">filter</span><span class="p">(</span><span class="n">pk</span><span class="o">=</span><span class="n">request</span><span class="o">.</span><span class="n">user</span><span class="o">.</span><span class="n">pk</span><span class="p">)</span><span class="o">.</span><span class="n">exists</span><span class="p">()</span>
+</span><span id="__span-2-14"><a id="__codelineno-2-14" name="__codelineno-2-14" href="#__codelineno-2-14"></a>        <span class="k">return</span> <span class="nb">super</span><span class="p">()</span><span class="o">.</span><span class="n">can_write</span><span class="p">(</span><span class="n">request</span><span class="p">,</span> <span class="n">routine</span><span class="p">)</span>
+</span><span id="__span-2-15"><a id="__codelineno-2-15" name="__codelineno-2-15" href="#__codelineno-2-15"></a>
+</span><span id="__span-2-16"><a id="__codelineno-2-16" name="__codelineno-2-16" href="#__codelineno-2-16"></a>    <span class="k">def</span><span class="w"> </span><span class="nf">can_run</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">chain</span><span class="p">,</span> <span class="n">routine</span><span class="p">):</span>
+</span><span id="__span-2-17"><a id="__codelineno-2-17" name="__codelineno-2-17" href="#__codelineno-2-17"></a>        <span class="k">if</span> <span class="n">routine</span><span class="o">.</span><span class="n">requester_id</span> <span class="ow">is</span> <span class="kc">None</span><span class="p">:</span>
+</span><span id="__span-2-18"><a id="__codelineno-2-18" name="__codelineno-2-18" href="#__codelineno-2-18"></a>            <span class="k">return</span> <span class="n">routine</span><span class="o">.</span><span class="n">team</span><span class="o">.</span><span class="n">is_active</span>
+</span><span id="__span-2-19"><a id="__codelineno-2-19" name="__codelineno-2-19" href="#__codelineno-2-19"></a>        <span class="k">return</span> <span class="nb">super</span><span class="p">()</span><span class="o">.</span><span class="n">can_run</span><span class="p">(</span><span class="n">chain</span><span class="p">,</span> <span class="n">routine</span><span class="p">)</span>
+</span></code></pre></div>
+<p><code>can_run</code> has to admit a standing duty too, or the sweep pauses it. The agent, its sponsor and its
+charter were checked before it is asked, so it answers only for your project: here, a team that is
+still active.</p>
+<p><strong>A policy without it leaves each standing duty to its agent's sponsor alone</strong>, while they are a
+valid one. What <code>visible</code> and <code>can_write</code> answer about it does not count, so a policy that shows the whole
+team, or that admits a routine with no requester, still shows and gives it to no one else.</p>
+<p><code>list_routines</code> and every write function apply this. In your own code ask
+<code>may_write_routine(policy, request, routine)</code>, never <code>can_write</code> alone.</p>
 <h2 id="the-schedule">The schedule<a class="headerlink" href="#the-schedule" title="Permanent link">&para;</a></h2>
 <p>The vocabulary is closed, and there are no cron strings:</p>
 <ul>
@@ -2005,38 +2184,38 @@ on a spring-forward night fires at 03:30. A wall time it repeats fires once, at 
 occurrence. An interval adds its hours to <code>after</code>, so pass the firing just claimed rather
 than the clock, or every late sweep pushes the cadence later.</p>
 <h2 id="writing">Writing<a class="headerlink" href="#writing" title="Permanent link">&para;</a></h2>
-<div class="language-python highlight"><pre><span></span><code><span id="__span-1-1"><a id="__codelineno-1-1" name="__codelineno-1-1" href="#__codelineno-1-1"></a><span class="kn">from</span><span class="w"> </span><span class="nn">datetime</span><span class="w"> </span><span class="kn">import</span> <span class="n">time</span>
-</span><span id="__span-1-2"><a id="__codelineno-1-2" name="__codelineno-1-2" href="#__codelineno-1-2"></a>
-</span><span id="__span-1-3"><a id="__codelineno-1-3" name="__codelineno-1-3" href="#__codelineno-1-3"></a><span class="kn">from</span><span class="w"> </span><span class="nn">django_spec_agents.routines</span><span class="w"> </span><span class="kn">import</span> <span class="n">RoutineDraft</span><span class="p">,</span> <span class="n">WeeklySchedule</span><span class="p">,</span> <span class="n">create_routine</span>
-</span><span id="__span-1-4"><a id="__codelineno-1-4" name="__codelineno-1-4" href="#__codelineno-1-4"></a>
-</span><span id="__span-1-5"><a id="__codelineno-1-5" name="__codelineno-1-5" href="#__codelineno-1-5"></a><span class="n">policy</span> <span class="o">=</span> <span class="n">Routine</span><span class="o">.</span><span class="n">routine_policy</span><span class="p">()</span>
-</span><span id="__span-1-6"><a id="__codelineno-1-6" name="__codelineno-1-6" href="#__codelineno-1-6"></a><span class="n">create_routine</span><span class="p">(</span>
-</span><span id="__span-1-7"><a id="__codelineno-1-7" name="__codelineno-1-7" href="#__codelineno-1-7"></a>    <span class="n">policy</span><span class="p">,</span>
-</span><span id="__span-1-8"><a id="__codelineno-1-8" name="__codelineno-1-8" href="#__codelineno-1-8"></a>    <span class="n">request</span><span class="p">,</span>
-</span><span id="__span-1-9"><a id="__codelineno-1-9" name="__codelineno-1-9" href="#__codelineno-1-9"></a>    <span class="n">RoutineDraft</span><span class="p">(</span>
-</span><span id="__span-1-10"><a id="__codelineno-1-10" name="__codelineno-1-10" href="#__codelineno-1-10"></a>        <span class="n">name</span><span class="o">=</span><span class="s2">"Overdue digest"</span><span class="p">,</span>
-</span><span id="__span-1-11"><a id="__codelineno-1-11" name="__codelineno-1-11" href="#__codelineno-1-11"></a>        <span class="n">agent_id</span><span class="o">=</span><span class="s2">"assistant"</span><span class="p">,</span>
-</span><span id="__span-1-12"><a id="__codelineno-1-12" name="__codelineno-1-12" href="#__codelineno-1-12"></a>        <span class="n">prompt</span><span class="o">=</span><span class="s2">"/what-is-on: tell me what is overdue"</span><span class="p">,</span>
-</span><span id="__span-1-13"><a id="__codelineno-1-13" name="__codelineno-1-13" href="#__codelineno-1-13"></a>        <span class="n">schedule</span><span class="o">=</span><span class="n">WeeklySchedule</span><span class="p">(</span><span class="n">weekdays</span><span class="o">=</span><span class="nb">frozenset</span><span class="p">(</span><span class="nb">range</span><span class="p">(</span><span class="mi">5</span><span class="p">)),</span> <span class="n">at</span><span class="o">=</span><span class="n">time</span><span class="p">(</span><span class="mi">8</span><span class="p">,</span> <span class="mi">0</span><span class="p">)),</span>
-</span><span id="__span-1-14"><a id="__codelineno-1-14" name="__codelineno-1-14" href="#__codelineno-1-14"></a>        <span class="n">timezone</span><span class="o">=</span><span class="s2">"Europe/London"</span><span class="p">,</span>
-</span><span id="__span-1-15"><a id="__codelineno-1-15" name="__codelineno-1-15" href="#__codelineno-1-15"></a>        <span class="n">preapproved_tools</span><span class="o">=</span><span class="p">(</span><span class="s2">"archive_invoice"</span><span class="p">,),</span>
-</span><span id="__span-1-16"><a id="__codelineno-1-16" name="__codelineno-1-16" href="#__codelineno-1-16"></a>    <span class="p">),</span>
-</span><span id="__span-1-17"><a id="__codelineno-1-17" name="__codelineno-1-17" href="#__codelineno-1-17"></a>    <span class="n">guard</span><span class="o">=</span><span class="n">agent_guard</span><span class="p">,</span>
-</span><span id="__span-1-18"><a id="__codelineno-1-18" name="__codelineno-1-18" href="#__codelineno-1-18"></a>    <span class="n">tool_defs</span><span class="o">=</span><span class="n">agent_tool_defs</span><span class="p">,</span>
-</span><span id="__span-1-19"><a id="__codelineno-1-19" name="__codelineno-1-19" href="#__codelineno-1-19"></a><span class="p">)</span>
+<div class="language-python highlight"><pre><span></span><code><span id="__span-3-1"><a id="__codelineno-3-1" name="__codelineno-3-1" href="#__codelineno-3-1"></a><span class="kn">from</span><span class="w"> </span><span class="nn">datetime</span><span class="w"> </span><span class="kn">import</span> <span class="n">time</span>
+</span><span id="__span-3-2"><a id="__codelineno-3-2" name="__codelineno-3-2" href="#__codelineno-3-2"></a>
+</span><span id="__span-3-3"><a id="__codelineno-3-3" name="__codelineno-3-3" href="#__codelineno-3-3"></a><span class="kn">from</span><span class="w"> </span><span class="nn">django_spec_agents.routines</span><span class="w"> </span><span class="kn">import</span> <span class="n">RoutineDraft</span><span class="p">,</span> <span class="n">WeeklySchedule</span><span class="p">,</span> <span class="n">create_routine</span>
+</span><span id="__span-3-4"><a id="__codelineno-3-4" name="__codelineno-3-4" href="#__codelineno-3-4"></a>
+</span><span id="__span-3-5"><a id="__codelineno-3-5" name="__codelineno-3-5" href="#__codelineno-3-5"></a><span class="n">policy</span> <span class="o">=</span> <span class="n">Routine</span><span class="o">.</span><span class="n">routine_policy</span><span class="p">()</span>
+</span><span id="__span-3-6"><a id="__codelineno-3-6" name="__codelineno-3-6" href="#__codelineno-3-6"></a><span class="n">create_routine</span><span class="p">(</span>
+</span><span id="__span-3-7"><a id="__codelineno-3-7" name="__codelineno-3-7" href="#__codelineno-3-7"></a>    <span class="n">policy</span><span class="p">,</span>
+</span><span id="__span-3-8"><a id="__codelineno-3-8" name="__codelineno-3-8" href="#__codelineno-3-8"></a>    <span class="n">request</span><span class="p">,</span>
+</span><span id="__span-3-9"><a id="__codelineno-3-9" name="__codelineno-3-9" href="#__codelineno-3-9"></a>    <span class="n">RoutineDraft</span><span class="p">(</span>
+</span><span id="__span-3-10"><a id="__codelineno-3-10" name="__codelineno-3-10" href="#__codelineno-3-10"></a>        <span class="n">name</span><span class="o">=</span><span class="s2">"Overdue digest"</span><span class="p">,</span>
+</span><span id="__span-3-11"><a id="__codelineno-3-11" name="__codelineno-3-11" href="#__codelineno-3-11"></a>        <span class="n">agent_id</span><span class="o">=</span><span class="s2">"assistant"</span><span class="p">,</span>
+</span><span id="__span-3-12"><a id="__codelineno-3-12" name="__codelineno-3-12" href="#__codelineno-3-12"></a>        <span class="n">prompt</span><span class="o">=</span><span class="s2">"/what-is-on: tell me what is overdue"</span><span class="p">,</span>
+</span><span id="__span-3-13"><a id="__codelineno-3-13" name="__codelineno-3-13" href="#__codelineno-3-13"></a>        <span class="n">schedule</span><span class="o">=</span><span class="n">WeeklySchedule</span><span class="p">(</span><span class="n">weekdays</span><span class="o">=</span><span class="nb">frozenset</span><span class="p">(</span><span class="nb">range</span><span class="p">(</span><span class="mi">5</span><span class="p">)),</span> <span class="n">at</span><span class="o">=</span><span class="n">time</span><span class="p">(</span><span class="mi">8</span><span class="p">,</span> <span class="mi">0</span><span class="p">)),</span>
+</span><span id="__span-3-14"><a id="__codelineno-3-14" name="__codelineno-3-14" href="#__codelineno-3-14"></a>        <span class="n">timezone</span><span class="o">=</span><span class="s2">"Europe/London"</span><span class="p">,</span>
+</span><span id="__span-3-15"><a id="__codelineno-3-15" name="__codelineno-3-15" href="#__codelineno-3-15"></a>        <span class="n">preapproved_tools</span><span class="o">=</span><span class="p">(</span><span class="s2">"archive_invoice"</span><span class="p">,),</span>
+</span><span id="__span-3-16"><a id="__codelineno-3-16" name="__codelineno-3-16" href="#__codelineno-3-16"></a>    <span class="p">),</span>
+</span><span id="__span-3-17"><a id="__codelineno-3-17" name="__codelineno-3-17" href="#__codelineno-3-17"></a>    <span class="n">guard</span><span class="o">=</span><span class="n">agent_guard</span><span class="p">,</span>
+</span><span id="__span-3-18"><a id="__codelineno-3-18" name="__codelineno-3-18" href="#__codelineno-3-18"></a>    <span class="n">tool_defs</span><span class="o">=</span><span class="n">agent_tool_defs</span><span class="p">,</span>
+</span><span id="__span-3-19"><a id="__codelineno-3-19" name="__codelineno-3-19" href="#__codelineno-3-19"></a><span class="p">)</span>
 </span></code></pre></div>
 <ul>
-<li><code>create_routine</code> makes the caller the principal and <code>created_by</code>, and refuses an
+<li><code>create_routine</code> makes the caller the requester and <code>created_by</code>, and refuses an
   anonymous caller with <code>RoutineWriteRefusedError</code>. It raises <code>InvalidRoutineError</code> once
   the caller holds <code>MAX_ROUTINES_PER_USER</code> (25) routines, counted on the model by
-  principal, disabled ones included. The count is read before the insert, so two creates
+  requester, disabled ones included. The count is read before the insert, so two creates
   racing at the cap can both pass it; a host that needs a hard cap holds a lock around
   the call.</li>
-<li><code>update_routine</code> replaces the fields but never the principal, whoever edits.
+<li><code>update_routine</code> replaces the fields but never the requester or the actor, whoever edits.
   <code>next_fire_at</code> moves only when the schedule, the timezone or <code>enabled</code> changes, so an
   edit to the prompt keeps an interval's cadence. An enabled routine carries no
   <code>paused_reason</code>, so turning one back on clears it.</li>
-<li>Both ask <code>can_write</code>, and raise <code>RoutineWriteRefusedError</code> when the policy refuses.
+<li>Both ask <code>may_write_routine</code>, and raise <code>RoutineWriteRefusedError</code> when the policy refuses.
   An update asks twice, once about the row as stored and once about the result, and a
   refusal leaves the instance it was given as it was. A blank name, agent or prompt, an
   oversized one, and a timezone <code>zoneinfo</code> cannot load raise <code>InvalidRoutineError</code>.</li>
@@ -2045,16 +2224,16 @@ than the clock, or every late sweep pushes the cadence later.</p>
 <p><code>authoring_toolset(policy, request, *, agent_id, guard)</code> gives a conversation's agent four
 tools over the caller's own routines. Build it per request, with the mount's agent id and
 the <code>ToolGuard</code> the agent runs with, and pass it in the run's toolsets:</p>
-<div class="language-python highlight"><pre><span></span><code><span id="__span-2-1"><a id="__codelineno-2-1" name="__codelineno-2-1" href="#__codelineno-2-1"></a><span class="kn">from</span><span class="w"> </span><span class="nn">django_spec_agents.routines</span><span class="w"> </span><span class="kn">import</span> <span class="n">authoring_toolset</span>
-</span><span id="__span-2-2"><a id="__codelineno-2-2" name="__codelineno-2-2" href="#__codelineno-2-2"></a>
-</span><span id="__span-2-3"><a id="__codelineno-2-3" name="__codelineno-2-3" href="#__codelineno-2-3"></a><span class="n">toolset</span> <span class="o">=</span> <span class="n">authoring_toolset</span><span class="p">(</span>
-</span><span id="__span-2-4"><a id="__codelineno-2-4" name="__codelineno-2-4" href="#__codelineno-2-4"></a>    <span class="n">Routine</span><span class="o">.</span><span class="n">routine_policy</span><span class="p">(),</span> <span class="n">request</span><span class="p">,</span> <span class="n">agent_id</span><span class="o">=</span><span class="s2">"assistant"</span><span class="p">,</span> <span class="n">guard</span><span class="o">=</span><span class="n">agent_guard</span>
-</span><span id="__span-2-5"><a id="__codelineno-2-5" name="__codelineno-2-5" href="#__codelineno-2-5"></a><span class="p">)</span>
+<div class="language-python highlight"><pre><span></span><code><span id="__span-4-1"><a id="__codelineno-4-1" name="__codelineno-4-1" href="#__codelineno-4-1"></a><span class="kn">from</span><span class="w"> </span><span class="nn">django_spec_agents.routines</span><span class="w"> </span><span class="kn">import</span> <span class="n">authoring_toolset</span>
+</span><span id="__span-4-2"><a id="__codelineno-4-2" name="__codelineno-4-2" href="#__codelineno-4-2"></a>
+</span><span id="__span-4-3"><a id="__codelineno-4-3" name="__codelineno-4-3" href="#__codelineno-4-3"></a><span class="n">toolset</span> <span class="o">=</span> <span class="n">authoring_toolset</span><span class="p">(</span>
+</span><span id="__span-4-4"><a id="__codelineno-4-4" name="__codelineno-4-4" href="#__codelineno-4-4"></a>    <span class="n">Routine</span><span class="o">.</span><span class="n">routine_policy</span><span class="p">(),</span> <span class="n">request</span><span class="p">,</span> <span class="n">agent_id</span><span class="o">=</span><span class="s2">"assistant"</span><span class="p">,</span> <span class="n">guard</span><span class="o">=</span><span class="n">agent_guard</span>
+</span><span id="__span-4-5"><a id="__codelineno-4-5" name="__codelineno-4-5" href="#__codelineno-4-5"></a><span class="p">)</span>
 </span></code></pre></div>
 <ul>
-<li><code>list_routines</code> lists the routines the policy shows the caller whose principal is the
+<li><code>list_routines</code> lists the routines the policy shows the caller whose requester is the
   caller, disabled ones too: a teammate's routine the policy happens to show is left out.
-  It asks nobody.</li>
+  The standing duties <a href="#who-sees-and-edits-a-standing-duty">they may see</a> follow. It asks nobody.</li>
 <li><code>create_routine</code>, <code>update_routine</code> and <code>pause_routine</code> always ask the user first. The
   tool raises <code>ApprovalRequired</code> itself and is marked with <code>SELF_GATED_METADATA_KEY</code>, so
   the guard never flips it: its <code>exempt</code> cannot waive the card, nor can <code>require_approval</code>
@@ -2063,13 +2242,13 @@ the <code>ToolGuard</code> the agent runs with, and pass it in the run's toolset
   <code>HandleDeferredToolCalls</code> answers whatever it is given, so it must skip these names too.
   An approval that edits the arguments writes nothing and tells the model to call again,
   so the edited routine gets a card of its own. The call's deferred metadata carries an <code>x-confirm</code>
-  card naming the principal, the agent, the prompt, the schedule and timezone, whether the
+  card naming whom the routine runs as, the agent, the prompt, the schedule and timezone, whether the
   routine is enabled, and every pre-approved tool, a destructive one marked
   <code>(destructive, runs unasked)</code>. A change to the grant is an update, so it gets the card.</li>
-<li>The model never names a principal or an agent. A created routine runs as the caller on
-  <code>agent_id</code>; an update or a pause reaches a routine by id only among the caller's own
-  ones, and an update only one on <code>agent_id</code>, since its grant is pinned against this
-  agent's tools. Every write still goes through <code>can_write</code>, and a refusal comes back to
+<li>The model never names whom a routine runs as, nor its agent. A created routine runs for the
+  caller on <code>agent_id</code>; an update or a pause reaches a routine by id only among those
+  <code>list_routines</code> lists, and an update only one on <code>agent_id</code>, since its grant is pinned against this
+  agent's tools. Every write still goes through <code>may_write_routine</code>, and a refusal comes back to
   the model as text, before any card when it can be known then.</li>
 <li>Each granted name is pinned through <code>guard</code> against the tools this run offers, leaving
   out client tools and these four, since a firing has neither. A broken draft, an unknown
@@ -2115,21 +2294,22 @@ and each run fires the routines that have come due since the last. It needs
 lost, of every named agent model installed.</p>
 <p>The command sweeps every installed routine model whose <code>routine_sweep()</code> returns a
 <code>RoutineSweep</code>; a model that keeps the default <code>None</code> is left alone:</p>
-<div class="language-python highlight"><pre><span></span><code><span id="__span-3-1"><a id="__codelineno-3-1" name="__codelineno-3-1" href="#__codelineno-3-1"></a><span class="kn">from</span><span class="w"> </span><span class="nn">django_spec_agents.routines</span><span class="w"> </span><span class="kn">import</span> <span class="n">AbstractRoutine</span><span class="p">,</span> <span class="n">RoutineSweep</span>
-</span><span id="__span-3-2"><a id="__codelineno-3-2" name="__codelineno-3-2" href="#__codelineno-3-2"></a>
-</span><span id="__span-3-3"><a id="__codelineno-3-3" name="__codelineno-3-3" href="#__codelineno-3-3"></a>
-</span><span id="__span-3-4"><a id="__codelineno-3-4" name="__codelineno-3-4" href="#__codelineno-3-4"></a><span class="k">class</span><span class="w"> </span><span class="nc">Routine</span><span class="p">(</span><span class="n">AbstractRoutine</span><span class="p">):</span>
-</span><span id="__span-3-5"><a id="__codelineno-3-5" name="__codelineno-3-5" href="#__codelineno-3-5"></a>    <span class="o">...</span>
-</span><span id="__span-3-6"><a id="__codelineno-3-6" name="__codelineno-3-6" href="#__codelineno-3-6"></a>
-</span><span id="__span-3-7"><a id="__codelineno-3-7" name="__codelineno-3-7" href="#__codelineno-3-7"></a>    <span class="nd">@classmethod</span>
-</span><span id="__span-3-8"><a id="__codelineno-3-8" name="__codelineno-3-8" href="#__codelineno-3-8"></a>    <span class="k">def</span><span class="w"> </span><span class="nf">routine_sweep</span><span class="p">(</span><span class="bp">cls</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="n">RoutineSweep</span><span class="p">:</span>
-</span><span id="__span-3-9"><a id="__codelineno-3-9" name="__codelineno-3-9" href="#__codelineno-3-9"></a>        <span class="k">return</span> <span class="n">RoutineSweep</span><span class="p">(</span><span class="n">queue</span><span class="o">=</span><span class="n">firing_queue</span><span class="p">,</span> <span class="n">spec_name</span><span class="o">=</span><span class="s2">"run_routine"</span><span class="p">)</span>
+<div class="language-python highlight"><pre><span></span><code><span id="__span-5-1"><a id="__codelineno-5-1" name="__codelineno-5-1" href="#__codelineno-5-1"></a><span class="kn">from</span><span class="w"> </span><span class="nn">django_spec_agents.routines</span><span class="w"> </span><span class="kn">import</span> <span class="n">AbstractRoutine</span><span class="p">,</span> <span class="n">RoutineSweep</span>
+</span><span id="__span-5-2"><a id="__codelineno-5-2" name="__codelineno-5-2" href="#__codelineno-5-2"></a>
+</span><span id="__span-5-3"><a id="__codelineno-5-3" name="__codelineno-5-3" href="#__codelineno-5-3"></a>
+</span><span id="__span-5-4"><a id="__codelineno-5-4" name="__codelineno-5-4" href="#__codelineno-5-4"></a><span class="k">class</span><span class="w"> </span><span class="nc">Routine</span><span class="p">(</span><span class="n">AbstractRoutine</span><span class="p">):</span>
+</span><span id="__span-5-5"><a id="__codelineno-5-5" name="__codelineno-5-5" href="#__codelineno-5-5"></a>    <span class="o">...</span>
+</span><span id="__span-5-6"><a id="__codelineno-5-6" name="__codelineno-5-6" href="#__codelineno-5-6"></a>
+</span><span id="__span-5-7"><a id="__codelineno-5-7" name="__codelineno-5-7" href="#__codelineno-5-7"></a>    <span class="nd">@classmethod</span>
+</span><span id="__span-5-8"><a id="__codelineno-5-8" name="__codelineno-5-8" href="#__codelineno-5-8"></a>    <span class="k">def</span><span class="w"> </span><span class="nf">routine_sweep</span><span class="p">(</span><span class="bp">cls</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="n">RoutineSweep</span><span class="p">:</span>
+</span><span id="__span-5-9"><a id="__codelineno-5-9" name="__codelineno-5-9" href="#__codelineno-5-9"></a>        <span class="k">return</span> <span class="n">RoutineSweep</span><span class="p">(</span><span class="n">queue</span><span class="o">=</span><span class="n">firing_queue</span><span class="p">,</span> <span class="n">spec_name</span><span class="o">=</span><span class="s2">"run_routine"</span><span class="p">)</span>
 </span></code></pre></div>
 <ul>
 <li><code>queue</code> is your <a href="../reference/persistence/#firingqueue"><code>FiringQueue</code></a>, the same seam a queued headless
   run goes through, filled from django-spec-tasks or another task queue.</li>
 <li><code>spec_name</code> is the name your queue's registry holds the firing spec under. The sweep
-  enqueues it as the routine's principal with <code>{"routine_id": &lt;pk&gt;, "thread_id": &lt;id&gt;}</code>,
+  enqueues it as the routine's requester, or as the sponsor for a standing duty, with
+  <code>{"routine_id": &lt;pk&gt;, "thread_id": &lt;id&gt;}</code>,
   a fresh thread id per firing, which the spec runs into.</li>
 <li><code>grace</code> is how late a missed firing may still run. Leave it <code>None</code> for one schedule
   period, measured from the firing that was missed: a day for a daily routine, three days
@@ -2151,7 +2331,7 @@ honours <code>skip_locked</code>, such as PostgreSQL; SQLite ignores the lock.</
 </thead>
 <tbody>
 <tr>
-<td>Its last firing <code>lapsed</code>: the worker died, or the principal or the spec went away</td>
+<td>Its last firing <code>lapsed</code>: the worker died, or whom it runs as or the spec went away</td>
 <td>Pauses it: <code>enabled</code> off, <code>next_fire_at</code> and <code>last_run_id</code> cleared, <code>paused_reason</code> naming the run</td>
 </tr>
 <tr>
@@ -2163,7 +2343,7 @@ honours <code>skip_locked</code>, such as PostgreSQL; SQLite ignores the lock.</
 <td>Skips it</td>
 </tr>
 <tr>
-<td>The policy's <code>can_run</code> refuses its principal</td>
+<td>A link of its chain <a href="#a-routine-as-a-named-agent">may not act</a>, or the policy's <code>can_run</code> refuses it</td>
 <td>Pauses it with that reason</td>
 </tr>
 <tr>
@@ -2181,41 +2361,43 @@ returns the same counts as a <code>SweepResult</code> of primary keys.</p>
 <p>A firing that reaches a gated tool it was not granted parks its thread until someone
 answers the approval card. Starting the next firing beside it would leave two threads
 waiting on the same question, so the sweep asks the model first:</p>
-<div class="language-python highlight"><pre><span></span><code><span id="__span-4-1"><a id="__codelineno-4-1" name="__codelineno-4-1" href="#__codelineno-4-1"></a><span class="kn">from</span><span class="w"> </span><span class="nn">asgiref.sync</span><span class="w"> </span><span class="kn">import</span> <span class="n">async_to_sync</span>
-</span><span id="__span-4-2"><a id="__codelineno-4-2" name="__codelineno-4-2" href="#__codelineno-4-2"></a><span class="kn">from</span><span class="w"> </span><span class="nn">django.http</span><span class="w"> </span><span class="kn">import</span> <span class="n">HttpRequest</span>
-</span><span id="__span-4-3"><a id="__codelineno-4-3" name="__codelineno-4-3" href="#__codelineno-4-3"></a>
-</span><span id="__span-4-4"><a id="__codelineno-4-4" name="__codelineno-4-4" href="#__codelineno-4-4"></a><span class="kn">from</span><span class="w"> </span><span class="nn">django_spec_agents</span><span class="w"> </span><span class="kn">import</span> <span class="n">ThreadRunStatus</span>
-</span><span id="__span-4-5"><a id="__codelineno-4-5" name="__codelineno-4-5" href="#__codelineno-4-5"></a><span class="kn">from</span><span class="w"> </span><span class="nn">django_spec_agents.contrib.store.default_run_store</span><span class="w"> </span><span class="kn">import</span> <span class="n">DefaultRunStore</span>
-</span><span id="__span-4-6"><a id="__codelineno-4-6" name="__codelineno-4-6" href="#__codelineno-4-6"></a>
-</span><span id="__span-4-7"><a id="__codelineno-4-7" name="__codelineno-4-7" href="#__codelineno-4-7"></a>
-</span><span id="__span-4-8"><a id="__codelineno-4-8" name="__codelineno-4-8" href="#__codelineno-4-8"></a><span class="k">class</span><span class="w"> </span><span class="nc">Routine</span><span class="p">(</span><span class="n">AbstractRoutine</span><span class="p">):</span>
-</span><span id="__span-4-9"><a id="__codelineno-4-9" name="__codelineno-4-9" href="#__codelineno-4-9"></a>    <span class="o">...</span>
-</span><span id="__span-4-10"><a id="__codelineno-4-10" name="__codelineno-4-10" href="#__codelineno-4-10"></a>
-</span><span id="__span-4-11"><a id="__codelineno-4-11" name="__codelineno-4-11" href="#__codelineno-4-11"></a>    <span class="nd">@classmethod</span>
-</span><span id="__span-4-12"><a id="__codelineno-4-12" name="__codelineno-4-12" href="#__codelineno-4-12"></a>    <span class="k">def</span><span class="w"> </span><span class="nf">thread_waits</span><span class="p">(</span><span class="bp">cls</span><span class="p">,</span> <span class="n">thread_id</span><span class="p">,</span> <span class="n">principal</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">bool</span><span class="p">:</span>
-</span><span id="__span-4-13"><a id="__codelineno-4-13" name="__codelineno-4-13" href="#__codelineno-4-13"></a>        <span class="n">request</span> <span class="o">=</span> <span class="n">HttpRequest</span><span class="p">()</span>
-</span><span id="__span-4-14"><a id="__codelineno-4-14" name="__codelineno-4-14" href="#__codelineno-4-14"></a>        <span class="n">request</span><span class="o">.</span><span class="n">user</span> <span class="o">=</span> <span class="n">principal</span>
-</span><span id="__span-4-15"><a id="__codelineno-4-15" name="__codelineno-4-15" href="#__codelineno-4-15"></a>        <span class="n">state</span> <span class="o">=</span> <span class="n">async_to_sync</span><span class="p">(</span><span class="n">DefaultRunStore</span><span class="p">()</span><span class="o">.</span><span class="n">get</span><span class="p">)(</span><span class="n">thread_id</span><span class="p">,</span> <span class="n">request</span><span class="o">=</span><span class="n">request</span><span class="p">)</span>
-</span><span id="__span-4-16"><a id="__codelineno-4-16" name="__codelineno-4-16" href="#__codelineno-4-16"></a>        <span class="k">return</span> <span class="n">state</span> <span class="ow">is</span> <span class="ow">not</span> <span class="kc">None</span> <span class="ow">and</span> <span class="n">state</span><span class="o">.</span><span class="n">status</span> <span class="o">==</span> <span class="n">ThreadRunStatus</span><span class="o">.</span><span class="n">WAITING</span>
+<div class="language-python highlight"><pre><span></span><code><span id="__span-6-1"><a id="__codelineno-6-1" name="__codelineno-6-1" href="#__codelineno-6-1"></a><span class="kn">from</span><span class="w"> </span><span class="nn">asgiref.sync</span><span class="w"> </span><span class="kn">import</span> <span class="n">async_to_sync</span>
+</span><span id="__span-6-2"><a id="__codelineno-6-2" name="__codelineno-6-2" href="#__codelineno-6-2"></a><span class="kn">from</span><span class="w"> </span><span class="nn">django.http</span><span class="w"> </span><span class="kn">import</span> <span class="n">HttpRequest</span>
+</span><span id="__span-6-3"><a id="__codelineno-6-3" name="__codelineno-6-3" href="#__codelineno-6-3"></a>
+</span><span id="__span-6-4"><a id="__codelineno-6-4" name="__codelineno-6-4" href="#__codelineno-6-4"></a><span class="kn">from</span><span class="w"> </span><span class="nn">django_spec_agents</span><span class="w"> </span><span class="kn">import</span> <span class="n">ThreadRunStatus</span>
+</span><span id="__span-6-5"><a id="__codelineno-6-5" name="__codelineno-6-5" href="#__codelineno-6-5"></a><span class="kn">from</span><span class="w"> </span><span class="nn">django_spec_agents.contrib.store.default_run_store</span><span class="w"> </span><span class="kn">import</span> <span class="n">DefaultRunStore</span>
+</span><span id="__span-6-6"><a id="__codelineno-6-6" name="__codelineno-6-6" href="#__codelineno-6-6"></a>
+</span><span id="__span-6-7"><a id="__codelineno-6-7" name="__codelineno-6-7" href="#__codelineno-6-7"></a>
+</span><span id="__span-6-8"><a id="__codelineno-6-8" name="__codelineno-6-8" href="#__codelineno-6-8"></a><span class="k">class</span><span class="w"> </span><span class="nc">Routine</span><span class="p">(</span><span class="n">AbstractRoutine</span><span class="p">):</span>
+</span><span id="__span-6-9"><a id="__codelineno-6-9" name="__codelineno-6-9" href="#__codelineno-6-9"></a>    <span class="o">...</span>
+</span><span id="__span-6-10"><a id="__codelineno-6-10" name="__codelineno-6-10" href="#__codelineno-6-10"></a>
+</span><span id="__span-6-11"><a id="__codelineno-6-11" name="__codelineno-6-11" href="#__codelineno-6-11"></a>    <span class="nd">@classmethod</span>
+</span><span id="__span-6-12"><a id="__codelineno-6-12" name="__codelineno-6-12" href="#__codelineno-6-12"></a>    <span class="k">def</span><span class="w"> </span><span class="nf">thread_waits</span><span class="p">(</span><span class="bp">cls</span><span class="p">,</span> <span class="n">thread_id</span><span class="p">,</span> <span class="n">principal</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">bool</span><span class="p">:</span>
+</span><span id="__span-6-13"><a id="__codelineno-6-13" name="__codelineno-6-13" href="#__codelineno-6-13"></a>        <span class="n">request</span> <span class="o">=</span> <span class="n">HttpRequest</span><span class="p">()</span>
+</span><span id="__span-6-14"><a id="__codelineno-6-14" name="__codelineno-6-14" href="#__codelineno-6-14"></a>        <span class="n">request</span><span class="o">.</span><span class="n">user</span> <span class="o">=</span> <span class="n">principal</span>
+</span><span id="__span-6-15"><a id="__codelineno-6-15" name="__codelineno-6-15" href="#__codelineno-6-15"></a>        <span class="n">state</span> <span class="o">=</span> <span class="n">async_to_sync</span><span class="p">(</span><span class="n">DefaultRunStore</span><span class="p">()</span><span class="o">.</span><span class="n">get</span><span class="p">)(</span><span class="n">thread_id</span><span class="p">,</span> <span class="n">request</span><span class="o">=</span><span class="n">request</span><span class="p">)</span>
+</span><span id="__span-6-16"><a id="__codelineno-6-16" name="__codelineno-6-16" href="#__codelineno-6-16"></a>        <span class="k">return</span> <span class="n">state</span> <span class="ow">is</span> <span class="ow">not</span> <span class="kc">None</span> <span class="ow">and</span> <span class="n">state</span><span class="o">.</span><span class="n">status</span> <span class="o">==</span> <span class="n">ThreadRunStatus</span><span class="o">.</span><span class="n">WAITING</span>
 </span></code></pre></div>
-<p><code>thread_waits(thread_id, principal)</code> is asked about <code>last_thread_id</code>, as the routine's
-principal, and a <code>True</code> skips this firing. The hook is synchronous and the run store is
-async and scoped by the owner a request carries, so it builds a request for the principal
-and bridges the call. The default returns <code>False</code>, so a project that
+<p><code>thread_waits(thread_id, principal)</code> is asked about <code>last_thread_id</code>, as the thread's
+owner, and a <code>True</code> skips this firing. The hook is synchronous and the run store is
+async and scoped by the owner a request carries, so it builds a request for that user
+and bridges the call. The owner is the requester, or a standing duty's sponsor
+(<code>routine.thread_owner()</code>). The default returns <code>False</code>, so a project that
 does not fill it fires on schedule whatever its last thread is doing.</p>
 <h2 id="the-firing-spec">The firing spec<a class="headerlink" href="#the-firing-spec" title="Permanent link">&para;</a></h2>
 <p>The sweep enqueues the firing; <code>run_agent_spec</code> is the kernel spec your queue's worker runs
 it with. It needs the <code>[specs]</code> extra, so import it from its module:</p>
-<div class="language-python highlight"><pre><span></span><code><span id="__span-5-1"><a id="__codelineno-5-1" name="__codelineno-5-1" href="#__codelineno-5-1"></a><span class="kn">from</span><span class="w"> </span><span class="nn">django_spec_agents.routines.run_agent_spec</span><span class="w"> </span><span class="kn">import</span> <span class="n">run_agent_spec</span>
-</span><span id="__span-5-2"><a id="__codelineno-5-2" name="__codelineno-5-2" href="#__codelineno-5-2"></a>
-</span><span id="__span-5-3"><a id="__codelineno-5-3" name="__codelineno-5-3" href="#__codelineno-5-3"></a><span class="n">registry</span><span class="o">.</span><span class="n">register</span><span class="p">(</span><span class="s2">"run_routine"</span><span class="p">,</span> <span class="n">run_agent_spec</span><span class="p">(</span><span class="n">Routine</span><span class="p">,</span> <span class="n">headless_runner</span><span class="p">,</span> <span class="n">timeout</span><span class="o">=</span><span class="mf">600.0</span><span class="p">))</span>
+<div class="language-python highlight"><pre><span></span><code><span id="__span-7-1"><a id="__codelineno-7-1" name="__codelineno-7-1" href="#__codelineno-7-1"></a><span class="kn">from</span><span class="w"> </span><span class="nn">django_spec_agents.routines.run_agent_spec</span><span class="w"> </span><span class="kn">import</span> <span class="n">run_agent_spec</span>
+</span><span id="__span-7-2"><a id="__codelineno-7-2" name="__codelineno-7-2" href="#__codelineno-7-2"></a>
+</span><span id="__span-7-3"><a id="__codelineno-7-3" name="__codelineno-7-3" href="#__codelineno-7-3"></a><span class="n">registry</span><span class="o">.</span><span class="n">register</span><span class="p">(</span><span class="s2">"run_routine"</span><span class="p">,</span> <span class="n">run_agent_spec</span><span class="p">(</span><span class="n">Routine</span><span class="p">,</span> <span class="n">headless_runner</span><span class="p">,</span> <span class="n">timeout</span><span class="o">=</span><span class="mf">600.0</span><span class="p">))</span>
 </span></code></pre></div>
 <p>Register it under the <code>spec_name</code> your <code>RoutineSweep</code> names. <code>headless_runner</code> is the
 transport's <a href="../reference/persistence/#headlessrunner"><code>HeadlessRunner</code></a>, and <code>timeout</code> is
 required: every firing's run has a deadline, in seconds.</p>
-<p>The worker runs it as the routine's principal with the sweep's <code>{"routine_id",
-"thread_id"}</code>. Its permission check refuses a routine that does not exist, a caller who is
-not the routine's principal, and a routine your policy's <code>can_run</code> refuses. The queue asks
+<p>The worker runs it as the user the sweep enqueued it as, with the sweep's <code>{"routine_id",
+"thread_id"}</code>. Its permission check refuses a routine that does not exist, one
+<code>authorize_firing(policy, routine)</code> refuses, which asks your policy's <code>can_run</code>, and a caller who
+is not the routine's <code>thread_owner()</code>. The queue asks
 it at enqueue and the worker again before the run, so a routine your policy stops allowing in
 between lapses the firing, and the next sweep pauses the routine.</p>
 <p>It runs the routine's prompt on its agent, into the sweep's thread, one thread per firing,
@@ -2248,6 +2430,11 @@ not only the newest. It returns at the run's first stop, presenting <code>{threa
 </tr>
 </tbody>
 </table>
+<p>A routine with an <code>actor</code> runs as its chain. The runner is given the chain in <code>lineage</code>, saves it
+on the thread, and passes the thread to
+<a href="../child-sessions/#in-a-named-agents-run"><code>act_as_stored_chain</code></a> before this run and every later
+one, as for a <a href="../work-items/">work item</a>. A runner that does not is refused, and the firing fails:
+it never runs as the person alone.</p>
 <p>Each is a firing that ran, so the task ends <code>SUCCEEDED</code> whatever the outcome. A parked
 thread is resumed by a person on its approval card, never by the queue.</p>
 <p>The run is composed with three things beside the mount's own:</p>
@@ -2257,7 +2444,7 @@ thread is resumed by a person on its approval card, never by the queue.</p>
   when granted runs in the same run without parking, and its result carries
   <code>answered_by: "routine:&lt;pk&gt;"</code>. A tool granted ungated and declared destructive since is
   not among them, so its call parks. The approval is the only step it skips: the kernel's
-  own authorization still runs, so a pre-approved spec tool the principal may not call is
+  own authorization still runs, so a pre-approved spec tool that a link of the chain may not call is
   refused. A refusal of the caller reaches the model as a failed result and the run goes
   on; a refusal about a row ends it <code>error</code>
   (<a href="../policy/#a-denial-about-a-row-is-not-a-tool-failure">which denials end the run</a>).</li>
@@ -2271,6 +2458,58 @@ thread is resumed by a person on its approval card, never by the queue.</p>
 <p>The spec declares <code>atomic=False</code>, so no transaction spans the run, and <code>idempotent=False</code>:
 a worker that dies mid-run is not run again, its firing reads <code>lapsed</code>, and the sweep
 pauses the routine.</p>
+<h2 id="upgrading-from-059">Upgrading from 0.59<a class="headerlink" href="#upgrading-from-059" title="Permanent link">&para;</a></h2>
+<p><code>principal</code> became <code>requester</code>, which may be empty, and <code>actor</code> is new. Your project owns the
+migration, and <strong><code>makemigrations</code> writes the wrong one</strong>: it does not ask whether you renamed the
+field, and removes <code>principal</code> with whom every routine runs as. Write this one by hand, with
+your app's label, the model's name and your last migration:</p>
+<!-- fmt:off -->
+<div class="language-python highlight"><pre><span></span><code><span id="__span-8-1"><a id="__codelineno-8-1" name="__codelineno-8-1" href="#__codelineno-8-1"></a><span class="kn">import</span><span class="w"> </span><span class="nn">django.db.models.deletion</span>
+</span><span id="__span-8-2"><a id="__codelineno-8-2" name="__codelineno-8-2" href="#__codelineno-8-2"></a><span class="kn">from</span><span class="w"> </span><span class="nn">django.conf</span><span class="w"> </span><span class="kn">import</span> <span class="n">settings</span>
+</span><span id="__span-8-3"><a id="__codelineno-8-3" name="__codelineno-8-3" href="#__codelineno-8-3"></a><span class="kn">from</span><span class="w"> </span><span class="nn">django.db</span><span class="w"> </span><span class="kn">import</span> <span class="n">migrations</span><span class="p">,</span> <span class="n">models</span>
+</span><span id="__span-8-4"><a id="__codelineno-8-4" name="__codelineno-8-4" href="#__codelineno-8-4"></a>
+</span><span id="__span-8-5"><a id="__codelineno-8-5" name="__codelineno-8-5" href="#__codelineno-8-5"></a>
+</span><span id="__span-8-6"><a id="__codelineno-8-6" name="__codelineno-8-6" href="#__codelineno-8-6"></a><span class="k">class</span><span class="w"> </span><span class="nc">Migration</span><span class="p">(</span><span class="n">migrations</span><span class="o">.</span><span class="n">Migration</span><span class="p">):</span>
+</span><span id="__span-8-7"><a id="__codelineno-8-7" name="__codelineno-8-7" href="#__codelineno-8-7"></a>    <span class="n">dependencies</span> <span class="o">=</span> <span class="p">[(</span><span class="s2">"routines_migrated"</span><span class="p">,</span> <span class="s2">"0001_initial"</span><span class="p">)]</span>
+</span><span id="__span-8-8"><a id="__codelineno-8-8" name="__codelineno-8-8" href="#__codelineno-8-8"></a>
+</span><span id="__span-8-9"><a id="__codelineno-8-9" name="__codelineno-8-9" href="#__codelineno-8-9"></a>    <span class="n">operations</span> <span class="o">=</span> <span class="p">[</span>
+</span><span id="__span-8-10"><a id="__codelineno-8-10" name="__codelineno-8-10" href="#__codelineno-8-10"></a>        <span class="n">migrations</span><span class="o">.</span><span class="n">RenameField</span><span class="p">(</span><span class="s2">"routine"</span><span class="p">,</span> <span class="s2">"principal"</span><span class="p">,</span> <span class="s2">"requester"</span><span class="p">),</span>
+</span><span id="__span-8-11"><a id="__codelineno-8-11" name="__codelineno-8-11" href="#__codelineno-8-11"></a>        <span class="n">migrations</span><span class="o">.</span><span class="n">AlterField</span><span class="p">(</span>
+</span><span id="__span-8-12"><a id="__codelineno-8-12" name="__codelineno-8-12" href="#__codelineno-8-12"></a>            <span class="s2">"routine"</span><span class="p">,</span>
+</span><span id="__span-8-13"><a id="__codelineno-8-13" name="__codelineno-8-13" href="#__codelineno-8-13"></a>            <span class="s2">"requester"</span><span class="p">,</span>
+</span><span id="__span-8-14"><a id="__codelineno-8-14" name="__codelineno-8-14" href="#__codelineno-8-14"></a>            <span class="n">models</span><span class="o">.</span><span class="n">ForeignKey</span><span class="p">(</span>
+</span><span id="__span-8-15"><a id="__codelineno-8-15" name="__codelineno-8-15" href="#__codelineno-8-15"></a>                <span class="n">blank</span><span class="o">=</span><span class="kc">True</span><span class="p">,</span>
+</span><span id="__span-8-16"><a id="__codelineno-8-16" name="__codelineno-8-16" href="#__codelineno-8-16"></a>                <span class="n">null</span><span class="o">=</span><span class="kc">True</span><span class="p">,</span>
+</span><span id="__span-8-17"><a id="__codelineno-8-17" name="__codelineno-8-17" href="#__codelineno-8-17"></a>                <span class="n">on_delete</span><span class="o">=</span><span class="n">django</span><span class="o">.</span><span class="n">db</span><span class="o">.</span><span class="n">models</span><span class="o">.</span><span class="n">deletion</span><span class="o">.</span><span class="n">CASCADE</span><span class="p">,</span>
+</span><span id="__span-8-18"><a id="__codelineno-8-18" name="__codelineno-8-18" href="#__codelineno-8-18"></a>                <span class="n">related_name</span><span class="o">=</span><span class="s2">"+"</span><span class="p">,</span>
+</span><span id="__span-8-19"><a id="__codelineno-8-19" name="__codelineno-8-19" href="#__codelineno-8-19"></a>                <span class="n">to</span><span class="o">=</span><span class="n">settings</span><span class="o">.</span><span class="n">AUTH_USER_MODEL</span><span class="p">,</span>
+</span><span id="__span-8-20"><a id="__codelineno-8-20" name="__codelineno-8-20" href="#__codelineno-8-20"></a>            <span class="p">),</span>
+</span><span id="__span-8-21"><a id="__codelineno-8-21" name="__codelineno-8-21" href="#__codelineno-8-21"></a>        <span class="p">),</span>
+</span><span id="__span-8-22"><a id="__codelineno-8-22" name="__codelineno-8-22" href="#__codelineno-8-22"></a>        <span class="n">migrations</span><span class="o">.</span><span class="n">AddField</span><span class="p">(</span>
+</span><span id="__span-8-23"><a id="__codelineno-8-23" name="__codelineno-8-23" href="#__codelineno-8-23"></a>            <span class="s2">"routine"</span><span class="p">,</span> <span class="s2">"actor"</span><span class="p">,</span> <span class="n">models</span><span class="o">.</span><span class="n">CharField</span><span class="p">(</span><span class="n">blank</span><span class="o">=</span><span class="kc">True</span><span class="p">,</span> <span class="n">default</span><span class="o">=</span><span class="s2">""</span><span class="p">,</span> <span class="n">max_length</span><span class="o">=</span><span class="mi">64</span><span class="p">)</span>
+</span><span id="__span-8-24"><a id="__codelineno-8-24" name="__codelineno-8-24" href="#__codelineno-8-24"></a>        <span class="p">),</span>
+</span><span id="__span-8-25"><a id="__codelineno-8-25" name="__codelineno-8-25" href="#__codelineno-8-25"></a>    <span class="p">]</span>
+</span></code></pre></div>
+<!-- fmt:on -->
+
+<p>If your model has a constraint or an index that names <code>principal</code>, Django does not rename it
+there. Put <code>RemoveConstraint</code> or <code>RemoveIndex</code> before the <code>RenameField</code>, and add each one back on
+<code>requester</code> at the end. Without that the migration fails on SQLite, and on PostgreSQL
+<code>makemigrations</code> wants to rebuild them afterwards.</p>
+<p>Each <code>principal</code> is kept as the <code>requester</code>, since the column is renamed in place, and every
+<code>actor</code> starts empty, so each routine fires as it did. <code>makemigrations --check</code> then finds nothing
+to do, unless your <code>Meta.ordering</code> names <code>principal</code>: change it to <code>requester</code>, and let
+<code>makemigrations</code> record that. Code from before the upgrade cannot read the new column, so stop <code>run_due_routines</code> while
+you deploy.</p>
+<p>Then change your policy:</p>
+<ul>
+<li><code>can_run(principal, routine)</code> is <code>can_run(chain, routine)</code>. With no <code>actor</code>, <code>chain[0]</code> is the
+  user you were given before.</li>
+<li>Read <code>requester</code> where you read <code>principal</code>, in <code>visible</code> and <code>can_write</code> too.</li>
+<li>Set <code>decides_standing_duties</code> only when you want someone other than the sponsor to see standing
+  duties.</li>
+</ul>
+<p>django-ag-ui reads the new fields from 0.118.0.</p>
 <h2 id="finding-the-model-and-refusing-one-with-no-policy-at-startup">Finding the model, and refusing one with no policy at startup<a class="headerlink" href="#finding-the-model-and-refusing-one-with-no-policy-at-startup" title="Permanent link">&para;</a></h2>
 <p>There is no setting naming the routine model: the core reads no Django settings. Your
 code holds the model and its policy, and passes the policy to every function above and

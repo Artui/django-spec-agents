@@ -1234,6 +1234,17 @@
 </li>
         
           <li class="md-nav__item">
+  <a href="#django_spec_agents.AuditEvent.impersonated" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        impersonated
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
   <a href="#auditcapability" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -2693,6 +2704,17 @@
 </li>
         
           <li class="md-nav__item">
+  <a href="#django_spec_agents.AuditEvent.impersonated" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        impersonated
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
   <a href="#auditcapability" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -3786,7 +3808,35 @@ approval or that a person approved.</p>
 
         <p>Everyone a named agent's call acts for, as <code>(kind, identifier)</code> pairs from the
 run's <code>deps.chain</code>: the acting agent first, then whom it works for. <code>None</code> for a
-run with no named agent, an impersonated one included.</p>
+run with no named agent.</p>
+
+    </div>
+
+</div>
+
+<div class="doc doc-object doc-attribute">
+
+
+
+<h3 id="django_spec_agents.AuditEvent.impersonated" class="doc doc-heading">
+            <span class="doc doc-object-name doc-attribute-name">impersonated</span>
+
+
+  <span class="doc doc-labels">
+      <small class="doc doc-label doc-label-class-attribute"><code>class-attribute</code></small>
+      <small class="doc doc-label doc-label-instance-attribute"><code>instance-attribute</code></small>
+  </span>
+
+<a href="#django_spec_agents.AuditEvent.impersonated" class="headerlink" title="Permanent link">&para;</a></h3>
+<div class="language-python doc-signature highlight"><pre><span></span><code><span id="__span-0-1"><a id="__codelineno-0-1" name="__codelineno-0-1" href="#__codelineno-0-1"></a><span class="n">impersonated</span><span class="p">:</span> <span class="nb">tuple</span><span class="p">[</span><span class="nb">str</span><span class="p">,</span> <span class="nb">str</span><span class="p">]</span> <span class="o">|</span> <span class="kc">None</span> <span class="o">=</span> <span class="kc">None</span>
+</span></code></pre></div>
+
+    <div class="doc doc-contents ">
+
+        <p>The person an impersonated run is logged in as, as a <code>(kind, identifier)</code> pair such as
+<code>("user", "42")</code>: the <code>subject</code> of the run's <code>deps.principal</code>. The run's user is the
+actor. Set on every tool's call, though only a spec tool answers as the subject. <code>None</code>
+for any other run. Never a link of <code>chain</code>, which means delegation.</p>
 
     </div>
 
@@ -3828,8 +3878,7 @@ run with no named agent, an impersonated one included.</p>
 bridges, attachment and skill tools alike.</p>
 <p><strong>One record per execution, describing the tool's own execution</strong>, whatever
 other capabilities sort ahead of it and on every supported pydantic-ai.
-That is everything composed through <code>AgentConfig.capabilities</code> unless
-its own ordering places it inside audit. A capability that sorts after
+That is every capability that is not innermost. One that sorts after
 audit is the exception, below.</p>
 <ul>
 <li><code>arguments_repr</code> holds the arguments the tool received, after every
@@ -3882,12 +3931,11 @@ writes the record, once, as it exits, preferring what the hooks captured
 over what it saw itself. The wrapper encloses every hook, and for what
 sorts ahead of audit the captures are what keep the record the tool's.</p>
 <p><strong>A capability that sorts after audit runs between audit and the tool.</strong>
-One does when it is innermost and passed to a single run, since
-pydantic-ai sorts those after the agent's own capabilities whatever
-<code>build_agent</code> did; when it is composed by hand after audit in the
-innermost tier; and wherever it is composed, when its own ordering places
-it inside audit, as an innermost <code>CapabilityOrdering</code> with
-<code>wrapped_by=[AuditCapability]</code> does. What such a capability does can
+An innermost one may, wherever it is composed: pydantic-ai does not
+promise an order among innermost capabilities, and it can change with how
+many the agent has. Fix it in that capability's <code>CapabilityOrdering</code>:
+<code>wraps=[AuditCapability]</code> keeps it ahead of audit, and
+<code>wrapped_by=[AuditCapability]</code> places it inside. What such a capability does can
 reach the record, through any of its hooks, and
 the record is then not the tool's own. These are measured examples, not
 a list of the only ways:</p>
@@ -3914,11 +3962,9 @@ a list of the only ways:</p>
   another's result.</li>
 </ul>
 <p>A <code>SkipToolExecution</code> veto from it is still not recorded. Everything
-composed through <code>AgentConfig.capabilities</code> is unaffected unless its own
-ordering places it inside audit: <code>build_agent</code> appends audit after all
-of it, so audit sorts last among the innermost capabilities there.
+that is not innermost sorts ahead of audit and is unaffected.
 pydantic-ai-harness's tool guardrail and tool-call judge are innermost,
-so passed to a single run they sort after audit like any other.</p>
+so either may sort after audit.</p>
 <p>Recording is <strong>non-raising</strong>. A sink that throws is caught and logged to the
 <code>django_pydantic_agent.audit</code> Python logger, so a broken audit backend
 costs audit records rather than the run. Audit's own error hook re-raises

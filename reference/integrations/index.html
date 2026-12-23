@@ -2338,7 +2338,8 @@ what lets a caller accept either and tell them apart.</p>
 
 
         <p>Exposes a django-spec-mcp <code>MCPServer</code>'s tools as a Pydantic-AI toolset.</p>
-<p>Built per request, so the agent acts as the request's logged-in user. Both
+<p>Built per request, so the agent acts as the request's logged-in user, or as
+<code>ctx.deps.principal</code> where the run has one. Both
 schemas and execution route through django-spec-mcp's public in-process
 surface (<code>MCPServer.list_tools</code> / <code>acall_tool</code>), so the advertised
 parameters, the kernel's argument validation and the spec's permissions
@@ -2355,11 +2356,12 @@ those are not offered that step, and the instructions name
 each with its <code>reason</code>, so a model asked for one can say why rather than
 guess or deny the operation exists. A server declaring no such condition
 answers that without leaving the event loop.</p>
-<p><strong>Not for a run with a principal.</strong> django-spec-mcp calls as a user with a
-primary key, which a named agent's <code>ctx.deps.principal</code> is not, so such a
-run is offered no tool and told of none, and a call raises
-<code>PermissionDenied</code> rather than run as the person alone. Use <code>SpecToolset</code>
-there. <code>call_tool_for_app</code> and <code>read_resource_for_app</code> stay the viewer's.</p>
+<p><strong>A run with a principal is asked about as that principal</strong>, never as the
+request's user alone. django-spec-mcp asks a spec's permissions of every link
+of a named agent's <code>ActingFor</code>, and runs an <code>Impersonating</code> as its subject
+once <code>SERVICE_SPECS_IMPERSONATION_POLICY</code> agrees; until it does, the run is
+offered no tool. A result in an impersonated run carries no MCP App record,
+since <code>call_tool_for_app</code> and <code>read_resource_for_app</code> stay the viewer's.</p>
 <p>Failures split five ways, along MCP's protocol-vs-tool boundary:</p>
 <ul>
 <li>JSON-RPC <code>-32602</code> and tool-level <code>validation_error</code> and
@@ -2433,7 +2435,7 @@ answering denials as results. A refusal reads identically through both:
             <td>
               <div class="doc-md-description">
                 <p>The request carried into every call; its <code>user</code> is the
-acting user.</p>
+acting user of a run with no <code>principal</code>.</p>
               </div>
             </td>
             <td>
@@ -2519,8 +2521,8 @@ pydantic-ai's own function-tool default.</p>
     <div class="doc doc-contents ">
 
         <p>The tools this step may call: every definition, less the unavailable.</p>
-<p>Definitions come from django-spec-mcp's <code>tools/list</code> once per toolset, which is
-once per request. Availability is asked again here every step, because
+<p>Definitions come from django-spec-mcp's <code>tools/list</code> once per caller of
+this toolset. Availability is asked again here every step, because
 pydantic-ai calls this once per step and a condition may flip between
 two: offering a tool django-spec-mcp would leave out only invites a refusal, and
 withholding one that became available hides an operation the model could
