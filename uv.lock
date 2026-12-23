@@ -832,7 +832,7 @@ requires-dist = [
     { name = "django", specifier = ">=4.2" },
     { name = "django-service-specs", marker = "extra == 'mcp'", specifier = ">=0.50.0" },
     { name = "django-service-specs", marker = "extra == 'specs'", specifier = ">=0.50.0" },
-    { name = "django-spec-mcp", marker = "extra == 'mcp'", specifier = ">=0.23.0" },
+    { name = "django-spec-mcp", marker = "extra == 'mcp'", specifier = ">=0.25.0" },
     { name = "fastmcp-slim", extras = ["client"], marker = "extra == 'connectors'", specifier = ">=4.0.0,<5" },
     { name = "jsonata-python", specifier = ">=0.7.2" },
     { name = "pydantic", specifier = ">=2.12" },
@@ -851,7 +851,7 @@ dev = [
     { name = "ag-ui-protocol", specifier = ">=1.0" },
     { name = "django-filter", specifier = ">=23" },
     { name = "django-service-specs", specifier = ">=0.50.0" },
-    { name = "django-spec-mcp", specifier = ">=0.23.0" },
+    { name = "django-spec-mcp", specifier = ">=0.25.0" },
     { name = "django-stubs", specifier = ">=5.0" },
     { name = "flake8-tidy-imports", specifier = ">=4.12.0" },
     { name = "import-linter", specifier = ">=2.18" },
@@ -874,16 +874,16 @@ docs = [
 
 [[package]]
 name = "django-spec-mcp"
-version = "0.23.0"
+version = "0.25.0"
 source = { registry = "https://pypi.org/simple" }
 dependencies = [
     { name = "django", version = "5.2.20", source = { registry = "https://pypi.org/simple" }, marker = "python_full_version < '3.12'" },
     { name = "django", version = "6.1.4", source = { registry = "https://pypi.org/simple" }, marker = "python_full_version >= '3.12'" },
     { name = "django-service-specs" },
 ]
-sdist = { url = "https://files.pythonhosted.org/packages/d5/e1/bbf3b8685d6c37966155fc2c5a6eafeb0513e9943785086b2c4e908b46d9/django_spec_mcp-0.23.0.tar.gz", hash = "sha256:540b313bce26c57845a48c083687e336b4d585133c47cda30494ccb26b737909", size = 960431, upload-time = "2026-12-18T10:40:24.46Z" }
+sdist = { url = "https://files.pythonhosted.org/packages/98/ca/ef2c094c980590929a9fe4c81e2ded164fc8e986a5f7a634a6a8ce60bea4/django_spec_mcp-0.25.0.tar.gz", hash = "sha256:335783983b9b98609414edc544d5288448104669ec1817e22600dcdba8530c0d", size = 985673, upload-time = "2026-12-22T19:14:27.36Z" }
 wheels = [
-    { url = "https://files.pythonhosted.org/packages/a7/02/56f9233870a2172d46b4553710ed410033f44977bac09f3fe97e0ff8bcbd/django_spec_mcp-0.23.0-py3-none-any.whl", hash = "sha256:124a95ef634532f25202289c6f8c7acc3dc0f2a4dab10723b1964eb3f19a01cb", size = 330702, upload-time = "2026-12-18T10:40:22.554Z" },
+    { url = "https://files.pythonhosted.org/packages/86/4a/ca96b655bfb70d16b11db595cffa8e7d5011d22d683b237c0046a2e87742/django_spec_mcp-0.25.0-py3-none-any.whl", hash = "sha256:a0da522031b20f1bde42a93a482105c08a7862be48d1b09b2f4ac2a77c76f49f", size = 380098, upload-time = "2026-12-22T19:14:25.98Z" },
 ]
 
 [[package]]
