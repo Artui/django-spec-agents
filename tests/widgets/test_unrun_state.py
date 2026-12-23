@@ -55,10 +55,13 @@ async def test_a_guardrail_that_blocks_the_arguments_refuses_the_call() -> None:
 
     books = _Books(beside=[ToolGuardrail(guard=guard)])
 
+    refreshed, _ = await books.replay()
     asked, _ = await books.click()
     result, _ = await books.click(consent=asked.consent.token)
 
-    assert (result.status, seen) == (ActionStatus.REFUSED, [("close", {"month": "May"})])
+    assert (refreshed.status, result.status) == (ReplayStatus.REFUSED, ActionStatus.REFUSED)
+    assert [name for name, _ in seen] == ["total", "close"]
+    assert seen[-1] == ("close", {"month": "May"})
     assert books.ran == []
 
 
