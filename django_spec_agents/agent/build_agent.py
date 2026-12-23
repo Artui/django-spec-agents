@@ -81,7 +81,7 @@ def build_agent(registry: ToolRegistry, config: AgentConfig) -> Agent[AgentDeps,
     if config.approval_reviewer is not None:
         capabilities.append(ReviewedApprovals(config.approval_reviewer))
     capabilities.append(AnsweredByMetadata())
-    capabilities.append(CharterGuard())
+    capabilities.append(CharterGuard(config.loop_detection))
     if config.loop_detection is not None:
         capabilities.append(build_detect_loops(config.loop_detection))
     if config.spend_limits is not None:

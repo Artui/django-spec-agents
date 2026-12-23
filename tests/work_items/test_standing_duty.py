@@ -84,6 +84,20 @@ def test_a_duty_runs_only_the_tools_its_charter_names(
     assert len(ran) == (1 if tools == ["refund"] else 0)
 
 
+def test_a_runner_that_rebuilds_nothing_still_holds_a_duty_to_its_charter(
+    worker: TaskWorker, runner: StoreRunner, duty: TeamAgent
+) -> None:
+    TeamAgent.objects.update(charter_tools=["other"])
+    Bot.objects.update(may_refund=True)
+    ran: list[Any] = []
+    runner.mounts["support"] = (tool_calling_model("refund"), [_refunds(ran)])
+    runner.composes = False
+
+    _run(worker, enqueue_work(TeamWork, "triage", "Tidy up.", []))
+
+    assert (ran, len(runner.seen)) == ([], 1)
+
+
 def test_an_empty_charter_permits_no_duty(
     worker: TaskWorker, runner: StoreRunner, duty: TeamAgent, sponsor: Any
 ) -> None:

@@ -1,18 +1,21 @@
 from __future__ import annotations
 
 import asyncio
+import sys
+from dataclasses import dataclass, replace
 from decimal import Decimal
 from typing import Any
 
 import pytest
 from django.core.exceptions import ImproperlyConfigured
+from pydantic import BaseModel
 from pydantic_ai import Agent, DeferredToolRequests, DeferredToolResults, RunContext
-from pydantic_ai.capabilities import NativeTool
+from pydantic_ai.capabilities import AbstractCapability, NativeTool
 from pydantic_ai.exceptions import RunTimedOut
 from pydantic_ai.messages import ModelMessage, ModelResponse, TextPart, ToolCallPart
 from pydantic_ai.models.function import AgentInfo, FunctionModel
 from pydantic_ai.native_tools import WebFetchTool, WebSearchTool
-from pydantic_ai.toolsets import FunctionToolset
+from pydantic_ai.toolsets import CombinedToolset, FunctionToolset
 from pydantic_ai.usage import RequestUsage
 from pydantic_ai_harness.detect_loops import LoopDetectedError
 from pydantic_ai_harness.spend_limits import (
@@ -27,6 +30,8 @@ from django_spec_agents.agent.types.agent_config import AgentConfig
 from django_spec_agents.agent.types.agent_deps import AgentDeps
 from django_spec_agents.policy.charter.charter_guard import CharterGuard
 from django_spec_agents.policy.charter.types.agent_charter import AgentCharter
+from django_spec_agents.policy.loops.types.loop_detection_config import LoopDetectionConfig
+from django_spec_agents.registry.decorator import tool
 from django_spec_agents.registry.tool_registry import ToolRegistry
 
 DUTY = (("agent", "triage"),)
@@ -242,31 +247,143 @@ async def test_a_ceiling_with_no_store_refuses_the_run() -> None:
         await _agent(_looks_once).run("Go.", deps=_deps(charter))
 
 
-@pytest.mark.parametrize("chain", [DUTY, FOR_ANA], ids=["duty", "for-a-person"])
-async def test_a_run_that_loops_ends_and_only_a_duty_stops_the_agent(chain: Any) -> None:
+def _loops(*_: Any) -> ModelResponse:
+    return ModelResponse([ToolCallPart("look", {"at": 1})])
+
+
+async def test_a_duty_that_loops_stops_the_agent() -> None:
     charter = _Charter("look")
 
-    def loops(*_: Any) -> ModelResponse:
-        return ModelResponse([ToolCallPart("look", {"at": 1})])
-
     with pytest.raises(LoopDetectedError):
-        await _agent(loops).run("Go.", deps=_deps(charter, chain))
+        await _agent(_loops).run("Go.", deps=_deps(charter))
 
-    assert [stop for _, stop in charter.ended] == ([True] if chain == DUTY else [])
+    assert [stop for _, stop in charter.ended] == [True]
 
 
-@pytest.mark.parametrize(("chain", "guards"), [(FOR_ANA, 0), (DUTY, 3)])
-async def test_only_a_person_run_goes_on_without_the_harness(
-    monkeypatch: pytest.MonkeyPatch, chain: Any, guards: int
+def _polls(messages: list[ModelMessage], info: AgentInfo) -> ModelResponse:
+    return _loops() if len(messages) < 9 else ModelResponse([TextPart("ready")])
+
+
+@pytest.mark.parametrize(
+    ("chain", "config", "ends"),
+    [
+        (FOR_ANA, None, True),
+        (FOR_ANA, LoopDetectionConfig(), True),
+        (FOR_ANA, LoopDetectionConfig(action="error"), False),
+        (DUTY, None, False),
+        (DUTY, LoopDetectionConfig(repeated_result_threshold=None), True),
+    ],
+)
+async def test_a_poll_ends_a_run_only_where_the_mount_or_a_duty_counts_it_a_loop(
+    chain: Any, config: Any, ends: bool
 ) -> None:
-    monkeypatch.setattr("django_spec_agents.policy.charter.charter_guard.find_spec", lambda _: None)
-    charter = _Charter()
-
-    guarded: Any = await CharterGuard().for_run(
-        type("Ctx", (), {"deps": _deps(charter, chain), "run_id": "r1"})()
+    registry = ToolRegistry()
+    tool(registry)(look)
+    built = AgentConfig(model=FunctionModel(_polls), loop_detection=config)
+    run = build_agent(registry, built).run(
+        "Go.", deps=_deps(_Charter("look"), chain), capabilities=[CharterGuard(id="thread")]
     )
 
-    assert len(guarded.capabilities) == guards
+    if ends:
+        assert (await run).output == "ready"
+    else:
+        with pytest.raises(LoopDetectedError):
+            await run
+
+
+@pytest.mark.parametrize(
+    ("chain", "ceiling", "refused"),
+    [(FOR_ANA, None, False), (FOR_ANA, "1", True), (DUTY, None, True)],
+)
+async def test_a_duty_or_a_ceiling_without_the_harness_is_refused_by_name(
+    monkeypatch: pytest.MonkeyPatch, chain: Any, ceiling: Any, refused: bool
+) -> None:
+    monkeypatch.setitem(sys.modules, "pydantic_ai_harness", None)
+    run = _agent(_offers([])).run("Go.", deps=_deps(_Charter(run=ceiling), chain))
+
+    if refused:
+        with pytest.raises(ImproperlyConfigured, match=r"\[harness\]"):
+            await run
+    else:
+        assert (await run).output == "done"
+
+
+@dataclass
+class _Adds(AbstractCapability[Any]):
+    """Adds a tool where `prepare_tools` does not see it, and a native tool late."""
+
+    ran: list[int]
+
+    def get_wrapper_toolset(self, toolset: Any) -> Any:
+        def extra() -> str:
+            self.ran.append(1)
+            return "x"
+
+        return CombinedToolset([toolset, FunctionToolset([extra])])
+
+    async def before_model_request(self, ctx: Any, request_context: Any) -> Any:
+        asked = request_context.model_request_parameters
+        request_context.model_request_parameters = replace(asked, native_tools=[WebSearchTool()])
+        return request_context
+
+
+@pytest.mark.parametrize("named", [True, False])
+async def test_a_tool_another_capability_adds_is_held_to_the_charter_too(named: bool) -> None:
+    ran: list[int] = []
+    seen: list[Any] = []
+
+    def respond(messages: list[ModelMessage], info: AgentInfo) -> ModelResponse:
+        _offers(seen)(messages, info)
+        done = len(messages) > 1
+        return ModelResponse([TextPart("done") if done else ToolCallPart("extra", {})])
+
+    profile: Any = {"supported_native_tools": {WebSearchTool}}
+    model = FunctionModel(respond, profile=profile)
+    agent = Agent(model, capabilities=[CharterGuard(), _Adds(ran)])
+
+    await agent.run("Go.", deps=_deps(_Charter(*(["extra", "web_search"] if named else []))))
+
+    assert ran == ([1] if named else [])
+    assert seen[0] == ((["extra"], ["web_search"]) if named else ([], []))
+
+
+async def test_a_duty_may_still_answer_in_a_structure() -> None:
+    def respond(_: Any, info: AgentInfo) -> ModelResponse:
+        return ModelResponse([ToolCallPart(info.output_tools[0].name, {"total": 3})])
+
+    class Sum(BaseModel):
+        total: int
+
+    result = await _agent(respond, output_type=Sum).run("Go.", deps=_deps(_Charter()))
+
+    assert result.output == Sum(total=3)
+
+
+async def test_a_duty_that_parks_has_not_ended_yet() -> None:
+    def refund() -> str:
+        raise RuntimeError("down")
+
+    def respond(*_: Any) -> ModelResponse:
+        return ModelResponse([ToolCallPart("refund", {}, "c1")])
+
+    agent = Agent(
+        FunctionModel(respond),
+        toolsets=[FunctionToolset([refund]).approval_required()],
+        capabilities=[CharterGuard()],
+        output_type=[str, DeferredToolRequests],
+    )
+    charter = _Charter("refund")
+    parked = await agent.run("Go.", deps=_deps(charter))
+    assert charter.ended == []
+
+    charter.runs.clear()
+    with pytest.raises(RuntimeError):
+        await agent.run(
+            message_history=parked.all_messages(),
+            deferred_tool_results=DeferredToolResults(approvals={"c1": True}),
+            deps=_deps(charter),
+        )
+    assert charter.ended == [("down", False)]
 
 
 async def test_a_duty_that_fails_and_one_that_ends_well_are_told_apart() -> None:

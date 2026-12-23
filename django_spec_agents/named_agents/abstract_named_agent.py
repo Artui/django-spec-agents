@@ -29,6 +29,7 @@ class AbstractNamedAgent(models.Model):
     """
 
     sponsor: Any
+    _read_enabled: bool | None = None
 
     handle = models.CharField(
         max_length=MAX_HANDLE_LENGTH,
@@ -74,15 +75,32 @@ class AbstractNamedAgent(models.Model):
         """
         return None
 
+    @classmethod
+    def from_db(cls, db: str | None, field_names: Any, values: Any, **kwargs: Any) -> Self:
+        """Load a row, remembering whether it was enabled: see `save`."""
+        agent = super().from_db(db, field_names, values, **kwargs)
+        agent._read_enabled = agent.__dict__.get("enabled")
+        return agent
+
+    def refresh_from_db(self, *args: Any, **kwargs: Any) -> None:
+        """Reload the row, remembering whether it is enabled: see `save`."""
+        super().refresh_from_db(*args, **kwargs)
+        fields = args[1] if len(args) > 1 else kwargs.get("fields")
+        if fields is None or "enabled" in fields:
+            self._read_enabled = self.enabled
+
     def clean(self) -> None:
         """Refuse enabling a disabled agent whose sponsor may not answer for it."""
         super().clean()
-        self._enabling()
+        self._enabling(self._row(None))
 
-    def _enabling(self, using: str | None = None) -> bool:
+    def _row(self, using: str | None) -> Any:
         rows = written_agents(type(self))
         rows = rows if using is None else rows.using(using)
-        if not self.enabled or not rows.filter(pk=self.pk, enabled=False).exists():
+        return rows.filter(pk=self.pk).first()
+
+    def _enabling(self, row: Any) -> bool:
+        if row is None or row.enabled or not self.enabled or self._read_enabled:
             return False
         if not sponsor_answers(self):
             raise ValidationError(
@@ -92,12 +110,22 @@ class AbstractNamedAgent(models.Model):
 
     def save(self, *args: Any, **kwargs: Any) -> None:
         """Save, refusing with `ValidationError` a malformed `handle`, or to enable a disabled
-        agent whose sponsor may not answer for it. Enabling one clears why it was paused."""
+        agent whose sponsor may not answer for it. Enabling one clears why it was paused. An
+        instance read before the agent was disabled does not enable it again."""
         handle: Any = type(self)._meta.get_field("handle")
         handle.clean(self.handle, self)
         fields = kwargs.get("update_fields")
-        if (fields is None or "enabled" in fields) and self._enabling(kwargs.get("using")):
+        writes_enabled = fields is None or "enabled" in fields
+        row = self._row(kwargs.get("using")) if writes_enabled else None
+        if self._enabling(row):
             self.paused_reason, self.charter_failures = "", 0
             if fields is not None:
-                kwargs["update_fields"] = {*fields, "paused_reason", "charter_failures"}
+                also = {"paused_reason", "charter_failures", "sponsor"}
+                kwargs["update_fields"] = {*fields, *also}
+        elif row is not None:
+            self.charter_failures = row.charter_failures
+            if self.enabled and not row.enabled:
+                self.enabled, self.paused_reason = False, row.paused_reason
         super().save(*args, **kwargs)
+        if writes_enabled:
+            self._read_enabled = self.enabled

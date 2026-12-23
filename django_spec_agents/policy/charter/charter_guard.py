@@ -8,12 +8,21 @@ from typing import Any
 
 from asgiref.sync import sync_to_async
 from django.core.exceptions import ImproperlyConfigured
-from pydantic_ai.capabilities import AbstractCapability, CombinedCapability, WrapRunHandler
+from pydantic_ai.capabilities import (
+    AbstractCapability,
+    CapabilityOrdering,
+    CombinedCapability,
+    WrapRunHandler,
+)
+from pydantic_ai.exceptions import ModelRetry
+from pydantic_ai.messages import ToolCallPart
 from pydantic_ai.models import ModelRequestContext
 from pydantic_ai.run import AgentRunResult
-from pydantic_ai.tools import RunContext, ToolDefinition
+from pydantic_ai.tools import DeferredToolRequests, RunContext, ToolDefinition
 
 from django_spec_agents.policy.charter.types.agent_charter import AgentCharter
+from django_spec_agents.policy.loops.build_detect_loops import build_detect_loops
+from django_spec_agents.policy.loops.types.loop_detection_config import LoopDetectionConfig
 from django_spec_agents.utils import is_standing_duty
 
 _BUDGET = "named_agent"
@@ -23,15 +32,18 @@ _BUDGET = "named_agent"
 class CharterGuard(AbstractCapability[Any]):
     """Holds a named agent's run to its charter, which it reads from ``ctx.deps.charter``.
 
-    In any run of a named agent it counts the spend against the agent's own ceilings and ends a
-    run that loops. In a standing duty, a run for no person, it also offers only the tools the
-    charter names, and a limit, a loop or too many failed runs in a row disable the agent. A
-    standing duty whose deps carry no charter is refused with ``ImproperlyConfigured``.
+    In any run of a named agent it counts the spend against the agent's own ceilings. In a
+    standing duty, a run for no person, it also offers and runs only the tools the charter names,
+    ends a run that loops, and disables the agent after a limit, a loop or too many failed runs
+    in a row. ``loop_detection`` sets the thresholds of that loop check, whose action is always
+    ``error``; a run for a person has only the mount's own. A standing duty whose deps carry no
+    charter, or without the ``[harness]`` extra, is refused with ``ImproperlyConfigured``.
 
     ``build_agent`` and ``child_lineage_for`` compose it. Add it to an ``Agent`` you build
     yourself; more than one on a run counts once. A run of no named agent is left alone.
     """
 
+    loop_detection: LoopDetectionConfig | None = None
     _: KW_ONLY
     id: str | None = "named_agent_charter"
 
@@ -47,12 +59,12 @@ class CharterGuard(AbstractCapability[Any]):
             return self
         run_id = str(ctx.run_id)
         if run_id in charter.runs:
-            return _Allowed(charter, id=self.id) if duty else self
+            return self
         outermost = not charter.runs
         charter.runs.add(run_id)
-        guards = [*_spend(charter), *_loops(duty)]
+        guards = [*_spend(charter)]
         if duty:
-            guards.append(_Allowed(charter, id=self.id))
+            guards += [_loops(ctx.agent), _Allowed(charter, id=self.id)]
             if outermost:
                 guards.append(_Settled(charter))
         return CombinedCapability(guards)
@@ -60,11 +72,15 @@ class CharterGuard(AbstractCapability[Any]):
 
 @dataclass
 class _Allowed(AbstractCapability[Any]):
-    """Offers only the tools the charter names, native ones by their kind."""
+    """Offers and runs only the tools the charter names, native ones by their kind."""
 
     charter: AgentCharter
     _: KW_ONLY
     id: str | None
+
+    def get_ordering(self) -> CapabilityOrdering:
+        """Innermost, so it filters what every other capability has added."""
+        return CapabilityOrdering(position="innermost")
 
     async def prepare_tools(
         self, ctx: RunContext[Any], tool_defs: list[ToolDefinition]
@@ -75,9 +91,20 @@ class _Allowed(AbstractCapability[Any]):
         self, ctx: RunContext[Any], request_context: ModelRequestContext
     ) -> ModelRequestContext:
         asked = request_context.model_request_parameters
-        native = [tool for tool in asked.native_tools if tool.kind in self.charter.tools]
-        request_context.model_request_parameters = replace(asked, native_tools=native)
+        request_context.model_request_parameters = replace(
+            asked,
+            function_tools=[t for t in asked.function_tools if t.name in self.charter.tools],
+            native_tools=[t for t in asked.native_tools if t.kind in self.charter.tools],
+        )
         return request_context
+
+    async def before_tool_execute(
+        self, ctx: RunContext[Any], *, call: ToolCallPart, tool_def: ToolDefinition, args: Any
+    ) -> Any:
+        """A tool that another capability's toolset wrapper adds never reaches `prepare_tools`."""
+        if tool_def.name not in self.charter.tools:
+            raise ModelRetry(f"The charter of {self.charter.handle!r} does not name this tool.")
+        return args
 
 
 @dataclass
@@ -104,7 +131,8 @@ class _Settled(AbstractCapability[Any]):
             if not stop or ctx.usage.requests:
                 await self._settle(str(error) or type(error).__name__, stop)
             raise
-        await self._settle(None, False)
+        if not isinstance(result.output, DeferredToolRequests):
+            await self._settle(None, False)
         return result
 
     async def _settle(self, reason: str | None, stop: bool) -> None:
@@ -120,6 +148,7 @@ def _spend(charter: AgentCharter) -> Iterator[AbstractCapability[Any]]:
             f"The named agent {charter.handle!r} has a spend limit and nowhere to count it. "
             "Return a store from spend_store() on its model."
         )
+    _need_harness()
     from pydantic_ai_harness.spend_limits import Budget, SpendLimits  # noqa: PLC0415 - the [harness] extra
 
     yield SpendLimits(
@@ -133,12 +162,27 @@ def _spend(charter: AgentCharter) -> Iterator[AbstractCapability[Any]]:
     )
 
 
-def _loops(duty: bool) -> Iterator[AbstractCapability[Any]]:
-    if not duty and find_spec("pydantic_ai_harness") is None:
-        return
-    from pydantic_ai_harness.detect_loops import DetectLoops  # noqa: PLC0415 - the [harness] extra
+def _loops(agent: Any) -> AbstractCapability[Any]:
+    """The mount's thresholds, whichever of the run's guards came first."""
+    _need_harness()
+    configs: list[LoopDetectionConfig] = []
 
-    yield DetectLoops(action="error", id="named_agent_loops")
+    def collect(capability: AbstractCapability[Any]) -> None:
+        if isinstance(capability, CharterGuard) and capability.loop_detection is not None:
+            configs.append(capability.loop_detection)
+
+    agent.root_capability.apply(collect)
+    loops = build_detect_loops(replace((configs or [LoopDetectionConfig()])[0], action="error"))
+    loops.id = "named_agent_loops"
+    return loops
+
+
+def _need_harness() -> None:
+    if find_spec("pydantic_ai_harness") is None:
+        raise ImproperlyConfigured(
+            "A named agent's own work, and a limit on what it spends, need the [harness] extra: "
+            "install django-spec-agents[harness]."
+        )
 
 
 def _is_spend(error: Exception) -> bool:

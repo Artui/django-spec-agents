@@ -38,11 +38,12 @@ def charter_of(model: Any, handle: str) -> AgentCharter:
         run_usd=agent.charter_run_usd,
         day_usd=agent.charter_day_usd,
         store=model.spend_store(),
-        settle=partial(_settle_duty, model, handle),
+        settle=partial(settle_duty, model, handle),
     )
 
 
-def _settle_duty(model: Any, handle: str, reason: str | None, stop: bool) -> None:
+def settle_duty(model: Any, handle: str, reason: str | None, stop: bool) -> None:
+    """Count how a standing duty ended, `None` for well, and disable an agent that failed out."""
     rows = written_agents(model).filter(handle=handle)
     if reason is None:
         rows.update(charter_failures=0)

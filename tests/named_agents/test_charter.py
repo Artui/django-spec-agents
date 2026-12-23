@@ -7,6 +7,7 @@ from typing import Any
 import pytest
 from django.core.exceptions import ValidationError
 from django.core.management import call_command
+from django.db import router
 
 from django_spec_agents import AgentDeps
 from django_spec_agents.named_agents.abstract_named_agent import AbstractNamedAgent
@@ -167,9 +168,97 @@ def test_another_write_to_a_disabled_agent_changes_neither_flag_nor_reason(
     assert _row() == (False, "why", 0)
 
 
-def test_the_database_a_save_names_is_the_one_asked(triage: TeamAgent) -> None:
+def test_the_database_a_save_names_is_the_one_asked(
+    triage: TeamAgent, monkeypatch: pytest.MonkeyPatch
+) -> None:
     TeamAgent.objects.update(enabled=False, paused_reason="why")
+    triage.refresh_from_db()
+    triage.enabled = True
+    monkeypatch.setattr(router, "db_for_write", lambda *_args, **_hints: "elsewhere")
 
     triage.save(using="default")
 
     assert _row() == (True, "", 0)
+
+
+def test_an_instance_read_before_a_pause_does_not_undo_it(triage: TeamAgent) -> None:
+    stale = TeamAgent.objects.get()
+    TeamAgent.objects.update(enabled=False, paused_reason="why", charter_failures=3)
+
+    for held in (stale, triage):
+        held.agent_id = "other"
+        held.save(using="default")
+        assert (_row(), held.enabled) == ((False, "why", 3), False)
+
+    stale.enabled = True
+    stale.save()
+    assert _row() == (True, "", 0)
+
+
+@pytest.mark.parametrize("fields", [None, ["enabled"], ["agent_id"]])
+@pytest.mark.parametrize("named", [True, False])
+def test_an_agent_reloaded_as_disabled_can_be_enabled(
+    triage: TeamAgent, fields: Any, named: bool
+) -> None:
+    TeamAgent.objects.update(enabled=False, paused_reason="why")
+    agent = TeamAgent.objects.get() if fields == ["agent_id"] else triage
+
+    if fields == ["agent_id"]:
+        agent.enabled = True
+    agent.refresh_from_db(fields=fields) if named else agent.refresh_from_db(None, fields)
+    agent.enabled = True
+    agent.save(update_fields=["agent_id"])
+    assert _row() == (False, "why", 0)
+
+    agent.save()
+    assert _row() == (True, "", 0)
+
+
+def test_an_agent_enabled_meanwhile_is_not_enabled_twice(triage: TeamAgent) -> None:
+    TeamAgent.objects.update(enabled=False)
+    agent = TeamAgent.objects.get()
+    TeamAgent.objects.update(enabled=True, charter_failures=2)
+
+    agent.enabled = True
+    agent.save()
+
+    assert _row() == (True, "", 2)
+
+
+def test_a_person_may_write_why_a_disabled_agent_is_paused(triage: TeamAgent) -> None:
+    TeamAgent.objects.update(enabled=False, paused_reason="why")
+    agent = TeamAgent.objects.get()
+
+    agent.paused_reason = "On leave."
+    agent.save()
+
+    assert _row() == (False, "On leave.", 0)
+
+
+def test_a_save_leaves_the_failure_count_to_the_duties(triage: TeamAgent) -> None:
+    TeamAgent.objects.update(charter_failures=2)
+
+    triage.save()
+
+    assert _row() == (True, "", 2)
+
+
+def test_another_disabled_agent_does_not_disable_this_one(triage: TeamAgent, ana: Any) -> None:
+    TeamAgent.objects.update(enabled=False)
+    other = TeamAgent.objects.create(handle="new", agent_id="a", identity_key="k", sponsor=ana)
+
+    other.save()
+
+    assert TeamAgent.objects.get(pk=other.pk).enabled
+
+
+def test_enabling_by_name_writes_the_sponsor_that_was_asked(
+    triage: TeamAgent, ana: Any, sponsor: Any
+) -> None:
+    TeamAgent.objects.update(enabled=False, sponsor=ana)
+    agent = TeamAgent.objects.get()
+    agent.enabled, agent.sponsor = True, sponsor
+
+    agent.save(update_fields=["enabled"])
+
+    assert TeamAgent.objects.get().sponsor == sponsor

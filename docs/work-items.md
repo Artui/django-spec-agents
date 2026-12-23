@@ -7,8 +7,8 @@ conversation that asked.
 
 Every item carries a **chain**: the agent first, then whoever handed it the work, and the person
 it is for last. A spec runs only where every link may run it, so handing work on can narrow what
-may be done and never widen it. This page needs the `[specs]` extra, and child sessions the
-`[harness]` extra too.
+may be done and never widen it. This page needs the `[specs]` extra, and child sessions and
+standing duties the `[harness]` extra too.
 
 ## Declare the model
 
@@ -209,7 +209,8 @@ item = enqueue_work(WorkItem, "triage", "Flag the invoices that are overdue.", [
 
 The chain is then the agent alone, and its **sponsor** stands where the person would: the thread
 is theirs, they answer its approvals, `parent=` is a thread of theirs and `requester_id` is their
-id. They lend it no permission: every spec asks about the agent only. `can_delegate` is not asked,
+id. Every spec asks about the agent only, not about them, but the run's request
+[is theirs](named-agents.md#its-charter). `can_delegate` is not asked,
 since no one hands the work on. The worker looks the agent up and reads its charter again, and
 refuses the item when the charter permits nothing any more or the agent has another sponsor.
 A thread that parked before the sponsor changed is refused too, so queue the duty again.

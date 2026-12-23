@@ -11,6 +11,7 @@ from django_service_specs import PrincipalUnavailable
 
 from django_spec_agents.child_sessions.report_refusal import report_refusal
 from django_spec_agents.child_sessions.types.inbound_queue import InboundQueue
+from django_spec_agents.named_agents.utils import settle_duty
 from django_spec_agents.types.user_principal_kind import USER_PRINCIPAL_KIND
 from django_spec_agents.utils import chain_pairs, is_standing_duty
 from django_spec_agents.work_items.abstract_work_item import AbstractWorkItem
@@ -83,6 +84,8 @@ def settle_stranded(
         if running.filter(pk=item.pk).update(state=WorkState.FAILED, reason=_STRANDED):
             item.state, item.reason = WorkState.FAILED, _STRANDED
             settled.append(item)
+            if is_standing_duty(chain_pairs(item.chain)):
+                settle_duty(model.named_agent_model(), item.agent, _STRANDED, False)
             _report_stranded(model, item, queue)
     return settled
 

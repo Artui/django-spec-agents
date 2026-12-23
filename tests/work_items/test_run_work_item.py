@@ -486,6 +486,7 @@ def test_an_item_whose_worker_died_is_failed_and_its_parent_told_once(
     assert (item.state, runner.seen) == ("failed", [])
     assert "stopped before it said how it ended" in item.reason
     assert _reports(ana) == [("failed", item.reason)]
+    assert TeamAgent.objects.get().charter_failures == 0
 
 
 @pytest.mark.parametrize(
@@ -547,6 +548,7 @@ def test_a_duty_whose_worker_died_is_reported_to_its_sponsors_thread(
 
     assert _settle() == [item.pk]
     assert [outcome for outcome, _ in _reports(sponsor)] == ["failed"]
+    assert TeamAgent.objects.get().charter_failures == 1
 
 
 @pytest.mark.parametrize(

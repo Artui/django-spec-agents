@@ -555,6 +555,9 @@ that check off. A tool polled on purpose with unchanging arguments is a loop to 
 checks, so raise or turn off the thresholds it trips. `stream_checks=False` drops the
 checks within a response.
 
+A named agent's [standing duty](named-agents.md#what-disables-it) is always held to these checks,
+with `action="error"` and the thresholds you set here, or the defaults when you set none.
+
 ## Spend limits
 
 `AgentConfig.spend_limits` composes pydantic-ai-harness's `SpendLimits` (the
