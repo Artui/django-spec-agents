@@ -3041,6 +3041,12 @@ note. So the note says the contents were attached when the tool ran, and what to
 do when the model cannot see them. For a selector it says to call the tool again
 with the same arguments. For a service it says to say so instead of guessing,
 since calling the tool again repeats what it does.</p>
+<p>The note names the tool as the model called it, so under a toolset that prefixes or renames
+tools, such as <code>toolset.prefixed("acme")</code>, it names <code>acme_chart</code> and not <code>chart</code>. Where the
+call is not in the run's messages, the note names no tool: a selector's says to repeat the call
+that returned the file, and a service's that making that call again repeats what it does. This
+is so for a call that code made, as under <code>CodeMode</code>, for a refresh of a widget, and inside a
+durable execution unit.</p>
 <p>Once a request has the note and not the file, the model reads "[chart.png] is no longer
 attached." in place of the note, followed by the same advice. A note stored before 0.59.0 does
 not say which kind of tool wrote it: the model is told to call the tool again only when the
