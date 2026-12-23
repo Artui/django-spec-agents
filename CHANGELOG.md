@@ -27,7 +27,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Changed
 
 - **`AbstractNamedAgent` has five new fields, so a host with a named agent model owes a
-  migration**: run `makemigrations` and `migrate`.
+  migration**: run `makemigrations` and `migrate`. `AbstractWorkItem` has two, `started_at` and
+  `cancel_requested_at`, so one with a work item model owes the same.
 - **`run_due_routines` disables the named agents whose sponsor is lost** before it fires a
   routine. A host that installs no named agent model sees no change.
 - **Enabling a disabled named agent needs a valid sponsor.** `save()` and `full_clean()` raise
@@ -39,6 +40,20 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- **A work item whose worker was killed no longer stays `running` for good.** Schedule the new
+  `settle_stranded_work(model, timeout=..., queue=...)`: an item past its limit becomes `failed`
+  with a `reason`, and its parent thread is told once. Nothing runs again. See
+  [when a worker dies](https://artui.github.io/django-spec-agents/work-items/#when-a-worker-dies).
+- **A work item delivered twice no longer presents `cancelled` when nobody cancelled it.** The
+  second delivery presents how the item ended, and settles one whose worker died. While the first
+  run may be alive or waits for an answer, it raises `WorkRefusedError` with the new code `started`.
+- **A work item that has ended keeps how it ended.** A run that finished late could overwrite
+  `cancelled` with `done`.
+- **`cancel_task` no longer reports a work item cancelled when its run could not be stopped.** It
+  answers that it asked the session to stop and that it is still running, and the item stays
+  `running`.
+- **A child that failed before its conversation existed is listed as `failed`** by `list_tasks`,
+  where it was missing.
 - **The note beside an attached file no longer says the contents are attached "for this turn".**
   The stored tool result keeps the note after the bytes are gone, as in a run that continues
   after an approval or an answer, and a model could take it at its word and make up what the

@@ -34,7 +34,9 @@ class WorkItem(AbstractWorkItem):
 | `chain`, `requester_id` | the `[kind, identifier]` pairs, and the person's id from the last one, or the sponsor's in a standing duty |
 | `task` | what the agent is asked to do |
 | `source` | `chat`, `routine`, `agent` or `host` |
-| `state`, `reason` | where it stands, and why a worker refused it or could not check it |
+| `state`, `reason` | where it stands, and why it was refused, could not be checked or [lost its worker](#when-a-worker-dies) |
+| `started_at` | when a worker took it |
+| `cancel_requested_at` | when its run was asked to stop |
 | `thread_id` | the thread it runs in, under the scope `agent_id` |
 | `parent_thread_id`, `parent_scope` | the thread its report goes to, when there is one |
 | `budget` | an amount in dollars, for you to read: **nothing in the package enforces it** |
@@ -43,7 +45,8 @@ class WorkItem(AbstractWorkItem):
 
 `state` follows the item to the first stop of its run: `queued`, `running`, then `done`,
 `waiting`, `failed` or `cancelled`, or `refused` when no run started. The runs after a `waiting`
-one belong to your transport, so read the thread's run state for those.
+one belong to your transport, so read the thread's run state for those. An item that has ended
+keeps how it ended.
 
 With `django_spec_agents` in `INSTALLED_APPS`, `manage.py check` refuses a concrete model that
 brings no named agent model (`django_spec_agents.E008`) or no queue (`E009`). A `Meta` of your
@@ -86,6 +89,39 @@ raises, leaves the item `failed` with a `reason` and tells the parent too.
 The run goes into the item's thread and acts as the chain. When a tool needs an approval it
 parks, and the person answers it in that thread, as with a routine. When it settles, the report
 arrives in the parent thread as a child session's does.
+
+### When a worker dies
+
+A worker that is killed, or runs out of memory, cannot record how its item ended. The item stays
+`running` and its parent thread hears nothing. Settle such items from your scheduler, every few
+minutes, with the `timeout` and `queue` you gave `run_work_item`:
+
+```python
+from django_spec_agents.work_items.settle_stranded_work import settle_stranded_work
+
+settled = settle_stranded_work(WorkItem, timeout=600.0, queue=inbound_queue)
+```
+
+An item that has been `running` for a minute longer than `timeout` becomes `failed` with a
+`reason`, and its parent thread gets one `failed` report, however many sweeps race for it. The
+sweep never runs an item again, since part of the work may have been done: read the thread, then
+queue new work if you want it. `manage.py run_due_routines` does not call it, as it knows neither
+value. Mind these:
+
+- **An item that was already `running` when you added `started_at` is left alone**, since nothing
+  says when it began. Set its `state` yourself.
+- **The parent is not told when its person may no longer act**, as after a deactivation. The item
+  is settled and the log says so.
+- **A run can outlive the settling**, if your runner does not hold it to `timeout`. The item stays
+  `failed`. The run's own report still reaches the parent after the `failed` one, because it says
+  what was really done. A run that had not taken its first step is stopped instead.
+- **A worker killed just after its run ended or parked** leaves the same `running` row, so that item
+  is settled as `failed` too. Its thread shows what happened.
+
+**A queue that delivers an item twice does not run it twice.** The second delivery presents how the
+item ended: `completed`, `cancelled`, or `error` for one that failed or was refused. Past the limit
+above it settles the item first. While the first run may be alive, or waits for an answer, there is
+no end to present: it raises `WorkRefusedError` with the code `started` and changes nothing.
 
 ### Every run of the thread
 

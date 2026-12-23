@@ -220,8 +220,11 @@ class ChildSessionsToolset(FunctionToolset[Any]):
         child = await self._child(ctx, thread_id, request)
         if child is None:
             return _not_a_child(thread_id)
-        cancelled = await self._cancel_tree(child.thread, ctx.deps.user, request)
-        return f"cancelled {cancelled} running session(s)"
+        cancelled, asked = await self._cancel_tree(child.thread, ctx.deps.user, request)
+        still = f"asked {asked} session(s) to stop, still running"
+        if not asked:
+            return f"cancelled {cancelled} running session(s)"
+        return f"cancelled {cancelled} running session(s); {still}" if cancelled else still
 
     async def ask_parent(self, ctx: RunContext[Any], question: str) -> str:
         """Ask the conversation that started this one a question, and wait for its answer.
@@ -270,14 +273,20 @@ class ChildSessionsToolset(FunctionToolset[Any]):
         await self._queue.enqueue(thread, kind, {"text": text}, request=request, sender=here)
         return f"sent to {thread_id}"
 
-    async def _cancel_tree(self, thread: ThreadRef, user: Any, request: HttpRequest) -> int:
-        cancelled = 0
+    async def _cancel_tree(
+        self, thread: ThreadRef, user: Any, request: HttpRequest
+    ) -> tuple[int, int]:
+        cancelled = asked = 0
         for child in await self._children(thread, user, request):
-            cancelled += await self._cancel_tree(child.thread, user, request)
+            below = await self._cancel_tree(child.thread, user, request)
+            cancelled, asked = cancelled + below[0], asked + below[1]
         # Marked before the runner is asked: a run that claims the thread later reads the mark.
         marked = self._queued is not None and await sync_to_async(self._queued.cancel)(thread, user)
-        stopped = await self._runner.cancel(thread.thread_id, user)
-        return cancelled + (marked or stopped)
+        stopped, runs = await self._runner.cancel(thread.thread_id, user), False
+        if self._queued is not None and marked:
+            after_cancel = sync_to_async(self._queued.after_cancel)
+            stopped, runs = await after_cancel(thread, user, stopped)
+        return cancelled + stopped, asked + runs
 
 
 def _queued_children(work_items: type[Any]) -> Any:
