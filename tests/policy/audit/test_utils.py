@@ -4,11 +4,15 @@ import datetime
 import json
 from decimal import Decimal
 from enum import Enum, IntEnum
+from types import SimpleNamespace
 from typing import Any
 
 import pytest
+from django.contrib.auth import get_user_model
+from django.contrib.auth.models import AnonymousUser
+from django_service_specs import Impersonating
 
-from django_spec_agents.policy.audit.utils import arguments_repr
+from django_spec_agents.policy.audit.utils import arguments_repr, impersonated_subject
 
 
 class _Colour(IntEnum):
@@ -182,3 +186,44 @@ def test_every_value_up_to_the_limit_is_written() -> None:
 
     assert "<too many>" not in within["2025-01-02"]
     assert past["2025-01-02"][-2:] == [1, "<too many>"]
+
+
+@pytest.mark.parametrize(
+    "principal",
+    [
+        None,
+        "bot",
+        SimpleNamespace(subject="sub-7"),
+        SimpleNamespace(actor="client-7"),
+        SimpleNamespace(actor=None, subject="sub-7"),
+    ],
+    ids=["none", "text", "only-a-subject", "only-an-actor", "a-subject-and-no-actor"],
+)
+def test_a_hosts_own_principal_is_no_impersonation(principal: Any) -> None:
+    assert impersonated_subject(SimpleNamespace(principal=principal)) is None
+
+
+def test_deps_with_no_principal_field_name_no_subject() -> None:
+    assert impersonated_subject(object()) is None
+
+
+class _Unreadable:
+    @property
+    def pk(self) -> Any:
+        raise RuntimeError("no key")
+
+
+@pytest.mark.parametrize(
+    ("subject", "identifier"),
+    [
+        (get_user_model()(pk=7, username="ana"), "7"),
+        (AnonymousUser(), "AnonymousUser"),
+        ("ana", "ana"),
+        (_Unreadable(), "<unprintable>"),
+    ],
+    ids=["a-user", "a-user-with-no-key", "text", "one-that-raises"],
+)
+def test_a_subject_is_named_whatever_it_is(subject: Any, identifier: str) -> None:
+    deps = SimpleNamespace(principal=Impersonating("staff", subject))
+
+    assert impersonated_subject(deps) == ("user", identifier)

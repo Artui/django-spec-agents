@@ -32,8 +32,10 @@ A [named agent](named-agents.md)'s call also carries `chain`, everyone it acts f
 `(kind, identifier)` pairs, the agent first: `(("agent", "triage"), ("user", "7"))`.
 `LoggingAuditLogger` writes it as `chain=agent:triage,user:7`. It is `None` for a run with no
 named agent. A sink that records who acted should store it, because the run's user is then only
-the person the agent worked for. An [impersonated run](impersonation.md)'s record does not name
-the person impersonated.
+the person the agent worked for.
+
+An [impersonated run](impersonation.md#what-the-audit-records)'s call carries `impersonated`, the
+person the run is logged in as: `("user", "42")`, or `impersonated=user:42` on the log line.
 
 **There is one record per tool execution, and it describes the tool's own
 execution**, whatever other capabilities sort ahead of audit, which is

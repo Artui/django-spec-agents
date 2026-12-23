@@ -151,7 +151,7 @@ async def test_an_always_allowed_read_replays_with_the_viewers_credential() -> N
     assert (event.tool_name, event.started_by) == ("remote__whose", "widget")
     assert (event.connector_id, event.connector_host) == (str(connector.pk), "mcp.example.com")
     assert (event.ip_address, event.organization_id) == ("203.0.113.9", "org-1")
-    assert event.chain == (("agent", "triage"),)
+    assert (event.chain, event.impersonated) == ((("agent", "triage"),), None)
 
 
 @pytest.mark.django_db(transaction=True)

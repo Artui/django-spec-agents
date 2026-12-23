@@ -8,6 +8,7 @@ from collections.abc import Mapping
 from typing import Any
 
 import pytest
+from django_service_specs import Impersonating
 from pydantic_ai.exceptions import ModelHTTPError, UnexpectedModelBehavior
 from pydantic_ai.messages import ModelMessage, ModelMessagesTypeAdapter
 
@@ -524,8 +525,18 @@ async def test_one_audit_line_says_what_the_save_cost_and_counts_the_paths() -> 
     assert (event.tool_name, event.started_by) == ("widget.compile", "widget")
     assert (event.success, event.error) == (True, None)
     assert (event.organization_id, event.ip_address) == ("org", "203.0.113.9")
-    assert event.chain == (("agent", "triage"),)
+    assert (event.chain, event.impersonated) == ((("agent", "triage"),), None)
     assert event.duration_ms > 0
+
+
+async def test_the_audit_line_names_whom_an_impersonated_save_was_for() -> None:
+    audit = CapturingAuditLogger()
+    deps = AgentDeps(user="staff", principal=Impersonating("staff", "ana"))
+
+    await _compile(Writer(draft({"/total": TOTAL})), audit_logger=audit, deps=deps)
+
+    [event] = audit.events
+    assert (event.impersonated, event.chain) == (("user", "ana"), None)
 
 
 async def test_an_audit_sink_that_raises_loses_its_line_and_nothing_else() -> None:

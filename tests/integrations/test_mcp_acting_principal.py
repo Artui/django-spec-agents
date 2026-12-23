@@ -23,10 +23,14 @@ from pydantic_ai.messages import ModelRequest, ToolReturn, ToolReturnPart
 from pydantic_ai.models.test import TestModel
 
 from django_spec_agents import AgentDeps
+from django_spec_agents.agent.agent_factory import build_agent
+from django_spec_agents.agent.types.agent_config import AgentConfig
 from django_spec_agents.integrations.mcp import MCPToolset
 from django_spec_agents.named_agents.act_as_named_agent import act_as_named_agent
+from django_spec_agents.registry.tool_registry import ToolRegistry
 from tests import impersonation_policy
 from tests.named_agents.testapp.models import Bot, TeamAgent
+from tests.policy.audit.capturing_audit_logger import CapturingAuditLogger
 
 pytestmark = pytest.mark.django_db(transaction=True)
 
@@ -271,3 +275,16 @@ async def test_an_agent_calls_the_tool_as_the_chain(people: Any) -> None:
     ]
     assert returned == [{"status": "refunded"}]
     assert [user for user, _, _ in RAN] == [people.deps.principal]
+
+
+async def test_the_audit_of_a_bridged_call_names_the_subject(people: Any) -> None:
+    audit = CapturingAuditLogger()
+    toolset = MCPToolset(_server(people.customer), _request(people.ana))
+    config = AgentConfig(model=TestModel(), audit_logger=audit)
+    pair = Impersonating(people.ana, people.customer)
+
+    agent = build_agent(ToolRegistry(), config)
+    await agent.run("go", deps=AgentDeps(user=people.ana, principal=pair), toolsets=[toolset])
+
+    [event] = [event for event in audit.events if event.tool_name == "refund"]
+    assert event.impersonated == ("user", str(people.customer.pk))

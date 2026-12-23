@@ -16,6 +16,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **An impersonated run can use the `[mcp]` bridge**, as the subject, where
   `SERVICE_SPECS_IMPERSONATION_POLICY` agrees. Its results carry no MCP App view. See
   [Impersonated runs](https://artui.github.io/django-spec-agents/impersonation/).
+- **`AuditEvent.impersonated` names whom an impersonated run is logged in as**, as a
+  `(kind, identifier)` pair such as `("user", "42")`, and `LoggingAuditLogger` writes it as
+  `impersonated=user:42`. It is `None` for any other run, a named agent's included, whose log line
+  is unchanged. A sink that stores its own columns needs one for it. See [what the audit
+  records](https://artui.github.io/django-spec-agents/impersonation/#what-the-audit-records).
 
 ### Changed
 
