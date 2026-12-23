@@ -7,6 +7,23 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Fixed
+
+- **A pause is not lost when its named agent is saved at the same moment.** `save()` read the row
+  and wrote it with nothing between them held, so a pause that landed there was overwritten and the
+  agent ran on. It now locks the row until its transaction ends; on SQLite it holds the database for
+  writing. A `post_save` receiver therefore runs before the commit: queue a task from it with
+  `transaction.on_commit`.
+- **An enable that was rolled back can be done again.** Saving the same instance once more left the
+  agent disabled, with no error.
+- **A named agent read before it was paused keeps `paused_reason` when it is saved disabled.** The
+  save cleared it. A reason you change on an agent you read as disabled is still written. See
+  [When its sponsor is lost](https://artui.github.io/django-spec-agents/named-agents/#when-its-sponsor-is-lost).
+- **A work item whose run failed says why.** It ended `failed` with an empty `reason`. It now names
+  the kind of failure, such as a server without the extra a duty needs, and never the error's text.
+  An error while writing it no longer hides the run's own. See [When a run
+  fails](https://artui.github.io/django-spec-agents/work-items/#when-a-run-fails).
+
 ## [0.60.0] — 2026-12-23
 
 ### Added

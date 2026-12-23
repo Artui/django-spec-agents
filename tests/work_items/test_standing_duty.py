@@ -12,6 +12,7 @@ from pydantic_ai.toolsets import ApprovalRequiredToolset, FunctionToolset
 
 from django_spec_agents.contrib.store.default_inbound_queue import DefaultInboundQueue
 from django_spec_agents.persistence.types.thread_ref import ThreadRef
+from django_spec_agents.policy.charter import charter_guard
 from django_spec_agents.testing import tool_calling_model
 from django_spec_agents.work_items import WorkRefusedError
 from django_spec_agents.work_items.enqueue_work import enqueue_work
@@ -195,3 +196,30 @@ def test_one_key_queues_one_duty(worker: TaskWorker, duty: TeamAgent, sponsor: A
     assert enqueue_work(TeamWork, "triage", "Tidy up.", [], dedupe_key="daily") == first
     with pytest.raises(WorkRefusedError, match="another chain"):
         enqueue_work(TeamWork, "triage", "x", [("user", sponsor.pk)], dedupe_key="daily")
+
+
+def _never(*_: Any) -> ModelResponse:
+    raise ValueError("secret dsn")
+
+
+def test_a_duty_that_ends_on_an_unexpected_error_says_which_kind(
+    worker: TaskWorker, runner: StoreRunner, duty: TeamAgent
+) -> None:
+    runner.mounts["support"] = (FunctionModel(_never), [])
+
+    item = _run(worker, enqueue_work(TeamWork, "triage", "Tidy up.", []))
+
+    assert item.state == "failed"
+    assert "(ValueError)" in item.reason and "secret dsn" not in item.reason
+    assert worker.rows[str(item.queue_run_id)].state == "FAILED"
+
+
+def test_a_duty_without_its_extra_says_the_server_lacks_something(
+    worker: TaskWorker, runner: StoreRunner, duty: TeamAgent, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr(charter_guard, "find_spec", lambda _: None)
+
+    item = _run(worker, enqueue_work(TeamWork, "triage", "Tidy up.", []))
+
+    assert item.state == "failed"
+    assert "a package or a setting may be missing" in item.reason

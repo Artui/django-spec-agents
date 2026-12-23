@@ -305,6 +305,16 @@ jobs:
             tests/contrib/store/test_widget_attachments.py \
             tests/widgets/record/test_change_widget_scope.py \
             tests/widgets/record/test_widget_races.py
+      - name: pytest (a named agent saved while it is paused)
+        env:
+          STORE_UPGRADE_DATABASE: store_upgrade
+          STORE_UPGRADE_HOST: localhost
+          STORE_UPGRADE_USER: postgres
+        run: |
+          uv run --no-sync pytest -q --no-cov \
+            --ds tests.named_agents.postgresql_settings \
+            tests/named_agents/test_charter.py \
+            tests/named_agents/test_save_races.py
 
   test:
     name: ${{ matrix.python-version }} / Django ${{ matrix.django-version }}

@@ -276,9 +276,23 @@ model before it fires anything. Call it yourself when you run no routines.
 
 **Only a valid sponsor enables an agent again.** `save()` and `full_clean()` raise
 `ValidationError` when a disabled agent would be enabled and `sponsor_valid` does not hold for the
-sponsor it then has. Enabling one clears `paused_reason` and `charter_failures`. An instance you
-read while the agent was enabled does not enable it again after the package disabled it: read the
-row again first. A queryset `update()` skips all of this, as it skips every `save()`.
+sponsor it then has. Enabling one clears `paused_reason` and `charter_failures`. A queryset
+`update()` skips all of this, as it skips every `save()`.
+
+**A save does not undo a pause it has not seen.** An instance you read while the agent was enabled
+does not enable it again after the package disabled it, and keeps the row's `paused_reason`: read
+the row again first. That holds for a pause that lands during the save too, because `save()` locks
+the row until its transaction ends. Mind these:
+
+- **An instance read after the pause does enable the agent**, if you set `enabled` on it. A form
+  that a person opened before the pause and submits after it does that, since the instance is read
+  on submit. Leave `enabled` out of a form that is for other fields.
+- **`post_save` runs before the commit**, so queue a task from it with `transaction.on_commit`.
+- **Inside your own `atomic()` block the lock lasts until that block ends**, and a duty that ends
+  meanwhile waits to write how it did. If the block is rolled back, save the same instance again to
+  enable the agent.
+- **SQLite has no row locks**, so there a save holds the whole database for writing.
+- To change why a disabled agent is paused, read it, set `paused_reason` and save.
 
 ### In an agent you build yourself
 
