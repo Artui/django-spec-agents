@@ -44,7 +44,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   agent disabled, with no error. A disable that was rolled back no longer lets `enabled = True` undo
   a later pause; if someone else saved the agent since the rollback, read it again first.
 - **A named agent read before it was paused keeps `paused_reason` when it is saved disabled.** The
-  save cleared it, and so did one whose `update_fields` names `paused_reason`. A reason you change on an agent you read as disabled is still written. See
+  save cleared it, and so did one whose `update_fields` names `paused_reason`. A reason you change on
+  an agent you read as disabled is still written. See
   [When its sponsor is lost](https://artui.github.io/django-spec-agents/named-agents/#when-its-sponsor-is-lost).
 - **A work item whose run failed says why.** It ended `failed` with an empty `reason`. It now names
   the kind of failure, such as a server without the extra a duty needs, and never the error's text.
