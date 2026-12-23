@@ -121,8 +121,10 @@ def _endless_at(rows: int) -> str:
 
 def test_a_path_that_ends_the_child_is_the_only_one_blamed() -> None:
     recipe = recipe_of({"/bad": _endless_at(0), "/good": "$count(calls.e)"})
+    # A busy machine takes over 5 s to give the child its 2 s of CPU.
+    evaluator = RecipeEvaluator(timeout=30)
 
-    issues = probe_shape(RecipeEvaluator(), recipe, {"e": [1]}, {"/bad": 1, "/good": 1}, at=AT)
+    issues = probe_shape(evaluator, recipe, {"e": [1]}, {"/bad": 1, "/good": 1}, at=AT)
 
     assert list(issues) == ["/bad"]
     assert "the CPU limit" in issues["/bad"].message

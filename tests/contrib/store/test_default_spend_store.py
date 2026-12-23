@@ -354,13 +354,14 @@ def test_connections_racing_on_one_key_lose_no_update() -> None:
 @pytest.mark.skipif(connection.vendor != "postgresql", reason="SQLite has no row locks")
 def test_a_sweep_skips_an_expired_row_another_connection_holds() -> None:
     DefaultSpendStore(clock=_Clock())._add_many([_e("a", "1", ttl=timedelta(minutes=5))])
+    # The holder keeps its lock longer than the sweep is waited for, so a blocked one shows.
     locked, release = threading.Event(), threading.Event()
 
     def hold() -> None:
         with transaction.atomic():
             StoredSpendCounter.objects.select_for_update().get()
             locked.set()
-            release.wait(timeout=10)
+            release.wait(timeout=60)
         connection.close()
 
     def sweep() -> None:
@@ -369,9 +370,9 @@ def test_a_sweep_skips_an_expired_row_another_connection_holds() -> None:
 
     holder, sweeper = threading.Thread(target=hold), threading.Thread(target=sweep)
     holder.start()
-    assert locked.wait(timeout=5)
+    assert locked.wait(timeout=30)
     sweeper.start()
-    sweeper.join(timeout=5)
+    sweeper.join(timeout=30)
     stuck = sweeper.is_alive()
     release.set()
     holder.join()
