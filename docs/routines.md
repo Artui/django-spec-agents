@@ -244,7 +244,8 @@ toolset = authoring_toolset(
   so the edited routine gets a card of its own. The call's deferred metadata carries an `x-confirm`
   card naming whom the routine runs as, the agent, the prompt, the schedule and timezone, whether the
   routine is enabled, and every pre-approved tool, a destructive one marked
-  `(destructive, runs unasked)`. A change to the grant is an update, so it gets the card.
+  `(destructive, runs unasked)`. A change to the grant is an update, so it gets the card. A host
+  [words the card itself](#wording-the-card) with `card_text=`.
 - The model never names whom a routine runs as, nor its agent. A created routine runs for the
   caller on `agent_id`; an update or a pause reaches a routine by id only among those
   `list_routines` lists, and an update only one on `agent_id`, since its grant is pinned against this
@@ -264,6 +265,62 @@ but keeps the write: keep it cheap, and catch inside it what may fail.
 Compose it into browser runs only. A routine's firing hides all four
 (`ROUTINE_AUTHORING_TOOLS`), whatever its mount offers, and a headless run has nobody to
 answer the card.
+
+### Wording the card
+
+The card is in English and names ids. To word it yourself, pass `card_text=`, a function that is
+given a [`RoutineCard`](reference/routines.md#routinecard) and returns the card's text:
+
+```python
+from django_spec_agents.routines import RoutineCard, authoring_toolset
+
+
+def card_text(card: RoutineCard) -> str:
+    if card.operation == "pause":
+        return card.default_text
+    return f"{card.default_text}\nEach firing counts towards your team's quota."
+
+
+toolset = authoring_toolset(
+    Routine.routine_policy(),
+    request,
+    agent_id="assistant",
+    guard=agent_guard,
+    card_text=card_text,
+)
+```
+
+**The card is what the person consents to.** Nothing else tells them what they approve, and nothing
+checks that your text is complete. `card.default_text` covers every row of this table, so adding to
+it is always safe. Text that replaces it, a translation included, should still tell the person:
+
+| What the card must tell | Where it is | On |
+| --- | --- | --- |
+| What is about to happen, and to which routine | `card.operation`; `card.draft.name` for a create, `card.routine.name` and `card.routine.pk` for the others | all three |
+| Whom it runs as | `card.routine.requester`, and `card.routine.actor` when a [named agent](#a-routine-as-a-named-agent) runs it: name both. With no requester the agent runs on its own | all three |
+| The agent it runs on | `card.draft.agent_id`; `card.routine.agent_id` for a pause | all three |
+| What it will do | `card.draft.prompt`, whole | create, update |
+| When | `card.draft.schedule` and `card.draft.timezone` | create, update |
+| Every tool it may call unasked, and which of them are destructive | each `name` in `card.grant`, and its `destructive` flag | create, update |
+| Whether it will fire at all | `card.draft.enabled` | create, update |
+
+`card.draft` and `card.grant` are `None` for a pause. For an update, `card.routine` is the stored
+routine, so it still has the old values, and `card.draft` has the new ones. The default names the
+routine by its old name only: compare `card.routine.name` with `card.draft.name` to show a rename.
+
+- The function is synchronous. It runs off the event loop, so it may query the database. An `async`
+  function is refused.
+- It is called once for each card, before the person is asked, and not again when they approve. It
+  only words the card: the write is built again from the call's own arguments, so changing
+  `card.routine` in memory changes nothing. Do not save it.
+- When it raises, or returns an empty or blank string or anything but a `str`, the tool call fails
+  with a `RuntimeError`. Nobody is asked and nothing is written; in an agent from `build_agent` the
+  error is logged and the model is told that the call failed. The default is not shown in its
+  place, so the mistake is not hidden. A `gettext_lazy` string is not a `str`: use `gettext`.
+- To translate, activate the person's language inside the function, with
+  `django.utils.translation.override`.
+
+The text travels as `x-confirm`, as the default does, so whatever shows the card needs no change.
 
 ## Pre-approved tools
 
