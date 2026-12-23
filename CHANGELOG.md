@@ -7,6 +7,16 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- **A host can word the approval card of the routine tools.** `authoring_toolset` takes
+  `card_text=`, a function that gets a `RoutineCard` (the operation, the routine, the cleaned draft,
+  the pinned grant and the default text) and returns what the person reads before a create, an
+  update or a pause, so a card can be translated or added to. The card is what they consent to: see
+  [what it must still tell them](https://artui.github.io/django-spec-agents/routines/#wording-the-card).
+  A function that raises or returns no text fails the call, asks nobody and writes nothing. Without
+  it the text is unchanged.
+
 ### Fixed
 
 - **A widget refreshes, takes a click and is saved where a capability keeps state on the run**, as

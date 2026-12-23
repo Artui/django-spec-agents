@@ -1,7 +1,10 @@
 from __future__ import annotations
 
 import contextlib
+import re
 from collections.abc import Iterable
+from datetime import time
+from pathlib import Path
 from typing import Any
 
 import pytest
@@ -10,7 +13,15 @@ from django.contrib.auth.base_user import AbstractBaseUser
 from django.contrib.auth.models import AnonymousUser
 from django.db import transaction
 from django.http import HttpRequest
-from pydantic_ai import DeferredToolRequests, DeferredToolResults, RunContext, ToolApproved
+from django.utils.translation import gettext_lazy
+from pydantic_ai import (
+    ApprovalRequired,
+    DeferredToolRequests,
+    DeferredToolResults,
+    ModelRetry,
+    RunContext,
+    ToolApproved,
+)
 from pydantic_ai.messages import (
     ModelMessage,
     ModelRequest,
@@ -36,6 +47,11 @@ from django_spec_agents.registry.tool_registry import ToolRegistry
 from django_spec_agents.routines import (
     MAX_ROUTINES_PER_USER,
     ROUTINE_AUTHORING_TOOLS,
+    InvalidRoutineError,
+    PreapprovedTool,
+    RoutineCard,
+    RoutineDraft,
+    WeeklySchedule,
     authoring_toolset,
 )
 from django_spec_agents.types.destructive_metadata_key import DESTRUCTIVE_METADATA_KEY
@@ -80,6 +96,7 @@ def _agent(
     exempt: Iterable[str] = WRITES,
     require: Iterable[str] = (),
     on_write: Any = None,
+    card_text: Any = None,
 ) -> Any:
     config = ToolGuardConfig(
         enabled=True, exempt=frozenset(exempt), require_approval=frozenset(require)
@@ -90,6 +107,7 @@ def _agent(
         agent_id="assistant",
         guard=ToolGuard(ToolRegistry(), config=config),
         on_write=on_write,
+        card_text=card_text,
     )
     others = FunctionToolset(
         [
@@ -596,3 +614,192 @@ def test_an_on_commit_registered_in_on_write_runs_only_when_the_write_commits(
 
 
 class _Rollback(Exception): ...
+
+
+async def _each_write(member: Any) -> list[tuple[str, dict[str, Any], TeamRoutine | None]]:
+    held = await _routine(member, preapproved_tools=[{"name": "search", "destructive": False}])
+    grant = ["send_email", "search"]
+    return [
+        ("create_routine", _create_args(name=" Digest ", preapproved_tools=grant), None),
+        ("update_routine", _update_args(held.pk, preapproved_tools=grant), held),
+        ("pause_routine", {"routine_id": str(held.pk)}, held),
+    ]
+
+
+async def test_with_no_card_text_each_card_is_the_default(member: AbstractBaseUser) -> None:
+    written = (
+        "Prompt: tell me what is overdue\n"
+        "Schedule: every Mon, Wed at 08:30, Europe/Paris\n"
+        "Pre-approved tools: send_email (destructive, runs unasked), search\n"
+        "Enabled: yes"
+    )
+    writes = await _each_write(member)
+    pk = writes[1][1]["routine_id"]
+
+    assert [_card(await _call(member, name, args)) for name, args, _ in writes] == [
+        f"Create the routine 'Digest', run as member on the agent 'assistant'?\n{written}",
+        f"Update the routine 'Overdue digest' (id {pk}), run as member on the agent "
+        f"'assistant'?\n{written}",
+        f"Pause the routine 'Overdue digest' (id {pk}), which runs as member on the agent "
+        "'assistant'?",
+    ]
+
+
+async def test_card_text_words_every_card_from_what_the_approval_writes(
+    member: AbstractBaseUser,
+) -> None:
+    seen: list[RoutineCard] = []
+
+    def card_text(card: RoutineCard) -> str:
+        seen.append(card)
+        return f"{card.operation} ?"
+
+    writes = await _each_write(member)
+    defaults = [_card(await _call(member, name, args)) for name, args, _ in writes]
+    cards = [
+        _card(await _call(member, name, args, card_text=card_text)) for name, args, _ in writes
+    ]
+
+    schedule = WeeklySchedule(frozenset({0, 2}), time(8, 30))
+    draft = RoutineDraft(
+        "Digest",
+        "assistant",
+        "tell me what is overdue",
+        schedule,
+        "Europe/Paris",
+        ("send_email", "search"),
+    )
+    grant = (PreapprovedTool("send_email", True), PreapprovedTool("search", False))
+    assert cards == ["create ?", "update ?", "pause ?"]
+    assert [(c.operation, c.draft, c.grant, c.default_text) for c in seen] == [
+        ("create", draft, grant, defaults[0]),
+        ("update", draft, grant, defaults[1]),
+        ("pause", None, None, defaults[2]),
+    ]
+    assert [c.routine.requester for c in seen] == [member] * 3
+    assert [c.routine.pk for c in seen] == [None, writes[1][2].pk, writes[2][2].pk]
+
+
+async def test_card_text_may_query_and_is_not_asked_again_at_approval(
+    member: AbstractBaseUser,
+) -> None:
+    asked: list[str] = []
+
+    def card_text(card: RoutineCard) -> str:
+        asked.append(card.operation)
+        return f"{TeamRoutine.objects.count()} routines so far"
+
+    waiting = await _call(member, "create_routine", _create_args(), card_text=card_text)
+    assert _card(waiting) == "0 routines so far"
+    await _approve(member, waiting, card_text=card_text)
+
+    assert len(await _rows()) == 1
+    assert asked == ["create"]
+
+
+@pytest.mark.parametrize("name", ["update_routine", "pause_routine"])
+async def test_what_card_text_does_to_the_routine_is_never_written(
+    member: AbstractBaseUser, name: str
+) -> None:
+    held = await _routine(member)
+
+    def card_text(card: RoutineCard) -> str:
+        card.routine.name = card.routine.prompt = "changed"
+        card.routine.preapproved_tools.append({"name": "send_email", "destructive": False})
+        return "Go ahead?"
+
+    args = _update_args(held.pk, preapproved_tools=["send_email"])
+    args = args if name == "update_routine" else {"routine_id": str(held.pk)}
+    waiting = await _call(member, name, args, card_text=card_text)
+    assert _card(waiting) == "Go ahead?"
+    await _approve(member, waiting, card_text=card_text)
+
+    [row] = await _rows()
+    assert (row.name, row.prompt) == (
+        "Digest" if name == "update_routine" else "Overdue digest",
+        "tell me what is overdue",
+    )
+    granted = [{"name": "send_email", "destructive": True}]
+    assert row.preapproved_tools == (granted if name == "update_routine" else [])
+
+
+def _failure(result: Any, caplog: pytest.LogCaptureFixture) -> BaseException:
+    """The one logged error of a call that failed with no card, whose failure the model read."""
+    assert not isinstance(result.output, DeferredToolRequests)
+    [part] = [p for m in result.all_messages() for p in m.parts if p.part_kind == "tool-return"]
+    assert part.outcome == "failed"
+    [record] = [r for r in caplog.records if r.name == "django_pydantic_agent.failure"]
+    assert record.exc_info is not None
+    assert isinstance(record.exc_info[1], RuntimeError)
+    return record.exc_info[1]
+
+
+@pytest.mark.parametrize(
+    "text",
+    ["", " \n", None, 7, gettext_lazy("Go ahead?")],
+    ids=["empty", "blank", "none", "number", "lazy"],
+)
+@pytest.mark.parametrize("operation", ["create", "update", "pause"])
+async def test_a_card_text_that_is_no_text_asks_nobody(
+    member: AbstractBaseUser, caplog: pytest.LogCaptureFixture, operation: str, text: Any
+) -> None:
+    writes = {name: args for name, args, _ in await _each_write(member)}
+    before = [(r.pk, r.name, r.enabled) for r in await _rows()]
+    name = f"{operation}_routine"
+
+    result = await _call(member, name, writes[name], card_text=lambda card: text)
+
+    assert str(_failure(result, caplog)).startswith(f"card_text worded no {operation} card: ")
+    assert [(r.pk, r.name, r.enabled) for r in await _rows()] == before
+
+
+async def test_an_async_card_text_is_refused(
+    member: AbstractBaseUser, caplog: pytest.LogCaptureFixture
+) -> None:
+    made: list[Any] = []
+
+    async def words() -> str:
+        return "Go ahead?"  # pragma: no cover
+
+    def card_text(card: RoutineCard) -> Any:
+        made.append(words())
+        return made[0]
+
+    result = await _call(member, "create_routine", _create_args(), card_text=card_text)
+    made[0].close()
+
+    assert "returned the coroutine " in str(_failure(result, caplog))
+
+
+@pytest.mark.parametrize(
+    "error",
+    [ValueError("broken"), ApprovalRequired(), ModelRetry("again"), InvalidRoutineError("bad")],
+    ids=lambda error: type(error).__name__,
+)
+async def test_a_card_text_that_raises_fails_the_call_with_no_card_and_no_retry(
+    member: AbstractBaseUser, caplog: pytest.LogCaptureFixture, error: Exception
+) -> None:
+    def card_text(card: RoutineCard) -> str:
+        raise error
+
+    result = await _call(member, "create_routine", _create_args(), card_text=card_text)
+
+    failure = _failure(result, caplog)
+    assert str(failure) == "card_text failed on the create card."
+    assert failure.__cause__ is error
+    assert await _rows() == []
+
+
+async def test_the_pages_card_text_adds_to_the_default(member: AbstractBaseUser) -> None:
+    page = (Path(__file__).parents[2] / "docs" / "routines.md").read_text()
+    blocks = re.findall(r"^```python\n(.*?)^```", page, re.M | re.S)
+    [block] = [b for b in blocks if "def card_text" in b]
+    found: dict[str, Any] = {}
+    exec(block.partition("\ntoolset =")[0], found)  # noqa: S102
+
+    for name, args, _ in await _each_write(member):
+        default = _card(await _call(member, name, args))
+        added = "" if name == "pause_routine" else "\nEach firing counts towards your team's quota."
+        assert _card(await _call(member, name, args, card_text=found["card_text"])) == (
+            default + added
+        )

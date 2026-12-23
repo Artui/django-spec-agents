@@ -64,6 +64,10 @@ from `django_spec_agents.routines`.
 
 ::: django_spec_agents.routines.authoring_toolset
 
+## `RoutineCard`
+
+::: django_spec_agents.routines.RoutineCard
+
 ## `ROUTINE_AUTHORING_TOOLS`
 
 ::: django_spec_agents.routines.ROUTINE_AUTHORING_TOOLS

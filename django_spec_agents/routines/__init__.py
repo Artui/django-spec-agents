@@ -27,6 +27,7 @@ from django_spec_agents.routines.types.max_routines_per_user import MAX_ROUTINES
 from django_spec_agents.routines.types.min_routine_interval import MIN_ROUTINE_INTERVAL
 from django_spec_agents.routines.types.preapproved_tool import PreapprovedTool
 from django_spec_agents.routines.types.routine_authoring_tools import ROUTINE_AUTHORING_TOOLS
+from django_spec_agents.routines.types.routine_card import RoutineCard
 from django_spec_agents.routines.types.routine_draft import RoutineDraft
 from django_spec_agents.routines.types.routine_firing import RoutineFiring
 from django_spec_agents.routines.types.routine_grant_key import ROUTINE_GRANT_KEY
@@ -50,6 +51,7 @@ __all__ = [
     "IntervalSchedule",
     "InvalidRoutineError",
     "PreapprovedTool",
+    "RoutineCard",
     "RoutineDraft",
     "RoutineFiring",
     "RoutineFiringRefusedError",
