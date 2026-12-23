@@ -4936,9 +4936,10 @@ locked while it is judged again and written, after the buttons were checked.</p>
 <p>The row is read, locked and written on the database <code>router.db_for_write</code> names for
 <code>widget</code>, so a replica it was read from is not asked about it.</p>
 <p>Raises <code>WidgetWriteRefusedError</code> when <code>can_write</code> or the snapshot rule refuses, and
-<code>InvalidWidgetError</code> with field <code>scope</code> for a frozen path, a button that would stop working
-once shared, or a <code>keeps_viewer</code> that answers no. Raises the model's <code>DoesNotExist</code> when the
-row is gone. The database work runs in a thread, so a sync caller uses <code>async_to_sync</code>.</p>
+<code>InvalidWidgetError</code> with field <code>scope</code> for a frozen path (code <code>frozen_path</code>), a button that
+would stop working once shared (<code>unavailable_button</code>), or a <code>keeps_viewer</code> that answers no
+(<code>no_viewer</code>). Raises the model's <code>DoesNotExist</code> when the row is gone. The database work runs
+in a thread, so a sync caller uses <code>async_to_sync</code>.</p>
 
 
     </div>
@@ -5116,7 +5117,9 @@ with none does nothing, and a snapshot takes none.</p>
 
 
         <p>A widget that breaks a rule; <code>field</code> names the field. The message may name a key of the data.</p>
-<p>A pointer in it can be a key of the saved data, so show it only to the person saving.</p>
+<p>A pointer in it can be a key of the saved data, so show it only to the person saving. <code>code</code>
+is safe to show anyone, and says which rule refused a change of scope: <code>frozen_path</code>,
+<code>unavailable_button</code> or <code>no_viewer</code>. The list is closed. Every other refusal has <code>None</code>.</p>
 
 
 

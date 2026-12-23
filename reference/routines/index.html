@@ -1817,6 +1817,28 @@
 </li>
       
         <li class="md-nav__item">
+  <a href="#routinecard" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        RoutineCard
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#django_spec_agents.routines.RoutineCard" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        RoutineCard
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
   <a href="#routine_authoring_tools" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -3350,6 +3372,28 @@
         
       </ul>
     </nav>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#routinecard" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        RoutineCard
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#django_spec_agents.routines.RoutineCard" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        RoutineCard
+      
+    </span>
+  </a>
   
 </li>
       
@@ -5027,7 +5071,8 @@ may write it, and <code>can_write</code> is not asked. Every write function here
 </span><span id="__span-0-5"><a id="__codelineno-0-5" name="__codelineno-0-5" href="#__codelineno-0-5"></a>    <span class="n">agent_id</span><span class="p">:</span> <span class="nb">str</span><span class="p">,</span>
 </span><span id="__span-0-6"><a id="__codelineno-0-6" name="__codelineno-0-6" href="#__codelineno-0-6"></a>    <span class="n">guard</span><span class="p">:</span> <span class="n">ToolGuard</span><span class="p">,</span>
 </span><span id="__span-0-7"><a id="__codelineno-0-7" name="__codelineno-0-7" href="#__codelineno-0-7"></a>    <span class="n">on_write</span><span class="p">:</span> <span class="n">OnWrite</span> <span class="o">|</span> <span class="kc">None</span> <span class="o">=</span> <span class="kc">None</span><span class="p">,</span>
-</span><span id="__span-0-8"><a id="__codelineno-0-8" name="__codelineno-0-8" href="#__codelineno-0-8"></a><span class="p">)</span> <span class="o">-&gt;</span> <span class="n">FunctionToolset</span><span class="p">[</span><span class="n">Any</span><span class="p">]</span>
+</span><span id="__span-0-8"><a id="__codelineno-0-8" name="__codelineno-0-8" href="#__codelineno-0-8"></a>    <span class="n">card_text</span><span class="p">:</span> <span class="n">Callable</span><span class="p">[[</span><span class="n">RoutineCard</span><span class="p">],</span> <span class="nb">str</span><span class="p">]</span> <span class="o">|</span> <span class="kc">None</span> <span class="o">=</span> <span class="kc">None</span><span class="p">,</span>
+</span><span id="__span-0-9"><a id="__codelineno-0-9" name="__codelineno-0-9" href="#__codelineno-0-9"></a><span class="p">)</span> <span class="o">-&gt;</span> <span class="n">FunctionToolset</span><span class="p">[</span><span class="n">Any</span><span class="p">]</span>
 </span></code></pre></div>
 
     <div class="doc doc-contents ">
@@ -5048,12 +5093,72 @@ client tools and these four left out. Compose it into a browser run only: a rout
 hides these tools, and a headless run has nobody to show the card to. <code>on_write</code>, when given, is
 called with the saved routine after each approved create, update and pause, in the thread and
 transaction of the write, so an <code>on_commit</code> it registers runs once the write commits; nothing
-else calls it.</p>
+else calls it. <code>card_text</code>, when given, words those cards instead: it is called with a
+<code>RoutineCard</code> once per card, off the event loop, and returns the text as a plain <code>str</code>. It is
+synchronous and may query. The card is all the person consents to, so it should still say what
+the default says. When it raises, or returns anything but a non-empty <code>str</code>, the call fails with
+a <code>RuntimeError</code>: nobody is asked and nothing is written.</p>
 
 
     </div>
 
 </div>
+
+
+
+  </div>
+
+    </div>
+
+</div><h2 id="routinecard"><code>RoutineCard</code><a class="headerlink" href="#routinecard" title="Permanent link">&para;</a></h2>
+
+
+<div class="doc doc-object doc-class">
+
+
+
+<h2 id="django_spec_agents.routines.RoutineCard" class="doc doc-heading">
+            <span class="doc doc-object-name doc-class-name">RoutineCard</span>
+
+
+  <span class="doc doc-labels">
+      <small class="doc doc-label doc-label-dataclass"><code>dataclass</code></small>
+  </span>
+
+<a href="#django_spec_agents.routines.RoutineCard" class="headerlink" title="Permanent link">&para;</a></h2>
+
+
+    <div class="doc doc-contents first">
+
+
+
+        <p>What a person is asked to approve, as <code>authoring_toolset</code> hands it to <code>card_text</code>.</p>
+<p><code>routine</code> is the row as it stands: unsaved and holding only whom it runs as for a create,
+the stored one for an update or a pause. <code>draft</code> is the cleaned draft the approval writes
+and <code>grant</code> its pre-approved tools, each with the <code>destructive</code> flag pinned for it; both are
+<code>None</code> for a pause, which writes neither. <code>default_text</code> is the card shown when there is no
+<code>card_text</code>, in English, for a hook that only adds to it.</p>
+
+
+
+
+
+
+
+
+
+
+
+<div class="doc doc-children">
+
+
+
+
+
+
+
+
+
 
 
 

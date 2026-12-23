@@ -2246,6 +2246,8 @@ when:</p>
   routine. A duty that ends well starts the count over;
   one that is cancelled or waits for an answer changes nothing.</li>
 </ul>
+<p>For a limit or a loop, <code>paused_reason</code> says which. For any other error it has only the error's class,
+such as <code>ValueError</code>: its text may hold what the reader may not see, and is in the worker's log.</p>
 <p>A run stopped from outside, as by <code>asyncio.wait_for</code>, looks cancelled. Give your runner's timeout
 to <code>agent.run(timeout=...)</code> for it to count as a failure.</p>
 <p>In a run for a person an amount ends that run and the agent stays enabled, and only the mount's
@@ -2262,9 +2264,31 @@ also disables it, so that a person sees it and hands it over:</p>
 model before it fires anything. Call it yourself when you run no routines.</p>
 <p><strong>Only a valid sponsor enables an agent again.</strong> <code>save()</code> and <code>full_clean()</code> raise
 <code>ValidationError</code> when a disabled agent would be enabled and <code>sponsor_valid</code> does not hold for the
-sponsor it then has. Enabling one clears <code>paused_reason</code> and <code>charter_failures</code>. An instance you
-read while the agent was enabled does not enable it again after the package disabled it: read the
-row again first. A queryset <code>update()</code> skips all of this, as it skips every <code>save()</code>.</p>
+sponsor it then has. Enabling one clears <code>paused_reason</code> and <code>charter_failures</code>. A queryset
+<code>update()</code> skips all of this, as it skips every <code>save()</code>.</p>
+<p><strong>A save does not undo a pause it has not seen.</strong> An instance you read while the agent was enabled
+does not enable it again after the package disabled it, and keeps the row's <code>paused_reason</code>: read
+the row again first. That holds for a pause that lands during the save too, because <code>save()</code> locks
+the row until its transaction ends. Mind these:</p>
+<ul>
+<li><strong>An instance read after the pause does enable the agent</strong>, if you set <code>enabled</code> on it. A form
+  that a person opened before the pause and submits after it does that, since the instance is read
+  on submit. Leave <code>enabled</code> out of a form that is for other fields.</li>
+<li><strong><code>post_save</code> runs before the commit</strong>, so queue a task from it with <code>transaction.on_commit</code>.</li>
+<li><strong>Inside your own <code>atomic()</code> block the lock lasts until that block ends</strong>, and a duty that ends
+  meanwhile waits to write how it did. If the block is rolled back, save the same instance again to
+  enable the agent, or to write the reason.</li>
+<li><strong>After a rollback, do the same save again at once, or read the whole row again</strong> with
+  <code>refresh_from_db()</code> and no <code>fields</code>. The instance knows its save was rolled back only while
+  <code>updated_at</code> is still what that save found. Any other save moves it, one of the same instance with
+  <code>update_fields</code> too. Then an enable or a reason that was rolled back can be dropped with no error,
+  and a disable that was rolled back reads as done, so after a later pause <code>enabled = True</code> enables
+  the agent.</li>
+<li><strong>An instance read while the agent was disabled disables it again</strong> if you save it in full after
+  someone else enabled it.</li>
+<li><strong>SQLite has no row locks</strong>, so there a save holds the whole database for writing.</li>
+<li>To change why a disabled agent is paused, read it, set <code>paused_reason</code> and save.</li>
+</ul>
 <h3 id="in-an-agent-you-build-yourself">In an agent you build yourself<a class="headerlink" href="#in-an-agent-you-build-yourself" title="Permanent link">&para;</a></h3>
 <p><code>build_agent</code> and <code>child_lineage_for</code> add <code>CharterGuard</code>, the capability behind all of this. Add
 it to an <code>Agent</code> you construct yourself:</p>

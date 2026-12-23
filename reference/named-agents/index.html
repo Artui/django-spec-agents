@@ -2695,7 +2695,7 @@ need <code>spend_store()</code>. After <code>charter_max_failures</code> failed 
 
     <div class="doc doc-contents ">
 
-        <p>Load a row, remembering whether it was enabled: see <code>save</code>.</p>
+        <p>Load a row, remembering whether it was enabled and why not: see <code>save</code>.</p>
 
 
     </div>
@@ -2715,7 +2715,7 @@ need <code>spend_store()</code>. After <code>charter_max_failures</code> failed 
 
     <div class="doc doc-contents ">
 
-        <p>Reload the row, remembering whether it is enabled: see <code>save</code>.</p>
+        <p>Reload the row, remembering whether it is enabled and why not: see <code>save</code>.</p>
 
 
     </div>
@@ -2757,7 +2757,10 @@ need <code>spend_store()</code>. After <code>charter_max_failures</code> failed 
 
         <p>Save, refusing with <code>ValidationError</code> a malformed <code>handle</code>, or to enable a disabled
 agent whose sponsor may not answer for it. Enabling one clears why it was paused. An
-instance read before the agent was disabled does not enable it again.</p>
+instance read before the agent was disabled neither enables it again nor changes why it
+was paused, unless a disable it saved was rolled back and another save of the agent
+came before the pause. The row is locked from the check to the end of the transaction,
+and a save of <code>enabled</code> or <code>paused_reason</code> writes <code>updated_at</code> too.</p>
 
 
     </div>

@@ -847,6 +847,17 @@
       <ul class="md-nav__list">
         
           <li class="md-nav__item">
+  <a href="#when-a-run-fails" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        When a run fails
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
   <a href="#when-a-worker-dies" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -1804,6 +1815,17 @@
       <ul class="md-nav__list">
         
           <li class="md-nav__item">
+  <a href="#when-a-run-fails" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        When a run fails
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
   <a href="#when-a-worker-dies" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -1976,7 +1998,7 @@ standing duties the <code>[harness]</code> extra too.</p>
 </tr>
 <tr>
 <td><code>state</code>, <code>reason</code></td>
-<td>where it stands, and why it was refused, could not be checked or <a href="#when-a-worker-dies">lost its worker</a></td>
+<td>where it stands, and why it was refused, could not be checked, <a href="#when-a-run-fails">failed</a> or <a href="#when-a-worker-dies">lost its worker</a></td>
 </tr>
 <tr>
 <td><code>started_at</code></td>
@@ -2064,6 +2086,43 @@ raises, leaves the item <code>failed</code> with a <code>reason</code> and tells
 <p>The run goes into the item's thread and acts as the chain. When a tool needs an approval it
 parks, and the person answers it in that thread, as with a routine. When it settles, the report
 arrives in the parent thread as a child session's does.</p>
+<h3 id="when-a-run-fails">When a run fails<a class="headerlink" href="#when-a-run-fails" title="Permanent link">&para;</a></h3>
+<p>The item becomes <code>failed</code>, its <code>reason</code> says which kind of failure it was, and the error is raised
+to the worker, whose log has the rest:</p>
+<table>
+<thead>
+<tr>
+<th>What happened</th>
+<th>What <code>reason</code> says</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>ImproperlyConfigured</code> or an <code>ImportError</code>, such as a missing extra</td>
+<td>the server is not set up for this work, and the error's class</td>
+</tr>
+<tr>
+<td><code>TimeoutError</code>, or a run that stopped as <code>timed_out</code></td>
+<td>it ran out of time</td>
+</tr>
+<tr>
+<td>any other error</td>
+<td>the error's class, such as <code>ValueError</code></td>
+</tr>
+<tr>
+<td>the worker's task was cancelled</td>
+<td>it was stopped before it ended</td>
+</tr>
+<tr>
+<td>the runner says the run failed, and raises nothing</td>
+<td>the run failed</td>
+</tr>
+</tbody>
+</table>
+<p>The error's own text is never in <code>reason</code>, because the person who reads it may not be allowed to see
+what it holds. The report to the parent thread is different: where the run itself raises an error,
+that report does carry the error's text, for the parent agent. If <code>reason</code> cannot be written, the
+log says so, the run's own error is still raised, and the item is settled as one whose worker died.</p>
 <h3 id="when-a-worker-dies">When a worker dies<a class="headerlink" href="#when-a-worker-dies" title="Permanent link">&para;</a></h3>
 <p>A worker that is killed, or runs out of memory, cannot record how its item ended. The item stays
 <code>running</code> and its parent thread hears nothing. Settle such items from your scheduler, every few

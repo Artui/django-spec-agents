@@ -877,6 +877,23 @@
     </span>
   </a>
   
+    <nav class="md-nav" aria-label="Sharing it later, and taking it back">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#why-a-scope-was-refused" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Why a scope was refused
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
 </li>
         
       </ul>
@@ -1940,6 +1957,23 @@
     </span>
   </a>
   
+    <nav class="md-nav" aria-label="Sharing it later, and taking it back">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#why-a-scope-was-refused" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Why a scope was refused
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
 </li>
         
       </ul>
@@ -2397,7 +2431,7 @@ routed as your router routes any other.</p>
 <li><strong><code>visible</code> must show a personal widget only to its owner.</strong> Pin only a widget that
   <code>visible</code> returns.</li>
 <li><strong>An <code>InvalidWidgetError</code> message may name a key of the data.</strong> Show it only to the person
-  saving.</li>
+  saving. Its <a href="#why-a-scope-was-refused"><code>code</code></a> names no data, so a client can word that instead.</li>
 <li><strong>Text inside a component is not data.</strong> The check covers the surface's data, not a label
   the model wrote straight into a component. Such a text reaches every viewer of a shared
   widget, so have the agent draw what came from a tool through the data.</li>
@@ -2461,18 +2495,19 @@ the model's <code>DoesNotExist</code>.</p>
 </tbody>
 </table>
 <p><code>WidgetWriteRefusedError</code> says that <code>can_write</code> or the snapshot rule refused. <code>InvalidWidgetError</code>,
-with field <code>scope</code>, names what stops it:</p>
+with field <code>scope</code>, names what stops it, and its <code>code</code> says which it was:</p>
 <ul>
-<li><strong>A frozen path.</strong> A shared live widget cannot freeze one, and compiling again cannot help,
-  since the row keeps no chat to compile from.</li>
-<li><strong>A button that would stop working.</strong> Each button's tool is looked up in <code>toolsets</code>, as a click
-  would, and none is called. A tool the sharer cannot reach refuses too, and so does a fixed value
-  the schema does not list. Saving it again as shared, from the chat, may bind the button another
-  way.</li>
-<li><strong>A widget nobody would see.</strong> Once it is personal, <code>visible</code> decides who sees it, the saver
-  in one app and the owner in another. A widget whose saver's account is gone may be seen by
-  nobody, who then cannot delete it either. Override <code>keeps_viewer</code> to refuse it, and the message
-  says to delete the widget instead. The package decides nothing on <code>saved_by</code>; your policy does.</li>
+<li><strong>A frozen path</strong>, <code>frozen_path</code>. A shared live widget cannot freeze one, and compiling again
+  cannot help, since the row keeps no chat to compile from.</li>
+<li><strong>A button that would stop working</strong>, <code>unavailable_button</code>. Each button's tool is looked up in
+  <code>toolsets</code>, as a click would, and none is called. A tool the sharer cannot reach refuses too, and
+  so does a fixed value the schema does not list. Saving it again as shared, from the chat, may
+  bind the button another way.</li>
+<li><strong>A widget nobody would see</strong>, <code>no_viewer</code>. Once it is personal, <code>visible</code> decides who sees
+  it, the saver in one app and the owner in another. A widget whose saver's account is gone may be
+  seen by nobody, who then cannot delete it either. Override <code>keeps_viewer</code> to refuse it, and the
+  message says to delete the widget instead. The package decides nothing on <code>saved_by</code>; your policy
+  does.</li>
 </ul>
 <p>A shared widget is <strong>listed, not pinned</strong>, for its viewers: each pins it for themselves. A home
 page that lists only pinned widgets does not show it until they do. Taking it back leaves the
@@ -2487,6 +2522,36 @@ admin's permissions refreshes for nobody else.</p>
 <p>Nothing makes a person review the recipe before it is shared, and the sharer never sees it, so
 let the question you ask before sharing say who will see it and that the title and labels reach
 everyone as written.</p>
+<h4 id="why-a-scope-was-refused">Why a scope was refused<a class="headerlink" href="#why-a-scope-was-refused" title="Permanent link">&para;</a></h4>
+<p><code>InvalidWidgetError.code</code> is for a client that words the refusal itself, in its reader's language.
+The list is closed:</p>
+<table>
+<thead>
+<tr>
+<th><code>code</code></th>
+<th>Raised by</th>
+<th>What the person can do</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>frozen_path</code></td>
+<td>saving as shared, and sharing later</td>
+<td>keep it personal, or ask for a widget that freezes nothing</td>
+</tr>
+<tr>
+<td><code>unavailable_button</code></td>
+<td>sharing later</td>
+<td>save it again as shared, from the chat</td>
+</tr>
+<tr>
+<td><code>no_viewer</code></td>
+<td>taking it back</td>
+<td>leave it shared, or delete it</td>
+</tr>
+</tbody>
+</table>
+<p><code>code</code> is <code>None</code> for every other <code>InvalidWidgetError</code>, whose <code>field</code> still names the part at fault.</p>
 <h2 id="refreshing">Refreshing<a class="headerlink" href="#refreshing" title="Permanent link">&para;</a></h2>
 <p>A refresh replays the widget's calls as the viewer and puts each answer at the place in
 the saved data it belongs to:</p>
@@ -2657,7 +2722,9 @@ needs a person's consent, and the guard still holds what it held.</p>
 <p>The hooks around validation, <code>wrap_tool_execute</code>, <code>after_tool_execute</code>,
 <code>on_tool_execute_error</code> and the hooks of a run or a model request are never called. Put a rule
 that must hold here in one of the three above, or in the tool or the toolset itself. A
-capability given as a function gets no hook at all, so a rule it adds does not hold here.</p>
+capability given as a function gets no hook at all, so a rule it adds does not hold here.
+So of <code>ToolGuardrail</code>, its <code>guard</code> holds on a refresh and a click, and its <code>result_guard</code> never
+runs.</p>
 </div>
 <p><strong>A hook can refuse a tool and never permit one.</strong> The tool's own definition, the one
 <code>prepare_tools</code> leaves and the one the wrappers leave must all pass each check: whether it only
@@ -2816,8 +2883,10 @@ starts with <code>widget-</code>. Its <code>call_tool</code> must then pass such
 </ul>
 <p>How this differs from a run:</p>
 <ul>
-<li><strong>Each call starts from fresh state</strong>: <code>for_run</code> is called for each one. A hook that counts calls
-  starts at zero every time, so a limit for a run does not limit refreshes.</li>
+<li><strong>Each call starts from fresh state</strong>: <code>for_run</code> is called for each one, and a <code>CapabilityState</code>,
+  which pydantic-ai keeps on the run from 2.83, starts empty. A hook that counts calls starts at
+  zero every time, so a limit for a run, such as that of <code>ToolBudgets</code>, does not limit refreshes. A
+  save starts afresh for each toolset it lists.</li>
 <li><strong>A hook sees one toolset at a time</strong>, the one with the tool, under the names the tools have now.
   One that decides on a tool because another is there may decide otherwise here.</li>
 <li><strong>A wrapper that renames a tool hides it.</strong> A tool is found by the name its own toolset gives it.</li>
