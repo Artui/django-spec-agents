@@ -28,7 +28,12 @@ from django_spec_agents.utils import chain_pairs, chain_requester, is_standing_d
 from django_spec_agents.work_items.abstract_work_item import AbstractWorkItem
 from django_spec_agents.work_items.types.work_dispatch import WorkDispatch
 from django_spec_agents.work_items.types.work_state import WorkState
-from django_spec_agents.work_items.utils import authorize_chain, settle_stranded, written_rows
+from django_spec_agents.work_items.utils import (
+    UNCHECKED,
+    authorize_chain,
+    settle_stranded,
+    written_rows,
+)
 from django_spec_agents.work_items.work_refused_error import WorkRefusedError
 
 logger = logging.getLogger(__name__)
@@ -148,7 +153,7 @@ def run_work_item(
         try:
             await sync_to_async(_check)(model, item)
         except Exception as error:
-            state, reason = WorkState.FAILED, "This work could not be checked."
+            state, reason = WorkState.FAILED, UNCHECKED
             if isinstance(error, WorkRefusedError):
                 state, reason = WorkState.REFUSED, error.reason
             if await _record(running, state, reason):

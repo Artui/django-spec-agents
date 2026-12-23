@@ -24,7 +24,9 @@ logger = logging.getLogger(__name__)
 
 # Beyond the run's own timeout: the checks before it, recording its end, and clocks that differ.
 _MARGIN = timedelta(seconds=60)
-_STRANDED = "This work stopped before it said how it ended. Part of it may have been done."
+# `QueuedChildren` lists a failed item by these stored texts: a reworded one drops older items.
+STRANDED = "This work stopped before it said how it ended. Part of it may have been done."
+UNCHECKED = "This work could not be checked."
 
 
 def written_rows(model: type[AbstractWorkItem]) -> Any:
@@ -81,11 +83,11 @@ def settle_stranded(
     running = rows.filter(state=WorkState.RUNNING, started_at__lt=limit)
     settled = []
     for item in list(running.order_by("pk")):
-        if running.filter(pk=item.pk).update(state=WorkState.FAILED, reason=_STRANDED):
-            item.state, item.reason = WorkState.FAILED, _STRANDED
+        if running.filter(pk=item.pk).update(state=WorkState.FAILED, reason=STRANDED):
+            item.state, item.reason = WorkState.FAILED, STRANDED
             settled.append(item)
             if is_standing_duty(chain_pairs(item.chain)):
-                settle_duty(model.named_agent_model(), item.agent, _STRANDED, False)
+                settle_duty(model.named_agent_model(), item.agent, STRANDED, False)
             _report_stranded(model, item, queue)
     return settled
 

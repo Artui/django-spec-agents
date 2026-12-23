@@ -15,7 +15,7 @@ from tests.widgets.test_unrun_context import _Books
 
 _GUARDS: dict[str, dict[str, Any]] = {
     "guard": {"guard": lambda info: True},
-    "result_guard": {"result_guard": lambda info: True},
+    "uncalled_result_guard": {"result_guard": lambda info: True},
 }
 each_guard = pytest.mark.parametrize("guard", _GUARDS)
 
@@ -60,6 +60,22 @@ async def test_a_guardrail_that_blocks_the_arguments_refuses_the_call() -> None:
 
     assert (result.status, seen) == (ActionStatus.REFUSED, [("close", {"month": "May"})])
     assert books.ran == []
+
+
+async def test_a_result_guard_is_never_called_and_the_value_comes_back() -> None:
+    seen: list[Any] = []
+
+    def result_guard(info: Any) -> GuardrailResult:
+        seen.append(info.name)
+        return GuardrailResult.block("no")
+
+    books = _Books(beside=[ToolGuardrail(result_guard=result_guard)])
+
+    assert await books.replay() == (ReplayResult(ReplayStatus.OK, 41), None)
+    asked, _ = await books.click()
+    result, _ = await books.click(consent=asked.consent.token)
+
+    assert (result.status, books.ran, seen) == (ActionStatus.OK, ["total", "close"], [])
 
 
 @pytest.fixture
