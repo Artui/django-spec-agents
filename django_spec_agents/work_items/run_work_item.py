@@ -1,10 +1,12 @@
 from __future__ import annotations
 
+import logging
 from collections.abc import Mapping
 from dataclasses import KW_ONLY, dataclass
 from typing import Any
 
 from asgiref.sync import sync_to_async
+from django.core.exceptions import ImproperlyConfigured
 from django.utils import timezone
 from django_service_specs import (
     DataclassPresenter,
@@ -26,8 +28,15 @@ from django_spec_agents.utils import chain_pairs, chain_requester, is_standing_d
 from django_spec_agents.work_items.abstract_work_item import AbstractWorkItem
 from django_spec_agents.work_items.types.work_dispatch import WorkDispatch
 from django_spec_agents.work_items.types.work_state import WorkState
-from django_spec_agents.work_items.utils import authorize_chain, settle_stranded, written_rows
+from django_spec_agents.work_items.utils import (
+    UNCHECKED,
+    authorize_chain,
+    settle_stranded,
+    written_rows,
+)
 from django_spec_agents.work_items.work_refused_error import WorkRefusedError
+
+logger = logging.getLogger(__name__)
 
 _STATES = {
     RunOutcome.COMPLETED: WorkState.DONE,
@@ -40,6 +49,10 @@ _ENDINGS = {
     WorkState.REFUSED: RunOutcome.ERROR,
     WorkState.CANCELLED: RunOutcome.CANCELLED,
 }
+
+_IN_PART = "Part of it may have been done."
+_RUN_FAILED = f"This work's run failed. {_IN_PART}"
+_TIMED_OUT = f"This work ran out of time. {_IN_PART}"
 
 
 class _IsRequester(PermissionCheck):
@@ -102,9 +115,10 @@ def run_work_item(
     agent has another sponsor than when it was queued. An
     item refused there becomes `refused` with its `reason`, no run starts, and
     `WorkRefusedError` is raised. A check that raises anything else, as a malformed chain does,
-    leaves the item `failed` with a `reason`, and that error is raised. With `queue`, the child
-    sessions' inbound queue, the item's parent thread is told of either, as it is of a run that
-    failed. An item cancelled before its run's first step presents `cancelled`.
+    leaves the item `failed` with a `reason`, and that error is raised. So does a run that
+    fails: its `reason` names the kind of error, never its text, which may hold data or a secret.
+    With `queue`, the child sessions' inbound queue, the item's parent thread is told of a refusal
+    and of either failure. An item cancelled before its run's first step presents `cancelled`.
 
     An item delivered again never runs again. It presents how it ended: `completed`, `cancelled`,
     or `error` when it failed or was refused. One still `running` a minute past `timeout` has lost
@@ -139,10 +153,10 @@ def run_work_item(
         try:
             await sync_to_async(_check)(model, item)
         except Exception as error:
-            state, reason = WorkState.FAILED, "This work could not be checked."
+            state, reason = WorkState.FAILED, UNCHECKED
             if isinstance(error, WorkRefusedError):
                 state, reason = WorkState.REFUSED, error.reason
-            if await running.aupdate(state=state, reason=reason):
+            if await _record(running, state, reason):
                 await report_refusal(queue, item.parent, item.thread, user, reason)
             raise
         if not await wanted.aexists():
@@ -150,8 +164,6 @@ def run_work_item(
             return _ending(await mine.aget())
         acting = ActingChain(chain_pairs(item.chain), id="work_item_chain")
         ended = _StopEnded(wanted)
-        stop = RunStop(item.thread_id, "", RunOutcome.ERROR)
-        state = WorkState.FAILED
         try:
             stop = await runner.run_to_first_stop(
                 item.agent_id,
@@ -165,13 +177,20 @@ def run_work_item(
                 parent_run_id=item.parent_run_id,
                 routine_id=None,
             )
-            state = _STATES.get(stop.outcome, WorkState.FAILED)
-        except Exception:
+        except BaseException as error:
             if not ended.stopped:
+                await _record(running, WorkState.FAILED, _reason_for(error))
                 raise
-        finally:
-            state = WorkState.CANCELLED if ended.stopped else state
-            settled = await running.aupdate(state=state)
+            await _record(running, WorkState.CANCELLED, "")
+            if not isinstance(error, Exception):
+                raise
+            return _ending(await mine.aget())
+        state, reason = _STATES.get(stop.outcome, WorkState.FAILED), ""
+        if state == WorkState.FAILED:
+            reason = _TIMED_OUT if stop.outcome == RunOutcome.TIMED_OUT else _RUN_FAILED
+        if ended.stopped:
+            state, reason = WorkState.CANCELLED, ""
+        settled = await running.aupdate(state=state, reason=reason)
         if ended.stopped or not settled:
             return _ending(await mine.aget())
         return stop
@@ -185,6 +204,29 @@ def run_work_item(
         idempotent=False,
         allow_impersonation=False,
     )
+
+
+async def _record(running: Any, state: WorkState, reason: str) -> bool:
+    """Write how the item ended, for a caller raising an error that a failure here may not mask."""
+    try:
+        return bool(await running.aupdate(state=state, reason=reason))
+    except Exception:
+        logger.exception("Work ended %s, and its item could not be told.", state)
+        return False
+
+
+def _reason_for(error: BaseException) -> str:
+    """Why, in words for a sponsor: never the error's own, which may hold data or a secret."""
+    if isinstance(error, (ImproperlyConfigured, ImportError)):
+        return (
+            "The server is not set up for this work: a package or a setting may be missing. "
+            f"The error its worker got ({type(error).__name__}) says what."
+        )
+    if isinstance(error, TimeoutError):
+        return _TIMED_OUT
+    if not isinstance(error, Exception):
+        return f"This work was stopped before it ended. {_IN_PART}"
+    return f"This work ended on an error ({type(error).__name__}). {_IN_PART}"
 
 
 def _ending(item: AbstractWorkItem) -> RunStop:

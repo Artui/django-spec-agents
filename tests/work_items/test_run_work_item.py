@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import asyncio
 import time
 from collections.abc import Callable
 from datetime import timedelta
@@ -8,7 +9,9 @@ from typing import Any
 import pytest
 from asgiref.sync import async_to_sync, sync_to_async
 from django.core.exceptions import ImproperlyConfigured
+from django.db import OperationalError
 from django.db.models import F
+from django.db.models.query import QuerySet
 from django.utils import timezone
 from django_service_specs import (
     ActingFor,
@@ -28,6 +31,8 @@ from django_spec_agents.contrib.store.default_inbound_queue import DefaultInboun
 from django_spec_agents.contrib.store.default_memory_store import DefaultMemoryStore
 from django_spec_agents.contrib.store.models import StoredMemory
 from django_spec_agents.headless.types.headless_runner import HeadlessRunner
+from django_spec_agents.headless.types.run_stop import RunStop
+from django_spec_agents.persistence.types.run_outcome import RunOutcome
 from django_spec_agents.persistence.types.thread_ref import ThreadRef
 from django_spec_agents.spec_tools import SpecToolset
 from django_spec_agents.testing import tool_calling_model
@@ -652,3 +657,118 @@ def test_an_item_settled_while_it_is_checked_is_not_refused_as_well(
 
     assert (item.state, runner.seen) == ("failed", [])
     assert _reports(ana) == [("failed", item.reason)]
+
+
+def _ends(runner: StoreRunner, monkeypatch: pytest.MonkeyPatch, end: Any) -> None:
+    """Have the runner run nothing, and raise or return `end`."""
+
+    async def run(*_: Any, **kwargs: Any) -> RunStop:
+        if isinstance(end, BaseException):
+            raise end
+        return RunStop(kwargs["thread_id"], "r", end)
+
+    monkeypatch.setattr(runner, "run_to_first_stop", run)
+
+
+def _dispatch(runner: StoreRunner, item: TeamWork, ana: Any) -> RunStop:
+    spec: Any = kernel_spec(run_work_item(TeamWork, runner, timeout=30.0))
+    return async_to_sync(spec.service)(user=ana, data=WorkDispatch(work_item_id=item.pk))
+
+
+@pytest.mark.parametrize(
+    ("end", "says"),
+    [
+        (RunOutcome.ERROR, "run failed"),
+        (RunOutcome.TIMED_OUT, "out of time"),
+        (TimeoutError("secret"), "out of time"),
+        (KeyError("secret"), "(KeyError)"),
+        (ModuleNotFoundError("secret"), "(ModuleNotFoundError)"),
+        (ImportError("secret"), "not set up for this work"),
+        (asyncio.CancelledError("secret"), "stopped before it ended"),
+    ],
+)
+def test_every_failed_run_leaves_a_reason_without_the_errors_text(
+    worker: TaskWorker,
+    runner: StoreRunner,
+    triage: TeamAgent,
+    ana: Any,
+    monkeypatch: pytest.MonkeyPatch,
+    end: Any,
+    says: str,
+) -> None:
+    item = _queue(ana)
+    _ends(runner, monkeypatch, end)
+
+    if isinstance(end, BaseException):
+        with pytest.raises(type(end)):
+            _dispatch(runner, item, ana)
+    else:
+        assert _dispatch(runner, item, ana).outcome == end
+
+    item.refresh_from_db()
+    assert item.state == "failed"
+    assert says in item.reason and "secret" not in item.reason
+
+
+@pytest.mark.parametrize("breaks", ["check", "run"])
+def test_a_reason_that_cannot_be_written_does_not_hide_the_error(
+    worker: TaskWorker,
+    runner: StoreRunner,
+    triage: TeamAgent,
+    ana: Any,
+    monkeypatch: pytest.MonkeyPatch,
+    caplog: pytest.LogCaptureFixture,
+    breaks: str,
+) -> None:
+    update = QuerySet.update
+
+    def refuses_reasons(rows: Any, **values: Any) -> int:
+        if "reason" in values:
+            raise OperationalError("no database")
+        return update(rows, **values)
+
+    item = _queue(ana)
+    if breaks == "check":
+        monkeypatch.setattr(TeamPolicy, "can_delegate", lambda *_: {}["the first error"])
+    _ends(runner, monkeypatch, KeyError("the first error"))
+    monkeypatch.setattr(QuerySet, "update", refuses_reasons)
+
+    with pytest.raises(KeyError, match="the first error"):
+        _dispatch(runner, item, ana)
+
+    item.refresh_from_db()
+    assert (item.state, item.reason) == ("running", "")
+    assert "no database" in caplog.text
+
+
+@pytest.mark.parametrize("ends", [None, asyncio.CancelledError()])
+def test_a_run_stopped_for_its_cancelled_item_stays_cancelled_however_the_runner_ends(
+    worker: TaskWorker,
+    runner: StoreRunner,
+    triage: TeamAgent,
+    ana: Any,
+    monkeypatch: pytest.MonkeyPatch,
+    ends: BaseException | None,
+) -> None:
+    run = runner.run_to_first_stop
+
+    async def ends_otherwise(*args: Any, **kwargs: Any) -> RunStop:
+        try:
+            return await run(*args, **kwargs)
+        except Exception:
+            if ends is not None:
+                raise ends from None
+            return RunStop(kwargs["thread_id"], "r", RunOutcome.ERROR)
+
+    runner.on_claim = lambda: TeamWork.objects.update(cancel_requested_at=timezone.now())
+    monkeypatch.setattr(runner, "run_to_first_stop", ends_otherwise)
+    item = _queue(ana)
+
+    if ends is None:
+        assert _dispatch(runner, item, ana).outcome == "cancelled"
+    else:
+        with pytest.raises(asyncio.CancelledError):
+            _dispatch(runner, item, ana)
+
+    item.refresh_from_db()
+    assert (item.state, item.reason) == ("cancelled", "")

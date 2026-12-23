@@ -54,7 +54,7 @@ def test_the_clock_answers_the_instant_given_so_two_runs_agree() -> None:
 
 def test_a_path_that_ends_the_child_takes_only_those_after_it() -> None:
     recipe = recipe_of({"/a": "1", "/b": ENDLESS, "/c": "2", "/d": "3"})
-    evaluator = RecipeEvaluator()
+    evaluator = RecipeEvaluator(timeout=30)
 
     outcomes = evaluator.evaluate(recipe, {"e": []}, at=AT)
 

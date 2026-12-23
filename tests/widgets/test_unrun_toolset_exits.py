@@ -13,7 +13,7 @@ from pydantic_ai.toolsets import FunctionToolset, WrapperToolset
 from django_spec_agents.widgets.types.replay_result import ReplayResult
 from django_spec_agents.widgets.types.replay_status import ReplayStatus
 from tests.widgets.test_unrun_context import _Books
-from tests.widgets.test_unrun_toolset import _Wraps
+from tests.widgets.test_unrun_toolset import _Wraps, innermost
 
 
 @dataclass
@@ -102,7 +102,7 @@ def _swap(how: str, other: Any) -> Callable[[Any], None]:
         if how == "given":
             wrapper.wrapped = other
         else:
-            wrapper.wrapped.wrapped = other
+            innermost(wrapper.wrapped).wrapped = other
 
     return act
 

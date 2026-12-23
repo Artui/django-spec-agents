@@ -7,7 +7,8 @@ from typing import Any
 import pytest
 from django.core.exceptions import ValidationError
 from django.core.management import call_command
-from django.db import router
+from django.db import models, router, transaction
+from django.utils import timezone
 
 from django_spec_agents import AgentDeps
 from django_spec_agents.named_agents.abstract_named_agent import AbstractNamedAgent
@@ -262,3 +263,431 @@ def test_enabling_by_name_writes_the_sponsor_that_was_asked(
     agent.save(update_fields=["enabled"])
 
     assert TeamAgent.objects.get().sponsor == sponsor
+
+
+def _undone(agent: TeamAgent, times: int = 1, **kwargs: Any) -> None:
+    """Enable the agent, and disable it between, in a savepoint that is rolled back."""
+    with pytest.raises(ZeroDivisionError), transaction.atomic():
+        for enabled in [True, False, True][-(2 * times - 1) :]:
+            agent.enabled = enabled
+            agent.save(**kwargs)
+        raise ZeroDivisionError
+
+
+@pytest.mark.parametrize("fields", [None, ["enabled"]])
+@pytest.mark.parametrize("times", [1, 2])
+def test_an_enable_that_was_rolled_back_can_be_done_again(
+    triage: TeamAgent, times: int, fields: Any
+) -> None:
+    TeamAgent.objects.update(enabled=False, paused_reason="why", charter_failures=3)
+    agent = TeamAgent.objects.get()
+    _undone(agent, times, update_fields=fields)
+    assert _row() == (False, "why", 3)
+
+    agent.save(update_fields=fields)
+
+    assert _row() == (True, "", 0)
+
+
+def test_an_enable_that_was_rolled_back_still_needs_a_valid_sponsor(
+    triage: TeamAgent, ana: Any
+) -> None:
+    TeamAgent.objects.update(enabled=False, paused_reason="why")
+    agent = TeamAgent.objects.get()
+    _undone(agent)
+
+    agent.sponsor = ana
+    for refused in (agent.save, agent.full_clean):
+        with pytest.raises(ValidationError, match="Name a sponsor"):
+            refused()
+
+
+def test_an_agent_left_disabled_after_a_rolled_back_enable_keeps_its_reason(
+    triage: TeamAgent,
+) -> None:
+    TeamAgent.objects.update(enabled=False, paused_reason="why")
+    agent = TeamAgent.objects.get()
+    _undone(agent)
+
+    agent.enabled = False
+    agent.save()
+    assert _row() == (False, "why", 0)
+
+    agent.paused_reason = "On leave."
+    agent.save()
+    assert _row() == (False, "On leave.", 0)
+
+
+@pytest.mark.parametrize("fields", [None, ["enabled"]])
+def test_a_pause_after_an_enable_stays_though_its_reason_is_the_old_one(
+    triage: TeamAgent, fields: Any
+) -> None:
+    TeamAgent.objects.update(enabled=False, paused_reason="why")
+    agent = TeamAgent.objects.get()
+    agent.enabled = True
+    agent.save(update_fields=fields)
+    TeamAgent.objects.update(enabled=False, paused_reason="why")
+
+    agent.save()
+
+    assert _row() == (False, "why", 0)
+
+
+def test_a_pause_after_an_enable_stays_though_the_clock_stood_still(
+    triage: TeamAgent, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    TeamAgent.objects.update(enabled=False, paused_reason="old")
+    agent = TeamAgent.objects.get()
+    monkeypatch.setattr(timezone, "now", lambda: agent.updated_at)
+    agent.enabled = True
+    agent.save()
+    TeamAgent.objects.update(enabled=False, paused_reason="new")
+
+    agent.save()
+
+    assert _row() == (False, "new", 0)
+
+
+@pytest.mark.parametrize("reason", ["", "On leave."])
+def test_an_instance_read_before_a_pause_and_disabled_keeps_the_reason_of_the_pause(
+    triage: TeamAgent, reason: str
+) -> None:
+    TeamAgent.objects.update(enabled=False, paused_reason="why")
+
+    triage.enabled, triage.paused_reason = False, reason
+    triage.save()
+
+    assert (_row(), triage.paused_reason) == ((False, "why", 0), "why")
+
+
+def test_a_reason_no_one_changed_follows_the_row(triage: TeamAgent) -> None:
+    TeamAgent.objects.update(enabled=False, paused_reason="old")
+    agent, partial = TeamAgent.objects.get(), TeamAgent.objects.defer("paused_reason").get()
+    TeamAgent.objects.update(paused_reason="new")
+
+    agent.save()
+    assert (_row(), agent.paused_reason) == ((False, "new", 0), "new")
+
+    partial.paused_reason = ""
+    partial.save()
+    assert _row() == (False, "", 0)
+
+
+def test_a_reason_reloaded_or_written_by_name_is_the_one_last_read(triage: TeamAgent) -> None:
+    TeamAgent.objects.update(enabled=False, paused_reason="old")
+    agent = TeamAgent.objects.get()
+    agent.paused_reason = "mine"
+    agent.save(update_fields=["paused_reason"])
+    TeamAgent.objects.update(paused_reason="new")
+    agent.save()
+    assert _row() == (False, "new", 0)
+
+    TeamAgent.objects.update(paused_reason="newer")
+    agent.refresh_from_db(fields=["paused_reason"])
+    TeamAgent.objects.update(paused_reason="newest")
+    agent.save()
+    assert _row() == (False, "newest", 0)
+
+
+def test_a_save_asks_the_database_it_writes_to(
+    triage: TeamAgent, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    def by_the_row(*_: Any, **hints: Any) -> str:
+        return "default" if hints.get("instance") is triage else "elsewhere"
+
+    TeamAgent.objects.update(enabled=False, paused_reason="why")
+    monkeypatch.setattr(router, "db_for_write", by_the_row)
+
+    triage.save()
+
+    assert _row() == (False, "why", 0)
+
+
+def test_a_save_sees_a_pause_its_default_manager_hides(
+    triage: TeamAgent, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    class Enabled(models.Manager):
+        def get_queryset(self) -> Any:
+            return super().get_queryset().filter(enabled=True)
+
+    manager = Enabled()
+    manager.model = TeamAgent
+    TeamAgent.objects.update(enabled=False, paused_reason="why")
+    monkeypatch.setitem(vars(TeamAgent._meta), "default_manager", manager)
+
+    triage.save()
+
+    assert _row() == (False, "why", 0)
+
+
+def test_a_save_takes_its_arguments_by_position_too(triage: TeamAgent) -> None:
+    TeamAgent.objects.update(enabled=False, paused_reason="why")
+
+    triage.agent_id = "other"
+    triage.save(False, False, "default", ["agent_id"])
+    assert (triage.enabled, _row()) == (True, (False, "why", 0))
+
+    triage.save(False, False, "default")
+    assert (triage.enabled, _row()) == (False, (False, "why", 0))
+
+
+def test_a_changed_reason_outlives_a_reload_and_a_save_of_other_fields(triage: TeamAgent) -> None:
+    TeamAgent.objects.update(enabled=False, paused_reason="why")
+    agent = TeamAgent.objects.get()
+
+    agent.paused_reason = "On leave."
+    agent.refresh_from_db(fields=["agent_id"])
+    agent.save(update_fields=["agent_id"])
+    agent.save(update_fields=["enabled"])
+    assert _row() == (False, "why", 0)
+
+    agent.save()
+    assert _row() == (False, "On leave.", 0)
+
+
+def test_a_reason_taken_from_the_row_is_not_a_change(triage: TeamAgent) -> None:
+    TeamAgent.objects.update(enabled=False, paused_reason="old")
+    agent = TeamAgent.objects.get()
+    TeamAgent.objects.update(paused_reason="new")
+    agent.save(update_fields=["enabled"])
+    TeamAgent.objects.update(paused_reason="newer")
+
+    agent.save()
+
+    assert _row() == (False, "newer", 0)
+
+
+def test_a_reason_cleared_by_an_enable_that_failed_is_not_a_change(triage: TeamAgent) -> None:
+    TeamAgent.objects.update(enabled=False, paused_reason="why")
+    agent = TeamAgent.objects.get()
+    agent.enabled = True
+    with pytest.raises(ValueError, match="force"):
+        agent.save(force_insert=True, force_update=True)
+
+    agent.enabled = False
+    agent.save()
+
+    assert _row() == (False, "why", 0)
+
+
+def _rolled_back(agent: TeamAgent, **kwargs: Any) -> None:
+    with pytest.raises(ZeroDivisionError), transaction.atomic():
+        agent.save(**kwargs)
+        raise ZeroDivisionError
+
+
+_BY_NAME = ["paused_reason"]
+
+
+@pytest.mark.parametrize(("first", "again"), [(None, None), (_BY_NAME, None), (_BY_NAME, _BY_NAME)])
+def test_a_reason_whose_write_was_rolled_back_can_be_written_again(
+    triage: TeamAgent, first: Any, again: Any
+) -> None:
+    TeamAgent.objects.update(enabled=False, paused_reason="why")
+    agent = TeamAgent.objects.get()
+    agent.paused_reason = "On leave."
+    _rolled_back(agent, update_fields=first)
+    assert _row() == (False, "why", 0)
+
+    agent.save(update_fields=again)
+
+    assert _row() == (False, "On leave.", 0)
+
+
+@pytest.mark.parametrize("fields", [None, ["paused_reason"]])
+def test_a_written_reason_that_another_changes_back_follows_the_row(
+    triage: TeamAgent, fields: Any
+) -> None:
+    TeamAgent.objects.update(enabled=False, paused_reason="why")
+    agent = TeamAgent.objects.get()
+    agent.paused_reason = "On leave."
+    agent.save(update_fields=fields)
+    TeamAgent.objects.update(paused_reason="why")
+
+    agent.save()
+
+    assert _row() == (False, "why", 0)
+
+
+def test_a_save_that_names_the_reason_keeps_that_of_a_pause_it_has_not_seen(
+    triage: TeamAgent,
+) -> None:
+    TeamAgent.objects.update(enabled=False, paused_reason="why")
+
+    triage.agent_id = "other"
+    triage.save(update_fields=["agent_id", "paused_reason"])
+
+    assert (_row(), TeamAgent.objects.get().agent_id) == ((False, "why", 0), "other")
+
+
+def test_a_save_that_names_only_the_reason_leaves_the_flag_to_a_later_one(
+    triage: TeamAgent,
+) -> None:
+    TeamAgent.objects.update(enabled=False, paused_reason="why", charter_failures=3)
+    agent = TeamAgent.objects.get()
+
+    agent.enabled, agent.paused_reason = True, "On leave."
+    agent.save(update_fields=["paused_reason"])
+    assert (_row(), agent.enabled) == ((False, "On leave.", 3), True)
+
+    agent.save()
+    assert _row() == (True, "", 0)
+
+
+@pytest.mark.parametrize("fields", [None, ["enabled"]])
+def test_a_disable_that_was_rolled_back_does_not_let_a_save_undo_a_pause(
+    triage: TeamAgent, fields: Any
+) -> None:
+    triage.enabled = False
+    _rolled_back(triage, update_fields=fields)
+    TeamAgent.objects.update(enabled=False, paused_reason="why")
+
+    triage.enabled = True
+    triage.save(update_fields=fields)
+    assert (_row(), triage.enabled) == ((False, "why", 0), False)
+
+    triage.enabled = True
+    triage.save(update_fields=fields)
+    assert _row() == (True, "", 0)
+
+
+@pytest.mark.parametrize("between", [False, True])
+@pytest.mark.parametrize("fields", [None, ["enabled"]])
+def test_a_disable_that_was_committed_can_be_followed_by_an_enable(
+    triage: TeamAgent, fields: Any, between: bool
+) -> None:
+    triage.enabled = False
+    triage.save(update_fields=fields)
+    if between:
+        other = TeamAgent.objects.get()
+        other.agent_id = "other"
+        other.save()
+
+    triage.enabled = True
+    triage.save(update_fields=fields)
+
+    assert _row() == (True, "", 0)
+
+
+def test_a_disable_is_followed_by_an_enable_though_the_clock_stood_still(
+    triage: TeamAgent, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    now = triage.updated_at
+    monkeypatch.setattr(timezone, "now", lambda: now)
+
+    for enabled in (False, True):
+        triage.enabled = enabled
+        triage.save()
+
+    assert _row() == (True, "", 0)
+
+
+def test_a_pause_read_after_a_rolled_back_disable_can_be_undone(triage: TeamAgent) -> None:
+    triage.enabled = False
+    _rolled_back(triage)
+    TeamAgent.objects.update(enabled=False, paused_reason="why")
+
+    triage.refresh_from_db()
+    triage.enabled = True
+    triage.save()
+
+    assert _row() == (True, "", 0)
+
+
+def test_a_reload_of_a_disable_before_its_rollback_does_not_forget_it(triage: TeamAgent) -> None:
+    triage.enabled = False
+    with pytest.raises(ZeroDivisionError), transaction.atomic():
+        triage.save()
+        triage.refresh_from_db()
+        raise ZeroDivisionError
+    TeamAgent.objects.update(enabled=False, paused_reason="why")
+
+    triage.enabled = True
+    triage.save()
+
+    assert _row() == (False, "why", 0)
+
+
+@pytest.mark.parametrize("names", [["agent_id"], ["agent_id", "enabled"], []])
+def test_update_fields_that_can_be_read_once_are_all_written(
+    triage: TeamAgent, names: list[str]
+) -> None:
+    triage.agent_id, triage.enabled = "other", False
+
+    triage.save(update_fields=(name for name in names))
+
+    assert TeamAgent.objects.values_list("agent_id", "enabled").get() == (
+        "other" if "agent_id" in names else "support",
+        "enabled" not in names,
+    )
+
+
+def test_an_agent_left_disabled_by_a_save_that_was_rolled_back_can_be_enabled(
+    triage: TeamAgent,
+) -> None:
+    TeamAgent.objects.update(enabled=False, paused_reason="why")
+    agent = TeamAgent.objects.get()
+    _rolled_back(agent)
+
+    agent.enabled = True
+    agent.save()
+
+    assert _row() == (True, "", 0)
+
+
+def test_a_disable_rolled_back_with_the_save_before_it_does_not_let_a_save_undo_a_pause(
+    triage: TeamAgent,
+) -> None:
+    with pytest.raises(ZeroDivisionError), transaction.atomic():
+        triage.save()
+        triage.enabled = False
+        triage.save()
+        raise ZeroDivisionError
+    TeamAgent.objects.update(enabled=False, paused_reason="why")
+
+    triage.enabled = True
+    triage.save()
+
+    assert _row() == (False, "why", 0)
+
+
+def test_a_reason_that_a_rolled_back_save_did_not_replace_is_not_a_change(
+    triage: TeamAgent,
+) -> None:
+    TeamAgent.objects.update(enabled=False, paused_reason="why")
+    agent = TeamAgent.objects.get()
+    _rolled_back(agent)
+    TeamAgent.objects.update(paused_reason="new")
+    agent.refresh_from_db()
+    TeamAgent.objects.update(paused_reason="why")
+
+    agent.save()
+
+    assert _row() == (False, "why", 0)
+
+
+def test_a_rolled_back_disable_is_not_known_once_another_saved_the_agent(
+    triage: TeamAgent,
+) -> None:
+    other = TeamAgent.objects.get()
+    triage.enabled = False
+    _rolled_back(triage)
+    other.save()
+    TeamAgent.objects.update(enabled=False, paused_reason="why")
+
+    triage.enabled = True
+    triage.save()
+
+    assert _row() == (True, "", 0)
+
+
+def test_an_instance_read_while_disabled_and_saved_after_an_enable_disables_again(
+    triage: TeamAgent,
+) -> None:
+    TeamAgent.objects.update(enabled=False, paused_reason="why")
+    stale = TeamAgent.objects.get()
+    TeamAgent.objects.update(enabled=True, paused_reason="")
+
+    stale.save()
+
+    assert _row() == (False, "why", 0)

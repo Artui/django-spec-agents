@@ -14,7 +14,7 @@ from pydantic_ai.capabilities import (
     CombinedCapability,
     WrapRunHandler,
 )
-from pydantic_ai.exceptions import ModelRetry
+from pydantic_ai.exceptions import ModelRetry, UsageLimitExceeded
 from pydantic_ai.messages import ToolCallPart
 from pydantic_ai.models import ModelRequestContext
 from pydantic_ai.run import AgentRunResult
@@ -129,7 +129,7 @@ class _Settled(AbstractCapability[Any]):
             stop = _stops(error)
             # People may have spent the day's money: a duty refused at once did not run away.
             if not stop or ctx.usage.requests:
-                await self._settle(str(error) or type(error).__name__, stop)
+                await self._settle(_reason_for(error, stop), stop)
             raise
         if not isinstance(result.output, DeferredToolRequests):
             await self._settle(None, False)
@@ -189,6 +189,12 @@ def _is_spend(error: Exception) -> bool:
     from pydantic_ai_harness.spend_limits import SpendLimitExceeded  # noqa: PLC0415 - the [harness] extra
 
     return isinstance(error, SpendLimitExceeded)
+
+
+def _reason_for(error: Exception, stop: bool) -> str:
+    """What a limit or a loop says; any other error's text may hold data or a secret."""
+    worded = stop or isinstance(error, UsageLimitExceeded)
+    return str(error) if worded else type(error).__name__
 
 
 def _stops(error: Exception) -> bool:

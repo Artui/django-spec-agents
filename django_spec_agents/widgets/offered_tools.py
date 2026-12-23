@@ -5,7 +5,6 @@ import logging
 from collections.abc import Iterable, Set
 from typing import Any
 
-from pydantic_ai import RunContext
 from pydantic_ai.capabilities import AgentCapability
 from pydantic_ai.toolsets import AbstractToolset
 
@@ -28,14 +27,13 @@ async def offered_tools(
     if not names:
         return {}
     capabilities = list(capabilities)
-    ctx = unrun_context(toolsets, deps, capabilities)
     leaves: list[AbstractToolset[Any]] = []
     for toolset in toolsets:
         toolset.apply(leaves.append)
     ids = list(dict.fromkeys(leaf.id for leaf in leaves))
     async with asyncio.TaskGroup() as group:
         listing = [
-            group.create_task(_listed(toolsets, capabilities, toolset_id, names, ctx))
+            group.create_task(_listed(toolsets, capabilities, toolset_id, names, deps))
             for toolset_id in ids
         ]
     found: dict[str, tuple[str | None, Definitions | None]] = {}
@@ -50,7 +48,7 @@ async def _listed(
     capabilities: list[AgentCapability[Any]],
     toolset_id: str | None,
     names: Set[str],
-    ctx: RunContext[Any],
+    deps: Any,
 ) -> dict[str, Definitions | None]:
     """One leaf's tools as a replay finds them, `None` where hidden; nothing where it fails."""
     listed: dict[str, Definitions | None] = {}
@@ -58,6 +56,7 @@ async def _listed(
         async with asyncio.timeout(_TOOLSET_SECONDS):
             found = _holding(toolsets, toolset_id)
             if found is not None:
+                ctx = unrun_context(toolsets, deps, capabilities)
                 hooks = await UnrunHooks.of(capabilities, ctx)
                 async with UnrunToolset(found, hooks, ctx) as toolset:
                     own = await toolset.listed()

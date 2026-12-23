@@ -253,6 +253,9 @@ when:
   routine. A duty that ends well starts the count over;
   one that is cancelled or waits for an answer changes nothing.
 
+For a limit or a loop, `paused_reason` says which. For any other error it has only the error's class,
+such as `ValueError`: its text may hold what the reader may not see, and is in the worker's log.
+
 A run stopped from outside, as by `asyncio.wait_for`, looks cancelled. Give your runner's timeout
 to `agent.run(timeout=...)` for it to count as a failure.
 
@@ -276,9 +279,31 @@ model before it fires anything. Call it yourself when you run no routines.
 
 **Only a valid sponsor enables an agent again.** `save()` and `full_clean()` raise
 `ValidationError` when a disabled agent would be enabled and `sponsor_valid` does not hold for the
-sponsor it then has. Enabling one clears `paused_reason` and `charter_failures`. An instance you
-read while the agent was enabled does not enable it again after the package disabled it: read the
-row again first. A queryset `update()` skips all of this, as it skips every `save()`.
+sponsor it then has. Enabling one clears `paused_reason` and `charter_failures`. A queryset
+`update()` skips all of this, as it skips every `save()`.
+
+**A save does not undo a pause it has not seen.** An instance you read while the agent was enabled
+does not enable it again after the package disabled it, and keeps the row's `paused_reason`: read
+the row again first. That holds for a pause that lands during the save too, because `save()` locks
+the row until its transaction ends. Mind these:
+
+- **An instance read after the pause does enable the agent**, if you set `enabled` on it. A form
+  that a person opened before the pause and submits after it does that, since the instance is read
+  on submit. Leave `enabled` out of a form that is for other fields.
+- **`post_save` runs before the commit**, so queue a task from it with `transaction.on_commit`.
+- **Inside your own `atomic()` block the lock lasts until that block ends**, and a duty that ends
+  meanwhile waits to write how it did. If the block is rolled back, save the same instance again to
+  enable the agent, or to write the reason.
+- **After a rollback, do the same save again at once, or read the whole row again** with
+  `refresh_from_db()` and no `fields`. The instance knows its save was rolled back only while
+  `updated_at` is still what that save found. Any other save moves it, one of the same instance with
+  `update_fields` too. Then an enable or a reason that was rolled back can be dropped with no error,
+  and a disable that was rolled back reads as done, so after a later pause `enabled = True` enables
+  the agent.
+- **An instance read while the agent was disabled disables it again** if you save it in full after
+  someone else enabled it.
+- **SQLite has no row locks**, so there a save holds the whole database for writing.
+- To change why a disabled agent is paused, read it, set `paused_reason` and save.
 
 ### In an agent you build yourself
 

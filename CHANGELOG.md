@@ -7,6 +7,60 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.61.0] — 2026-12-23
+
+### Added
+
+- **A host can word the approval card of the routine tools.** `authoring_toolset` takes
+  `card_text=`, a function that gets a `RoutineCard` (the operation, the routine, the cleaned draft,
+  the pinned grant and the default text) and returns what the person reads before a create, an
+  update or a pause, so a card can be translated or added to. The card is what they consent to: see
+  [what it must still tell them](https://artui.github.io/django-spec-agents/routines/#wording-the-card).
+  A function that raises or returns no text fails the call, asks nobody and writes nothing. Without
+  it the text is unchanged.
+- **`InvalidWidgetError.code` says which rule refused a widget's scope**: `frozen_path`,
+  `unavailable_button` or `no_viewer`, and `None` for every other refusal. The message can name a
+  key of the data and the code cannot, so a client can word the refusal itself. The messages are
+  unchanged. See
+  [why a scope was refused](https://artui.github.io/django-spec-agents/widgets/#why-a-scope-was-refused).
+
+### Fixed
+
+- **A named agent saved with a generator as `update_fields` is written.** `save()` used it up while
+  looking for `enabled`, so fields were left out with no error.
+- **A widget refreshes, takes a click and is saved where a capability keeps state on the run**, as
+  `ToolGuardrail` of pydantic-ai-harness does from 0.83. With pydantic-ai 2.83 or later each refresh
+  and click ended `failed`, with "requires capability state" in the log, and a save bound no tool.
+  The state is fresh for each call, so a budget does not count across refreshes. `ToolGuardrail`'s
+  `guard` holds on a refresh and a click; its `result_guard` does not run there. See
+  [the hooks of a capability](https://artui.github.io/django-spec-agents/widgets/#the-hooks-of-a-capability).
+- **An `InvalidWidgetError` can be pickled and copied.** Rebuilding one raised a `TypeError` about
+  its missing `field`.
+- **A pause is not lost when its named agent is saved at the same moment.** `save()` read the row
+  and wrote it with nothing between them held, so a pause that landed there was overwritten and the
+  agent ran on. It now locks the row until its transaction ends; on SQLite it holds the database for
+  writing. A `post_save` receiver therefore runs before the commit: queue a task from it with
+  `transaction.on_commit`. The lock does not block inserting a row that points at the agent. A save
+  of `enabled` or `paused_reason` with `update_fields` now also writes `updated_at`.
+- **An enable that was rolled back can be done again.** Saving the same instance once more left the
+  agent disabled, with no error. A disable that was rolled back no longer lets `enabled = True` undo
+  a later pause. If the agent was saved in any other way since the rollback, read the whole row again
+  first.
+- **A named agent read before it was paused keeps `paused_reason` when it is saved disabled.** The
+  save cleared it, and so did one whose `update_fields` names `paused_reason`. A reason you change on
+  an agent you read as disabled is still written. See
+  [When its sponsor is lost](https://artui.github.io/django-spec-agents/named-agents/#when-its-sponsor-is-lost).
+- **A work item whose run failed says why.** It ended `failed` with an empty `reason`. It now names
+  the kind of failure, such as a server without the extra a duty needs, and never the error's text.
+  An error while writing it no longer hides the run's own. `list_tasks` still drops such an item once
+  its conversation is deleted: it lists a failed item from its row alone only when its checks broke
+  or its worker was lost, so not one your own code failed with another `reason`. See [When a run
+  fails](https://artui.github.io/django-spec-agents/work-items/#when-a-run-fails).
+- **`paused_reason` no longer holds the text of an error that failed a named agent's own work.** That
+  text can hold data or a secret. It now has the error's class, such as `ValueError`; a limit or a
+  loop is still described. An agent paused before you upgrade keeps the text it has. See
+  [what disables it](https://artui.github.io/django-spec-agents/named-agents/#what-disables-it).
+
 ## [0.60.0] — 2026-12-23
 
 ### Added
@@ -2975,7 +3029,8 @@ starts at [Moving from the old packages](https://artui.github.io/django-spec-age
   and `UrlKwarg` from `rest_framework_services`; the `spec_tools.types` modules for
   them are gone.
 
-[Unreleased]: https://github.com/Artui/django-spec-agents/compare/v0.60.0...HEAD
+[Unreleased]: https://github.com/Artui/django-spec-agents/compare/v0.61.0...HEAD
+[0.61.0]: https://github.com/Artui/django-spec-agents/compare/v0.60.0...v0.61.0
 [0.60.0]: https://github.com/Artui/django-spec-agents/compare/v0.59.0...v0.60.0
 [0.59.0]: https://github.com/Artui/django-spec-agents/compare/v0.58.0...v0.59.0
 [0.58.0]: https://github.com/Artui/django-spec-agents/compare/v0.57.0...v0.58.0

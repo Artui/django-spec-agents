@@ -11,12 +11,12 @@ from django.core.exceptions import ImproperlyConfigured
 from pydantic import BaseModel
 from pydantic_ai import Agent, DeferredToolRequests, DeferredToolResults, RunContext
 from pydantic_ai.capabilities import AbstractCapability, NativeTool
-from pydantic_ai.exceptions import RunTimedOut
+from pydantic_ai.exceptions import RunTimedOut, UsageLimitExceeded
 from pydantic_ai.messages import ModelMessage, ModelResponse, TextPart, ToolCallPart
 from pydantic_ai.models.function import AgentInfo, FunctionModel
 from pydantic_ai.native_tools import WebFetchTool, WebSearchTool
 from pydantic_ai.toolsets import CombinedToolset, FunctionToolset
-from pydantic_ai.usage import RequestUsage
+from pydantic_ai.usage import RequestUsage, UsageLimits
 from pydantic_ai_harness.detect_loops import LoopDetectedError
 from pydantic_ai_harness.spend_limits import (
     Budget,
@@ -254,10 +254,10 @@ def _loops(*_: Any) -> ModelResponse:
 async def test_a_duty_that_loops_stops_the_agent() -> None:
     charter = _Charter("look")
 
-    with pytest.raises(LoopDetectedError):
+    with pytest.raises(LoopDetectedError) as raised:
         await _agent(_loops).run("Go.", deps=_deps(charter))
 
-    assert [stop for _, stop in charter.ended] == [True]
+    assert charter.ended == [(str(raised.value), True)]
 
 
 def _polls(messages: list[ModelMessage], info: AgentInfo) -> ModelResponse:
@@ -394,7 +394,19 @@ async def test_a_duty_that_parks_has_not_ended_yet() -> None:
             deferred_tool_results=DeferredToolResults(approvals={"c1": True}),
             deps=_deps(charter),
         )
-    assert charter.ended == [("down", False)]
+    assert charter.ended == [("RuntimeError", False)]
+
+
+async def test_a_duty_over_a_usage_limit_keeps_the_limit_as_its_reason() -> None:
+    charter = _Charter()
+
+    with pytest.raises(UsageLimitExceeded) as raised:
+        await _agent(_offers([])).run(
+            "Go.", deps=_deps(charter), usage_limits=UsageLimits(input_tokens_limit=1)
+        )
+
+    assert "input_tokens_limit" in str(raised.value)
+    assert charter.ended == [(str(raised.value), False)]
 
 
 async def test_a_duty_that_fails_and_one_that_ends_well_are_told_apart() -> None:
@@ -408,7 +420,7 @@ async def test_a_duty_that_fails_and_one_that_ends_well_are_told_apart() -> None
     charter.runs.clear()
     await _agent(_offers([])).run("Go.", deps=_deps(charter))
 
-    assert charter.ended == [("model down", False), (None, False)]
+    assert charter.ended == [("RuntimeError", False), (None, False)]
 
 
 async def test_a_duty_past_its_deadline_fails_and_a_cancelled_one_does_not() -> None:
@@ -465,7 +477,7 @@ async def test_an_agent_a_duty_runs_inside_it_is_bounded_and_does_not_settle_it(
         await outer.run("Go.", deps=_deps(charter))
 
     assert seen == [([], [])]
-    assert charter.ended == [("late", False)]
+    assert charter.ended == [("RuntimeError", False)]
 
 
 async def test_every_built_agent_is_guarded() -> None:

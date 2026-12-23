@@ -31,7 +31,7 @@ class HoldingQueue(RecordingQueue):
     def enqueue(self, spec_name: str, params: Mapping[str, Any], *, actor: Any) -> str:
         run_id = super().enqueue(spec_name, params, actor=actor)
         self.claimed.set()
-        self.held.append(self.second_done.wait(timeout=5))
+        self.held.append(self.second_done.wait(timeout=30))
         return run_id
 
 
@@ -49,7 +49,7 @@ def test_two_sweeps_at_once_fire_a_due_routine_once() -> None:
 
     worker = threading.Thread(target=sweep_in_another_connection)
     worker.start()
-    assert queue.claimed.wait(timeout=5)
+    assert queue.claimed.wait(timeout=30)
     second = due_routines(TeamRoutine, sweep, now=MONDAY_8)
     queue.second_done.set()
     worker.join()

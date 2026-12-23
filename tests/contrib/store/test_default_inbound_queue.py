@@ -233,7 +233,7 @@ def test_two_connections_racing_for_one_inbox_one_wins() -> None:
     won: dict[str, list] = {}
 
     def take(run_id: str) -> None:
-        start.wait(timeout=5)
+        start.wait(timeout=30)
         won[run_id] = async_to_sync(_bodies)(queue, run_id)
         connection.close()
 

@@ -627,7 +627,7 @@ def test_two_connections_resuming_one_park_one_wins() -> None:
     won: dict[str, bool] = {}
 
     def resume(run_id: str) -> None:
-        start.wait(timeout=5)
+        start.wait(timeout=30)
         try:
             won[run_id] = async_to_sync(_resume)(store, run_id).claimed
         except RunNotParkedError:

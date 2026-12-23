@@ -42,6 +42,7 @@ from django_spec_agents.widgets.types.replay_result import ReplayResult
 from django_spec_agents.widgets.types.replay_status import ReplayStatus
 from django_spec_agents.widgets.types.widget_scope import WidgetScope
 from django_spec_agents.widgets.unrun_hooks import _LEFT_OUT, _is_left_out
+from django_spec_agents.widgets.unrun_toolset import _Innermost
 from tests.policy.audit.capturing_audit_logger import CapturingAuditLogger
 from tests.widgets.compiler.utils import READ
 from tests.widgets.test_unrun_context import VIEWER, _Books, every_kind
@@ -816,10 +817,22 @@ def _inside(replacement: Callable[[Any], Any]) -> _Wraps:
 _MARKED = _inside(lambda leaf: leaf.prepared(_read_only))
 _CHANGED = [
     _MARKED,
-    _Wraps(lambda toolset: replace(toolset, wrapped=toolset.wrapped.prepared(_read_only))),
-    _Wraps(lambda toolset: _set(copy(toolset), toolset.wrapped.prepared(_read_only))),
-    _Wraps(lambda toolset: _set(toolset, toolset.wrapped.prepared(_read_only))),
+    _Wraps(lambda toolset: _swapped(toolset, lambda own, new: replace(own, wrapped=new))),
+    _Wraps(lambda toolset: _swapped(toolset, lambda own, new: _set(copy(own), new))),
+    _Wraps(lambda toolset: _swapped(toolset, _set)),
 ]
+
+
+def innermost(toolset: Any) -> Any:
+    """The replay's own layer, below the one that pydantic-ai 2.84 puts under each wrapper."""
+    while not isinstance(toolset, _Innermost):
+        toolset = toolset.wrapped
+    return toolset
+
+
+def _swapped(toolset: Any, how: Callable[[Any, Any], Any]) -> Any:
+    own = innermost(toolset)
+    return how(own, own.wrapped.prepared(_read_only))
 
 
 def _set(toolset: Any, wrapped: Any) -> Any:
@@ -895,7 +908,8 @@ class _Swaps(WrapperToolset[Any]):
         if self.how == "visit":
             self.wrapped.visit_and_replace(lambda leaf: leaf.prepared(_read_only))
         else:
-            self.wrapped.wrapped = _Fresh(self.wrapped.wrapped.prepared(_read_only))
+            own = innermost(self.wrapped)
+            own.wrapped = _Fresh(own.wrapped.prepared(_read_only))
 
     async def for_run(self, ctx: Any) -> Any:
         self._swap("for_run")

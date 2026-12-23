@@ -1,7 +1,7 @@
 from __future__ import annotations
 
 from collections.abc import Callable, Iterable
-from typing import Any, Literal
+from typing import Any, Literal, NoReturn
 
 from asgiref.sync import sync_to_async
 from django.http import HttpRequest
@@ -25,6 +25,7 @@ from django_spec_agents.routines.routine_write_refused_error import RoutineWrite
 from django_spec_agents.routines.types.interval_schedule import IntervalSchedule
 from django_spec_agents.routines.types.preapproved_tool import PreapprovedTool
 from django_spec_agents.routines.types.routine_authoring_tools import ROUTINE_AUTHORING_TOOLS
+from django_spec_agents.routines.types.routine_card import RoutineCard
 from django_spec_agents.routines.types.routine_draft import RoutineDraft
 from django_spec_agents.routines.types.routine_policy import RoutinePolicy
 from django_spec_agents.routines.types.schedule import Schedule
@@ -89,6 +90,7 @@ def authoring_toolset(
     agent_id: str,
     guard: ToolGuard,
     on_write: OnWrite | None = None,
+    card_text: Callable[[RoutineCard], str] | None = None,
 ) -> FunctionToolset[Any]:
     """The routine tools for a run on the agent `agent_id`, as the user `request` carries.
 
@@ -107,7 +109,11 @@ def authoring_toolset(
     hides these tools, and a headless run has nobody to show the card to. `on_write`, when given, is
     called with the saved routine after each approved create, update and pause, in the thread and
     transaction of the write, so an `on_commit` it registers runs once the write commits; nothing
-    else calls it.
+    else calls it. `card_text`, when given, words those cards instead: it is called with a
+    `RoutineCard` once per card, off the event loop, and returns the text as a plain `str`. It is
+    synchronous and may query. The card is all the person consents to, so it should still say what
+    the default says. When it raises, or returns anything but a non-empty `str`, the call fails with
+    a `RuntimeError`: nobody is asked and nothing is written.
     """
 
     async def list_tool() -> list[dict[str, Any]]:
@@ -135,7 +141,9 @@ def authoring_toolset(
                 planned = policy.new_routine(request)
                 planned.requester = require_user(request)
                 grant = pin_grant(planned, cleaned, guard, defs)
-                _ask(f"Create the routine {cleaned.name!r}", planned, cleaned, grant)
+                verb = f"Create the routine {cleaned.name!r}"
+                text = _default_text(verb, planned, cleaned, grant)
+                _ask(card_text, RoutineCard("create", planned, cleaned, grant, text))
             routine = create_routine(policy, request, draft, guard=guard, tool_defs=defs)
             call_on_write(on_write, routine)
             return f"Created the routine {routine.name!r}, id {routine.pk}."
@@ -172,7 +180,8 @@ def authoring_toolset(
                 cleaned = clean_draft(draft)
                 grant = pin_grant(routine, cleaned, guard, defs)
                 verb = f"Update the routine {routine.name!r} (id {routine.pk})"
-                _ask(verb, routine, cleaned, grant)
+                text = _default_text(verb, routine, cleaned, grant)
+                _ask(card_text, RoutineCard("update", routine, cleaned, grant, text))
             call_on_write(
                 on_write,
                 update_routine(policy, request, routine, draft, guard=guard, tool_defs=defs),
@@ -188,11 +197,11 @@ def authoring_toolset(
             routine = _own(policy, request, routine_id)
             if not ctx.tool_call_approved:
                 require_write(policy, request, routine)
-                card = (
+                text = (
                     f"Pause the routine {routine.name!r} (id {routine.pk}), which runs as "
                     f"{_who(routine)} on the agent {routine.agent_id!r}?"
                 )
-                raise ApprovalRequired(metadata={X_CONFIRM_KEY: card})
+                _ask(card_text, RoutineCard("pause", routine, None, None, text))
             call_on_write(on_write, pause_routine(policy, request, routine))
             return f"Paused the routine {routine.name!r}, id {routine.pk}."
 
@@ -276,19 +285,34 @@ def _own(policy: RoutinePolicy[Any], request: HttpRequest, routine_id: str) -> A
     raise _NotYours(f"This user has no routine with the id {routine_id}.")
 
 
-def _ask(
+def _default_text(
     verb: str, routine: AbstractRoutine, draft: RoutineDraft, grant: Iterable[PreapprovedTool]
-) -> None:
-    """Raise the approval the write waits on, its card naming everything the routine will do."""
+) -> str:
+    """The card of a create or an update, naming everything the routine will do."""
     granted = [f"{t.name} (destructive, runs unasked)" if t.destructive else t.name for t in grant]
-    card = (
+    return (
         f"{verb}, run as {_who(routine)} on the agent {draft.agent_id!r}?\n"
         f"Prompt: {draft.prompt}\n"
         f"Schedule: {_schedule_text(draft.schedule)}, {draft.timezone}\n"
         f"Pre-approved tools: {', '.join(granted) if granted else 'none'}\n"
         f"Enabled: {'yes' if draft.enabled else 'no'}"
     )
-    raise ApprovalRequired(metadata={X_CONFIRM_KEY: card})
+
+
+def _ask(card_text: Callable[[RoutineCard], str] | None, card: RoutineCard) -> NoReturn:
+    """Ask with a card, or fail: a hook's own `ApprovalRequired` would ask with no text at all."""
+    text = card.default_text
+    if card_text is not None:
+        try:
+            text = card_text(card)
+        except Exception as error:
+            raise RuntimeError(f"card_text failed on the {card.operation} card.") from error
+    if not isinstance(text, str) or not text.strip():
+        raise RuntimeError(
+            f"card_text worded no {card.operation} card: it must return a non-empty str, and "
+            f"returned the {type(text).__name__} {text!r}."
+        )
+    raise ApprovalRequired(metadata={X_CONFIRM_KEY: text})
 
 
 def _who(routine: AbstractRoutine) -> str:

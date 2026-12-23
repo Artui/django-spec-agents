@@ -17,11 +17,11 @@ from django_spec_agents.work_items.abstract_work_item import AbstractWorkItem
 from django_spec_agents.work_items.hand_on import hand_on
 from django_spec_agents.work_items.types.work_source import WorkSource
 from django_spec_agents.work_items.types.work_state import WorkState
-from django_spec_agents.work_items.utils import written_rows
+from django_spec_agents.work_items.utils import STRANDED, UNCHECKED, written_rows
 
-# A failed item has a reason only when no run of its own recorded the failure.
-_NOT_YET_LISTED = Q(state__in=(WorkState.QUEUED, WorkState.RUNNING, WorkState.REFUSED)) | (
-    Q(state=WorkState.FAILED) & ~Q(reason="")
+# With these reasons only the row can say it failed; one whose own run failed is not kept here.
+_NOT_YET_LISTED = Q(state__in=(WorkState.QUEUED, WorkState.RUNNING, WorkState.REFUSED)) | Q(
+    state=WorkState.FAILED, reason__in=(UNCHECKED, STRANDED)
 )
 
 

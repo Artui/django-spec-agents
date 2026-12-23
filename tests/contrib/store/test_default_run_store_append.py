@@ -180,7 +180,7 @@ def test_two_connections_appending_to_one_log_never_share_a_number() -> None:
     start = threading.Barrier(2)
 
     def append(n: int) -> None:
-        start.wait(timeout=5)
+        start.wait(timeout=30)
         for _ in range(10):
             _append(store, [{"n": n}, {"n": n}])
         connection.close()

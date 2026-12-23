@@ -147,7 +147,7 @@ routed as your router routes any other.
 - **`visible` must show a personal widget only to its owner.** Pin only a widget that
   `visible` returns.
 - **An `InvalidWidgetError` message may name a key of the data.** Show it only to the person
-  saving.
+  saving. Its [`code`](#why-a-scope-was-refused) names no data, so a client can word that instead.
 - **Text inside a component is not data.** The check covers the surface's data, not a label
   the model wrote straight into a component. Such a text reaches every viewer of a shared
   widget, so have the agent draw what came from a tool through the data.
@@ -192,18 +192,19 @@ the model's `DoesNotExist`.
 | the content | no frozen path, and every button reachable and listed | what any save of the scope checks |
 
 `WidgetWriteRefusedError` says that `can_write` or the snapshot rule refused. `InvalidWidgetError`,
-with field `scope`, names what stops it:
+with field `scope`, names what stops it, and its `code` says which it was:
 
-- **A frozen path.** A shared live widget cannot freeze one, and compiling again cannot help,
-  since the row keeps no chat to compile from.
-- **A button that would stop working.** Each button's tool is looked up in `toolsets`, as a click
-  would, and none is called. A tool the sharer cannot reach refuses too, and so does a fixed value
-  the schema does not list. Saving it again as shared, from the chat, may bind the button another
-  way.
-- **A widget nobody would see.** Once it is personal, `visible` decides who sees it, the saver
-  in one app and the owner in another. A widget whose saver's account is gone may be seen by
-  nobody, who then cannot delete it either. Override `keeps_viewer` to refuse it, and the message
-  says to delete the widget instead. The package decides nothing on `saved_by`; your policy does.
+- **A frozen path**, `frozen_path`. A shared live widget cannot freeze one, and compiling again
+  cannot help, since the row keeps no chat to compile from.
+- **A button that would stop working**, `unavailable_button`. Each button's tool is looked up in
+  `toolsets`, as a click would, and none is called. A tool the sharer cannot reach refuses too, and
+  so does a fixed value the schema does not list. Saving it again as shared, from the chat, may
+  bind the button another way.
+- **A widget nobody would see**, `no_viewer`. Once it is personal, `visible` decides who sees
+  it, the saver in one app and the owner in another. A widget whose saver's account is gone may be
+  seen by nobody, who then cannot delete it either. Override `keeps_viewer` to refuse it, and the
+  message says to delete the widget instead. The package decides nothing on `saved_by`; your policy
+  does.
 
 A shared widget is **listed, not pinned**, for its viewers: each pins it for themselves. A home
 page that lists only pinned widgets does not show it until they do. Taking it back leaves the
@@ -218,6 +219,19 @@ other viewers' pins in the table, unshown, and they come back if it is shared ag
 Nothing makes a person review the recipe before it is shared, and the sharer never sees it, so
 let the question you ask before sharing say who will see it and that the title and labels reach
 everyone as written.
+
+#### Why a scope was refused
+
+`InvalidWidgetError.code` is for a client that words the refusal itself, in its reader's language.
+The list is closed:
+
+| `code` | Raised by | What the person can do |
+| --- | --- | --- |
+| `frozen_path` | saving as shared, and sharing later | keep it personal, or ask for a widget that freezes nothing |
+| `unavailable_button` | sharing later | save it again as shared, from the chat |
+| `no_viewer` | taking it back | leave it shared, or delete it |
+
+`code` is `None` for every other `InvalidWidgetError`, whose `field` still names the part at fault.
 
 ## Refreshing
 
@@ -349,6 +363,8 @@ Three hooks of the capabilities you pass run here, in the order a run uses:
     `on_tool_execute_error` and the hooks of a run or a model request are never called. Put a rule
     that must hold here in one of the three above, or in the tool or the toolset itself. A
     capability given as a function gets no hook at all, so a rule it adds does not hold here.
+    So of `ToolGuardrail`, its `guard` holds on a refresh and a click, and its `result_guard` never
+    runs.
 
 **A hook can refuse a tool and never permit one.** The tool's own definition, the one
 `prepare_tools` leaves and the one the wrappers leave must all pass each check: whether it only
@@ -431,8 +447,10 @@ these capabilities still run.
 
 How this differs from a run:
 
-- **Each call starts from fresh state**: `for_run` is called for each one. A hook that counts calls
-  starts at zero every time, so a limit for a run does not limit refreshes.
+- **Each call starts from fresh state**: `for_run` is called for each one, and a `CapabilityState`,
+  which pydantic-ai keeps on the run from 2.83, starts empty. A hook that counts calls starts at
+  zero every time, so a limit for a run, such as that of `ToolBudgets`, does not limit refreshes. A
+  save starts afresh for each toolset it lists.
 - **A hook sees one toolset at a time**, the one with the tool, under the names the tools have now.
   One that decides on a tool because another is there may decide otherwise here.
 - **A wrapper that renames a tool hides it.** A tool is found by the name its own toolset gives it.
