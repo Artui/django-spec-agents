@@ -20,6 +20,7 @@ from django_spec_agents.routines.invalid_routine_error import InvalidRoutineErro
 from django_spec_agents.routines.list_routines import list_routines
 from django_spec_agents.routines.parse_schedule import parse_schedule
 from django_spec_agents.routines.pause_routine import pause_routine
+from django_spec_agents.routines.require_write import require_write
 from django_spec_agents.routines.routine_write_refused_error import RoutineWriteRefusedError
 from django_spec_agents.routines.types.interval_schedule import IntervalSchedule
 from django_spec_agents.routines.types.preapproved_tool import PreapprovedTool
@@ -28,7 +29,7 @@ from django_spec_agents.routines.types.routine_draft import RoutineDraft
 from django_spec_agents.routines.types.routine_policy import RoutinePolicy
 from django_spec_agents.routines.types.schedule import Schedule
 from django_spec_agents.routines.update_routine import update_routine
-from django_spec_agents.routines.utils import clean_draft, pin_grant, require_user, require_write
+from django_spec_agents.routines.utils import clean_draft, pin_grant, require_user
 from django_spec_agents.types.self_gated_metadata_key import SELF_GATED_METADATA_KEY
 from django_spec_agents.types.x_confirm_key import X_CONFIRM_KEY
 from django_spec_agents.utils import OnWrite, call_on_write
@@ -44,7 +45,8 @@ _WEEKDAYS = ("Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun")
 
 _LIST = (
     "List this user's routines: the prompts that run on a schedule as them, with each one's "
-    "id, agent, schedule, timezone, whether it is enabled and the tools it may call unasked."
+    "id, agent, schedule, timezone, whether it is enabled and the tools it may call unasked. "
+    "actor is the named agent one runs as; a standing_duty runs as that agent alone."
 )
 _SCHEDULE = (
     " schedule is {kind: 'weekly', weekdays: [0-6, Monday is 0], at: 'HH:MM'} or "
@@ -90,21 +92,22 @@ def authoring_toolset(
 ) -> FunctionToolset[Any]:
     """The routine tools for a run on the agent `agent_id`, as the user `request` carries.
 
-    `list_routines` lists the caller's own routines. `create_routine`, `update_routine` and
-    `pause_routine` always ask first, whatever `guard` exempts or requires: each is marked
-    with `SELF_GATED_METADATA_KEY` and raises `ApprovalRequired` with an `x-confirm` card that
-    names the routine's principal, prompt, schedule, timezone and every pre-approved tool,
-    a destructive one named as such. `GrantedApprovals` and `ReviewedApprovals` leave them to
-    the person (`NEVER_AUTO_APPROVED`); a project's own `HandleDeferredToolCalls` must too.
-    An approval that edits the arguments writes nothing: the model is told to call again, so
-    the edited routine gets a card of its own. A routine's principal is always the caller, its agent
-    always `agent_id`, and an update or a pause reaches only a routine whose principal is the
-    caller; every write still goes through the policy's `can_write`. Each granted name is
-    pinned through `guard` against the run's own tools, client tools and these four left out.
-    Compose it into a browser run only: a routine's firing hides these tools, and a headless
-    run has nobody to show the card to. `on_write`, when given, is called with the saved
-    routine after each approved create, update and pause, in the thread and transaction of the
-    write, so an `on_commit` it registers runs once the write commits; nothing else calls it.
+    `list_routines` lists the caller's own routines and the standing duties they may see.
+    `create_routine`, `update_routine` and `pause_routine` always ask first, whatever `guard`
+    exempts or requires: each is marked with `SELF_GATED_METADATA_KEY` and raises `ApprovalRequired`
+    with an `x-confirm` card that names whom the routine runs as, its prompt, schedule, timezone and
+    every pre-approved tool, a destructive one named as such. `GrantedApprovals` and
+    `ReviewedApprovals` leave them to the person (`NEVER_AUTO_APPROVED`); a project's own
+    `HandleDeferredToolCalls` must too. An approval that edits the arguments writes nothing: the
+    model is told to call again, so the edited routine gets a card of its own. The requester of a
+    created routine is always the caller, its agent always `agent_id`, and an update or a pause
+    reaches only a routine `list_routines` lists; every write still goes through
+    `may_write_routine`. Each granted name is pinned through `guard` against the run's own tools,
+    client tools and these four left out. Compose it into a browser run only: a routine's firing
+    hides these tools, and a headless run has nobody to show the card to. `on_write`, when given, is
+    called with the saved routine after each approved create, update and pause, in the thread and
+    transaction of the write, so an `on_commit` it registers runs once the write commits; nothing
+    else calls it.
     """
 
     async def list_tool() -> list[dict[str, Any]]:
@@ -129,9 +132,10 @@ def authoring_toolset(
                 return _EDITED
             if not ctx.tool_call_approved:
                 cleaned = clean_draft(draft)
-                user = require_user(request)
-                grant = pin_grant(policy.new_routine(request), cleaned, guard, defs)
-                _ask(f"Create the routine {cleaned.name!r}", user, cleaned, grant)
+                planned = policy.new_routine(request)
+                planned.requester = require_user(request)
+                grant = pin_grant(planned, cleaned, guard, defs)
+                _ask(f"Create the routine {cleaned.name!r}", planned, cleaned, grant)
             routine = create_routine(policy, request, draft, guard=guard, tool_defs=defs)
             call_on_write(on_write, routine)
             return f"Created the routine {routine.name!r}, id {routine.pk}."
@@ -168,7 +172,7 @@ def authoring_toolset(
                 cleaned = clean_draft(draft)
                 grant = pin_grant(routine, cleaned, guard, defs)
                 verb = f"Update the routine {routine.name!r} (id {routine.pk})"
-                _ask(verb, routine.principal, cleaned, grant)
+                _ask(verb, routine, cleaned, grant)
             call_on_write(
                 on_write,
                 update_routine(policy, request, routine, draft, guard=guard, tool_defs=defs),
@@ -186,7 +190,7 @@ def authoring_toolset(
                 require_write(policy, request, routine)
                 card = (
                     f"Pause the routine {routine.name!r} (id {routine.pk}), which runs as "
-                    f"{_who(routine.principal)} on the agent {routine.agent_id!r}?"
+                    f"{_who(routine)} on the agent {routine.agent_id!r}?"
                 )
                 raise ApprovalRequired(metadata={X_CONFIRM_KEY: card})
             call_on_write(on_write, pause_routine(policy, request, routine))
@@ -265,18 +269,20 @@ def _grantable(ctx: RunContext[Any]) -> list[ToolDefinition]:
 
 
 def _own(policy: RoutinePolicy[Any], request: HttpRequest, routine_id: str) -> AbstractRoutine:
-    """The caller's own routine with `routine_id`, or `_NotYours` for any other id."""
+    """The routine `list_routines` shows with `routine_id`, or `_NotYours` for any other id."""
     for routine in list_routines(policy, request):
         if str(routine.pk) == str(routine_id):
             return routine
     raise _NotYours(f"This user has no routine with the id {routine_id}.")
 
 
-def _ask(verb: str, principal: Any, draft: RoutineDraft, grant: Iterable[PreapprovedTool]) -> None:
+def _ask(
+    verb: str, routine: AbstractRoutine, draft: RoutineDraft, grant: Iterable[PreapprovedTool]
+) -> None:
     """Raise the approval the write waits on, its card naming everything the routine will do."""
     granted = [f"{t.name} (destructive, runs unasked)" if t.destructive else t.name for t in grant]
     card = (
-        f"{verb}, run as {_who(principal)} on the agent {draft.agent_id!r}?\n"
+        f"{verb}, run as {_who(routine)} on the agent {draft.agent_id!r}?\n"
         f"Prompt: {draft.prompt}\n"
         f"Schedule: {_schedule_text(draft.schedule)}, {draft.timezone}\n"
         f"Pre-approved tools: {', '.join(granted) if granted else 'none'}\n"
@@ -285,8 +291,13 @@ def _ask(verb: str, principal: Any, draft: RoutineDraft, grant: Iterable[Preappr
     raise ApprovalRequired(metadata={X_CONFIRM_KEY: card})
 
 
-def _who(principal: Any) -> str:
-    return principal.get_username()
+def _who(routine: AbstractRoutine) -> str:
+    """Whom it runs as, naming every link: the person approves the agent as well."""
+    person = None if routine.requester is None else routine.requester.get_username()
+    if not routine.actor:
+        return str(person)
+    whom = "on its own" if person is None else f"for {person}"
+    return f"the named agent {routine.actor!r}, {whom},"
 
 
 def _schedule_text(schedule: Schedule) -> str:
@@ -301,6 +312,8 @@ def _listed(routine: AbstractRoutine) -> dict[str, Any]:
         "id": str(routine.pk),
         "name": routine.name,
         "agent_id": routine.agent_id,
+        "actor": routine.actor,
+        "standing_duty": routine.requester_id is None,
         "prompt": routine.prompt,
         "schedule": routine.schedule,
         "timezone": routine.timezone,

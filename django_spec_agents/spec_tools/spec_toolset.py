@@ -93,6 +93,8 @@ from django_spec_agents.agent.types.attachment_inline_config import AttachmentIn
 from django_spec_agents.agent.utils import (
     as_text,
     attached_file,
+    call_again,
+    calling_repeats,
     is_textual,
     over_limit_note,
     unread_note,
@@ -1267,10 +1269,9 @@ class SpecToolset(AbstractToolset[Any]):
         presented = self._with_tool_links(compiled, present(compiled, result))
         if isinstance(presented, FileResult):
             again = (
-                f"call {ctx.tool_name} again with the same arguments before using them."
+                call_again(str(ctx.tool_name))
                 if isinstance(compiled, KernelSelectorSpec)
-                else "say so instead of guessing; "
-                f"calling {ctx.tool_name} again repeats what it does."
+                else calling_repeats(str(ctx.tool_name))
             )
             return _file_for_the_model(
                 presented, self._attachment_inline, ceiling=max_bytes, again=again

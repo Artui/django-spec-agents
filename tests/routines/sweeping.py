@@ -44,7 +44,9 @@ class RecordingQueue:
         return self.states.get(run_id)
 
 
-def routine(principal: AbstractBaseUser, due: datetime | None, **changes: Any) -> TeamRoutine:
+def routine(
+    requester: AbstractBaseUser | None, due: datetime | None, **changes: Any
+) -> TeamRoutine:
     schedule = changes.pop("schedule", WEEKDAYS_AT_8)
     fields: dict[str, Any] = {
         "name": "Overdue digest",
@@ -52,7 +54,7 @@ def routine(principal: AbstractBaseUser, due: datetime | None, **changes: Any) -
         "prompt": "tell me what is overdue",
         "schedule": schedule_to_json(schedule),
         "timezone": "UTC",
-        "principal": principal,
+        "requester": requester,
         "team": "core",
         "next_fire_at": due,
     }

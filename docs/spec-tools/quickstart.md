@@ -541,6 +541,14 @@ do when the model cannot see them. For a selector it says to call the tool again
 with the same arguments. For a service it says to say so instead of guessing,
 since calling the tool again repeats what it does.
 
+Once a request has the note and not the file, the model reads "[chart.png] is no longer
+attached." in place of the note, followed by the same advice. A note stored before 0.59.0 does
+not say which kind of tool wrote it: the model is told to call the tool again only when the
+request offers it as a selector's, and otherwise to say so instead of guessing. The stored
+result keeps its text. `build_agent` composes the capability that does this,
+[`DetachedFileNotes`](../storage.md#the-read_attachment-tool); add it to an `Agent` you
+construct yourself.
+
 A file spec has no `return_schema`, since a file has no JSON shape. One the
 kernel's `file_output` refuses, such as a `LIST` selector presenting a file per
 row, is refused when the toolset is built, naming the tool.

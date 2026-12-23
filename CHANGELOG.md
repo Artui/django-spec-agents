@@ -7,6 +7,66 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.60.0] — 2026-12-23
+
+### Added
+
+- **A named agent can use the `[mcp]` bridge.** `MCPToolset` calls as `ctx.deps.principal` where
+  the run has one, so django-spec-mcp asks a spec's permissions of the agent and of the person, for
+  the listing and for the call. It offered such a run no tool before. Set
+  `SPEC_MCP["FILTER_LISTINGS_BY_PERMISSIONS"]` to leave out of the listing what either may not use.
+- **An impersonated run can use the `[mcp]` bridge**, as the subject, where
+  `SERVICE_SPECS_IMPERSONATION_POLICY` agrees. Its results carry no MCP App view. See
+  [Impersonated runs](https://artui.github.io/django-spec-agents/impersonation/).
+- **`AuditEvent.impersonated` names whom an impersonated run is logged in as**, as a
+  `(kind, identifier)` pair such as `("user", "42")`, and `LoggingAuditLogger` writes it as
+  `impersonated=user:42`. It is `None` for any other run, a named agent's included, whose log line
+  is unchanged. A sink that stores its own columns needs one for it. See [what the audit
+  records](https://artui.github.io/django-spec-agents/impersonation/#what-the-audit-records).
+- **The model is told when a file a tool read earlier is no longer attached.** A run over posted
+  or stored messages can have the note a tool left beside a file and not the file. The model now
+  reads "[name] is no longer attached." in place of that note, and how to get the file back:
+  `read_attachment` with the id, a selector's tool with the same arguments, and for a service to
+  say so, since calling it again repeats what it does. Notes stored before 0.59.0 are covered. Only
+  the model's copy changes, and a request that still has the file keeps its note. `build_agent`
+  composes the new `DetachedFileNotes` capability, so a host that uses it has nothing to do; add
+  it to an `Agent` you construct yourself. See
+  [the `read_attachment` tool](https://artui.github.io/django-spec-agents/storage/#the-read_attachment-tool).
+- **A routine may run as a named agent.** Set `actor` to its handle, and return your agents' model
+  from the new `named_agent_model()`. With a `requester` each firing runs as the chain of both;
+  with none it is a standing duty, the agent alone within its charter. An agent that is missing,
+  disabled or refused pauses the routine, which never falls back to the person. See
+  [a routine as a named agent](https://artui.github.io/django-spec-agents/routines/#a-routine-as-a-named-agent).
+- **`authorize_firing(policy, routine)`**, which looks the chain up and returns the user to enqueue
+  the firing as, or raises `RoutineFiringRefusedError`, and **`may_write_routine(policy, request,
+  routine)`**, which says who may write a routine. Use them where you called `can_run` and
+  `can_write` yourself.
+
+### Changed
+
+- **The `[mcp]` extra needs django-spec-mcp 0.25.0**, up from 0.23.0: the first that takes more than
+  one person as a call's user.
+- **The result of a tool that attached a file has `metadata`**, `{"attached_file": <the file's
+  identifier>}`, where it had none. The model never sees it.
+- **`AbstractRoutine.principal` is now `requester`, which may be empty, so a host with a routine
+  model owes a migration, written by hand.** `makemigrations` would remove `principal` and lose
+  whom each routine runs as. Copy the
+  [rename from the docs](https://artui.github.io/django-spec-agents/routines/#upgrading-from-059),
+  which keeps every value.
+- **`RoutinePolicy.can_run(principal, routine)` is now `can_run(chain, routine)`.** `chain` holds
+  the principals a firing runs as, the named agent first and the requester last. With no `actor` it
+  is the requester alone. Read `requester` for `principal` in the rest of your policy too.
+- **A routine with no requester is seen and edited by its agent's sponsor alone**, whatever your
+  policy's `visible` and `can_write` answer, until the policy sets `decides_standing_duties = True`.
+  `list_routines` now asks the policy's `new_routine` for the model.
+- **`build_tool_catalog` raises `PermissionDenied`** when the MCP server refuses the caller its
+  listing, where it raised `RuntimeError`.
+- **The docs no longer promise that audit is the last of the innermost capabilities.** pydantic-ai
+  does not always keep their list order, so another innermost one can change what audit records.
+  See [how to fix its place](https://artui.github.io/django-spec-agents/policy/#a-capability-that-sorts-after-audit).
+- **Needs django-ag-ui 0.118.0** where you serve routines with it: earlier releases read
+  `principal`.
+
 ## [0.59.0] — 2026-12-23
 
 ### Added
@@ -2915,7 +2975,8 @@ starts at [Moving from the old packages](https://artui.github.io/django-spec-age
   and `UrlKwarg` from `rest_framework_services`; the `spec_tools.types` modules for
   them are gone.
 
-[Unreleased]: https://github.com/Artui/django-spec-agents/compare/v0.59.0...HEAD
+[Unreleased]: https://github.com/Artui/django-spec-agents/compare/v0.60.0...HEAD
+[0.60.0]: https://github.com/Artui/django-spec-agents/compare/v0.59.0...v0.60.0
 [0.59.0]: https://github.com/Artui/django-spec-agents/compare/v0.58.0...v0.59.0
 [0.58.0]: https://github.com/Artui/django-spec-agents/compare/v0.57.0...v0.58.0
 [0.57.0]: https://github.com/Artui/django-spec-agents/compare/v0.56.0...v0.57.0

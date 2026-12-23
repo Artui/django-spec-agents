@@ -56,6 +56,10 @@ from `django_spec_agents.routines`.
 
 ::: django_spec_agents.routines.list_routines
 
+## `may_write_routine`
+
+::: django_spec_agents.routines.may_write_routine
+
 ## `authoring_toolset`
 
 ::: django_spec_agents.routines.authoring_toolset
@@ -67,6 +71,10 @@ from `django_spec_agents.routines`.
 ## `due_routines`
 
 ::: django_spec_agents.routines.due_routines
+
+## `authorize_firing`
+
+::: django_spec_agents.routines.authorize_firing
 
 ## `RoutineSweep`
 
@@ -103,6 +111,10 @@ Needs the `[specs]` extra, so it is imported from its module,
 
 ::: django_spec_agents.routines.InvalidRoutineError
 
+## `RoutineFiringRefusedError`
+
+::: django_spec_agents.routines.RoutineFiringRefusedError
+
 ## `RoutineWriteRefusedError`
 
 ::: django_spec_agents.routines.RoutineWriteRefusedError
@@ -110,7 +122,7 @@ Needs the `[specs]` extra, so it is imported from its module,
 ## Limits
 
 `MIN_ROUTINE_INTERVAL` (an hour) and `MAX_ROUTINE_INTERVAL` (366 days) bound an interval.
-`MAX_ROUTINES_PER_USER` (25) caps a principal's routines. `MAX_ROUTINE_NAME_LENGTH`,
+`MAX_ROUTINES_PER_USER` (25) caps a requester's routines. `MAX_ROUTINE_NAME_LENGTH`,
 `MAX_ROUTINE_AGENT_ID_LENGTH` and `MAX_ROUTINE_PROMPT_LENGTH` bound a draft's text.
 
 ::: django_spec_agents.routines.MIN_ROUTINE_INTERVAL

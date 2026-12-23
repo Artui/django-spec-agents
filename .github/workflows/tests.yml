@@ -284,7 +284,7 @@ jobs:
             tests/contrib/store/test_default_run_store_wait.py \
             tests/contrib/store/test_default_spend_store.py \
             tests/contrib/store/management/commands/test_agent_store_prune_run_logs.py
-      - name: pytest (routine sweep concurrency)
+      - name: pytest (routine sweep concurrency and migration)
         env:
           STORE_UPGRADE_DATABASE: store_upgrade
           STORE_UPGRADE_HOST: localhost
@@ -292,7 +292,8 @@ jobs:
         run: |
           uv run --no-sync pytest -q --no-cov \
             --ds tests.routines.postgresql_settings \
-            tests/routines/test_due_routines_concurrency.py
+            tests/routines/test_due_routines_concurrency.py \
+            tests/routines/test_requester_migration.py
       - name: pytest (saved widget files and scope)
         env:
           STORE_UPGRADE_DATABASE: store_upgrade

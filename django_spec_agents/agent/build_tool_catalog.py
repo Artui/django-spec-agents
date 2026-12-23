@@ -105,6 +105,8 @@ def build_tool_catalog(
 
     Raises:
         ValueError: The server's listing depends on the caller, and no ``user`` was given.
+        PermissionDenied: The server refuses ``user`` its listing, as it does an ``Impersonating``
+            that ``SERVICE_SPECS_IMPERSONATION_POLICY`` does not allow.
     """
     catalog: list[dict[str, Any]] = []
     seen: set[str] = set()

@@ -11,6 +11,7 @@ from pydantic_ai.toolsets.function import FunctionToolset
 
 from django_spec_agents.agent.types.attachment_inline_config import AttachmentInlineConfig
 from django_spec_agents.agent.utils import (
+    READ_AGAIN,
     as_text,
     attached_file,
     is_textual,
@@ -93,8 +94,7 @@ def _render(opened: OpenedAttachment, inline: AttachmentInlineConfig) -> str | T
     if text is not None:
         return text
     if ref.mime in inline.media_types:
-        again = "call read_attachment again with the same id before using them."
-        return attached_file(data, name=ref.name, mime=ref.mime, again=again)
+        return attached_file(data, name=ref.name, mime=ref.mime, again=READ_AGAIN)
     return unread_note(ref.name, ref.mime, f"{len(data)} bytes")
 
 

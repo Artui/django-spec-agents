@@ -6,9 +6,9 @@ import re
 from typing import Any
 
 from asgiref.sync import sync_to_async
-from django.core.exceptions import PermissionDenied
+from django.core.exceptions import ImproperlyConfigured, PermissionDenied
 from django.http import HttpRequest
-from django_service_specs import NON_FIELD_ERRORS
+from django_service_specs import NON_FIELD_ERRORS, Impersonating
 from django_spec_mcp import JsonRpcError, JsonRpcErrorCode
 from pydantic_ai import ModelRetry, ToolFailed
 from pydantic_ai.messages import ToolReturn
@@ -155,15 +155,11 @@ def _names_token(message: str, name: str) -> bool:
     return re.search(rf"(?<!\w){re.escape(name)}(?!\w)", message) is not None
 
 
-def _acts_as_a_principal(ctx: Any) -> bool:
-    """Whether the run has a ``principal``, as whom django-spec-mcp cannot call."""
-    return getattr(getattr(ctx, "deps", None), "principal", None) is not None
-
-
 class MCPToolset(AbstractToolset[Any]):
     """Exposes a django-spec-mcp ``MCPServer``'s tools as a Pydantic-AI toolset.
 
-    Built per request, so the agent acts as the request's logged-in user. Both
+    Built per request, so the agent acts as the request's logged-in user, or as
+    ``ctx.deps.principal`` where the run has one. Both
     schemas and execution route through django-spec-mcp's public in-process
     surface (``MCPServer.list_tools`` / ``acall_tool``), so the advertised
     parameters, the kernel's argument validation and the spec's permissions
@@ -182,11 +178,12 @@ class MCPToolset(AbstractToolset[Any]):
     guess or deny the operation exists. A server declaring no such condition
     answers that without leaving the event loop.
 
-    **Not for a run with a principal.** django-spec-mcp calls as a user with a
-    primary key, which a named agent's ``ctx.deps.principal`` is not, so such a
-    run is offered no tool and told of none, and a call raises
-    ``PermissionDenied`` rather than run as the person alone. Use ``SpecToolset``
-    there. ``call_tool_for_app`` and ``read_resource_for_app`` stay the viewer's.
+    **A run with a principal is asked about as that principal**, never as the
+    request's user alone. django-spec-mcp asks a spec's permissions of every link
+    of a named agent's ``ActingFor``, and runs an ``Impersonating`` as its subject
+    once ``SERVICE_SPECS_IMPERSONATION_POLICY`` agrees; until it does, the run is
+    offered no tool. A result in an impersonated run carries no MCP App record,
+    since ``call_tool_for_app`` and ``read_resource_for_app`` stay the viewer's.
 
     Failures split five ways, along MCP's protocol-vs-tool boundary:
 
@@ -227,7 +224,7 @@ class MCPToolset(AbstractToolset[Any]):
     Args:
         server: The django-spec-mcp ``MCPServer`` whose registry is bridged.
         request: The request carried into every call; its ``user`` is the
-            acting user.
+            acting user of a run with no ``principal``.
         exclude_names: Names the ``@tool`` registry has already claimed. A
             colliding server tool is skipped, so the registry wins — the rule
             ``build_tool_catalog`` applies — because pydantic-ai raises
@@ -249,8 +246,8 @@ class MCPToolset(AbstractToolset[Any]):
         self._request = request
         self._exclude_names = exclude_names
         self._max_retries = max_retries
-        # Loaded lazily: ``tools/list`` may touch the DB, which Django forbids on the event loop.
-        self._tool_defs: list[ToolDefinition] | None = None
+        # One listing per caller: what a server lists, and its schemas, may depend on who asks.
+        self._listings: list[tuple[Any, list[ToolDefinition]]] = []
 
     @property
     def id(self) -> str | None:
@@ -259,18 +256,19 @@ class MCPToolset(AbstractToolset[Any]):
     async def get_tools(self, ctx: Any) -> dict[str, ToolsetTool[Any]]:
         """The tools this step may call: every definition, less the unavailable.
 
-        Definitions come from django-spec-mcp's ``tools/list`` once per toolset, which is
-        once per request. Availability is asked again here every step, because
+        Definitions come from django-spec-mcp's ``tools/list`` once per caller of
+        this toolset. Availability is asked again here every step, because
         pydantic-ai calls this once per step and a condition may flip between
         two: offering a tool django-spec-mcp would leave out only invites a refusal, and
         withholding one that became available hides an operation the model could
         now perform. The call enforces every condition whatever was offered.
         """
-        if _acts_as_a_principal(ctx):
+        caller = self._caller(ctx)
+        try:
+            tool_defs = await self._tool_defs_for(caller)
+        except PermissionDenied:
             return {}
-        if self._tool_defs is None:
-            self._tool_defs = await sync_to_async(self._load_tool_defs)()
-        unavailable = await self._unavailable_tools()
+        unavailable = await self._unavailable_tools(caller)
         return {
             tool_def.name: ToolsetTool(
                 toolset=self,
@@ -278,7 +276,7 @@ class MCPToolset(AbstractToolset[Any]):
                 max_retries=self._max_retries,
                 args_validator=_TOOL_ARGS_VALIDATOR,
             )
-            for tool_def in self._tool_defs
+            for tool_def in tool_defs
             if tool_def.name not in unavailable and _visible_to(tool_def, "model")
         }
 
@@ -297,17 +295,40 @@ class MCPToolset(AbstractToolset[Any]):
         step's tools and instructions disagreeing about a tool; the call's own
         enforcement is authoritative either way.
         """
-        if _acts_as_a_principal(ctx):
-            return None
-        unavailable = await self._unavailable_tools()
+        unavailable = await self._unavailable_tools(self._caller(ctx))
         if not unavailable:
             return None
         return _unavailable_instruction(unavailable)
 
-    async def _unavailable_tools(self) -> dict[str, Any]:
+    def _caller(self, ctx: Any) -> Any:
+        """Whom the server is asked about: the run's ``principal``, else the request's user."""
+        deps = getattr(ctx, "deps", None)
+        principal = getattr(deps, "principal", None)
+        if principal is None:
+            return self._request.user
+        if isinstance(principal, Impersonating) and principal.actor != getattr(deps, "user", None):
+            raise ImproperlyConfigured(
+                "MCPToolset: this run's deps.principal is an Impersonating whose actor is not "
+                "deps.user. Set user to the actor: the run's thread, memory and spend are theirs."
+            )
+        return principal
+
+    async def _tool_defs_for(self, caller: Any) -> list[ToolDefinition]:
+        """``caller``'s listing, fetched off the event loop the first time it is asked for."""
+        known = self._listed(caller)
+        if known is None:
+            known = await sync_to_async(self._load_tool_defs)(caller)
+            self._listings.append((caller, known))
+        return known
+
+    def _listed(self, caller: Any) -> list[ToolDefinition] | None:
+        """The listing already fetched for ``caller``, by identity, or ``None``."""
+        return next((defs for asked, defs in self._listings if asked is caller), None)
+
+    async def _unavailable_tools(self, caller: Any) -> dict[str, Any]:
         """Each tool django-spec-mcp would leave out of a listing now, with the condition."""
         unavailable: dict[str, Any] = await self._server.aunavailable_tools(
-            user=self._request.user, request=self._request
+            user=caller, request=self._request
         )
         return {
             name: affordance
@@ -315,10 +336,10 @@ class MCPToolset(AbstractToolset[Any]):
             if name not in self._exclude_names
         }
 
-    def _load_tool_defs(self) -> list[ToolDefinition]:
+    def _load_tool_defs(self, caller: Any) -> list[ToolDefinition]:
         """Page through django-spec-mcp's ``tools/list``, mapping each tool to a def."""
         defs: list[ToolDefinition] = []
-        for page in tool_pages(self._server, user=self._request.user, request=self._request):
+        for page in tool_pages(self._server, user=caller, request=self._request):
             for tool in page["tools"]:
                 if tool["name"] in self._exclude_names:
                     continue
@@ -354,13 +375,8 @@ class MCPToolset(AbstractToolset[Any]):
         ctx: Any,
         tool: Any,
     ) -> Any:
-        if _acts_as_a_principal(ctx):
-            raise PermissionDenied(
-                f"MCP tool {name!r} cannot run as this run's principal. Serve it with SpecToolset."
-            )
-        result = await self._server.acall_tool(
-            name, tool_args, user=self._request.user, request=self._request
-        )
+        caller = self._caller(ctx)
+        result = await self._server.acall_tool(name, tool_args, user=caller, request=self._request)
         if isinstance(result, JsonRpcError):
             if result.code == JsonRpcErrorCode.INVALID_PARAMS:
                 # `-32602` is a call the service could not dispatch: an unknown tool or bad args.
@@ -368,7 +384,7 @@ class MCPToolset(AbstractToolset[Any]):
                     _retry_message(
                         result.message,
                         (result.data or {}).get("detail"),
-                        available=self._advertised_names(name),
+                        available=self._advertised_names(name, caller),
                     )
                 )
             if result.code == JsonRpcErrorCode.FORBIDDEN:
@@ -392,7 +408,7 @@ class MCPToolset(AbstractToolset[Any]):
             raise ToolFailed(failure)
         value = _tool_value(result)
         resource_uri = None if tool is None else _app_resource_uri(tool.tool_def)
-        if resource_uri is None:
+        if resource_uri is None or isinstance(caller, Impersonating):
             return value
         app = {
             "resource_uri": resource_uri,
@@ -410,9 +426,8 @@ class MCPToolset(AbstractToolset[Any]):
             arguments = {}
         elif not isinstance(arguments, dict):
             return JsonRpcError(JsonRpcErrorCode.INVALID_PARAMS, "Tool arguments must be an object")
-        if self._tool_defs is None:
-            self._tool_defs = await sync_to_async(self._load_tool_defs)()
-        tool_def = next((d for d in self._tool_defs if d.name == name), None)
+        tool_defs = await self._tool_defs_for(self._request.user)
+        tool_def = next((d for d in tool_defs if d.name == name), None)
         if tool_def is None or not _visible_to(tool_def, "app"):
             return JsonRpcError(
                 JsonRpcErrorCode.INVALID_PARAMS, f"Tool {name!r} is not available to apps"
@@ -427,11 +442,12 @@ class MCPToolset(AbstractToolset[Any]):
             uri, user=self._request.user, request=self._request
         )
 
-    def _advertised_names(self, name: str) -> list[str] | None:
-        """The tools this toolset offers, when the failure looks like a bad name."""
-        if self._tool_defs is None:
+    def _advertised_names(self, name: str, caller: Any) -> list[str] | None:
+        """The tools ``caller`` is offered, when the failure looks like a bad name."""
+        tool_defs = self._listed(caller)
+        if tool_defs is None:
             return None
-        names: list[str] = [d.name for d in self._tool_defs if _visible_to(d, "model")]
+        names: list[str] = [d.name for d in tool_defs if _visible_to(d, "model")]
         return None if name in names else names
 
 

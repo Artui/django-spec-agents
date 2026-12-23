@@ -41,6 +41,8 @@ SPEC_TOOLS_MAY_IMPORT = {
     "django_spec_agents.agent.types.attachment_inline_config.AttachmentInlineConfig",
     "django_spec_agents.agent.utils.as_text",
     "django_spec_agents.agent.utils.attached_file",
+    "django_spec_agents.agent.utils.call_again",
+    "django_spec_agents.agent.utils.calling_repeats",
     "django_spec_agents.agent.utils.is_textual",
     "django_spec_agents.agent.utils.over_limit_note",
     "django_spec_agents.agent.utils.unread_note",
@@ -120,6 +122,7 @@ def test_the_opt_in_app_loads_skills_and_checks_and_nothing_an_extra_installs() 
 
     assert {
         "django_spec_agents.named_agents.abstract_named_agent",
+        "django_spec_agents.routines.authorize_firing",
         "django_spec_agents.work_items.abstract_work_item",
         "django_spec_agents.skills",
         "django_spec_agents.checks",

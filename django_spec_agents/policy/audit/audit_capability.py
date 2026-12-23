@@ -18,7 +18,7 @@ from pydantic_ai.tools import ToolDefinition
 from django_spec_agents.policy.approvals.utils import answered_by_mark
 from django_spec_agents.policy.audit.types.audit_event import AuditEvent
 from django_spec_agents.policy.audit.types.audit_logger import AuditLogger
-from django_spec_agents.policy.audit.utils import agent_chain, arguments_repr
+from django_spec_agents.policy.audit.utils import agent_chain, arguments_repr, impersonated_subject
 from django_spec_agents.types.connector_metadata_key import CONNECTOR_METADATA_KEY
 
 _fallback_logger = logging.getLogger("django_pydantic_agent.audit")
@@ -39,8 +39,7 @@ class AuditCapability(AbstractCapability[Any]):
 
     **One record per execution, describing the tool's own execution**, whatever
     other capabilities sort ahead of it and on every supported pydantic-ai.
-    That is everything composed through ``AgentConfig.capabilities`` unless
-    its own ordering places it inside audit. A capability that sorts after
+    That is every capability that is not innermost. One that sorts after
     audit is the exception, below.
 
     - ``arguments_repr`` holds the arguments the tool received, after every
@@ -95,12 +94,11 @@ class AuditCapability(AbstractCapability[Any]):
     sorts ahead of audit the captures are what keep the record the tool's.
 
     **A capability that sorts after audit runs between audit and the tool.**
-    One does when it is innermost and passed to a single run, since
-    pydantic-ai sorts those after the agent's own capabilities whatever
-    ``build_agent`` did; when it is composed by hand after audit in the
-    innermost tier; and wherever it is composed, when its own ordering places
-    it inside audit, as an innermost ``CapabilityOrdering`` with
-    ``wrapped_by=[AuditCapability]`` does. What such a capability does can
+    An innermost one may, wherever it is composed: pydantic-ai does not
+    promise an order among innermost capabilities, and it can change with how
+    many the agent has. Fix it in that capability's ``CapabilityOrdering``:
+    ``wraps=[AuditCapability]`` keeps it ahead of audit, and
+    ``wrapped_by=[AuditCapability]`` places it inside. What such a capability does can
     reach the record, through any of its hooks, and
     the record is then not the tool's own. These are measured examples, not
     a list of the only ways:
@@ -127,11 +125,9 @@ class AuditCapability(AbstractCapability[Any]):
       another's result.
 
     A ``SkipToolExecution`` veto from it is still not recorded. Everything
-    composed through ``AgentConfig.capabilities`` is unaffected unless its own
-    ordering places it inside audit: ``build_agent`` appends audit after all
-    of it, so audit sorts last among the innermost capabilities there.
+    that is not innermost sorts ahead of audit and is unaffected.
     pydantic-ai-harness's tool guardrail and tool-call judge are innermost,
-    so passed to a single run they sort after audit like any other.
+    so either may sort after audit.
 
     Recording is **non-raising**. A sink that throws is caught and logged to the
     ``django_pydantic_agent.audit`` Python logger, so a broken audit backend
@@ -219,18 +215,29 @@ class AuditCapability(AbstractCapability[Any]):
         ip_address = self._resolve_ip_address(ctx)
         answered_by = answered_by_mark(ctx)
         chain = agent_chain(ctx.deps)
+        impersonated = impersonated_subject(ctx.deps)
         try:
             try:
                 result = await handler(args)
             except Exception as error:
                 execution.settle(error=error)
                 self._record(
-                    tool_def, execution, ip_address=ip_address, answered_by=answered_by, chain=chain
+                    tool_def,
+                    execution,
+                    ip_address=ip_address,
+                    answered_by=answered_by,
+                    chain=chain,
+                    impersonated=impersonated,
                 )
                 raise
             execution.settle(result=result)
             self._record(
-                tool_def, execution, ip_address=ip_address, answered_by=answered_by, chain=chain
+                tool_def,
+                execution,
+                ip_address=ip_address,
+                answered_by=answered_by,
+                chain=chain,
+                impersonated=impersonated,
             )
             return result
         finally:
@@ -307,6 +314,7 @@ class AuditCapability(AbstractCapability[Any]):
         ip_address: str | None,
         answered_by: str | None,
         chain: tuple[tuple[str, str], ...] | None,
+        impersonated: tuple[str, str] | None,
     ) -> None:
         if _did_not_execute(execution):
             return
@@ -327,6 +335,7 @@ class AuditCapability(AbstractCapability[Any]):
             connector_id=connector.get("id"),
             connector_host=connector.get("host"),
             chain=chain,
+            impersonated=impersonated,
         )
         try:
             self._logger.record(event)

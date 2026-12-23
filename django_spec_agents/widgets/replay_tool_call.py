@@ -24,7 +24,7 @@ from pydantic_ai.toolsets import (
 
 from django_spec_agents.policy.audit.types.audit_event import AuditEvent
 from django_spec_agents.policy.audit.types.audit_logger import AuditLogger
-from django_spec_agents.policy.audit.utils import agent_chain, arguments_repr
+from django_spec_agents.policy.audit.utils import agent_chain, arguments_repr, impersonated_subject
 from django_spec_agents.policy.guard.tool_guard import ToolGuard
 from django_spec_agents.policy.guard.types.tool_guard_config import ToolGuardConfig
 from django_spec_agents.registry.tool_registry import ToolRegistry
@@ -64,12 +64,13 @@ async def replay_tool_call(
         read_only_tools=frozenset(read_only_tools),
         guard=guard,
     )
+    impersonated = impersonated_subject(deps)
     started = time.perf_counter()
     outcome = await _replay(list(toolsets), list(capabilities), call, deps, rules)
     if outcome.status != ReplayStatus.CLIENT:
         duration_ms = (time.perf_counter() - started) * 1000
         event = _audit_event(call, outcome, deps, duration_ms, organization_id)
-        _record(audit_logger, event)
+        _record(audit_logger, replace(event, impersonated=impersonated))
     return ReplayResult(outcome.status, outcome.value)
 
 
@@ -325,6 +326,7 @@ def _audit_event(
         connector_host=connector.get("host"),
         started_by=_STARTED_BY,
         chain=agent_chain(deps),
+        impersonated=impersonated_subject(deps),
     )
 
 

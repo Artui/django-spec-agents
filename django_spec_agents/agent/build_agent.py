@@ -4,6 +4,7 @@ from typing import Any, cast
 
 from pydantic_ai import Agent, DeferredToolRequests, Tool
 
+from django_spec_agents.agent.detached_file_notes import DetachedFileNotes
 from django_spec_agents.agent.types.agent_config import AgentConfig
 from django_spec_agents.agent.types.agent_deps import AgentDeps
 from django_spec_agents.policy.approvals.answered_by_metadata import AnsweredByMetadata
@@ -39,18 +40,18 @@ def build_agent(registry: ToolRegistry, config: AgentConfig) -> Agent[AgentDeps,
     Each declares its position through ``get_ordering`` and pydantic-ai sorts
     them: audit innermost, so it records the tool's own execution, and the
     policy outermost, so it converts a failure only after every other
-    capability has seen it. Within a tier list order breaks ties, so audit is
-    appended after ``config.capabilities`` and the policy placed before them.
-    What sorts after audit regardless, such as an innermost capability passed
-    to a single run, can still reach the record; ``AuditCapability`` states
-    that exception.
+    capability has seen it. The order among innermost capabilities is not
+    promised, so another one can sort after audit and reach the record;
+    ``AuditCapability`` says how to fix its place.
 
     Two more are composed: ``config.approval_reviewer``'s
     [`ReviewedApprovals`][django_spec_agents.ReviewedApprovals], when set, and always an
     [`AnsweredByMetadata`][django_spec_agents.AnsweredByMetadata], which copies an in-run
     answerer's ``answered_by`` mark onto the call's result. A
     [`CharterGuard`][django_spec_agents.policy.charter.charter_guard.CharterGuard] is always
-    composed too: it holds a named agent's run to its charter and leaves any other alone.
+    composed too: it holds a named agent's run to its charter and leaves any other alone. So is
+    [`DetachedFileNotes`][django_spec_agents.DetachedFileNotes], which tells the model when a file
+    a tool read earlier is no longer attached.
     ``config.loop_detection``
     adds a ``DetectLoops`` and ``config.spend_limits`` a ``SpendLimits`` (both
     ``[harness]``); ``DetectLoops`` sorts outermost.
@@ -82,6 +83,7 @@ def build_agent(registry: ToolRegistry, config: AgentConfig) -> Agent[AgentDeps,
         capabilities.append(ReviewedApprovals(config.approval_reviewer))
     capabilities.append(AnsweredByMetadata())
     capabilities.append(CharterGuard(config.loop_detection))
+    capabilities.append(DetachedFileNotes())
     if config.loop_detection is not None:
         capabilities.append(build_detect_loops(config.loop_detection))
     if config.spend_limits is not None:

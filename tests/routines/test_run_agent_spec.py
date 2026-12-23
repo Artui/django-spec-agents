@@ -65,7 +65,7 @@ def _worker(runner: Any, *, timeout: float = 30.0) -> TaskWorker:
 
 def _fire(worker: TaskWorker, firing: TeamRoutine, thread_id: str = "t-sweep") -> str:
     params = {"routine_id": firing.pk, "thread_id": thread_id}
-    run_id = worker.enqueue(FIRE, params, actor=firing.principal)
+    run_id = worker.enqueue(FIRE, params, actor=firing.requester)
     worker.run(run_id)
     return run_id
 
@@ -95,7 +95,7 @@ def test_the_spec_declares_no_transaction_and_no_idempotence() -> None:
     assert (spec.atomic, spec.idempotent) == (False, False)
 
 
-def test_a_firing_runs_the_routines_prompt_as_its_principal_into_the_sweeps_thread(
+def test_a_firing_runs_the_routines_prompt_as_its_requester_into_the_sweeps_thread(
     member: AbstractBaseUser,
 ) -> None:
     runner = AgentRunner(model=FunctionModel(lambda *_: ModelResponse([TextPart("ok")])))
@@ -254,7 +254,7 @@ def test_enqueue_refuses_a_routine_its_policy_may_not_run(member: AbstractBaseUs
         worker.enqueue(FIRE, {"routine_id": firing.pk, "thread_id": "t"}, actor=member)
 
 
-def test_enqueue_refuses_an_actor_who_is_not_the_routines_principal(
+def test_enqueue_refuses_an_actor_who_is_not_the_routines_requester(
     member: AbstractBaseUser,
 ) -> None:
     other = get_user_model().objects.create_user(username="other")

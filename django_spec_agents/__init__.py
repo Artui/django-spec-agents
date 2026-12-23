@@ -1,6 +1,7 @@
 from django_spec_agents.agent.build_agent import build_agent
 from django_spec_agents.agent.build_model_fallback import build_model_fallback
 from django_spec_agents.agent.build_tool_catalog import build_tool_catalog
+from django_spec_agents.agent.detached_file_notes import DetachedFileNotes
 from django_spec_agents.agent.types.agent_config import AgentConfig
 from django_spec_agents.agent.types.agent_deps import AgentDeps
 from django_spec_agents.agent.types.agent_factory_fn import AgentFactoryFn
@@ -146,6 +147,7 @@ __all__ = [
     "Conversation",
     "ConversationMeta",
     "ConversationStore",
+    "DetachedFileNotes",
     "DjangoSessionConversationStore",
     "DrainInbound",
     "FiringQueue",

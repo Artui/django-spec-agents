@@ -27,6 +27,7 @@ from django_spec_agents import (
     AgentFactoryFn,
     build_agent,
     build_tool_catalog,
+    DetachedFileNotes,
     # registry
     ToolRegistry,
     ToolSpec,

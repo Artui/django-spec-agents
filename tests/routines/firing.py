@@ -31,6 +31,7 @@ class Call:
     capabilities: Sequence[Any]
     parent_run_id: str | None = None
     routine_id: str | None = None
+    lineage: ChildLineageRecord | None = None
 
 
 @dataclass
@@ -71,6 +72,7 @@ class AgentRunner:
                 capabilities,
                 parent_run_id,
                 routine_id,
+                lineage,
             )
         )
         config = AgentConfig(

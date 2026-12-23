@@ -41,7 +41,7 @@ def test_the_recording_queue_is_a_firing_queue(queue: RecordingQueue) -> None:
     assert isinstance(queue, FiringQueue)
 
 
-def test_a_due_routine_is_enqueued_as_its_principal_and_moved_on(
+def test_a_due_routine_is_enqueued_as_its_requester_and_moved_on(
     member: AbstractBaseUser, queue: RecordingQueue
 ) -> None:
     due = routine(member, MONDAY_8)
@@ -125,7 +125,7 @@ def test_a_finished_or_forgotten_firing_lets_the_next_one_run(
     assert result.fired == [done.pk]
 
 
-def test_a_principal_the_policy_refuses_pauses_the_routine(
+def test_a_requester_the_policy_refuses_pauses_the_routine(
     member: AbstractBaseUser, queue: RecordingQueue
 ) -> None:
     member.is_active = False

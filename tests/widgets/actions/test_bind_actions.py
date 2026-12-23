@@ -5,6 +5,7 @@ import json
 from typing import Any
 
 import pytest
+from django_service_specs import Impersonating
 from pydantic_ai.messages import ModelResponse, TextPart, ToolCallPart
 from pydantic_ai.models.function import AgentInfo, FunctionModel
 from pydantic_ai.tools import ToolDefinition
@@ -209,6 +210,16 @@ async def test_the_audit_line_names_the_tenant_and_the_address() -> None:
 
     assert (audit.events[0].organization_id, audit.events[0].ip_address) == ("acme", "192.0.2.1")
     assert audit.events[0].chain == (("agent", "triage"),)
+    assert audit.events[0].impersonated is None
+
+
+async def test_the_audit_line_names_whom_an_impersonated_save_was_for() -> None:
+    audit = CapturingAuditLogger()
+    deps = AgentDeps(user="staff", principal=Impersonating("staff", "ana"))
+
+    await _bind(_Binder([]), audit=audit, deps=deps)
+
+    assert (audit.events[0].impersonated, audit.events[0].chain) == (("user", "ana"), None)
 
 
 async def test_toolsets_given_once_are_enough() -> None:

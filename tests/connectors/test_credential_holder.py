@@ -8,10 +8,10 @@ from asgiref.sync import sync_to_async
 from django.contrib.auth.models import AnonymousUser
 from django_service_specs import Impersonating
 from pydantic_ai import Agent
-from pydantic_ai.messages import ModelResponse, TextPart
+from pydantic_ai.messages import ModelResponse, TextPart, ToolCallPart
 from pydantic_ai.models.function import AgentInfo, FunctionModel
 
-from django_spec_agents import AgentDeps
+from django_spec_agents import AgentDeps, AuditCapability
 from django_spec_agents.connectors import (
     ApprovedTool,
     ConnectorNotConnectedError,
@@ -24,6 +24,7 @@ from django_spec_agents.connectors import (
 from tests.connectors.conftest import request_as
 from tests.connectors.test_connector_toolsets import URL, _PairStore, _Store, _Wire, wire
 from tests.connectors.testapp.models import PersonalAndTeamPolicy, TenantConnector
+from tests.policy.audit.capturing_audit_logger import CapturingAuditLogger
 
 __all__ = ["wire"]
 
@@ -255,6 +256,30 @@ async def test_an_impersonated_run_uses_no_connector_and_the_model_is_told(
 
     assert "`remote__echo`: nobody's connector is used in a run logged in as somebody else" in told
     assert (store.asked, wire.requests) == ([], [])
+
+
+@pytest.mark.django_db(transaction=True)
+async def test_an_impersonated_run_reaches_no_connector_tool_and_so_audits_none(
+    wire: _Wire, member: Any, other: Any
+) -> None:
+    audit, offered = CapturingAuditLogger(), []
+
+    def answer(messages: Any, info: AgentInfo) -> ModelResponse:
+        offered.append(info.function_tools)
+        called = len(offered) > 1
+        return ModelResponse([TextPart("done") if called else ToolCallPart("remote__echo", {})])
+
+    toolset = await _toolset(member, _Store(TOKENS))
+    agent = Agent(
+        FunctionModel(answer),
+        toolsets=[toolset],
+        capabilities=[AuditCapability(audit)],
+        deps_type=AgentDeps,
+    )
+    await agent.run("go", deps=_impersonating(member, other))
+
+    assert offered == [[], []]
+    assert (audit.events, wire.requests) == ([], [])
 
 
 @pytest.mark.django_db(transaction=True)

@@ -1,14 +1,17 @@
 from django_spec_agents.routines.abstract_routine import AbstractRoutine
 from django_spec_agents.routines.authoring_toolset import authoring_toolset
+from django_spec_agents.routines.authorize_firing import authorize_firing
 from django_spec_agents.routines.create_routine import create_routine
 from django_spec_agents.routines.due_routines import due_routines
 from django_spec_agents.routines.invalid_routine_error import InvalidRoutineError
 from django_spec_agents.routines.list_routines import list_routines
+from django_spec_agents.routines.may_write_routine import may_write_routine
 from django_spec_agents.routines.next_fire_at import next_fire_at
 from django_spec_agents.routines.parse_schedule import parse_schedule
 from django_spec_agents.routines.pause_routine import pause_routine
 from django_spec_agents.routines.pin_preapproved_tools import pin_preapproved_tools
 from django_spec_agents.routines.preapproved_exempt import preapproved_exempt
+from django_spec_agents.routines.routine_firing_refused_error import RoutineFiringRefusedError
 from django_spec_agents.routines.routine_write_refused_error import RoutineWriteRefusedError
 from django_spec_agents.routines.schedule_to_json import schedule_to_json
 from django_spec_agents.routines.types.interval_schedule import IntervalSchedule
@@ -49,6 +52,7 @@ __all__ = [
     "PreapprovedTool",
     "RoutineDraft",
     "RoutineFiring",
+    "RoutineFiringRefusedError",
     "RoutinePolicy",
     "RoutineSweep",
     "RoutineWriteRefusedError",
@@ -56,9 +60,11 @@ __all__ = [
     "SweepResult",
     "WeeklySchedule",
     "authoring_toolset",
+    "authorize_firing",
     "create_routine",
     "due_routines",
     "list_routines",
+    "may_write_routine",
     "next_fire_at",
     "parse_schedule",
     "pause_routine",
