@@ -67,14 +67,17 @@ _FOR_THIS_TURN_BY_ID = " Call read_attachment again with the same id if a later 
 READ_AGAIN = "call read_attachment again with the same id before using them."
 
 
-def call_again(tool: str) -> str:
-    """The way back to a file from a tool that is free to call again."""
+def call_again(tool: str | None) -> str:
+    """The way back to a file from a tool that is free to call again; ``None`` names no tool."""
+    if tool is None:
+        return "repeat the call that returned it, with the same arguments, before using them."
     return f"call {tool} again with the same arguments before using them."
 
 
-def calling_repeats(tool: str) -> str:
-    """The way back to a file from a tool whose every call repeats what it does."""
-    return f"say so instead of guessing; calling {tool} again repeats what it does."
+def calling_repeats(tool: str | None) -> str:
+    """The way back from a tool whose every call repeats what it does; ``None`` names no tool."""
+    calling = "making the call that returned it" if tool is None else f"calling {tool}"
+    return f"say so instead of guessing; {calling} again repeats what it does."
 
 
 _TOOL = "TOOL"
@@ -86,8 +89,10 @@ _FILE_NOTE = re.compile(
     + f"(?:(?P<id>{re.escape(READ_AGAIN)})"
     + "|"
     + re.escape(call_again(_TOOL)).replace(_TOOL, r"(?P<arguments>\S+)")
+    + f"|(?P<arguments_unnamed>{re.escape(call_again(None))})"
     + "|"
     + re.escape(calling_repeats(_TOOL)).replace(_TOOL, r"(?P<repeats>\S+)")
+    + f"|(?P<repeats_unnamed>{re.escape(calling_repeats(None))})"
     + f")|{re.escape(_FOR_THIS_TURN)}(?P<old_id>{re.escape(_FOR_THIS_TURN_BY_ID)})?)",
     re.DOTALL,
 )
@@ -111,9 +116,9 @@ def read_file_note(text: str) -> FileNote | None:
     name, mime, size = match["name"], match["mime"], int(match["size"])
     if match["id"] or match["old_id"]:
         return FileNote(name, mime, size, "id")
-    if match["arguments"]:
+    if match["arguments"] or match["arguments_unnamed"]:
         return FileNote(name, mime, size, "arguments", match["arguments"])
-    if match["repeats"]:
+    if match["repeats"] or match["repeats_unnamed"]:
         return FileNote(name, mime, size, "repeats", match["repeats"])
     return FileNote(name, mime, size, None)
 
@@ -124,9 +129,14 @@ def detached_file_note(note: FileNote, *, attachment_id: str | None = None) -> s
         which = "" if attachment_id is None else f" ({attachment_id!r})"
         again = f"Call read_attachment again with the same id{which} before using its contents."
     elif note.again == "arguments":
-        again = f"Call {note.tool} again with the same arguments before using its contents."
+        call = (
+            "Repeat the call that returned it, with the same arguments,"
+            if note.tool is None
+            else f"Call {note.tool} again with the same arguments"
+        )
+        again = f"{call} before using its contents."
     elif note.again == "repeats":
-        again = f"Say so instead of guessing; calling {note.tool} again repeats what it does."
+        again = f"S{calling_repeats(note.tool)[1:]}"
     else:
         again = "Say so instead of guessing at its contents."
     return f"[{note.name}] is no longer attached. {again}"

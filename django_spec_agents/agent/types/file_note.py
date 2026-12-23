@@ -8,7 +8,7 @@ from typing import Literal
 class FileNote:
     """What the note beside an attached file says; ``again`` is ``None`` when it gives no way back.
 
-    ``tool`` is the tool the note names, if it names one other than ``read_attachment``."""
+    ``tool`` is the tool the note names, or ``None`` where it names none or ``read_attachment``."""
 
     name: str
     mime: str

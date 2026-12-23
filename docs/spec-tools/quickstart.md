@@ -541,6 +541,12 @@ do when the model cannot see them. For a selector it says to call the tool again
 with the same arguments. For a service it says to say so instead of guessing,
 since calling the tool again repeats what it does.
 
+The note names the tool as the model called it, so under a toolset that prefixes or renames
+tools, such as `toolset.prefixed("acme")`, it names `acme_chart` and not `chart`. Where the
+call is not in the run's messages, the note names no tool and says to repeat the call that
+returned the file: this is so for a call that code made, as under `CodeMode`, for a refresh of
+a widget, and inside a durable execution unit.
+
 Once a request has the note and not the file, the model reads "[chart.png] is no longer
 attached." in place of the note, followed by the same advice. A note stored before 0.59.0 does
 not say which kind of tool wrote it: the model is told to call the tool again only when the

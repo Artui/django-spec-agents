@@ -84,7 +84,7 @@ from django_service_specs import ServiceSpec as KernelServiceSpec
 from django_service_specs import SpecSource as KernelSpecSource
 from django_service_specs import server_owned_keys as kernel_server_owned_keys
 from pydantic_ai import ModelRetry, RunContext, ToolFailed
-from pydantic_ai.messages import BinaryContent, ToolReturn
+from pydantic_ai.messages import BinaryContent, ModelResponse, ToolCallPart, ToolReturn
 from pydantic_ai.tools import ToolDefinition
 from pydantic_ai.toolsets import AbstractToolset, ToolsetTool
 from pydantic_core import SchemaValidator, core_schema
@@ -1268,10 +1268,11 @@ class SpecToolset(AbstractToolset[Any]):
         compiled = kernel_spec(spec)
         presented = self._with_tool_links(compiled, present(compiled, result))
         if isinstance(presented, FileResult):
+            tool = _called_name(ctx)
             again = (
-                call_again(str(ctx.tool_name))
+                call_again(tool)
                 if isinstance(compiled, KernelSelectorSpec)
-                else calling_repeats(str(ctx.tool_name))
+                else calling_repeats(tool)
             )
             return _file_for_the_model(
                 presented, self._attachment_inline, ceiling=max_bytes, again=again
@@ -2326,6 +2327,21 @@ def _payload_bytes(payload: Any) -> int:
 def _json_bytes(payload: Any) -> int:
     """The length of ``payload``'s JSON encoding, in bytes."""
     return len(json.dumps(payload, default=str).encode("utf-8"))
+
+
+def _called_name(ctx: RunContext[Any]) -> str | None:
+    """The name the model called, or ``None``; reading ``ctx.messages`` raises in a durable unit."""
+    messages = vars(ctx).get("messages", ())
+    return next(
+        (
+            part.tool_name
+            for message in reversed(messages)
+            if isinstance(message, ModelResponse)
+            for part in message.parts
+            if isinstance(part, ToolCallPart) and part.tool_call_id == ctx.tool_call_id
+        ),
+        None,
+    )
 
 
 def _file_for_the_model(

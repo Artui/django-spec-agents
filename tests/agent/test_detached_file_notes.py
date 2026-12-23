@@ -147,6 +147,35 @@ async def test_a_services_note_without_its_file_does_not_offer_the_call_as_free(
     ]
 
 
+@pytest.mark.parametrize(
+    ("again", "way_back"),
+    [
+        (
+            "repeat the call that returned it, with the same arguments, before using them.",
+            "Repeat the call that returned it, with the same arguments, before using its contents.",
+        ),
+        (
+            "say so instead of guessing; making the call that returned it again "
+            "repeats what it does.",
+            "Say so instead of guessing; making the call that returned it again "
+            "repeats what it does.",
+        ),
+    ],
+    ids=["selector", "service"],
+)
+async def test_a_note_that_names_no_tool_is_replaced_by_one_that_names_none(
+    again: str, way_back: str
+) -> None:
+    history = _history([_call("run_code")], [_result("run_code", _note(again=again))])
+
+    sent, _ = await _sent(history, tools=[_tool("run_code", {"annotations": _READ_ONLY})])
+
+    assert sent == [f"[doc.pdf] is no longer attached. {way_back}"]
+
+
+_READ_ONLY = {"readOnlyHint": True}
+
+
 def _tool(name: str, metadata: dict[str, Any] | None) -> Tool[Any]:
     return Tool(lambda: "", name=name, description="A tool.", metadata=metadata)
 
