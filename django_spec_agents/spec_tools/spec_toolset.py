@@ -84,7 +84,7 @@ from django_service_specs import ServiceSpec as KernelServiceSpec
 from django_service_specs import SpecSource as KernelSpecSource
 from django_service_specs import server_owned_keys as kernel_server_owned_keys
 from pydantic_ai import ModelRetry, RunContext, ToolFailed
-from pydantic_ai.messages import BinaryContent, ModelResponse, ToolCallPart, ToolReturn
+from pydantic_ai.messages import BinaryContent, ToolCallPart, ToolReturn
 from pydantic_ai.tools import ToolDefinition
 from pydantic_ai.toolsets import AbstractToolset, ToolsetTool
 from pydantic_core import SchemaValidator, core_schema
@@ -2336,7 +2336,6 @@ def _called_name(ctx: RunContext[Any]) -> str | None:
         (
             part.tool_name
             for message in reversed(messages)
-            if isinstance(message, ModelResponse)
             for part in message.parts
             if isinstance(part, ToolCallPart) and part.tool_call_id == ctx.tool_call_id
         ),

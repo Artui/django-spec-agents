@@ -173,6 +173,24 @@ async def test_a_note_that_names_no_tool_is_replaced_by_one_that_names_none(
     assert sent == [f"[doc.pdf] is no longer attached. {way_back}"]
 
 
+@pytest.mark.parametrize(
+    ("called", "named"),
+    [("acme_fetch", "acme_fetch"), ("fetch", "fetch"), ("run_code", "fetch")],
+    ids=["a prefix", "no prefix", "code"],
+)
+async def test_a_note_stored_with_the_name_inside_a_prefix_is_replaced_by_the_name_called(
+    called: str, named: str
+) -> None:
+    note = _note(again="call fetch again with the same arguments before using them.")
+
+    sent, _ = await _sent(_history([_call(called)], [_result(called, note)]))
+
+    assert sent == [
+        f"[doc.pdf] is no longer attached. Call {named} again with the same arguments "
+        "before using its contents."
+    ]
+
+
 _READ_ONLY = {"readOnlyHint": True}
 
 

@@ -179,7 +179,7 @@ async def test_a_call_id_used_before_names_the_tool_of_the_call_being_answered()
     def model(messages: list[Any], info: Any) -> ModelResponse:
         done = len(tool_answers(messages)) == 2
         call = ToolCallPart("acme_chart", {}, tool_call_id="c1")
-        return ModelResponse([TextPart("ok") if done else call])
+        return ModelResponse([TextPart("ok")] if done else [TextPart("Drawing."), call])
 
     history = [
         ModelRequest([UserPromptPart("go")]),

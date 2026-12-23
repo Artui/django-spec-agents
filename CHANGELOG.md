@@ -13,10 +13,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   `SpecToolset` inside a toolset that prefixes or renames tools, the note said to call the tool by
   the name it has inside, which the model does not have, and so did the text that replaces the note
   once the file is gone. It now has the name the model called. A call that is not in the run's
-  messages, such as one made by code under `CodeMode`, gets a note that names no tool: "repeat the
-  call that returned it, with the same arguments, before using them." A tool the model calls with no
-  prefix keeps its note, and stored notes are still recognised, with the name they were written
-  with. The note counts against `max_result_bytes`, so with a longer name a file close under that
+  messages, such as one made by code under `CodeMode`, gets a note that names no tool: a selector's
+  says to "repeat the call that returned it, with the same arguments", and a service's that "making
+  the call that returned it again repeats what it does". A tool the model calls with no prefix keeps
+  its note. Stored notes are still recognised, and one written under a prefix is replaced by text
+  with the prefixed name. The note counts against `max_result_bytes`, so with a longer name a file close under that
   ceiling can now be described instead of attached. See
   [files from a spec tool](https://artui.github.io/django-spec-agents/spec-tools/quickstart/#a-file-result).
 
