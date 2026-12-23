@@ -8,9 +8,15 @@ INSTALLED_APPS = [
     "django.contrib.contenttypes",
     "django.contrib.auth",
     "django_spec_agents",
+    "tests.named_agents.testapp",
     "tests.routines.testapp",
 ]
-MIGRATION_MODULES = {"auth": None, "contenttypes": None, "routines_testapp": None}
+MIGRATION_MODULES = {
+    "auth": None,
+    "contenttypes": None,
+    "named_agents_testapp": None,
+    "routines_testapp": None,
+}
 DATABASES = {
     "default": {
         "ENGINE": "django.db.backends.postgresql",
