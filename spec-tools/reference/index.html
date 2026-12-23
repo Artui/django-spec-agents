@@ -3773,9 +3773,11 @@ only as the output schema's <code>oneOf</code> title.</p>
 the toolset's <code>attachment_inline</code> config (<code>AttachmentInlineConfig()</code>
 when none was given). A spec presenting a <code>FileResult</code> (through the
 kernel's <code>FilePresenter</code>) is answered with its text when its type is
-textual and it fits; with its bytes attached to the tool result, for
-that turn, when its type is one of the config's <code>media_types</code> and it
-fits; and otherwise with a one-line note giving its name, type and size.</p>
+textual and it fits; with its bytes attached to the tool result when
+its type is one of the config's <code>media_types</code> and it fits; and
+otherwise with a one-line note giving its name, type and size. The note
+beside attached bytes says that a later run may not have them, and for
+a selector to call the tool again, for a service to say so instead.</p>
 <p><strong>It fits under the smaller of two limits</strong>: the config's <code>max_bytes</code>
 and <code>max_bytes</code> here, the tool's <code>max_result_bytes</code> (<code>None</code> when
 it has none, and then the config's limit alone applies). An attached

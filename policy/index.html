@@ -2526,6 +2526,8 @@ returning the same result, <code>alternating_calls_threshold</code> (3) A-B cycl
 that check off. A tool polled on purpose with unchanging arguments is a loop to these
 checks, so raise or turn off the thresholds it trips. <code>stream_checks=False</code> drops the
 checks within a response.</p>
+<p>A named agent's <a href="../named-agents/#what-disables-it">standing duty</a> is always held to these checks,
+with <code>action="error"</code> and the thresholds you set here, or the defaults when you set none.</p>
 <h2 id="spend-limits">Spend limits<a class="headerlink" href="#spend-limits" title="Permanent link">&para;</a></h2>
 <p><code>AgentConfig.spend_limits</code> composes pydantic-ai-harness's <code>SpendLimits</code> (the
 <code>[harness]</code> extra). Each response's price is added to every budget's counter, and once a
@@ -2551,7 +2553,8 @@ counter is spent the next model request is refused with <code>SpendLimitExceeded
 </span></code></pre></div>
 <p>A budget's <code>window</code> is one <code>run</code>, one <code>conversation</code>, a UTC <code>day</code> or <code>month</code>, or the
 <code>total</code>. <code>per_user</code> counts each acting user (<code>AgentDeps.user</code>) apart; every run with no
-authenticated user shares one <code>anonymous</code> counter. Without it, the whole mount shares one
+authenticated user shares one <code>anonymous</code> counter, except a named agent's
+<a href="../named-agents/#its-charter">standing duty</a>, which counts under the agent. Without it, the whole mount shares one
 counter, as long as the same <code>store</code> holds it. A budget with neither <code>usd</code> nor <code>tokens</code>
 only counts.</p>
 <p><code>SpendLimitExceeded</code> subclasses <code>UsageLimitExceeded</code>, so a tripped spend limit ends a run

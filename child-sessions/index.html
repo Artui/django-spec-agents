@@ -2174,7 +2174,7 @@ queued); only a runner with no such attribute is woken without the mark.</p>
 </tr>
 <tr>
 <td><code>cancel_task(thread_id)</code></td>
-<td>Cancels a child and every session under it</td>
+<td>Cancels a child and every session under it, and says which it could only ask to stop</td>
 </tr>
 <tr>
 <td><code>ask_parent(question)</code></td>
@@ -2233,8 +2233,13 @@ missing, disabled or may not act (<code>principal</code>), its row runs another 
 long (<code>max_chain_length</code>).</p>
 <p>The start is queued, so its receipt has a <code>thread_id</code> and a <code>run_id</code> of <code>None</code>. Until a worker
 takes it the child reads as <code>running</code>, counts against the limits below, and can be cancelled,
-after which it never runs. A cancel that lands after the worker took it and before its run began
-stops it too. One the worker refused reads as <code>failed</code>.</p>
+after which it never runs. One the worker refused, or <a href="../work-items/#when-a-worker-dies">died on</a>
+before its run began, reads as <code>failed</code>.</p>
+<p>Once a worker has it, <code>cancel_task</code> asks the runner. When the runner has a live run to cancel, the
+item is <code>cancelled</code> and stays so, even if the run finishes before it sees the cancel; its report
+then still arrives. When the runner has none, the tool answers that it asked the child to stop and
+that it is still running. The item stays <code>running</code>, with <code>cancel_requested_at</code> set: a run that has
+not taken its first step ends <code>cancelled</code> there, and any other ends as it would have.</p>
 <p><code>message_task</code> and <code>answer_task</code> refuse a child that has no conversation yet, still waiting or
 refused, and enqueue nothing: a message would wake its thread, which would then run as the person
 alone.</p>

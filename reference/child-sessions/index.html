@@ -3451,16 +3451,20 @@ has no chain gets <code>deps</code> back as they are.</p>
 <p>Every link is looked up again, now. <code>principal</code> becomes the kernel's <code>ActingFor</code> and
 <code>chain</code> the stored links, as
 <a class="autorefs autorefs-internal" title="act_as_named_agent" href="../named-agents/#django_spec_agents.named_agents.act_as_named_agent.act_as_named_agent"><code>act_as_named_agent</code></a>
-sets them, and <code>user</code> is unchanged. <code>principals</code> is the kernel's <code>PrincipalResolvers</code>,
+sets them, <code>charter</code> is what bounds the agent, and <code>user</code> is unchanged. A named agent
+alone, a standing duty, is run by its sponsor: <code>principal</code> is then the agent's own and
+<code>user</code> becomes <code>None</code>. <code>principals</code> is the kernel's <code>PrincipalResolvers</code>,
 from
 <a class="autorefs autorefs-internal" title="named_agent_principals" href="../named-agents/#django_spec_agents.named_agents.named_agent_principals.named_agent_principals"><code>named_agent_principals</code></a>
 or a work item model's <code>principal_resolvers()</code>. <code>agent_id</code> and <code>queue</code> are the ones
 <a class="autorefs autorefs-internal" title="child_lineage_for" href="#django_spec_agents.child_sessions.child_lineage_for.child_lineage_for"><code>child_lineage_for</code></a> takes.</p>
 <p>Raises the kernel's <code>PrincipalUnavailable</code> when <code>deps.user</code> is not the person the chain
-works for, when the deps already act as someone the chain leaves out, and when a link may
-no longer act; that last refusal, or any other failed lookup, is first reported to the
-thread's parent as <code>failed</code>. Raises <code>ValueError</code> for a chain with no <code>principals</code>.
-Never run the thread after a refusal. A thread with a chain needs the <code>[specs]</code> extra.</p>
+works for, or the sponsor of an agent alone, when the deps already act as someone the chain
+leaves out, and when a link may no longer act; that last refusal, or any other failed lookup,
+is first reported to the thread's parent as <code>failed</code>. Raises <code>ValueError</code> for a chain with
+no <code>principals</code>, and for an agent alone whose <code>principals</code> did not come from
+<code>named_agent_principals</code>. Never run the thread after a refusal. A
+thread with a chain needs the <code>[specs]</code> extra.</p>
 
 
     </div>
@@ -3492,8 +3496,9 @@ Never run the thread after a refusal. A thread with a chain needs the <code>[spe
         <p>Refuses a run whose deps do not already act as its thread's stored chain.</p>
 <p>It changes nothing. Before the first step it checks that <code>ctx.deps.chain</code> holds exactly
 these links, that <code>ctx.deps.principal</code> has as many, and that its last link and
-<code>ctx.deps.user</code> are both the person at their end. A run that fails one is refused with
-<code>ImproperlyConfigured</code>: its transport did not run with the deps that
+<code>ctx.deps.user</code> are both the person at their end. For a named agent alone it checks that
+the principal has no links and that there is no user. A run that fails one is refused
+with <code>ImproperlyConfigured</code>: its transport did not run with the deps that
 <a class="autorefs autorefs-internal" title="act_as_stored_chain
 
 
@@ -3631,7 +3636,8 @@ it still has a parent. That refuses a run whose deps did not come from
   
       async
   " href="#django_spec_agents.child_sessions.act_as_stored_chain.act_as_stored_chain"><code>act_as_stored_chain</code></a>,
-so none goes on as the person alone.</p>
+so none goes on as the person alone. It also gets the <code>CharterGuard</code> that holds the run to
+its agent's charter.</p>
 
 
     </div>

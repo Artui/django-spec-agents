@@ -847,6 +847,17 @@
       <ul class="md-nav__list">
         
           <li class="md-nav__item">
+  <a href="#when-a-worker-dies" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        When a worker dies
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
   <a href="#every-run-of-the-thread" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -879,6 +890,17 @@
     <span class="md-ellipsis">
       
         From your own code
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#a-standing-duty" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        A standing duty
       
     </span>
   </a>
@@ -1782,6 +1804,17 @@
       <ul class="md-nav__list">
         
           <li class="md-nav__item">
+  <a href="#when-a-worker-dies" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        When a worker dies
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
   <a href="#every-run-of-the-thread" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -1814,6 +1847,17 @@
     <span class="md-ellipsis">
       
         From your own code
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#a-standing-duty" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        A standing duty
       
     </span>
   </a>
@@ -1885,13 +1929,13 @@
 
 <h1 id="work-items">Work items<a class="headerlink" href="#work-items" title="Permanent link">&para;</a></h1>
 <p>A <strong>work item</strong> is one piece of work for one <a href="../named-agents/">named agent</a>, on behalf of a
-person. It is a row you own: whom it is for, what to do, where it stands and the thread it
+person or as a <a href="#a-standing-duty">duty of its own</a>. It is a row you own: whom it is for, what to do, where it stands and the thread it
 runs in. A queue of yours runs it, with no browser attached, and its report comes back to the
 conversation that asked.</p>
 <p>Every item carries a <strong>chain</strong>: the agent first, then whoever handed it the work, and the person
 it is for last. A spec runs only where every link may run it, so handing work on can narrow what
-may be done and never widen it. This page needs the <code>[specs]</code> extra, and child sessions the
-<code>[harness]</code> extra too.</p>
+may be done and never widen it. This page needs the <code>[specs]</code> extra, and child sessions and
+standing duties the <code>[harness]</code> extra too.</p>
 <h2 id="declare-the-model">Declare the model<a class="headerlink" href="#declare-the-model" title="Permanent link">&para;</a></h2>
 <p>Subclass <code>AbstractWorkItem</code> and name your agents and your queue:</p>
 <div class="language-python highlight"><pre><span></span><code><span id="__span-0-1"><a id="__codelineno-0-1" name="__codelineno-0-1" href="#__codelineno-0-1"></a><span class="kn">from</span><span class="w"> </span><span class="nn">django_spec_agents.work_items</span><span class="w"> </span><span class="kn">import</span> <span class="n">AbstractWorkItem</span><span class="p">,</span> <span class="n">WorkQueue</span>
@@ -1920,7 +1964,7 @@ may be done and never widen it. This page needs the <code>[specs]</code> extra, 
 </tr>
 <tr>
 <td><code>chain</code>, <code>requester_id</code></td>
-<td>the <code>[kind, identifier]</code> pairs, and the person's id from the last one</td>
+<td>the <code>[kind, identifier]</code> pairs, and the person's id from the last one, or the sponsor's in a standing duty</td>
 </tr>
 <tr>
 <td><code>task</code></td>
@@ -1932,7 +1976,15 @@ may be done and never widen it. This page needs the <code>[specs]</code> extra, 
 </tr>
 <tr>
 <td><code>state</code>, <code>reason</code></td>
-<td>where it stands, and why a worker refused it or could not check it</td>
+<td>where it stands, and why it was refused, could not be checked or <a href="#when-a-worker-dies">lost its worker</a></td>
+</tr>
+<tr>
+<td><code>started_at</code></td>
+<td>when a worker took it</td>
+</tr>
+<tr>
+<td><code>cancel_requested_at</code></td>
+<td>when its run was asked to stop</td>
 </tr>
 <tr>
 <td><code>thread_id</code></td>
@@ -1958,7 +2010,8 @@ may be done and never widen it. This page needs the <code>[specs]</code> extra, 
 </table>
 <p><code>state</code> follows the item to the first stop of its run: <code>queued</code>, <code>running</code>, then <code>done</code>,
 <code>waiting</code>, <code>failed</code> or <code>cancelled</code>, or <code>refused</code> when no run started. The runs after a <code>waiting</code>
-one belong to your transport, so read the thread's run state for those.</p>
+one belong to your transport, so read the thread's run state for those. An item that has ended
+keeps how it ended.</p>
 <p>With <code>django_spec_agents</code> in <code>INSTALLED_APPS</code>, <code>manage.py check</code> refuses a concrete model that
 brings no named agent model (<code>django_spec_agents.E008</code>) or no queue (<code>E009</code>). A <code>Meta</code> of your
 own should inherit <code>AbstractWorkItem.Meta</code>, which holds the constraint behind <code>dedupe_key</code>.</p>
@@ -2002,8 +2055,8 @@ whichever way it was handed on.</p>
 <p><code>runner</code> is your transport's <a href="../reference/persistence/#headlessrunner"><code>HeadlessRunner</code></a> and
 <code>queue</code> the <a href="../child-sessions/#delivery">inbound queue</a> of your child sessions. The package
 depends on no task library: <code>FiringQueue</code> is the seam.</p>
-<p>The worker trusts nothing from when the item was queued. It refuses a chain with no person at
-its end, looks up every link again, and asks the agent's <code>can_delegate</code> again. A sponsor who
+<p>The worker trusts nothing from when the item was queued. It refuses a chain that names someone and
+has no person at its end, looks up every link again, and asks the agent's <code>can_delegate</code> again. A sponsor who
 was deactivated, or for whom <code>sponsor_valid</code> now answers <code>False</code>, therefore stops every item
 still queued. A refused item becomes <code>refused</code>, no run starts, and its parent thread gets a
 <code>failed</code> report with the reason. A check that breaks, on a malformed chain or a policy that
@@ -2011,29 +2064,57 @@ raises, leaves the item <code>failed</code> with a <code>reason</code> and tells
 <p>The run goes into the item's thread and acts as the chain. When a tool needs an approval it
 parks, and the person answers it in that thread, as with a routine. When it settles, the report
 arrives in the parent thread as a child session's does.</p>
+<h3 id="when-a-worker-dies">When a worker dies<a class="headerlink" href="#when-a-worker-dies" title="Permanent link">&para;</a></h3>
+<p>A worker that is killed, or runs out of memory, cannot record how its item ended. The item stays
+<code>running</code> and its parent thread hears nothing. Settle such items from your scheduler, every few
+minutes, with the <code>timeout</code> and <code>queue</code> you gave <code>run_work_item</code>:</p>
+<div class="language-python highlight"><pre><span></span><code><span id="__span-2-1"><a id="__codelineno-2-1" name="__codelineno-2-1" href="#__codelineno-2-1"></a><span class="kn">from</span><span class="w"> </span><span class="nn">django_spec_agents.work_items.settle_stranded_work</span><span class="w"> </span><span class="kn">import</span> <span class="n">settle_stranded_work</span>
+</span><span id="__span-2-2"><a id="__codelineno-2-2" name="__codelineno-2-2" href="#__codelineno-2-2"></a>
+</span><span id="__span-2-3"><a id="__codelineno-2-3" name="__codelineno-2-3" href="#__codelineno-2-3"></a><span class="n">settled</span> <span class="o">=</span> <span class="n">settle_stranded_work</span><span class="p">(</span><span class="n">WorkItem</span><span class="p">,</span> <span class="n">timeout</span><span class="o">=</span><span class="mf">600.0</span><span class="p">,</span> <span class="n">queue</span><span class="o">=</span><span class="n">inbound_queue</span><span class="p">)</span>
+</span></code></pre></div>
+<p>An item that has been <code>running</code> for a minute longer than <code>timeout</code> becomes <code>failed</code> with a
+<code>reason</code>, and its parent thread gets one <code>failed</code> report, however many sweeps race for it. The
+sweep never runs an item again, since part of the work may have been done: read the thread, then
+queue new work if you want it. <code>manage.py run_due_routines</code> does not call it, as it knows neither
+value. Mind these:</p>
+<ul>
+<li><strong>An item that was already <code>running</code> when you added <code>started_at</code> is left alone</strong>, since nothing
+  says when it began. Set its <code>state</code> yourself.</li>
+<li><strong>The parent is not told when its person may no longer act</strong>, as after a deactivation. The item
+  is settled and the log says so.</li>
+<li><strong>A run can outlive the settling</strong>, if your runner does not hold it to <code>timeout</code>. The item stays
+  <code>failed</code>. The run's own report still reaches the parent after the <code>failed</code> one, because it says
+  what was really done. A run that had not taken its first step is stopped instead.</li>
+<li><strong>A worker killed just after its run ended or parked</strong> leaves the same <code>running</code> row, so that item
+  is settled as <code>failed</code> too. Its thread shows what happened.</li>
+</ul>
+<p><strong>A queue that delivers an item twice does not run it twice.</strong> The second delivery presents how the
+item ended: <code>completed</code>, <code>cancelled</code>, or <code>error</code> for one that failed or was refused. Past the limit
+above it settles the item first. While the first run may be alive, or waits for an answer, there is
+no end to present: it raises <code>WorkRefusedError</code> with the code <code>started</code> and changes nothing.</p>
 <h3 id="every-run-of-the-thread">Every run of the thread<a class="headerlink" href="#every-run-of-the-thread" title="Permanent link">&para;</a></h3>
 <p>The item's lineage, with its chain, is saved on the thread. Every run of it must act as that
 chain: the first, one the person types, a resume after an approval, a wake. The runner does two
 things on each run, after it claims the thread and before <code>agent.run</code>:</p>
-<div class="language-python highlight"><pre><span></span><code><span id="__span-2-1"><a id="__codelineno-2-1" name="__codelineno-2-1" href="#__codelineno-2-1"></a><span class="kn">from</span><span class="w"> </span><span class="nn">django_spec_agents.child_sessions.act_as_stored_chain</span><span class="w"> </span><span class="kn">import</span> <span class="n">act_as_stored_chain</span>
-</span><span id="__span-2-2"><a id="__codelineno-2-2" name="__codelineno-2-2" href="#__codelineno-2-2"></a>
-</span><span id="__span-2-3"><a id="__codelineno-2-3" name="__codelineno-2-3" href="#__codelineno-2-3"></a><span class="n">deps</span> <span class="o">=</span> <span class="k">await</span> <span class="n">act_as_stored_chain</span><span class="p">(</span>
-</span><span id="__span-2-4"><a id="__codelineno-2-4" name="__codelineno-2-4" href="#__codelineno-2-4"></a>    <span class="n">deps</span><span class="p">,</span>
-</span><span id="__span-2-5"><a id="__codelineno-2-5" name="__codelineno-2-5" href="#__codelineno-2-5"></a>    <span class="n">conversation</span><span class="p">,</span>
-</span><span id="__span-2-6"><a id="__codelineno-2-6" name="__codelineno-2-6" href="#__codelineno-2-6"></a>    <span class="n">agent_id</span><span class="o">=</span><span class="s2">"research"</span><span class="p">,</span>
-</span><span id="__span-2-7"><a id="__codelineno-2-7" name="__codelineno-2-7" href="#__codelineno-2-7"></a>    <span class="n">queue</span><span class="o">=</span><span class="n">inbound_queue</span><span class="p">,</span>
-</span><span id="__span-2-8"><a id="__codelineno-2-8" name="__codelineno-2-8" href="#__codelineno-2-8"></a>    <span class="n">principals</span><span class="o">=</span><span class="n">WorkItem</span><span class="o">.</span><span class="n">principal_resolvers</span><span class="p">(),</span>
-</span><span id="__span-2-9"><a id="__codelineno-2-9" name="__codelineno-2-9" href="#__codelineno-2-9"></a><span class="p">)</span>
-</span><span id="__span-2-10"><a id="__codelineno-2-10" name="__codelineno-2-10" href="#__codelineno-2-10"></a><span class="n">capabilities</span> <span class="o">=</span> <span class="n">child_lineage_for</span><span class="p">(</span>
-</span><span id="__span-2-11"><a id="__codelineno-2-11" name="__codelineno-2-11" href="#__codelineno-2-11"></a>    <span class="n">conversation</span><span class="p">,</span> <span class="n">agent_id</span><span class="o">=</span><span class="s2">"research"</span><span class="p">,</span> <span class="n">owner</span><span class="o">=</span><span class="nb">str</span><span class="p">(</span><span class="n">user</span><span class="o">.</span><span class="n">pk</span><span class="p">),</span> <span class="n">queue</span><span class="o">=</span><span class="n">inbound_queue</span>
-</span><span id="__span-2-12"><a id="__codelineno-2-12" name="__codelineno-2-12" href="#__codelineno-2-12"></a><span class="p">)</span>
-</span><span id="__span-2-13"><a id="__codelineno-2-13" name="__codelineno-2-13" href="#__codelineno-2-13"></a><span class="n">result</span> <span class="o">=</span> <span class="k">await</span> <span class="n">agent</span><span class="o">.</span><span class="n">run</span><span class="p">(</span><span class="n">prompt</span><span class="p">,</span> <span class="n">deps</span><span class="o">=</span><span class="n">deps</span><span class="p">,</span> <span class="n">capabilities</span><span class="o">=</span><span class="n">capabilities</span><span class="p">,</span> <span class="o">...</span><span class="p">)</span>
+<div class="language-python highlight"><pre><span></span><code><span id="__span-3-1"><a id="__codelineno-3-1" name="__codelineno-3-1" href="#__codelineno-3-1"></a><span class="kn">from</span><span class="w"> </span><span class="nn">django_spec_agents.child_sessions.act_as_stored_chain</span><span class="w"> </span><span class="kn">import</span> <span class="n">act_as_stored_chain</span>
+</span><span id="__span-3-2"><a id="__codelineno-3-2" name="__codelineno-3-2" href="#__codelineno-3-2"></a>
+</span><span id="__span-3-3"><a id="__codelineno-3-3" name="__codelineno-3-3" href="#__codelineno-3-3"></a><span class="n">deps</span> <span class="o">=</span> <span class="k">await</span> <span class="n">act_as_stored_chain</span><span class="p">(</span>
+</span><span id="__span-3-4"><a id="__codelineno-3-4" name="__codelineno-3-4" href="#__codelineno-3-4"></a>    <span class="n">deps</span><span class="p">,</span>
+</span><span id="__span-3-5"><a id="__codelineno-3-5" name="__codelineno-3-5" href="#__codelineno-3-5"></a>    <span class="n">conversation</span><span class="p">,</span>
+</span><span id="__span-3-6"><a id="__codelineno-3-6" name="__codelineno-3-6" href="#__codelineno-3-6"></a>    <span class="n">agent_id</span><span class="o">=</span><span class="s2">"research"</span><span class="p">,</span>
+</span><span id="__span-3-7"><a id="__codelineno-3-7" name="__codelineno-3-7" href="#__codelineno-3-7"></a>    <span class="n">queue</span><span class="o">=</span><span class="n">inbound_queue</span><span class="p">,</span>
+</span><span id="__span-3-8"><a id="__codelineno-3-8" name="__codelineno-3-8" href="#__codelineno-3-8"></a>    <span class="n">principals</span><span class="o">=</span><span class="n">WorkItem</span><span class="o">.</span><span class="n">principal_resolvers</span><span class="p">(),</span>
+</span><span id="__span-3-9"><a id="__codelineno-3-9" name="__codelineno-3-9" href="#__codelineno-3-9"></a><span class="p">)</span>
+</span><span id="__span-3-10"><a id="__codelineno-3-10" name="__codelineno-3-10" href="#__codelineno-3-10"></a><span class="n">capabilities</span> <span class="o">=</span> <span class="n">child_lineage_for</span><span class="p">(</span>
+</span><span id="__span-3-11"><a id="__codelineno-3-11" name="__codelineno-3-11" href="#__codelineno-3-11"></a>    <span class="n">conversation</span><span class="p">,</span> <span class="n">agent_id</span><span class="o">=</span><span class="s2">"research"</span><span class="p">,</span> <span class="n">owner</span><span class="o">=</span><span class="nb">str</span><span class="p">(</span><span class="n">user</span><span class="o">.</span><span class="n">pk</span><span class="p">),</span> <span class="n">queue</span><span class="o">=</span><span class="n">inbound_queue</span>
+</span><span id="__span-3-12"><a id="__codelineno-3-12" name="__codelineno-3-12" href="#__codelineno-3-12"></a><span class="p">)</span>
+</span><span id="__span-3-13"><a id="__codelineno-3-13" name="__codelineno-3-13" href="#__codelineno-3-13"></a><span class="n">result</span> <span class="o">=</span> <span class="k">await</span> <span class="n">agent</span><span class="o">.</span><span class="n">run</span><span class="p">(</span><span class="n">prompt</span><span class="p">,</span> <span class="n">deps</span><span class="o">=</span><span class="n">deps</span><span class="p">,</span> <span class="n">capabilities</span><span class="o">=</span><span class="n">capabilities</span><span class="p">,</span> <span class="o">...</span><span class="p">)</span>
 </span></code></pre></div>
 <p>Call both for <strong>every</strong> thread, one with no parent included: work a host enqueued may have none.
 Both do nothing for a thread that stores no lineage.</p>
 <p><code>act_as_stored_chain</code> looks every link up again and returns deps with the <code>principal</code> and the
 <code>chain</code> set. It refuses with <code>PrincipalUnavailable</code> when the user is not the person the chain works
-for, when the deps already act as someone the chain leaves out, and when a link may no longer act,
+for (the sponsor, in a standing duty), when the deps already act as someone the chain leaves out, and when a link may no longer act,
 so an approval given after the sponsor left starts nothing. For that last one the thread's parent
 gets a <code>failed</code> report first. A thread with a chain and no <code>principals=</code> raises <code>ValueError</code>.</p>
 <p>It has to come before the run. pydantic-ai prepares all of a run's capabilities at once, so a
@@ -2046,9 +2127,9 @@ as the person: look for it among your items' <code>thread_id</code> first. Unlin
 keeps its chain.</p>
 <h2 id="hand-work-on">Hand work on<a class="headerlink" href="#hand-work-on" title="Permanent link">&para;</a></h2>
 <h3 id="from-your-own-code">From your own code<a class="headerlink" href="#from-your-own-code" title="Permanent link">&para;</a></h3>
-<div class="language-python highlight"><pre><span></span><code><span id="__span-3-1"><a id="__codelineno-3-1" name="__codelineno-3-1" href="#__codelineno-3-1"></a><span class="kn">from</span><span class="w"> </span><span class="nn">django_spec_agents.work_items.enqueue_work</span><span class="w"> </span><span class="kn">import</span> <span class="n">enqueue_work</span>
-</span><span id="__span-3-2"><a id="__codelineno-3-2" name="__codelineno-3-2" href="#__codelineno-3-2"></a>
-</span><span id="__span-3-3"><a id="__codelineno-3-3" name="__codelineno-3-3" href="#__codelineno-3-3"></a><span class="n">item</span> <span class="o">=</span> <span class="n">enqueue_work</span><span class="p">(</span><span class="n">WorkItem</span><span class="p">,</span> <span class="s2">"triage"</span><span class="p">,</span> <span class="s2">"Sort today's inbox."</span><span class="p">,</span> <span class="p">[(</span><span class="s2">"user"</span><span class="p">,</span> <span class="n">ana</span><span class="o">.</span><span class="n">pk</span><span class="p">)])</span>
+<div class="language-python highlight"><pre><span></span><code><span id="__span-4-1"><a id="__codelineno-4-1" name="__codelineno-4-1" href="#__codelineno-4-1"></a><span class="kn">from</span><span class="w"> </span><span class="nn">django_spec_agents.work_items.enqueue_work</span><span class="w"> </span><span class="kn">import</span> <span class="n">enqueue_work</span>
+</span><span id="__span-4-2"><a id="__codelineno-4-2" name="__codelineno-4-2" href="#__codelineno-4-2"></a>
+</span><span id="__span-4-3"><a id="__codelineno-4-3" name="__codelineno-4-3" href="#__codelineno-4-3"></a><span class="n">item</span> <span class="o">=</span> <span class="n">enqueue_work</span><span class="p">(</span><span class="n">WorkItem</span><span class="p">,</span> <span class="s2">"triage"</span><span class="p">,</span> <span class="s2">"Sort today's inbox."</span><span class="p">,</span> <span class="p">[(</span><span class="s2">"user"</span><span class="p">,</span> <span class="n">ana</span><span class="o">.</span><span class="n">pk</span><span class="p">)])</span>
 </span></code></pre></div>
 <p>The chain is whom the agent works for, nearest first: a person, or the <code>AgentDeps.chain</code> of a
 named agent's run. The agent goes in front of it. <code>parent=</code> names the person's thread that gets
@@ -2068,7 +2149,11 @@ call it from your write path or an event handler you wire.</p>
 <tbody>
 <tr>
 <td><code>chain</code></td>
-<td>no person is at the end of the chain</td>
+<td>the chain names someone, and no person is at its end</td>
+</tr>
+<tr>
+<td><code>charter</code></td>
+<td>the chain is empty, and the agent's charter permits no tool</td>
 </tr>
 <tr>
 <td><code>max_chain_length</code></td>
@@ -2095,11 +2180,26 @@ call it from your write path or an event handler you wire.</p>
 <p><strong>Never put a bot's user row in a chain as <code>("user", pk)</code>.</strong> The kind <code>"user"</code> means a person: a
 bot named that way satisfies the rule that someone is there to answer for the work, and may
 read its thread. Name an agent <code>("agent", handle)</code>.</p>
+<h3 id="a-standing-duty">A standing duty<a class="headerlink" href="#a-standing-duty" title="Permanent link">&para;</a></h3>
+<p>An empty chain queues work that no person asked for, which the agent does within its
+<a href="../named-agents/#its-charter">charter</a>:</p>
+<div class="language-python highlight"><pre><span></span><code><span id="__span-5-1"><a id="__codelineno-5-1" name="__codelineno-5-1" href="#__codelineno-5-1"></a><span class="n">item</span> <span class="o">=</span> <span class="n">enqueue_work</span><span class="p">(</span><span class="n">WorkItem</span><span class="p">,</span> <span class="s2">"triage"</span><span class="p">,</span> <span class="s2">"Flag the invoices that are overdue."</span><span class="p">,</span> <span class="p">[])</span>
+</span></code></pre></div>
+<p>The chain is then the agent alone, and its <strong>sponsor</strong> stands where the person would: the thread
+is theirs, they answer its approvals, <code>parent=</code> is a thread of theirs and <code>requester_id</code> is their
+id. Every spec asks about the agent only, not about them, but the run's request
+<a href="../named-agents/#its-charter">is theirs</a>. <code>can_delegate</code> is not asked,
+since no one hands the work on. The worker looks the agent up and reads its charter again, and
+refuses the item when the charter permits nothing any more or the agent has another sponsor.
+A thread that parked before the sponsor changed is refused too, so queue the duty again.</p>
+<p>An agent in a duty hands no work on: <code>delegate_to</code> and child sessions need a person.</p>
+<p><strong>Never pass an empty chain for work a person asked for.</strong> It drops their permissions from every
+check, and leaves only the charter.</p>
 <h3 id="from-a-chat">From a chat<a class="headerlink" href="#from-a-chat" title="Permanent link">&para;</a></h3>
 <p><code>DelegationToolset</code> gives a mount one tool, <code>delegate_to(handle, task)</code>:</p>
-<div class="language-python highlight"><pre><span></span><code><span id="__span-4-1"><a id="__codelineno-4-1" name="__codelineno-4-1" href="#__codelineno-4-1"></a><span class="kn">from</span><span class="w"> </span><span class="nn">django_spec_agents.work_items.delegation_toolset</span><span class="w"> </span><span class="kn">import</span> <span class="n">DelegationToolset</span>
-</span><span id="__span-4-2"><a id="__codelineno-4-2" name="__codelineno-4-2" href="#__codelineno-4-2"></a>
-</span><span id="__span-4-3"><a id="__codelineno-4-3" name="__codelineno-4-3" href="#__codelineno-4-3"></a><span class="n">toolsets</span> <span class="o">=</span> <span class="p">[</span><span class="n">DelegationToolset</span><span class="p">(</span><span class="s2">"support"</span><span class="p">,</span> <span class="n">work_items</span><span class="o">=</span><span class="n">WorkItem</span><span class="p">)]</span>
+<div class="language-python highlight"><pre><span></span><code><span id="__span-6-1"><a id="__codelineno-6-1" name="__codelineno-6-1" href="#__codelineno-6-1"></a><span class="kn">from</span><span class="w"> </span><span class="nn">django_spec_agents.work_items.delegation_toolset</span><span class="w"> </span><span class="kn">import</span> <span class="n">DelegationToolset</span>
+</span><span id="__span-6-2"><a id="__codelineno-6-2" name="__codelineno-6-2" href="#__codelineno-6-2"></a>
+</span><span id="__span-6-3"><a id="__codelineno-6-3" name="__codelineno-6-3" href="#__codelineno-6-3"></a><span class="n">toolsets</span> <span class="o">=</span> <span class="p">[</span><span class="n">DelegationToolset</span><span class="p">(</span><span class="s2">"support"</span><span class="p">,</span> <span class="n">work_items</span><span class="o">=</span><span class="n">WorkItem</span><span class="p">)]</span>
 </span></code></pre></div>
 <p>It is offered only when the run's <code>AgentDeps.mentioned_agents</code> names someone. Your transport
 fills that field with the handles the person mentioned, once it has resolved each one with
@@ -2110,9 +2210,9 @@ approval in the new thread too, and when the child was held to its parent's tool
 <p><a href="../child-sessions/#in-a-named-agents-run">Child sessions</a> started by a named agent are work items
 as well.</p>
 <h2 id="who-reads-the-thread">Who reads the thread<a class="headerlink" href="#who-reads-the-thread" title="Permanent link">&para;</a></h2>
-<p>A thread belongs to the person at the end of the chain. To open it to the others who answer for
+<p>A thread belongs to the person at the end of the chain, or to the sponsor in a standing duty. To open it to the others who answer for
 it, tell the store which model your agents are:</p>
-<div class="language-python highlight"><pre><span></span><code><span id="__span-5-1"><a id="__codelineno-5-1" name="__codelineno-5-1" href="#__codelineno-5-1"></a><span class="n">store</span> <span class="o">=</span> <span class="n">DefaultConversationStore</span><span class="p">(</span><span class="n">scope</span><span class="o">=</span><span class="s2">"support"</span><span class="p">,</span> <span class="n">agent_model</span><span class="o">=</span><span class="n">NamedAgent</span><span class="p">)</span>
+<div class="language-python highlight"><pre><span></span><code><span id="__span-7-1"><a id="__codelineno-7-1" name="__codelineno-7-1" href="#__codelineno-7-1"></a><span class="n">store</span> <span class="o">=</span> <span class="n">DefaultConversationStore</span><span class="p">(</span><span class="n">scope</span><span class="o">=</span><span class="s2">"support"</span><span class="p">,</span> <span class="n">agent_model</span><span class="o">=</span><span class="n">NamedAgent</span><span class="p">)</span>
 </span></code></pre></div>
 <p><code>load</code> then also answers every person in the thread's chain, and the sponsor of the agent it runs
 as, while <code>sponsor_valid</code> holds and the agent's <code>agent_id</code> is still the store's <code>scope</code>. The

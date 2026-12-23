@@ -1541,6 +1541,34 @@
       <ul class="md-nav__list">
         
           <li class="md-nav__item">
+  <a href="#settle_stranded_work" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        settle_stranded_work
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#django_spec_agents.work_items.settle_stranded_work.settle_stranded_work" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        settle_stranded_work
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="settle_stranded_work">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
   <a href="#delegationtoolset" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -2169,6 +2197,34 @@
       <ul class="md-nav__list">
         
           <li class="md-nav__item">
+  <a href="#settle_stranded_work" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        settle_stranded_work
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#django_spec_agents.work_items.settle_stranded_work.settle_stranded_work" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        settle_stranded_work
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="settle_stranded_work">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
   <a href="#delegationtoolset" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -2260,14 +2316,16 @@ five import from <code>django_spec_agents.work_items</code>.</p>
 
 
 
-        <p>One piece of work for one named agent, on behalf of the person at the end of its chain.</p>
+        <p>One piece of work for one named agent, for the person at the end of its chain or no one.</p>
 <p>The consumer subclasses it and returns its named agent model from <code>named_agent_model()</code> and
 its queue from <code>work_queue()</code>; a system check refuses a model that leaves one out. Create
 one only with <code>enqueue_work</code>, which checks the chain. <code>chain</code> holds <code>[kind, identifier]</code>
-pairs, <code>agent</code> first and the person last, whose id <code>requester_id</code> repeats for queries.
+pairs, <code>agent</code> first and the person last, whose id <code>requester_id</code> repeats for queries. In a
+standing duty the chain is the agent alone, and <code>requester_id</code> is its sponsor's id.
 <code>agent_id</code> is the configuration it was queued for, and with <code>thread_id</code> names its thread.
 <code>parent_thread_id</code> and <code>parent_scope</code> are the thread its report goes to, when there is one.
-<code>budget</code> is yours to read, in dollars: nothing in the package enforces it.</p>
+<code>budget</code> is yours to read, in dollars: nothing in the package enforces it.
+<code>started_at</code> is when a worker took it, and <code>cancel_requested_at</code> when its run was asked to stop.</p>
 
 
 
@@ -2572,14 +2630,15 @@ is for not counted: work that would make a longer chain is refused and not queue
         <p>Where a work item stands, up to the first stop of its run.</p>
 <ul>
 <li><code>queued</code>: it waits for a worker.</li>
-<li><code>running</code>: a worker took it.</li>
+<li><code>running</code>: a worker took it, and nothing has said yet how it ended.</li>
 <li><code>waiting</code>: its run parked, on an approval or a question. The later runs of its thread
   are the transport's, so the thread's run state, not the item, says how it goes on.</li>
 <li><code>done</code>: its run completed.</li>
-<li><code>failed</code>: its run raised or timed out.</li>
+<li><code>failed</code>: its run raised or timed out, or its worker died, which <code>reason</code> says.</li>
 <li><code>refused</code>: the worker refused it before any run, and <code>reason</code> says why.</li>
 <li><code>cancelled</code>: it was cancelled, before its run or during it.</li>
 </ul>
+<p>An item that has ended keeps how it ended: a run that outlives that changes nothing.</p>
 
 
 
@@ -2631,12 +2690,14 @@ is for not counted: work that would make a longer chain is refused and not queue
         <p>Work was not handed to a named agent, or a worker did not run it.</p>
 <p><code>refused</code> names the rule and <code>reason</code> says it in words a model can read:</p>
 <ul>
-<li><code>chain</code>: no person is at the end of the chain;</li>
+<li><code>chain</code>: the chain names someone, and no person is at its end;</li>
 <li><code>max_chain_length</code>: the chain would hold too many agents;</li>
 <li><code>principal</code>: the agent, or someone in the chain, may not act now;</li>
 <li><code>agent</code>: the agent runs another configuration than the one asked for;</li>
 <li><code>can_delegate</code>: the agent's policy refuses work from this chain;</li>
-<li><code>dedupe_key</code>: the key already names work for the same agent and person through another chain.</li>
+<li><code>charter</code>: the agent was asked to work for no one, and its charter permits no tool;</li>
+<li><code>dedupe_key</code>: the key already names work for the same agent and person through another chain;</li>
+<li><code>started</code>: the item was delivered again, and its run may be alive or waits for an answer.</li>
 </ul>
 
 
@@ -2703,11 +2764,15 @@ is for not counted: work that would make a longer chain is refused and not queue
 front of it, so work handed on can only narrow what may be done. Identifiers are kept as
 text. A pair of kind <code>"user"</code> is read as a person, so never pass a bot's user row as one:
 name an agent <code>("agent", handle)</code>.</p>
-<p>Raises <code>WorkRefusedError</code>, with nothing queued, when no person is at the end of the chain,
-when the chain would hold more agents than the queue's <code>max_chain_length</code>, when the
-agent or a link may not act now, when the agent does not run <code>agent_id</code>, or when its policy's
-<code>can_delegate</code> answers false. A link of a kind the model's <code>principal_resolvers()</code> does not
-know may not act. The worker checks all but the length again.</p>
+<p>An empty chain is a standing duty: the agent works for no one, within its charter. Its
+sponsor answers the approvals, owns the thread and is the item's <code>requester_id</code>, and
+<code>can_delegate</code> is not asked.</p>
+<p>Raises <code>WorkRefusedError</code>, with nothing queued, when a chain that names someone has no person
+at its end, when a standing duty's charter permits no tool, when the chain would hold more
+agents than the queue's <code>max_chain_length</code>, when the agent or a link may not act now, when the
+agent does not run <code>agent_id</code>, or when its policy's <code>can_delegate</code> answers false. A link of a
+kind the model's <code>principal_resolvers()</code> does not know may not act. The worker checks all but
+the length again.</p>
 <p>The item and its queue entry are written in one transaction, and the run goes into a fresh
 thread of the agent's configuration. <code>parent</code> is the thread of the same person that gets
 its report. With <code>dedupe_key</code>, a second call for the same agent and chain returns the first
@@ -2759,13 +2824,21 @@ configuration, into the item's thread, within <code>timeout</code> seconds. It p
   " href="../persistence/#django_spec_agents.RunStop"><code>RunStop</code></a>: a run that parks on an approval ends <code>waiting</code>,
 and the thread takes it from there, as a routine's does.</p>
 <p>Nothing is trusted from when the item was queued. The worker refuses a chain with no
-person at its end, looks every link up again, and asks the agent's <code>can_delegate</code> again. An
+person at its end, looks every link up again, and asks the agent's <code>can_delegate</code> again. A
+standing duty, the agent alone, is refused instead when its charter permits no tool or the
+agent has another sponsor than when it was queued. An
 item refused there becomes <code>refused</code> with its <code>reason</code>, no run starts, and
 <code>WorkRefusedError</code> is raised. A check that raises anything else, as a malformed chain does,
 leaves the item <code>failed</code> with a <code>reason</code>, and that error is raised. With <code>queue</code>, the child
 sessions' inbound queue, the item's parent thread is told of either, as it is of a run that
-failed. An item that is no longer queued, such as a cancelled one, runs nothing and presents
-<code>cancelled</code>, and so does one cancelled before its run's first step.</p>
+failed. An item cancelled before its run's first step presents <code>cancelled</code>.</p>
+<p>An item delivered again never runs again. It presents how it ended: <code>completed</code>, <code>cancelled</code>,
+or <code>error</code> when it failed or was refused. One still <code>running</code> a minute past <code>timeout</code> has lost
+its worker, so it is settled as
+<a class="autorefs autorefs-internal" title="settle_stranded_work" href="#django_spec_agents.work_items.settle_stranded_work.settle_stranded_work"><code>settle_stranded_work</code></a>
+does and presents <code>error</code>. One within that limit, or <code>waiting</code>, has no end to present: it is
+left as it is and <code>WorkRefusedError</code> is raised with <code>started</code>. A run that ends after its item
+was settled or cancelled changes nothing and presents what the item says.</p>
 <p>The run itself acts as the chain in the item's <code>lineage</code>, which the runner saves on the thread
 and gives to
 <a class="autorefs autorefs-internal" title="act_as_stored_chain
@@ -2783,6 +2856,37 @@ that does not is refused by the
       dataclass
   " href="../child-sessions/#django_spec_agents.child_sessions.acting_chain.ActingChain"><code>ActingChain</code></a> passed to it.</p>
 <p>It declares <code>atomic=False</code> and <code>idempotent=False</code>, as a routine's firing spec does.</p>
+
+
+    </div>
+
+</div><h3 id="settle_stranded_work"><code>settle_stranded_work</code><a class="headerlink" href="#settle_stranded_work" title="Permanent link">&para;</a></h3>
+
+
+<div class="doc doc-object doc-function">
+
+
+<h2 id="django_spec_agents.work_items.settle_stranded_work.settle_stranded_work" class="doc doc-heading">
+            <span class="doc doc-object-name doc-function-name">settle_stranded_work</span>
+
+
+<a href="#django_spec_agents.work_items.settle_stranded_work.settle_stranded_work" class="headerlink" title="Permanent link">&para;</a></h2>
+<div class="language-python doc-signature highlight"><pre><span></span><code><span id="__span-0-1"><a id="__codelineno-0-1" name="__codelineno-0-1" href="#__codelineno-0-1"></a><span class="nf">settle_stranded_work</span><span class="p">(</span>
+</span><span id="__span-0-2"><a id="__codelineno-0-2" name="__codelineno-0-2" href="#__codelineno-0-2"></a>    <span class="n">model</span><span class="p">:</span> <span class="nb">type</span><span class="p">[</span><span class="n">WorkItemT</span><span class="p">],</span> <span class="o">*</span><span class="p">,</span> <span class="n">timeout</span><span class="p">:</span> <span class="nb">float</span><span class="p">,</span> <span class="n">queue</span><span class="p">:</span> <span class="n">InboundQueue</span> <span class="o">|</span> <span class="kc">None</span> <span class="o">=</span> <span class="kc">None</span>
+</span><span id="__span-0-3"><a id="__codelineno-0-3" name="__codelineno-0-3" href="#__codelineno-0-3"></a><span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">list</span><span class="p">[</span><span class="n">WorkItemT</span><span class="p">]</span>
+</span></code></pre></div>
+
+    <div class="doc doc-contents first">
+
+        <p>Fail each item of <code>model</code> whose worker died during its run, and return those items.</p>
+<p>A worker that is killed cannot record how its item ended, so the item stays <code>running</code>. Call
+this from your scheduler, every few minutes, with the <code>timeout</code> and <code>queue</code> you gave
+<code>run_work_item</code>. An item that has been <code>running</code> for a minute longer than <code>timeout</code> becomes
+<code>failed</code> with a <code>reason</code>, and its parent thread gets one <code>failed</code> report, whichever of several
+calls comes first. The parent is not told when the person it belongs to may no longer act.</p>
+<p>Nothing runs again: part of the work may have been done. An item within its limit, one that
+no longer runs, and one with no <code>started_at</code> are left alone. It queries, so async code calls
+it through <code>sync_to_async</code>. Needs the <code>[specs]</code> extra.</p>
 
 
     </div>

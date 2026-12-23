@@ -2547,6 +2547,12 @@ owner-scoped <code>open</code> a download view would use.</p>
 </tr>
 </tbody>
 </table>
+<p>Attached file content lasts for the run that read it. A run that continues after
+an approval or an answer is a later run, as is the one for the user's next
+message, and whether it has the bytes depends on how the caller stores history.
+The note beside them therefore says they were attached when the tool ran, and
+tells a model that cannot see them to call <code>read_attachment</code> again with the same
+id before using them.</p>
 <p>Tune the middle row with <code>AttachmentInlineConfig</code>:</p>
 <div class="language-python highlight"><pre><span></span><code><span id="__span-0-1"><a id="__codelineno-0-1" name="__codelineno-0-1" href="#__codelineno-0-1"></a><span class="kn">from</span><span class="w"> </span><span class="nn">django_spec_agents</span><span class="w"> </span><span class="kn">import</span> <span class="n">AttachmentInlineConfig</span>
 </span><span id="__span-0-2"><a id="__codelineno-0-2" name="__codelineno-0-2" href="#__codelineno-0-2"></a><span class="kn">from</span><span class="w"> </span><span class="nn">django_spec_agents.agent.attachment_toolset</span><span class="w"> </span><span class="kn">import</span> <span class="n">build_attachment_toolset</span>

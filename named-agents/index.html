@@ -829,6 +829,56 @@
 </li>
       
         <li class="md-nav__item">
+  <a href="#its-charter" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Its charter
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="Its charter">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#what-disables-it" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        What disables it
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#when-its-sponsor-is-lost" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        When its sponsor is lost
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#in-an-agent-you-build-yourself" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        In an agent you build yourself
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+      
+        <li class="md-nav__item">
   <a href="#what-the-audit-records" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -1814,6 +1864,56 @@
 </li>
       
         <li class="md-nav__item">
+  <a href="#its-charter" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Its charter
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="Its charter">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#what-disables-it" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        What disables it
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#when-its-sponsor-is-lost" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        When its sponsor is lost
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#in-an-agent-you-build-yourself" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        In an agent you build yourself
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+      
+        <li class="md-nav__item">
   <a href="#what-the-audit-records" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -1922,6 +2022,14 @@ identities:</p>
 <td><code>enabled</code>, <code>paused_reason</code></td>
 <td>whether it may act, and why not</td>
 </tr>
+<tr>
+<td><code>charter_tools</code>, <code>charter_run_usd</code>, <code>charter_day_usd</code>, <code>charter_max_failures</code></td>
+<td>what it may do and spend: see <a href="#its-charter">Its charter</a></td>
+</tr>
+<tr>
+<td><code>charter_failures</code></td>
+<td>how many of its own duties failed in a row; the package counts it</td>
+</tr>
 </tbody>
 </table>
 <p>The handle keys the agent's memory, which outlives it: see <a href="#its-memory">Its memory</a>.</p>
@@ -2017,8 +2125,9 @@ specs with <a href="../integrations/#specs-specs-as-tools"><code>SpecToolset</co
 <p>A child session it starts is another named agent's, with that agent in front of the chain: see
 <a href="../child-sessions/#in-a-named-agents-run">Child sessions</a>. The routine authoring tools act as the
 person alone, so do not offer them to a named agent yet.</p>
-<p>An agent that works for no one, a missing or anonymous <code>user</code>, is refused: it does not act on
-its own grants for someone unknown.</p>
+<p>A missing or anonymous <code>user</code> is refused: <code>act_as_named_agent</code> never lets an agent act on its own
+grants for someone unknown. Work that no person asked for is a <a href="#its-charter">standing duty</a>,
+which you queue.</p>
 <h3 id="when-it-may-not-act">When it may not act<a class="headerlink" href="#when-it-may-not-act" title="Permanent link">&para;</a></h3>
 <p><code>act_as_named_agent</code> raises the kernel's <code>PrincipalUnavailable</code>, and no run starts, when:</p>
 <ul>
@@ -2046,6 +2155,126 @@ an agent disabled or a sponsor who left in between stops it:</p>
 <a href="../work-items/#every-run-of-the-thread">Every run of the thread</a>.</p>
 <p>The three go together: <code>AgentDeps</code> raises <code>ValueError</code> for a <code>chain</code> with no <code>principal</code>, and
 for an <code>ActingFor</code> with no <code>chain</code>.</p>
+<h2 id="its-charter">Its charter<a class="headerlink" href="#its-charter" title="Permanent link">&para;</a></h2>
+<p>A named agent may also have work of its own, which no person asked for: a <strong>standing duty</strong>.
+Nobody's permissions narrow it then, so its <strong>charter</strong> does. Queue one as a
+<a href="../work-items/#a-standing-duty">work item</a> with an empty chain:</p>
+<div class="language-python highlight"><pre><span></span><code><span id="__span-4-1"><a id="__codelineno-4-1" name="__codelineno-4-1" href="#__codelineno-4-1"></a><span class="n">agent</span><span class="o">.</span><span class="n">charter_tools</span> <span class="o">=</span> <span class="p">[</span><span class="s2">"list_invoices"</span><span class="p">,</span> <span class="s2">"flag_invoice"</span><span class="p">]</span>
+</span><span id="__span-4-2"><a id="__codelineno-4-2" name="__codelineno-4-2" href="#__codelineno-4-2"></a><span class="n">agent</span><span class="o">.</span><span class="n">charter_run_usd</span> <span class="o">=</span> <span class="n">Decimal</span><span class="p">(</span><span class="s2">"0.50"</span><span class="p">)</span>
+</span><span id="__span-4-3"><a id="__codelineno-4-3" name="__codelineno-4-3" href="#__codelineno-4-3"></a><span class="n">agent</span><span class="o">.</span><span class="n">charter_day_usd</span> <span class="o">=</span> <span class="n">Decimal</span><span class="p">(</span><span class="s2">"5"</span><span class="p">)</span>
+</span><span id="__span-4-4"><a id="__codelineno-4-4" name="__codelineno-4-4" href="#__codelineno-4-4"></a><span class="n">agent</span><span class="o">.</span><span class="n">save</span><span class="p">()</span>
+</span><span id="__span-4-5"><a id="__codelineno-4-5" name="__codelineno-4-5" href="#__codelineno-4-5"></a>
+</span><span id="__span-4-6"><a id="__codelineno-4-6" name="__codelineno-4-6" href="#__codelineno-4-6"></a><span class="n">enqueue_work</span><span class="p">(</span><span class="n">WorkItem</span><span class="p">,</span> <span class="s2">"triage"</span><span class="p">,</span> <span class="s2">"Flag the invoices that are overdue."</span><span class="p">,</span> <span class="p">[])</span>
+</span></code></pre></div>
+<p>A duty needs the <code>[harness]</code> extra, and so does an amount: without it the run is refused with
+<code>ImproperlyConfigured</code>.</p>
+<table>
+<thead>
+<tr>
+<th>Field</th>
+<th>Default</th>
+<th>What it sets</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>charter_tools</code></td>
+<td><code>[]</code></td>
+<td>the names of the tools a duty may call. <strong>An empty charter permits nothing</strong>: no duty is queued or run</td>
+</tr>
+<tr>
+<td><code>charter_run_usd</code></td>
+<td><code>None</code></td>
+<td>the most it may spend in one run</td>
+</tr>
+<tr>
+<td><code>charter_day_usd</code></td>
+<td><code>None</code></td>
+<td>the most it may spend in a UTC day</td>
+</tr>
+<tr>
+<td><code>charter_max_failures</code></td>
+<td><code>3</code></td>
+<td>how many duties may fail in a row before it is disabled; <code>None</code> for no limit</td>
+</tr>
+</tbody>
+</table>
+<p><strong>The tool list is strict.</strong> It covers every tool the run would offer, the ones a capability adds
+included (memory, skills, delegation), and a provider's own tools by their kind, such as
+<code>web_search</code>. A call to any other tool is not run, and the model is told so. A name in it grants
+nothing: a spec still asks its permission checks, about the agent alone.</p>
+<p><strong>A tool that needs an approval still does.</strong> The run parks, and the sponsor answers it in the
+duty's thread, which is theirs.</p>
+<p><strong>The sponsor can still be reached through the request.</strong> <code>AgentDeps.user</code> is <code>None</code> in the run,
+but the thread belongs to the sponsor, so <code>deps.call_context["request"].user</code> is them, and a tool
+that asks the request acts for them: <code>read_attachment</code> reads their files. Leave such a tool out of
+the charter unless that is what you mean.</p>
+<p><strong>Emptying a charter stops new work.</strong> A run that continues a duty's thread, as after an approval,
+still starts, and may call nothing.</p>
+<p><strong>The two amounts hold in every run of the agent</strong>, one for a person included, and people and
+duties share the day's. They are counted in the store your model returns, and a run of an agent
+with an amount and no store is refused:</p>
+<div class="language-python highlight"><pre><span></span><code><span id="__span-5-1"><a id="__codelineno-5-1" name="__codelineno-5-1" href="#__codelineno-5-1"></a><span class="kn">from</span><span class="w"> </span><span class="nn">django_spec_agents.contrib.store.default_spend_store</span><span class="w"> </span><span class="kn">import</span> <span class="n">DefaultSpendStore</span>
+</span><span id="__span-5-2"><a id="__codelineno-5-2" name="__codelineno-5-2" href="#__codelineno-5-2"></a>
+</span><span id="__span-5-3"><a id="__codelineno-5-3" name="__codelineno-5-3" href="#__codelineno-5-3"></a>
+</span><span id="__span-5-4"><a id="__codelineno-5-4" name="__codelineno-5-4" href="#__codelineno-5-4"></a><span class="k">class</span><span class="w"> </span><span class="nc">NamedAgent</span><span class="p">(</span><span class="n">AbstractNamedAgent</span><span class="p">):</span>
+</span><span id="__span-5-5"><a id="__codelineno-5-5" name="__codelineno-5-5" href="#__codelineno-5-5"></a>    <span class="o">...</span>
+</span><span id="__span-5-6"><a id="__codelineno-5-6" name="__codelineno-5-6" href="#__codelineno-5-6"></a>
+</span><span id="__span-5-7"><a id="__codelineno-5-7" name="__codelineno-5-7" href="#__codelineno-5-7"></a>    <span class="nd">@classmethod</span>
+</span><span id="__span-5-8"><a id="__codelineno-5-8" name="__codelineno-5-8" href="#__codelineno-5-8"></a>    <span class="k">def</span><span class="w"> </span><span class="nf">spend_store</span><span class="p">(</span><span class="bp">cls</span><span class="p">):</span>
+</span><span id="__span-5-9"><a id="__codelineno-5-9" name="__codelineno-5-9" href="#__codelineno-5-9"></a>        <span class="k">return</span> <span class="n">DefaultSpendStore</span><span class="p">()</span>
+</span></code></pre></div>
+<p>As with <a href="../policy/#spend-limits">spend limits</a>, a model with no known price counts as nothing,
+and the request that crosses the amount is still paid. If that was the run's last request, the
+run ends well and the agent stays enabled. An agent run inside another's tool has a run amount of
+its own; the day's is shared.</p>
+<h3 id="what-disables-it">What disables it<a class="headerlink" href="#what-disables-it" title="Permanent link">&para;</a></h3>
+<p>A duty has no one watching, so the package disables the agent, with the cause in <code>paused_reason</code>,
+when:</p>
+<ul>
+<li>a duty reaches one of the two amounts;</li>
+<li>a duty loops. The checks are those of <a href="../policy/#a-run-that-loops">loop detection</a> with
+  <code>action="error"</code>: by default five equal calls, three equal calls with the same result, three
+  A-B cycles, or a text repeated three times. Set <code>AgentConfig.loop_detection</code> on the mount to
+  change a threshold, or turn one off with <code>None</code>, such as for a tool the duty polls;</li>
+<li><code>charter_max_failures</code> duties in a row failed. One whose worker died counts once
+  <a href="../work-items/#when-a-worker-dies">you settle it</a>. A duty that ends well starts the count over;
+  one that is cancelled or waits for an answer changes nothing.</li>
+</ul>
+<p>A run stopped from outside, as by <code>asyncio.wait_for</code>, looks cancelled. Give your runner's timeout
+to <code>agent.run(timeout=...)</code> for it to count as a failure.</p>
+<p>In a run for a person an amount ends that run and the agent stays enabled, and only the mount's
+own loop detection applies. A duty refused before its first request because the day's money was
+already spent leaves the agent enabled too.</p>
+<h3 id="when-its-sponsor-is-lost">When its sponsor is lost<a class="headerlink" href="#when-its-sponsor-is-lost" title="Permanent link">&para;</a></h3>
+<p>An agent whose sponsor left is refused each time it would act. <code>disable_unsponsored_agents(model)</code>
+also disables it, so that a person sees it and hands it over:</p>
+<div class="language-python highlight"><pre><span></span><code><span id="__span-6-1"><a id="__codelineno-6-1" name="__codelineno-6-1" href="#__codelineno-6-1"></a><span class="kn">from</span><span class="w"> </span><span class="nn">django_spec_agents.named_agents.disable_unsponsored_agents</span><span class="w"> </span><span class="kn">import</span> <span class="n">disable_unsponsored_agents</span>
+</span><span id="__span-6-2"><a id="__codelineno-6-2" name="__codelineno-6-2" href="#__codelineno-6-2"></a>
+</span><span id="__span-6-3"><a id="__codelineno-6-3" name="__codelineno-6-3" href="#__codelineno-6-3"></a><span class="n">handles</span> <span class="o">=</span> <span class="n">disable_unsponsored_agents</span><span class="p">(</span><span class="n">NamedAgent</span><span class="p">)</span>
+</span></code></pre></div>
+<p><a href="../routines/#firing-due-routines"><code>manage.py run_due_routines</code></a> does that for every named agent
+model before it fires anything. Call it yourself when you run no routines.</p>
+<p><strong>Only a valid sponsor enables an agent again.</strong> <code>save()</code> and <code>full_clean()</code> raise
+<code>ValidationError</code> when a disabled agent would be enabled and <code>sponsor_valid</code> does not hold for the
+sponsor it then has. Enabling one clears <code>paused_reason</code> and <code>charter_failures</code>. An instance you
+read while the agent was enabled does not enable it again after the package disabled it: read the
+row again first. A queryset <code>update()</code> skips all of this, as it skips every <code>save()</code>.</p>
+<h3 id="in-an-agent-you-build-yourself">In an agent you build yourself<a class="headerlink" href="#in-an-agent-you-build-yourself" title="Permanent link">&para;</a></h3>
+<p><code>build_agent</code> and <code>child_lineage_for</code> add <code>CharterGuard</code>, the capability behind all of this. Add
+it to an <code>Agent</code> you construct yourself:</p>
+<div class="language-python highlight"><pre><span></span><code><span id="__span-7-1"><a id="__codelineno-7-1" name="__codelineno-7-1" href="#__codelineno-7-1"></a><span class="kn">from</span><span class="w"> </span><span class="nn">django_spec_agents.policy.charter.charter_guard</span><span class="w"> </span><span class="kn">import</span> <span class="n">CharterGuard</span>
+</span><span id="__span-7-2"><a id="__codelineno-7-2" name="__codelineno-7-2" href="#__codelineno-7-2"></a>
+</span><span id="__span-7-3"><a id="__codelineno-7-3" name="__codelineno-7-3" href="#__codelineno-7-3"></a><span class="n">agent</span> <span class="o">=</span> <span class="n">Agent</span><span class="p">(</span><span class="n">model</span><span class="p">,</span> <span class="n">capabilities</span><span class="o">=</span><span class="p">[</span><span class="n">CharterGuard</span><span class="p">()])</span>
+</span></code></pre></div>
+<p>It reads <code>AgentDeps.charter</code>, which <code>act_as_named_agent</code> and <code>act_as_stored_chain</code> set. Pass it a
+<code>LoopDetectionConfig</code> to change a duty's loop thresholds; one given to <code>agent.run()</code> instead is not
+read. Three things stay yours:</p>
+<ul>
+<li>an output function you give the agent runs whatever the charter names;</li>
+<li>an agent that a tool runs needs a <code>CharterGuard</code> of its own;</li>
+<li>an <code>Agent</code> without one is not bounded at all.</li>
+</ul>
 <h2 id="what-the-audit-records">What the audit records<a class="headerlink" href="#what-the-audit-records" title="Permanent link">&para;</a></h2>
 <p>Every tool call of a named agent's run is audited with the whole chain, in
 <a href="../policy/#what-lands-in-a-record"><code>AuditEvent.chain</code></a>: the agent first, then each link it
@@ -2055,7 +2284,7 @@ works for. An ordinary run's events carry <code>None</code> there.</p>
 (<code>agent-&lt;handle&gt;</code>) in a named agent's run, and <code>memory_namespace_for_user(deps.user)</code> in any
 other. What an agent learns working for one person is therefore read when it works for the
 next, so tell people that before they address one.</p>
-<div class="language-python highlight"><pre><span></span><code><span id="__span-4-1"><a id="__codelineno-4-1" name="__codelineno-4-1" href="#__codelineno-4-1"></a><span class="n">Memory</span><span class="p">(</span><span class="n">DefaultMemoryStore</span><span class="p">(),</span> <span class="n">namespace</span><span class="o">=</span><span class="k">lambda</span> <span class="n">ctx</span><span class="p">:</span> <span class="n">memory_namespace_for_run</span><span class="p">(</span><span class="n">ctx</span><span class="o">.</span><span class="n">deps</span><span class="p">))</span>
+<div class="language-python highlight"><pre><span></span><code><span id="__span-8-1"><a id="__codelineno-8-1" name="__codelineno-8-1" href="#__codelineno-8-1"></a><span class="n">Memory</span><span class="p">(</span><span class="n">DefaultMemoryStore</span><span class="p">(),</span> <span class="n">namespace</span><span class="o">=</span><span class="k">lambda</span> <span class="n">ctx</span><span class="p">:</span> <span class="n">memory_namespace_for_run</span><span class="p">(</span><span class="n">ctx</span><span class="o">.</span><span class="n">deps</span><span class="p">))</span>
 </span></code></pre></div>
 <p><strong>Adding named agents to a host that already has memory? Change its resolver.</strong> The usual one,
 <code>memory_namespace_for_user(ctx.deps.user)</code>, gives a named agent the person's own memory to read

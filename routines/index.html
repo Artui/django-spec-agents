@@ -2111,6 +2111,8 @@ and audit record carry the routine as <code>answered_by</code>.</p>
 management command every minute or so, from cron, a systemd timer or its task scheduler,
 and each run fires the routines that have come due since the last. It needs
 <code>django_spec_agents</code> in <code>INSTALLED_APPS</code>.</p>
+<p>First it disables each <a href="../named-agents/#when-its-sponsor-is-lost">named agent</a> whose sponsor is
+lost, of every named agent model installed.</p>
 <p>The command sweeps every installed routine model whose <code>routine_sweep()</code> returns a
 <code>RoutineSweep</code>; a model that keeps the default <code>None</code> is left alone:</p>
 <div class="language-python highlight"><pre><span></span><code><span id="__span-3-1"><a id="__codelineno-3-1" name="__codelineno-3-1" href="#__codelineno-3-1"></a><span class="kn">from</span><span class="w"> </span><span class="nn">django_spec_agents.routines</span><span class="w"> </span><span class="kn">import</span> <span class="n">AbstractRoutine</span><span class="p">,</span> <span class="n">RoutineSweep</span>

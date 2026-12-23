@@ -1314,6 +1314,17 @@
   
 </li>
         
+          <li class="md-nav__item">
+  <a href="#django_spec_agents.AgentDeps.charter" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        charter
+      
+    </span>
+  </a>
+  
+</li>
+        
       </ul>
     </nav>
   
@@ -2381,6 +2392,17 @@
   
 </li>
         
+          <li class="md-nav__item">
+  <a href="#django_spec_agents.AgentDeps.charter" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        charter
+      
+    </span>
+  </a>
+  
+</li>
+        
       </ul>
     </nav>
   
@@ -3311,6 +3333,8 @@ raises <code>ValueError</code>.</p>
     <div class="doc doc-contents ">
 
         <p>The links of <code>principal</code> as <code>(kind, identifier)</code> pairs, the actor first.</p>
+<p>A named agent alone, with no person behind it, is a standing duty: <code>user</code> is then <code>None</code>,
+and the run is held to <code>charter</code>.</p>
 <p>What a queue carries in place of <code>principal</code>, which cannot be serialized: a
 named agent is <code>("agent", handle)</code> and a person <code>("user", primary key)</code>. The
 first pair is also what tells memory and connectors that an agent acts. Empty,
@@ -3346,6 +3370,33 @@ without one.</p>
 <p>The transport fills it, once it has resolved each mention as the run's user:
 <code>delegate_to</code> is offered only when it is not empty, and hands work to no
 other agent. Empty, the default, offers nothing.</p>
+
+    </div>
+
+</div>
+
+<div class="doc doc-object doc-attribute">
+
+
+
+<h3 id="django_spec_agents.AgentDeps.charter" class="doc doc-heading">
+            <span class="doc doc-object-name doc-attribute-name">charter</span>
+
+
+  <span class="doc doc-labels">
+      <small class="doc doc-label doc-label-class-attribute"><code>class-attribute</code></small>
+      <small class="doc doc-label doc-label-instance-attribute"><code>instance-attribute</code></small>
+  </span>
+
+<a href="#django_spec_agents.AgentDeps.charter" class="headerlink" title="Permanent link">&para;</a></h3>
+<div class="language-python doc-signature highlight"><pre><span></span><code><span id="__span-0-1"><a id="__codelineno-0-1" name="__codelineno-0-1" href="#__codelineno-0-1"></a><span class="n">charter</span><span class="p">:</span> <span class="n">Any</span> <span class="o">=</span> <span class="n">field</span><span class="p">(</span><span class="n">default</span><span class="o">=</span><span class="kc">None</span><span class="p">,</span> <span class="n">compare</span><span class="o">=</span><span class="kc">False</span><span class="p">)</span>
+</span></code></pre></div>
+
+    <div class="doc doc-contents ">
+
+        <p>What bounds the named agent this run acts as, for <code>CharterGuard</code> to enforce.</p>
+<p><code>act_as_named_agent</code> and <code>act_as_stored_chain</code> set it from the agent's row. Never build
+one yourself. <code>None</code> in a run that acts as no named agent.</p>
 
     </div>
 
@@ -3405,7 +3456,15 @@ that exception.</p>
 <p>Two more are composed: <code>config.approval_reviewer</code>'s
 <a class="autorefs autorefs-internal" title="ReviewedApprovals" href="../policy/#django_spec_agents.ReviewedApprovals"><code>ReviewedApprovals</code></a>, when set, and always an
 <a class="autorefs autorefs-internal" title="AnsweredByMetadata" href="../policy/#django_spec_agents.AnsweredByMetadata"><code>AnsweredByMetadata</code></a>, which copies an in-run
-answerer's <code>answered_by</code> mark onto the call's result. <code>config.loop_detection</code>
+answerer's <code>answered_by</code> mark onto the call's result. A
+<a class="autorefs autorefs-internal" title="CharterGuard
+
+
+  
+      dataclass
+  " href="../named-agents/#django_spec_agents.policy.charter.charter_guard.CharterGuard"><code>CharterGuard</code></a> is always
+composed too: it holds a named agent's run to its charter and leaves any other alone.
+<code>config.loop_detection</code>
 adds a <code>DetectLoops</code> and <code>config.spend_limits</code> a <code>SpendLimits</code> (both
 <code>[harness]</code>); <code>DetectLoops</code> sorts outermost.</p>
 <p><strong>A destructive tool is not confirmed unless a config asks for it.</strong> The

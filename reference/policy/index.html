@@ -5552,13 +5552,13 @@ shares them. <code>price</code> prices a response before the <code>genai-prices<
   
       dataclass
   " href="#django_spec_agents.SpendLimitsConfig"><code>SpendLimitsConfig</code></a> enforces.</p>
-<p><code>usd</code> and <code>tokens</code> are the ceilings, either, both or neither (a budget with
-neither only counts). <code>window</code> is the period the counter covers: one <code>run</code>, one
-<code>conversation</code>, a UTC <code>day</code> or <code>month</code>, or the <code>total</code> for all time.
-<code>per_user</code> counts each acting user (<code>ctx.deps.user</code>) apart, every run with no
-authenticated user sharing one <code>anonymous</code> counter; otherwise the whole mount shares
-one. <code>warn_at</code> is the fraction past which the harness reports a warning, never a stop.
-<code>name</code> tells budgets on one window apart.</p>
+<p><code>usd</code> and <code>tokens</code> are the ceilings, either, both or neither (a budget with neither only
+counts). <code>window</code> is the period the counter covers: one <code>run</code>, one <code>conversation</code>, a UTC
+<code>day</code> or <code>month</code>, or the <code>total</code> for all time. <code>per_user</code> counts each acting user
+(<code>ctx.deps.user</code>) apart, every run with no authenticated user sharing one <code>anonymous</code>
+counter, except a named agent on a standing duty, which has its own; otherwise the whole mount
+shares one. <code>warn_at</code> is the fraction past which the harness reports a warning, never a
+stop. <code>name</code> tells budgets on one window apart.</p>
 
 
 

@@ -3020,7 +3020,7 @@ take the same keyword:</p>
 </tr>
 <tr>
 <td>A type in <code>media_types</code> (PDF, PNG, JPEG, GIF, WebP) within the limit</td>
-<td>The bytes, attached to the tool result as file content for that turn, beside a one-line note.</td>
+<td>The bytes, attached to the tool result as file content, beside a note that a later run may not have them.</td>
 </tr>
 <tr>
 <td>A file over the limit</td>
@@ -3033,9 +3033,14 @@ take the same keyword:</p>
 </tbody>
 </table>
 <p>A file over the limit is read no further than the limit, and one of a type the
-model cannot read is closed without being read. Unlike <code>read_attachment</code>, the
-note does not ask the model to call the tool again for a later turn: calling a
-service again runs it again.</p>
+model cannot read is closed without being read.</p>
+<p>Attached content lasts for the run that called the tool. A run that continues
+after an approval or an answer is a later run, as is the one for the user's next
+message, and it may not have the bytes while the stored tool result still has the
+note. So the note says the contents were attached when the tool ran, and what to
+do when the model cannot see them. For a selector it says to call the tool again
+with the same arguments. For a service it says to say so instead of guessing,
+since calling the tool again repeats what it does.</p>
 <p>A file spec has no <code>return_schema</code>, since a file has no JSON shape. One the
 kernel's <code>file_output</code> refuses, such as a <code>LIST</code> selector presenting a file per
 row, is refused when the toolset is built, naming the tool.</p>
