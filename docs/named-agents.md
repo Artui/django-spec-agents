@@ -286,7 +286,8 @@ agent = Agent(model, capabilities=[CharterGuard()])
 ```
 
 It reads `AgentDeps.charter`, which `act_as_named_agent` and `act_as_stored_chain` set. Pass it a
-`LoopDetectionConfig` to change a duty's loop thresholds. Three things stay yours:
+`LoopDetectionConfig` to change a duty's loop thresholds; one given to `agent.run()` instead is not
+read. Three things stay yours:
 
 - an output function you give the agent runs whatever the charter names;
 - an agent that a tool runs needs a `CharterGuard` of its own;

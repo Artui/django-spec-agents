@@ -64,7 +64,7 @@ class CharterGuard(AbstractCapability[Any]):
         charter.runs.add(run_id)
         guards = [*_spend(charter)]
         if duty:
-            guards += [_loops(ctx.agent), _Allowed(charter, id=self.id)]
+            guards += [_loops(ctx.agent), _Allowed(charter, id=f"{self.id}_tools")]
             if outermost:
                 guards.append(_Settled(charter))
         return CombinedCapability(guards)

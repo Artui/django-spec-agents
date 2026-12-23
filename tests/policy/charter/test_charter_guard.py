@@ -271,6 +271,7 @@ def _polls(messages: list[ModelMessage], info: AgentInfo) -> ModelResponse:
         (FOR_ANA, LoopDetectionConfig(), True),
         (FOR_ANA, LoopDetectionConfig(action="error"), False),
         (DUTY, None, False),
+        (DUTY, LoopDetectionConfig(), False),
         (DUTY, LoopDetectionConfig(repeated_result_threshold=None), True),
     ],
 )
@@ -345,6 +346,16 @@ async def test_a_tool_another_capability_adds_is_held_to_the_charter_too(named: 
 
     assert ran == ([1] if named else [])
     assert seen[0] == ((["extra"], ["web_search"]) if named else ([], []))
+
+
+async def test_a_second_guard_with_the_same_id_counts_once() -> None:
+    charter = _Charter("look")
+
+    result = await _agent(_offers([])).run(
+        "Go.", deps=_deps(charter), capabilities=[CharterGuard()]
+    )
+
+    assert (result.output, charter.ended) == ("done", [(None, False)])
 
 
 async def test_a_duty_may_still_answer_in_a_structure() -> None:
