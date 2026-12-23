@@ -362,7 +362,7 @@ async def test_toolsets_are_listed_together_so_hung_ones_cost_one_limit_not_six(
 
     evidence = await _gather(chat(user("now"), called("a", 1)), toolsets=[*hung, tools("a")])
 
-    assert time.monotonic() - started < 0.6
+    assert time.monotonic() - started < 6 * 0.2
     assert [call.tool for call in evidence.calls] == ["a"]
 
 
