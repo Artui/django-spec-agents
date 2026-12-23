@@ -27,7 +27,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **A widget refreshes, takes a click and is saved where a capability keeps state on the run**, as
   `ToolGuardrail` of pydantic-ai-harness does from 0.83. With pydantic-ai 2.83 or later each refresh
   and click ended `failed`, with "requires capability state" in the log, and a save bound no tool.
-  The state is fresh for each call, so a budget does not count across refreshes. See
+  The state is fresh for each call, so a budget does not count across refreshes. `ToolGuardrail`'s
+  `guard` holds on a refresh and a click; its `result_guard` does not run there. See
   [the hooks of a capability](https://artui.github.io/django-spec-agents/widgets/#the-hooks-of-a-capability).
 - **An `InvalidWidgetError` can be pickled and copied.** Rebuilding one raised a `TypeError` about
   its missing `field`.
@@ -43,11 +44,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   [When its sponsor is lost](https://artui.github.io/django-spec-agents/named-agents/#when-its-sponsor-is-lost).
 - **A work item whose run failed says why.** It ended `failed` with an empty `reason`. It now names
   the kind of failure, such as a server without the extra a duty needs, and never the error's text.
-  An error while writing it no longer hides the run's own. See [When a run
+  An error while writing it no longer hides the run's own. `list_tasks` still drops such an item once
+  its conversation is deleted: it lists a failed item from its row alone only when its checks broke
+  or its worker was lost, so not one your own code failed with another `reason`. See [When a run
   fails](https://artui.github.io/django-spec-agents/work-items/#when-a-run-fails).
 - **`paused_reason` no longer holds the text of an error that failed a named agent's own work.** That
   text can hold data or a secret. It now has the error's class, such as `ValueError`; a limit or a
-  loop is still described. See
+  loop is still described. An agent paused before you upgrade keeps the text it has. See
   [what disables it](https://artui.github.io/django-spec-agents/named-agents/#what-disables-it).
 
 ## [0.60.0] — 2026-12-23

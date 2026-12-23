@@ -254,10 +254,10 @@ def _loops(*_: Any) -> ModelResponse:
 async def test_a_duty_that_loops_stops_the_agent() -> None:
     charter = _Charter("look")
 
-    with pytest.raises(LoopDetectedError):
+    with pytest.raises(LoopDetectedError) as raised:
         await _agent(_loops).run("Go.", deps=_deps(charter))
 
-    assert [stop for _, stop in charter.ended] == [True]
+    assert charter.ended == [(str(raised.value), True)]
 
 
 def _polls(messages: list[ModelMessage], info: AgentInfo) -> ModelResponse:

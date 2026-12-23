@@ -683,6 +683,7 @@ def _dispatch(runner: StoreRunner, item: TeamWork, ana: Any) -> RunStop:
         (TimeoutError("secret"), "out of time"),
         (KeyError("secret"), "(KeyError)"),
         (ModuleNotFoundError("secret"), "(ModuleNotFoundError)"),
+        (ImportError("secret"), "not set up for this work"),
         (asyncio.CancelledError("secret"), "stopped before it ended"),
     ],
 )

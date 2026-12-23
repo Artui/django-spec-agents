@@ -363,6 +363,8 @@ Three hooks of the capabilities you pass run here, in the order a run uses:
     `on_tool_execute_error` and the hooks of a run or a model request are never called. Put a rule
     that must hold here in one of the three above, or in the tool or the toolset itself. A
     capability given as a function gets no hook at all, so a rule it adds does not hold here.
+    So of `ToolGuardrail`, its `guard` holds on a refresh and a click, and its `result_guard` never
+    runs.
 
 **A hook can refuse a tool and never permit one.** The tool's own definition, the one
 `prepare_tools` leaves and the one the wrappers leave must all pass each check: whether it only

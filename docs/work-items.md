@@ -104,8 +104,9 @@ to the worker, whose log has the rest:
 | the runner says the run failed, and raises nothing | the run failed |
 
 The error's own text is never in `reason`, because the person who reads it may not be allowed to see
-what it holds. If `reason` cannot be written, the log says so, the run's own error is still raised,
-and the item is settled as one whose worker died.
+what it holds. The report to the parent thread is different: where the run itself raises an error,
+that report does carry the error's text, for the parent agent. If `reason` cannot be written, the
+log says so, the run's own error is still raised, and the item is settled as one whose worker died.
 
 ### When a worker dies
 

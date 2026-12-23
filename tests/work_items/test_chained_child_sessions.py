@@ -18,6 +18,8 @@ from django_spec_agents.child_sessions.waking_inbound_queue import WakingInbound
 from django_spec_agents.contrib.store.default_child_session_index import DefaultChildSessionIndex
 from django_spec_agents.contrib.store.default_inbound_queue import DefaultInboundQueue
 from django_spec_agents.contrib.store.default_run_store import DefaultRunStore
+from django_spec_agents.contrib.store.models.stored_conversation import StoredConversation
+from django_spec_agents.contrib.store.models.stored_thread_run import StoredThreadRun
 from django_spec_agents.named_agents.act_as_named_agent import act_as_named_agent
 from django_spec_agents.persistence.types.run_end_reason import RunEndReason
 from django_spec_agents.persistence.types.thread_ref import ThreadRef
@@ -536,9 +538,19 @@ def test_cancelling_a_tree_counts_what_was_cancelled_apart_from_what_goes_on(
 
 @pytest.mark.parametrize(
     ("state", "reason", "listed"),
-    [("failed", "Its worker died.", 1), ("failed", "", 0), ("cancelled", "By hand.", 0)],
+    [
+        ("failed", "This work could not be checked.", 1),
+        (
+            "failed",
+            "This work stopped before it said how it ended. Part of it may have been done.",
+            1,
+        ),
+        ("failed", "", 0),
+        ("cancelled", "This work could not be checked.", 0),
+    ],
+    ids=["unchecked", "stranded", "before-reasons", "cancelled"],
 )
-def test_a_child_that_failed_before_its_conversation_is_listed_and_one_that_ran_is_not(
+def test_an_item_stored_by_an_older_release_is_listed_as_it_was(
     worker: TaskWorker,
     runner: StoreRunner,
     triage: TeamAgent,
@@ -553,3 +565,22 @@ def test_a_child_that_failed_before_its_conversation_is_listed_and_one_that_ran_
 
     failed = ChildSession(item.thread, ThreadRunStatus.FAILED, reason=RunEndReason.ERROR)
     assert _call(_toolset(runner), "list_tasks", {}, _deps(ana)) == [failed] * listed
+
+
+def test_an_item_whose_run_failed_is_not_listed_once_its_conversation_is_gone(
+    worker: TaskWorker, runner: StoreRunner, triage: TeamAgent, research: TeamAgent, ana: Any
+) -> None:
+    def breaks(*_: Any) -> ModelResponse:
+        raise ValueError("model down")
+
+    item = _queue(ana)
+    runner.mounts["research"] = (FunctionModel(breaks), ())
+    _run(worker, item)
+    item.refresh_from_db()
+    assert item.state == "failed" and item.reason
+    assert len(_call(_toolset(runner), "list_tasks", {}, _deps(ana))) == 1
+
+    StoredThreadRun.objects.filter(thread_id=item.thread_id).delete()
+    StoredConversation.objects.filter(thread_id=item.thread_id).delete()
+
+    assert _call(_toolset(runner), "list_tasks", {}, _deps(ana)) == []
