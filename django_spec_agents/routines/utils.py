@@ -3,11 +3,13 @@ from __future__ import annotations
 from collections.abc import Iterable
 from dataclasses import asdict, replace
 from datetime import datetime
+from typing import Any
 from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
 from django.http import HttpRequest
 from pydantic_ai.tools import ToolDefinition
 
+from django_spec_agents.named_agents.utils import sponsor_answers
 from django_spec_agents.policy.guard.tool_guard import ToolGuard
 from django_spec_agents.routines.abstract_routine import AbstractRoutine
 from django_spec_agents.routines.invalid_routine_error import InvalidRoutineError
@@ -25,7 +27,6 @@ from django_spec_agents.routines.types.max_routine_prompt_length import (
 from django_spec_agents.routines.types.preapproved_tool import PreapprovedTool
 from django_spec_agents.routines.types.routine_draft import RoutineDraft
 from django_spec_agents.routines.types.routine_policy import RoutinePolicy
-from django_spec_agents.routines.types.routine_t import RoutineT
 
 
 def zone(key: str) -> ZoneInfo:
@@ -63,19 +64,25 @@ def clean_draft(draft: RoutineDraft) -> RoutineDraft:
 
 
 def require_user(request: HttpRequest) -> object:
-    """The caller's user, the only principal a routine takes; refuses an anonymous caller."""
+    """The caller's user, the requester of what they create; refuses an anonymous caller."""
     user = getattr(request, "user", None)
     if user is None or not user.is_authenticated:
         raise RoutineWriteRefusedError("A routine is written by an authenticated user.")
     return user
 
 
-def require_write(policy: RoutinePolicy[RoutineT], request: HttpRequest, routine: RoutineT) -> None:
-    """Raise `RoutineWriteRefusedError` unless the policy's `can_write` admits `routine`."""
-    if not policy.can_write(request, routine):
-        raise RoutineWriteRefusedError(
-            f"The routine {routine.name!r} may not be written by this caller."
-        )
+def decides_duties(policy: RoutinePolicy[Any]) -> bool:
+    """Whether the policy speaks for standing duties; `is True`, so a stub or a mock is silent."""
+    return getattr(policy, "decides_standing_duties", False) is True
+
+
+def sponsored_handles(model: type[AbstractRoutine], user: Any) -> list[str]:
+    """The agents `user` may still answer for; an anonymous user would match every orphan."""
+    agents = model.named_agent_model()
+    if agents is None or user is None or not user.is_authenticated:
+        return []
+    sponsored = agents._default_manager.filter(sponsor=user.pk)
+    return [agent.handle for agent in sponsored if sponsor_answers(agent)]
 
 
 def apply_draft(

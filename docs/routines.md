@@ -1,8 +1,9 @@
 # Routines
 
-A routine is a stored prompt for one agent, a schedule, and the user it runs as: "every
-weekday at 8, run /what-is-on and tell me what is overdue". The package gives you the
-model's fields, a policy protocol, the schedule vocabulary, the next-firing computation,
+A routine is a stored prompt for one agent, a schedule, and whom it runs as: "every
+weekday at 8, run /what-is-on and tell me what is overdue". It runs as a person, as a
+[named agent](named-agents.md) working for one, or as a named agent on its own. The
+package gives you the model's fields, a policy protocol, the schedule vocabulary, the next-firing computation,
 and the functions that write a routine. You bring the concrete model, its tenant
 relation, its migration and the policy. No concrete routine model ships in the package,
 and no default policy.
@@ -30,13 +31,16 @@ class Routine(AbstractRoutine):
 
 class OwnRoutinesPolicy:
     def visible(self, request):
-        return Routine.objects.filter(principal=request.user)
+        return Routine.objects.filter(requester=request.user)
 
     def can_write(self, request, routine):
-        return routine.principal_id == request.user.pk
+        return routine.requester_id == request.user.pk
 
-    def can_run(self, principal, routine):
-        return principal.is_active and routine.team.members.filter(pk=principal.pk).exists()
+    def can_run(self, chain, routine):
+        person = routine.requester
+        if person is None:
+            return False
+        return person.is_active and routine.team.members.filter(pk=person.pk).exists()
 
     def new_routine(self, request):
         return Routine(team=request.user.team)
@@ -49,7 +53,8 @@ class OwnRoutinesPolicy:
 | `prompt` | The message each firing sends, at most 20,000 characters |
 | `schedule` | The schedule, as the JSON `schedule_to_json` writes; read it with `get_schedule()` |
 | `timezone` | The IANA zone the schedule's wall times are read in; `get_timezone()` loads it |
-| `principal` | The user each firing runs as: always the user who created the routine |
+| `requester` | The user each firing runs for, whoever created the routine; `None` for a [standing duty](#a-routine-as-a-named-agent). Deleting the user deletes the routine |
+| `actor` | The handle of the named agent each firing runs as; empty for none |
 | `enabled`, `paused_reason` | Off means it does not fire; a pause by the system says why |
 | `preapproved_tools` | The tools a firing may call without parking, each with its pinned flag |
 | `next_fire_at` | The next firing, in UTC, indexed; `None` while the routine is disabled |
@@ -64,10 +69,82 @@ class OwnRoutinesPolicy:
 - `visible(request)` returns every routine the caller may see, disabled ones too.
 - `can_write(request, routine)` decides whether the caller may save `routine`, a new
   unsaved one or an existing row.
-- `can_run(principal, routine)` decides whether `routine` may fire now as its principal.
-  A firing has no request, so it is asked with the user alone.
+- `can_run(chain, routine)` decides whether `routine` may fire now. A firing has no request,
+  so it is asked with the principals it runs as: the named agent first and the requester last.
+  A routine with no `actor` has the requester alone. A standing duty has no person in it, so do
+  not look its principal up among your users by `pk`: the policy above refuses one.
 - `new_routine(request)` returns the unsaved routine a create writes to, with its scope
-  already set.
+  already set. `list_routines` also asks it, to learn the model, so it must not raise for a
+  user who may only read.
+
+It may also set one attribute, `decides_standing_duties`, which says
+[who sees a standing duty](#who-sees-and-edits-a-standing-duty).
+
+## A routine as a named agent
+
+A routine with an `actor` runs as that [named agent](named-agents.md). Return the model of your
+agents, and set the two fields where you create the routine:
+
+```python
+class Routine(AbstractRoutine):
+    ...
+
+    @classmethod
+    def named_agent_model(cls):
+        return NamedAgent
+```
+
+| `actor` | `requester` | Each firing runs as |
+| --- | --- | --- |
+| empty | a user | that user |
+| a handle | a user | the agent working for that user: a spec runs only where both may run it |
+| a handle | `None` | the agent alone, a **standing duty**, within [its charter](named-agents.md#its-charter) |
+| empty | `None` | no one: it never fires |
+
+`create_routine` always makes the caller the requester. It keeps an `actor` that your policy's
+`new_routine` set, and the authoring card then names the agent too. A standing duty is yours to
+create, in your own code or your admin: no function here makes one.
+
+A firing never drops a link. The sweep, and the worker again, look every link up, and refuse the
+firing when:
+
+- the agent does not exist, is disabled, or has no valid sponsor or identity;
+- the requester may no longer act;
+- the agent runs another configuration than the routine's `agent_id`;
+- the agent's policy `can_delegate` refuses the requester, or a standing duty's charter is empty.
+
+The routine is then paused with that reason. It does not run as the requester, nor as the
+sponsor. A model with no `named_agent_model()` cannot fire a routine with an `actor`: the sweep
+logs it and counts it as failed.
+
+The thread of a standing duty belongs to the agent's sponsor, who answers its approvals. A routine
+with an `actor` needs the `[specs]` extra, and a standing duty the `[harness]` extra too.
+
+### Who sees and edits a standing duty
+
+No person asked for it, so your policy says. Set `decides_standing_duties` once `visible` and
+`can_write` answer for routines with no requester:
+
+```python
+class TeamRoutinesPolicy(OwnRoutinesPolicy):
+    decides_standing_duties = True
+
+    def visible(self, request):
+        mine = Q(requester=request.user)
+        return Routine.objects.filter(mine | Q(requester=None, team=request.user.team))
+
+    def can_write(self, request, routine):
+        if routine.requester_id is None:
+            return routine.team.leads.filter(pk=request.user.pk).exists()
+        return super().can_write(request, routine)
+```
+
+**A policy without it leaves each standing duty to its agent's sponsor alone**, while they are a
+valid one. What `visible` and `can_write` answer about it does not count, so a policy that shows the whole
+team, or that admits a routine with no requester, still shows and gives it to no one else.
+
+`list_routines` and every write function apply this. In your own code ask
+`may_write_routine(policy, request, routine)`, never `can_write` alone.
 
 ## The schedule
 
@@ -113,17 +190,17 @@ create_routine(
 )
 ```
 
-- `create_routine` makes the caller the principal and `created_by`, and refuses an
+- `create_routine` makes the caller the requester and `created_by`, and refuses an
   anonymous caller with `RoutineWriteRefusedError`. It raises `InvalidRoutineError` once
   the caller holds `MAX_ROUTINES_PER_USER` (25) routines, counted on the model by
-  principal, disabled ones included. The count is read before the insert, so two creates
+  requester, disabled ones included. The count is read before the insert, so two creates
   racing at the cap can both pass it; a host that needs a hard cap holds a lock around
   the call.
-- `update_routine` replaces the fields but never the principal, whoever edits.
+- `update_routine` replaces the fields but never the requester or the actor, whoever edits.
   `next_fire_at` moves only when the schedule, the timezone or `enabled` changes, so an
   edit to the prompt keeps an interval's cadence. An enabled routine carries no
   `paused_reason`, so turning one back on clears it.
-- Both ask `can_write`, and raise `RoutineWriteRefusedError` when the policy refuses.
+- Both ask `may_write_routine`, and raise `RoutineWriteRefusedError` when the policy refuses.
   An update asks twice, once about the row as stored and once about the result, and a
   refusal leaves the instance it was given as it was. A blank name, agent or prompt, an
   oversized one, and a timezone `zoneinfo` cannot load raise `InvalidRoutineError`.
@@ -142,9 +219,9 @@ toolset = authoring_toolset(
 )
 ```
 
-- `list_routines` lists the routines the policy shows the caller whose principal is the
+- `list_routines` lists the routines the policy shows the caller whose requester is the
   caller, disabled ones too: a teammate's routine the policy happens to show is left out.
-  It asks nobody.
+  The standing duties [they may see](#who-sees-and-edits-a-standing-duty) follow. It asks nobody.
 - `create_routine`, `update_routine` and `pause_routine` always ask the user first. The
   tool raises `ApprovalRequired` itself and is marked with `SELF_GATED_METADATA_KEY`, so
   the guard never flips it: its `exempt` cannot waive the card, nor can `require_approval`
@@ -153,13 +230,13 @@ toolset = authoring_toolset(
   `HandleDeferredToolCalls` answers whatever it is given, so it must skip these names too.
   An approval that edits the arguments writes nothing and tells the model to call again,
   so the edited routine gets a card of its own. The call's deferred metadata carries an `x-confirm`
-  card naming the principal, the agent, the prompt, the schedule and timezone, whether the
+  card naming whom the routine runs as, the agent, the prompt, the schedule and timezone, whether the
   routine is enabled, and every pre-approved tool, a destructive one marked
   `(destructive, runs unasked)`. A change to the grant is an update, so it gets the card.
-- The model never names a principal or an agent. A created routine runs as the caller on
-  `agent_id`; an update or a pause reaches a routine by id only among the caller's own
-  ones, and an update only one on `agent_id`, since its grant is pinned against this
-  agent's tools. Every write still goes through `can_write`, and a refusal comes back to
+- The model never names whom a routine runs as, nor its agent. A created routine runs for the
+  caller on `agent_id`; an update or a pause reaches a routine by id only among those
+  `list_routines` lists, and an update only one on `agent_id`, since its grant is pinned against this
+  agent's tools. Every write still goes through `may_write_routine`, and a refusal comes back to
   the model as text, before any card when it can be known then.
 - Each granted name is pinned through `guard` against the tools this run offers, leaving
   out client tools and these four, since a firing has neither. A broken draft, an unknown
@@ -230,7 +307,8 @@ class Routine(AbstractRoutine):
 - `queue` is your [`FiringQueue`](reference/persistence.md#firingqueue), the same seam a queued headless
   run goes through, filled from django-spec-tasks or another task queue.
 - `spec_name` is the name your queue's registry holds the firing spec under. The sweep
-  enqueues it as the routine's principal with `{"routine_id": <pk>, "thread_id": <id>}`,
+  enqueues it as the routine's requester, or as the sponsor for a standing duty, with
+  `{"routine_id": <pk>, "thread_id": <id>}`,
   a fresh thread id per firing, which the spec runs into.
 - `grace` is how late a missed firing may still run. Leave it `None` for one schedule
   period, measured from the firing that was missed: a day for a daily routine, three days
@@ -247,10 +325,10 @@ For each claimed routine, in this order:
 
 | The routine | The sweep |
 | --- | --- |
-| Its last firing `lapsed`: the worker died, or the principal or the spec went away | Pauses it: `enabled` off, `next_fire_at` and `last_run_id` cleared, `paused_reason` naming the run |
+| Its last firing `lapsed`: the worker died, or whom it runs as or the spec went away | Pauses it: `enabled` off, `next_fire_at` and `last_run_id` cleared, `paused_reason` naming the run |
 | It is later than its grace, say after downtime | Skips it, logs it, and counts it as missed |
 | Its last firing is still `pending`, or its thread still waits (below) | Skips it |
-| The policy's `can_run` refuses its principal | Pauses it with that reason |
+| A link of its chain [may not act](#a-routine-as-a-named-agent), or the policy's `can_run` refuses it | Pauses it with that reason |
 | Otherwise | Enqueues the firing with a fresh thread id, and stores the run id as `last_run_id` and the thread as `last_thread_id` |
 
 However late the sweep, `next_fire_at` moves to the first firing after now, stepped from
@@ -284,10 +362,11 @@ class Routine(AbstractRoutine):
         return state is not None and state.status == ThreadRunStatus.WAITING
 ```
 
-`thread_waits(thread_id, principal)` is asked about `last_thread_id`, as the routine's
-principal, and a `True` skips this firing. The hook is synchronous and the run store is
-async and scoped by the owner a request carries, so it builds a request for the principal
-and bridges the call. The default returns `False`, so a project that
+`thread_waits(thread_id, principal)` is asked about `last_thread_id`, as the thread's
+owner, and a `True` skips this firing. The hook is synchronous and the run store is
+async and scoped by the owner a request carries, so it builds a request for that user
+and bridges the call. The owner is the requester, or a standing duty's sponsor
+(`routine.thread_owner()`). The default returns `False`, so a project that
 does not fill it fires on schedule whatever its last thread is doing.
 
 ## The firing spec
@@ -305,9 +384,10 @@ Register it under the `spec_name` your `RoutineSweep` names. `headless_runner` i
 transport's [`HeadlessRunner`](reference/persistence.md#headlessrunner), and `timeout` is
 required: every firing's run has a deadline, in seconds.
 
-The worker runs it as the routine's principal with the sweep's `{"routine_id",
-"thread_id"}`. Its permission check refuses a routine that does not exist, a caller who is
-not the routine's principal, and a routine your policy's `can_run` refuses. The queue asks
+The worker runs it as the user the sweep enqueued it as, with the sweep's `{"routine_id",
+"thread_id"}`. Its permission check refuses a routine that does not exist, one
+`authorize_firing(policy, routine)` refuses, which asks your policy's `can_run`, and a caller who
+is not the routine's `thread_owner()`. The queue asks
 it at enqueue and the worker again before the run, so a routine your policy stops allowing in
 between lapses the firing, and the next sweep pauses the routine.
 
@@ -323,6 +403,12 @@ not only the newest. It returns at the run's first stop, presenting `{thread_id,
 | `timed_out` | The run passed `timeout`; what it produced is kept |
 | `error` | The run failed, a tool call refused about a row included |
 
+A routine with an `actor` runs as its chain. The runner is given the chain in `lineage`, saves it
+on the thread, and passes the thread to
+[`act_as_stored_chain`](child-sessions.md#in-a-named-agents-run) before this run and every later
+one, as for a [work item](work-items.md). A runner that does not is refused, and the firing fails:
+it never runs as the person alone.
+
 Each is a firing that ran, so the task ends `SUCCEEDED` whatever the outcome. A parked
 thread is resumed by a person on its approval card, never by the queue.
 
@@ -333,7 +419,7 @@ The run is composed with three things beside the mount's own:
   when granted runs in the same run without parking, and its result carries
   `answered_by: "routine:<pk>"`. A tool granted ungated and declared destructive since is
   not among them, so its call parks. The approval is the only step it skips: the kernel's
-  own authorization still runs, so a pre-approved spec tool the principal may not call is
+  own authorization still runs, so a pre-approved spec tool that a link of the chain may not call is
   refused. A refusal of the caller reaches the model as a failed result and the run goes
   on; a refusal about a row ends it `error`
   ([which denials end the run](policy.md#a-denial-about-a-row-is-not-a-tool-failure)).
@@ -347,6 +433,32 @@ The run is composed with three things beside the mount's own:
 The spec declares `atomic=False`, so no transaction spans the run, and `idempotent=False`:
 a worker that dies mid-run is not run again, its firing reads `lapsed`, and the sweep
 pauses the routine.
+
+## Upgrading from 0.59
+
+`principal` became `requester`, which may be empty, and `actor` is new. Your project owns the
+migration, and **`makemigrations` writes the wrong one**: it does not ask whether you renamed the
+field, and removes `principal` with whom every routine runs as. Write this one by hand, with
+your app's label, the model's name and your last migration:
+
+```python
+--8 < --"tests/routines/migrated/migrations/0002_routine_requester_and_actor.py"
+```
+
+Each `principal` is kept as the `requester`, since the column is renamed in place, and every
+`actor` starts empty, so each routine fires as it did. `makemigrations --check` then finds nothing
+to do. Code from before the upgrade cannot read the new column, so stop `run_due_routines` while
+you deploy.
+
+Then change your policy:
+
+- `can_run(principal, routine)` is `can_run(chain, routine)`. With no `actor`, `chain[0]` is the
+  user you were given before.
+- Read `requester` where you read `principal`, in `visible` and `can_write` too.
+- Set `decides_standing_duties` only when you want someone other than the sponsor to see standing
+  duties.
+
+django-ag-ui reads the new fields from 0.118.0.
 
 ## Finding the model, and refusing one with no policy at startup
 

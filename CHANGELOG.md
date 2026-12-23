@@ -30,6 +30,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   composes the new `DetachedFileNotes` capability, so a host that uses it has nothing to do; add
   it to an `Agent` you construct yourself. See
   [the `read_attachment` tool](https://artui.github.io/django-spec-agents/storage/#the-read_attachment-tool).
+- **A routine may run as a named agent.** Set `actor` to its handle, and return your agents' model
+  from the new `named_agent_model()`. With a `requester` each firing runs as the chain of both;
+  with none it is a standing duty, the agent alone within its charter. An agent that is missing,
+  disabled or refused pauses the routine, which never falls back to the person. See
+  [a routine as a named agent](https://artui.github.io/django-spec-agents/routines/#a-routine-as-a-named-agent).
+- **`authorize_firing(policy, routine)`**, which looks the chain up and returns the user to enqueue
+  the firing as, or raises `RoutineFiringRefusedError`, and **`may_write_routine(policy, request,
+  routine)`**, which says who may write a routine. Use them where you called `can_run` and
+  `can_write` yourself.
 
 ### Changed
 
@@ -37,6 +46,19 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   one person as a call's user.
 - **The result of a tool that attached a file has `metadata`**, `{"attached_file": <the file's
   identifier>}`, where it had none. The model never sees it.
+- **`AbstractRoutine.principal` is now `requester`, which may be empty, so a host with a routine
+  model owes a migration, written by hand.** `makemigrations` would remove `principal` and lose
+  whom each routine runs as. Copy the
+  [rename from the docs](https://artui.github.io/django-spec-agents/routines/#upgrading-from-059),
+  which keeps every value.
+- **`RoutinePolicy.can_run(principal, routine)` is now `can_run(chain, routine)`.** `chain` holds
+  the principals a firing runs as, the named agent first and the requester last. With no `actor` it
+  is the requester alone. Read `requester` for `principal` in the rest of your policy too.
+- **A routine with no requester is seen and edited by its agent's sponsor alone**, whatever your
+  policy's `visible` and `can_write` answer, until the policy sets `decides_standing_duties = True`.
+  `list_routines` now asks the policy's `new_routine` for the model.
+- **Needs django-ag-ui 0.118.0** where you serve routines with it: earlier releases read
+  `principal`.
 
 ## [0.59.0] — 2026-12-23
 

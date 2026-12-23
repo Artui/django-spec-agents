@@ -122,6 +122,7 @@ def test_the_opt_in_app_loads_skills_and_checks_and_nothing_an_extra_installs() 
 
     assert {
         "django_spec_agents.named_agents.abstract_named_agent",
+        "django_spec_agents.routines.authorize_firing",
         "django_spec_agents.work_items.abstract_work_item",
         "django_spec_agents.skills",
         "django_spec_agents.checks",

@@ -47,7 +47,7 @@ def test_a_create_runs_as_the_caller_in_the_policys_scope(
     routine = create(policy, member, guard)
     routine.refresh_from_db()
 
-    assert (routine.principal, routine.created_by, routine.team) == (member, member, "core")
+    assert (routine.requester, routine.created_by, routine.team) == (member, member, "core")
     assert routine.schedule == {"kind": "weekly", "weekdays": [0, 1, 2, 3, 4], "at": "08:00"}
     assert routine.get_schedule() == WeeklySchedule(weekdays=frozenset(range(5)), at=time(8, 0))
     assert routine.get_timezone() == ZoneInfo("America/New_York")
@@ -61,7 +61,7 @@ def test_a_disabled_routine_has_no_next_firing(
     assert create(policy, member, guard, enabled=False).next_fire_at is None
 
 
-def test_an_anonymous_caller_cannot_be_a_principal(
+def test_an_anonymous_caller_cannot_be_a_requester(
     policy: OwnRoutinesPolicy, guard: ToolGuard, db: None
 ) -> None:
     with pytest.raises(RoutineWriteRefusedError, match="authenticated"):
@@ -94,8 +94,8 @@ def test_a_user_holds_at_most_the_cap_and_others_are_unaffected(
 
     with pytest.raises(InvalidRoutineError, match=f"at most {MAX_ROUTINES_PER_USER} routines"):
         create(policy, member, guard, name="one too many")
-    assert TeamRoutine.objects.filter(principal=member).count() == MAX_ROUTINES_PER_USER
-    assert create(policy, other, guard).principal == other
+    assert TeamRoutine.objects.filter(requester=member).count() == MAX_ROUTINES_PER_USER
+    assert create(policy, other, guard).requester == other
 
 
 @pytest.mark.parametrize(
@@ -139,7 +139,7 @@ def test_a_draft_is_stripped_and_its_grant_deduplicated(
     assert routine.preapproved_tools == [{"name": "a", "destructive": False}]
 
 
-def test_an_update_never_moves_the_principal(
+def test_an_update_never_moves_the_requester(
     policy: OwnRoutinesPolicy,
     member: AbstractBaseUser,
     staff: AbstractBaseUser,
@@ -152,7 +152,7 @@ def test_an_update_never_moves_the_principal(
     )
     routine.refresh_from_db()
 
-    assert (routine.name, routine.principal, routine.created_by) == ("Renamed", member, member)
+    assert (routine.name, routine.requester, routine.created_by) == ("Renamed", member, member)
 
 
 def test_an_update_the_policy_refuses_leaves_the_row(
