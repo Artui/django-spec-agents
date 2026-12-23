@@ -978,7 +978,7 @@ async def test_both_routes_refuse_a_list_selector_reading_page() -> None:
         reads=Parameters.of(Parameter("page", "integer")),
         permissions=[Unrestricted()],
     )
-    with pytest.raises(ImproperlyConfigured, match=r"\['page'\], but `page` and `limit`"):
+    with pytest.raises(ImproperlyConfigured, match=r"\['page'\].*`page` and `limit`"):
         MCPServer(name="refused").register_tool(
             spec, name="recent_rows", description="List rows.", paginate=True
         )
