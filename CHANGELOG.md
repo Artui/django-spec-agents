@@ -7,6 +7,21 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- **A named agent can use the `[mcp]` bridge.** `MCPToolset` calls as `ctx.deps.principal` where
+  the run has one, so django-spec-mcp asks a spec's permissions of the agent and of the person, for
+  the listing and for the call. It offered such a run no tool before. Set
+  `SPEC_MCP["FILTER_LISTINGS_BY_PERMISSIONS"]` to leave out of the listing what either may not use.
+- **An impersonated run can use the `[mcp]` bridge**, as the subject, where
+  `SERVICE_SPECS_IMPERSONATION_POLICY` agrees. Its results carry no MCP App view. See
+  [Impersonated runs](https://artui.github.io/django-spec-agents/impersonation/).
+
+### Changed
+
+- **The `[mcp]` extra needs django-spec-mcp 0.25.0**, up from 0.23.0: the first that takes more than
+  one person as a call's user.
+
 ## [0.59.0] — 2026-12-23
 
 ### Added

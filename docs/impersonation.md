@@ -88,6 +88,10 @@ A `get_user=` of your own on `SpecToolset` must answer with `ctx.deps.principal`
 run. Any other answer, or an `Impersonating` the deps do not carry, raises
 `ImproperlyConfigured`.
 
+Through the MCP bridge a refused call ends the run, unless the server answers
+[denials as results](integrations.md#error-semantics). While the policy refuses the pair, the bridge
+offers no tool.
+
 ## What stays the actor's
 
 - **The thread.** A conversation store reads the request it is handed, so hand it the actor's.
@@ -102,8 +106,9 @@ run. Any other answer, or an `Impersonating` the deps do not carry, raises
 - **Named agents.** `delegate_to` is not offered, and a named agent refuses to act in the run.
 - **Child sessions.** None starts. `run_headless`, `run_agent_spec` and `run_work_item` opt out too,
   so a run cannot be started as the subject through them.
-- **The [MCP bridge](integrations.md).** It offers no tool in a run with a `principal`. Serve
-  those specs with `SpecToolset`.
+- **Interactive views.** A tool served through the [MCP bridge](integrations.md) runs as the
+  subject, as `SpecToolset`'s do, and its answer carries no MCP App view: the view's page would
+  act as the actor.
 
 ## What the audit does not record
 

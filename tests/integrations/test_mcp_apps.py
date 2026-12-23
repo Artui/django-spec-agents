@@ -92,9 +92,15 @@ async def test_the_tools_meta_is_kept_on_its_definition() -> None:
 
 
 async def test_the_retry_hint_names_only_what_the_model_may_call() -> None:
-    toolset = MCPToolset(apps_server, _request())
+    request = _request()
+    toolset = MCPToolset(apps_server, request)
     await toolset.get_tools(None)  # type: ignore[arg-type]
-    assert toolset._advertised_names("missing") == ["both", "model_only", "either", "plain"]
+    assert toolset._advertised_names("missing", request.user) == [
+        "both",
+        "model_only",
+        "either",
+        "plain",
+    ]
 
 
 async def _app_return(name: str, args: dict[str, Any]) -> Any:

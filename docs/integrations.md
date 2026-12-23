@@ -128,12 +128,17 @@ toolset = MCPToolset(server, request, exclude_names=frozenset(registry_names))
 Import it where the agent is built, never at a module a host import reaches:
 django-spec-mcp needs a ready app registry to import.
 
-The bridge calls as `request.user`, and django-spec-mcp cannot call as a
-`ctx.deps.principal`, which has no primary key when it is a
-[named agent's](named-agents.md) chain or an [impersonation](impersonation.md). A run with a `principal` is therefore
-offered no tool, and a call raises `PermissionDenied`: serve those specs with
-[`SpecToolset`](#specs-specs-as-tools). The MCP App calls below are the
-viewer's own and are unchanged.
+The bridge calls as `request.user`, or as `ctx.deps.principal` in a run that has one:
+
+- In a [named agent's](named-agents.md) run, a spec's permissions are asked of the agent and of
+  the person, and the first refusal refuses the call. A tool either may not use is left out of the
+  listing where the server sets `SPEC_MCP["FILTER_LISTINGS_BY_PERMISSIONS"]`; without it the
+  tool is offered, and the call refused.
+- In an [impersonated](impersonation.md) run, a tool runs as the subject. The run is offered no
+  tool while `SERVICE_SPECS_IMPERSONATION_POLICY` refuses it.
+
+A refused call ends the run unless the server answers denials as results: see
+[Error semantics](#error-semantics).
 
 Tool schemas come from the server's own `tools/list` rather than being
 re-derived locally, so the bridge advertises the **same** `inputSchema` the
@@ -181,6 +186,9 @@ tool's `_meta` and acts on `_meta.ui`:
   signatures. The first answers `-32602` for a tool whose visibility omits `"app"`. Both
   run as the request's user and return the wire result, or a `JsonRpcError` for a protocol
   fault.
+- A page belongs to the person looking at it, so both methods run as the request's user after
+  a named agent's run too. An impersonated run returns no `mcp_app` record: the page would
+  show the subject's data and act as the member of staff.
 
 ### A tool that cannot run now
 

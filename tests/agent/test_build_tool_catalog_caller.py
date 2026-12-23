@@ -97,7 +97,7 @@ def test_the_catalog_names_the_tools_the_agent_is_given(page_size: int) -> None:
     for user, names in ((_STAFF, _EVERY), (_GUEST, _OPEN), (AnonymousUser(), _OPEN)):
         request = RequestFactory().get("/")
         request.user = user
-        offered = MCPToolset(server, request)._load_tool_defs()
+        offered = MCPToolset(server, request)._load_tool_defs(request.user)
 
         assert _names(server, user, request=request) == [each.name for each in offered] == names
 
