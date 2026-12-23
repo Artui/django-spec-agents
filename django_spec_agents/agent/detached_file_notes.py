@@ -41,7 +41,7 @@ class DetachedFileNotes(AbstractCapability[Any]):
     """
 
     def get_ordering(self) -> CapabilityOrdering:
-        """Innermost: it sees the files others drop, and no compaction stores its rewrite."""
+        """Innermost, so no compaction stores its rewrite. Its place among others there varies."""
         return CapabilityOrdering(position="innermost")
 
     async def before_model_request(

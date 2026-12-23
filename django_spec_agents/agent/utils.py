@@ -78,8 +78,10 @@ def calling_repeats(tool: str) -> str:
 
 
 _TOOL = "TOOL"
+# A longer text is no note, and backtracking over it would hold the event loop.
+_LONGEST_NOTE = 4096
 _FILE_NOTE = re.compile(
-    r"\[(?P<name>.*)\] is a (?P<mime>.+) file \((?P<size>\d+) bytes\); (?:"
+    r"\[(?P<name>.*)\] is a (?P<mime>.+) file \((?P<size>[0-9]{1,19}) bytes\); (?:"
     + re.escape(_WERE_ATTACHED)
     + f"(?:(?P<id>{re.escape(READ_AGAIN)})"
     + "|"
@@ -103,7 +105,7 @@ def attached_file(data: bytes, *, name: str, mime: str, again: str) -> ToolRetur
 
 def read_file_note(text: str) -> FileNote | None:
     """``text`` as the note ``attached_file`` writes, or wrote, when the whole of it is one."""
-    match = _FILE_NOTE.fullmatch(text)
+    match = _FILE_NOTE.fullmatch(text) if len(text) <= _LONGEST_NOTE else None
     if match is None:
         return None
     name, mime, size = match["name"], match["mime"], int(match["size"])

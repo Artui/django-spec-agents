@@ -124,8 +124,9 @@ and your own `call_context` entries still name the person.
 A tool you registered yourself with `@tool` reads `ctx.deps.user`, which stays the person:
 check `ctx.deps.principal` there when the agent's own rights matter.
 
-The [MCP bridge](integrations.md#mcp-an-mcp-registry-as-a-toolset) asks both in the same way, for
-its listing and for each call.
+The [MCP bridge](integrations.md#mcp-an-mcp-registry-as-a-toolset) asks both in the same way for
+each call. It leaves out of the listing what either may not use only where
+`SPEC_MCP["FILTER_LISTINGS_BY_PERMISSIONS"]` is on.
 
 A child session it starts is another named agent's, with that agent in front of the chain: see
 [Child sessions](child-sessions.md#in-a-named-agents-run). The routine authoring tools act as the

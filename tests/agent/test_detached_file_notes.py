@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import copy
+import time
 from typing import Any
 
 import pytest
@@ -24,7 +25,7 @@ from pydantic_ai.toolsets import FunctionToolset
 from django_spec_agents.agent.agent_factory import build_agent
 from django_spec_agents.agent.types.agent_config import AgentConfig
 from django_spec_agents.agent.types.agent_deps import AgentDeps
-from django_spec_agents.agent.utils import attached_file
+from django_spec_agents.agent.utils import attached_file, read_file_note
 from django_spec_agents.registry.tool_registry import ToolRegistry
 
 PDF = b"%PDF-1.4"
@@ -394,3 +395,20 @@ async def test_a_file_another_capability_drops_from_the_request_is_missed() -> N
     sent, _ = await _sent(history, capabilities=[drop])
 
     assert sent[0].startswith("[doc.pdf] is no longer attached. ")
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        _note().replace(f"({len(PDF)} bytes)", f"({'9' * 5000} bytes)"),
+        _note().replace(f"({len(PDF)} bytes)", f"({'9' * 20} bytes)"),
+        _note("x" * 5000),
+        "[" + "] is a " * 5000 + " file (1 bytes); " * 5000,
+    ],
+    ids=["size-python-refuses", "size-of-no-file", "name-of-no-file", "backtracks"],
+)
+async def test_a_look_alike_of_no_possible_file_is_left_alone_at_once(text: str) -> None:
+    started = time.perf_counter()
+
+    assert read_file_note(text) is None
+    assert time.perf_counter() - started < 0.5

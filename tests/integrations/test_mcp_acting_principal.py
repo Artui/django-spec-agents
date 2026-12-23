@@ -251,13 +251,14 @@ async def test_a_view_is_left_out_of_an_impersonated_run_alone(people: Any) -> N
 
 
 async def test_a_view_calls_as_the_viewer_after_a_named_agents_run(people: Any) -> None:
-    toolset = MCPToolset(_server(people.bot), _request(people.ana))
+    toolset = MCPToolset(_server(people.ana), _request(people.ana))
     await toolset.get_tools(_ctx(people.deps))
 
     answer = await toolset.call_tool_for_app("refund")
 
-    assert isinstance(answer, JsonRpcError)
-    assert RAN == []
+    assert not isinstance(answer, JsonRpcError)
+    [ran] = RAN
+    assert ran == (people.ana, people.ana, None)
 
 
 async def test_an_agent_calls_the_tool_as_the_chain(people: Any) -> None:

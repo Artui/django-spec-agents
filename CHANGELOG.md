@@ -57,6 +57,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **A routine with no requester is seen and edited by its agent's sponsor alone**, whatever your
   policy's `visible` and `can_write` answer, until the policy sets `decides_standing_duties = True`.
   `list_routines` now asks the policy's `new_routine` for the model.
+- **`build_tool_catalog` raises `PermissionDenied`** when the MCP server refuses the caller its
+  listing, where it raised `RuntimeError`.
+- **The docs no longer promise that audit is the last of the innermost capabilities.** pydantic-ai
+  does not always keep their list order, so another innermost one can change what audit records.
+  See [how to fix its place](https://artui.github.io/django-spec-agents/policy/#a-capability-that-sorts-after-audit).
 - **Needs django-ag-ui 0.118.0** where you serve routines with it: earlier releases read
   `principal`.
 

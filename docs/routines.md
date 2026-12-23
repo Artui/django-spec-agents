@@ -126,6 +126,9 @@ No person asked for it, so your policy says. Set `decides_standing_duties` once 
 `can_write` answer for routines with no requester:
 
 ```python
+from django.db.models import Q
+
+
 class TeamRoutinesPolicy(OwnRoutinesPolicy):
     decides_standing_duties = True
 
@@ -137,7 +140,16 @@ class TeamRoutinesPolicy(OwnRoutinesPolicy):
         if routine.requester_id is None:
             return routine.team.leads.filter(pk=request.user.pk).exists()
         return super().can_write(request, routine)
+
+    def can_run(self, chain, routine):
+        if routine.requester_id is None:
+            return routine.team.is_active
+        return super().can_run(chain, routine)
 ```
+
+`can_run` has to admit a standing duty too, or the sweep pauses it. The agent, its sponsor and its
+charter were checked before it is asked, so it answers only for your project: here, a team that is
+still active.
 
 **A policy without it leaves each standing duty to its agent's sponsor alone**, while they are a
 valid one. What `visible` and `can_write` answer about it does not count, so a policy that shows the whole
@@ -441,9 +453,16 @@ migration, and **`makemigrations` writes the wrong one**: it does not ask whethe
 field, and removes `principal` with whom every routine runs as. Write this one by hand, with
 your app's label, the model's name and your last migration:
 
+<!-- fmt:off -->
 ```python
---8 < --"tests/routines/migrated/migrations/0002_routine_requester_and_actor.py"
+--8<-- "tests/routines/migrated/migrations/0002_routine_requester_and_actor.py"
 ```
+<!-- fmt:on -->
+
+If your model has a constraint or an index that names `principal`, Django does not rename it
+there. Put `RemoveConstraint` or `RemoveIndex` before the `RenameField`, and add each one back on
+`requester` at the end. Without that the migration fails on SQLite, and on PostgreSQL
+`makemigrations` wants to rebuild them afterwards.
 
 Each `principal` is kept as the `requester`, since the column is renamed in place, and every
 `actor` starts empty, so each routine fires as it did. `makemigrations --check` then finds nothing

@@ -40,11 +40,9 @@ def build_agent(registry: ToolRegistry, config: AgentConfig) -> Agent[AgentDeps,
     Each declares its position through ``get_ordering`` and pydantic-ai sorts
     them: audit innermost, so it records the tool's own execution, and the
     policy outermost, so it converts a failure only after every other
-    capability has seen it. Within a tier list order breaks ties, so audit is
-    appended after ``config.capabilities`` and the policy placed before them.
-    What sorts after audit regardless, such as an innermost capability passed
-    to a single run, can still reach the record; ``AuditCapability`` states
-    that exception.
+    capability has seen it. The order among innermost capabilities is not
+    promised, so another one can sort after audit and reach the record;
+    ``AuditCapability`` says how to fix its place.
 
     Two more are composed: ``config.approval_reviewer``'s
     [`ReviewedApprovals`][django_spec_agents.ReviewedApprovals], when set, and always an
