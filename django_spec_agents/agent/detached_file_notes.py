@@ -133,6 +133,8 @@ def _way_back(
 ) -> str:
     if note.again is None and part.tool_name in read_only:
         note = replace(note, again="arguments", tool=part.tool_name)
+    elif note.tool is not None and part.tool_name.endswith(f"_{note.tool}"):
+        note = replace(note, tool=part.tool_name)
     given = None if call is None else call.args_as_dict().get("attachment_id")
     return detached_file_note(note, attachment_id=given if isinstance(given, str) else None)
 

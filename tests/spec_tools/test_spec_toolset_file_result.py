@@ -15,7 +15,7 @@ from django_service_specs import (
     SelectorSpec,
     ServiceSpec,
 )
-from pydantic_ai import Agent, ToolFailed
+from pydantic_ai import Agent, RunContext, ToolFailed
 from pydantic_ai.messages import (
     BinaryContent,
     ImageUrl,
@@ -24,9 +24,13 @@ from pydantic_ai.messages import (
     TextPart,
     ToolCallPart,
     ToolReturn,
+    ToolReturnPart,
     UserPromptPart,
 )
 from pydantic_ai.models.function import FunctionModel
+from pydantic_ai.models.test import TestModel
+from pydantic_ai.usage import RunUsage
+from pydantic_ai_harness import CodeMode
 
 from django_spec_agents import AgentConfig, AgentDeps, ToolRegistry, build_agent
 from django_spec_agents.agent.types.attachment_inline_config import AttachmentInlineConfig
@@ -129,36 +133,125 @@ async def test_a_selector_tools_attached_file_note_names_the_tool_to_call_again(
     assert attached.data == PNG
 
 
+def _chart(user):
+    """Draw a chart."""
+    return FileResult(PNG, "chart.png")
+
+
+def _chart_spec(kind: str) -> SelectorSpec | ServiceSpec:
+    shared = {"presenter": FilePresenter("image/png"), "permissions": allow()}
+    if kind == "selector":
+        return SelectorSpec(selector=_chart, kind=SelectorKind.RETRIEVE, **shared)
+    return ServiceSpec(service=_chart, atomic=False, **shared)
+
+
+_NAMED = {
+    "selector": "call {} again with the same arguments before using them.",
+    "service": "say so instead of guessing; calling {} again repeats what it does.",
+}
+_UNNAMED = {
+    "selector": "repeat the call that returned it, with the same arguments, before using them.",
+    "service": (
+        "say so instead of guessing; making the call that returned it again repeats what it does."
+    ),
+}
+
+
+@pytest.mark.parametrize("kind", ["selector", "service"])
+@pytest.mark.parametrize("wrapper", ["prefixed", "prefixed twice", "renamed"])
+async def test_the_note_names_the_tool_as_the_model_called_it(kind: str, wrapper: str):
+    toolset = SpecToolset({"chart": _chart_spec(kind)})
+    offered, called = {
+        "prefixed": (toolset.prefixed("acme"), "acme_chart"),
+        "prefixed twice": (toolset.prefixed("acme").prefixed("eu"), "eu_acme_chart"),
+        "renamed": (toolset.renamed({"draw": "chart"}), "draw"),
+    }[wrapper]
+    agent = Agent(tool_calling_model(called), deps_type=AgentDeps, toolsets=[offered])
+
+    result = await agent.run("go", deps=AgentDeps(user="alice"))
+
+    assert _answer(result) == _attached_note(_NAMED[kind].format(called))
+
+
+async def test_a_call_id_used_before_names_the_tool_of_the_call_being_answered():
+    toolset = SpecToolset({"chart": _chart_spec("selector")}).prefixed("acme")
+
+    def model(messages: list[Any], info: Any) -> ModelResponse:
+        done = len(tool_answers(messages)) == 2
+        call = ToolCallPart("acme_chart", {}, tool_call_id="c1")
+        return ModelResponse([TextPart("ok")] if done else [TextPart("Drawing."), call])
+
+    history = [
+        ModelRequest([UserPromptPart("go")]),
+        ModelResponse([ToolCallPart("other", {}, tool_call_id="c1")]),
+        ModelRequest([ToolReturnPart("other", "done", tool_call_id="c1")]),
+        ModelResponse([TextPart("ok")]),
+    ]
+    agent = Agent(FunctionModel(model), deps_type=AgentDeps, toolsets=[toolset])
+    result = await agent.run("draw", message_history=history, deps=AgentDeps(user="alice"))
+
+    assert tool_answers(result.all_messages())[-1].content == _attached_note(
+        _NAMED["selector"].format("acme_chart")
+    )
+
+
+@pytest.mark.parametrize("kind", ["selector", "service"])
+async def test_a_call_that_code_made_gets_a_note_that_names_no_tool(kind: str):
+    """The run's messages hold ``run_code``, and running that again repeats the whole snippet."""
+    toolset = SpecToolset({"chart": _chart_spec(kind)}).prefixed("acme")
+    agent = Agent(
+        tool_calling_model("run_code", {"code": "await acme_chart()"}),
+        deps_type=AgentDeps,
+        toolsets=[toolset],
+        capabilities=[CodeMode()],
+    )
+
+    result = await agent.run("go", deps=AgentDeps(user="alice"))
+
+    assert _answer(result) == _attached_note(_UNNAMED[kind])
+
+
+async def test_a_context_that_carries_no_messages_gets_a_note_that_names_no_tool():
+    """Inside a durable unit, reading ``ctx.messages`` raises."""
+    toolset = SpecToolset({"chart": _chart_spec("selector")})
+    ctx = RunContext(
+        deps=AgentDeps(user="alice"), model=TestModel(), usage=RunUsage(), tool_name="chart"
+    )
+    tools = await toolset.get_tools(ctx)
+    del ctx.__dict__["messages"]
+
+    returned = await toolset.call_tool("chart", {}, ctx, tools["chart"])
+
+    assert returned.return_value == _attached_note(_UNNAMED["selector"])
+
+
 @pytest.mark.parametrize(
     ("kind", "way_back"),
     [
         (
             "selector",
-            "Call chart again with the same arguments before using its contents.",
+            "Call {} again with the same arguments before using its contents.",
         ),
-        ("service", "Say so instead of guessing; calling chart again repeats what it does."),
+        ("service", "Say so instead of guessing; calling {} again repeats what it does."),
     ],
 )
-async def test_a_later_run_without_the_file_reads_that_it_is_gone(kind: str, way_back: str):
-    def chart(user):
-        """Draw a chart."""
-        return FileResult(PNG, "chart.png")
-
-    shared = {"presenter": FilePresenter("image/png"), "permissions": allow()}
-    spec = (
-        SelectorSpec(selector=chart, kind=SelectorKind.RETRIEVE, **shared)
-        if kind == "selector"
-        else ServiceSpec(service=chart, atomic=False, **shared)
-    )
+@pytest.mark.parametrize("prefix", [None, "acme"])
+async def test_a_later_run_without_the_file_reads_that_it_is_gone(
+    kind: str, way_back: str, prefix: str | None
+):
+    toolset: Any = SpecToolset({"chart": _chart_spec(kind)})
+    called = "chart"
+    if prefix is not None:
+        toolset, called = toolset.prefixed(prefix), f"{prefix}_chart"
     sent: list[Any] = []
 
     def model(messages: list[Any], info: Any) -> ModelResponse:
         sent[:] = [part.content for part in tool_answers(messages)]
-        return ModelResponse([TextPart("ok") if sent else ToolCallPart("chart", {})])
+        return ModelResponse([TextPart("ok") if sent else ToolCallPart(called, {})])
 
     agent = build_agent(
         ToolRegistry(),
-        AgentConfig(model=FunctionModel(model), toolsets=[SpecToolset({"chart": spec})]),
+        AgentConfig(model=FunctionModel(model), toolsets=[toolset]),
     )
     first = await agent.run("go", deps=AgentDeps(user="alice"))
     note = _answer(first)
@@ -170,7 +263,7 @@ async def test_a_later_run_without_the_file_reads_that_it_is_gone(kind: str, way
 
     await agent.run("and now?", message_history=posted, deps=AgentDeps(user="alice"))
 
-    assert sent == [f"[chart.png] is no longer attached. {way_back}"]
+    assert sent == [f"[chart.png] is no longer attached. {way_back.format(called)}"]
 
 
 def _holds_a_file(part: Any) -> bool:
