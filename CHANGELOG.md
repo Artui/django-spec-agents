@@ -45,6 +45,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   the kind of failure, such as a server without the extra a duty needs, and never the error's text.
   An error while writing it no longer hides the run's own. See [When a run
   fails](https://artui.github.io/django-spec-agents/work-items/#when-a-run-fails).
+- **`paused_reason` no longer holds the text of an error that failed a named agent's own work.** That
+  text can hold data or a secret. It now has the error's class, such as `ValueError`; a limit or a
+  loop is still described. See
+  [what disables it](https://artui.github.io/django-spec-agents/named-agents/#what-disables-it).
 
 ## [0.60.0] — 2026-12-23
 

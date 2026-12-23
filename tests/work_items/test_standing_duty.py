@@ -214,6 +214,19 @@ def test_a_duty_that_ends_on_an_unexpected_error_says_which_kind(
     assert worker.rows[str(item.queue_run_id)].state == "FAILED"
 
 
+def test_an_agent_that_failed_out_keeps_no_text_of_the_error(
+    worker: TaskWorker, runner: StoreRunner, duty: TeamAgent
+) -> None:
+    TeamAgent.objects.update(charter_max_failures=1)
+    runner.mounts["support"] = (FunctionModel(_never), [])
+
+    _run(worker, enqueue_work(TeamWork, "triage", "Tidy up.", []))
+
+    duty.refresh_from_db()
+    reason = "Its own work failed too often in a row: ValueError"
+    assert (duty.enabled, duty.paused_reason) == (False, reason)
+
+
 def test_a_duty_without_its_extra_says_the_server_lacks_something(
     worker: TaskWorker, runner: StoreRunner, duty: TeamAgent, monkeypatch: pytest.MonkeyPatch
 ) -> None:

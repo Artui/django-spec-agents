@@ -253,6 +253,9 @@ when:
   routine. A duty that ends well starts the count over;
   one that is cancelled or waits for an answer changes nothing.
 
+For a limit or a loop, `paused_reason` says which. For any other error it has only the error's class,
+such as `ValueError`: its text may hold what the reader may not see, and is in the worker's log.
+
 A run stopped from outside, as by `asyncio.wait_for`, looks cancelled. Give your runner's timeout
 to `agent.run(timeout=...)` for it to count as a failure.
 
