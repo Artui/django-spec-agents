@@ -54,6 +54,28 @@ The note beside them therefore says they were attached when the tool ran, and
 tells a model that cannot see them to call `read_attachment` again with the same
 id before using them.
 
+When the note reaches the model without the file, the model reads something plainer in its
+place: "[report.pdf] is no longer attached. Call read_attachment again with the same id
+('a1') before using its contents." The capability behind this, `DetachedFileNotes`, looks at
+each model request for the file that belongs to each note:
+
+- It changes only what the model is sent. The stored conversation, the event log and the step
+  store's snapshot keep the note.
+- A run resumed from a snapshot has the file, so its note stays as it is.
+- It recognises the notes stored before 0.59.0, which said the contents were attached "for this
+  turn".
+- It matches a file by an id on the tool result's `metadata`. A client that posts its messages
+  back drops the metadata, and the file is then matched by its type and size.
+
+`build_agent` always composes it. Add it to an `Agent` you construct yourself, as an
+`agent_factory` does:
+
+```python
+from django_spec_agents import DetachedFileNotes
+
+agent = Agent(model, toolsets=[toolset], capabilities=[DetachedFileNotes()])
+```
+
 Tune the middle row with `AttachmentInlineConfig`:
 
 ```python

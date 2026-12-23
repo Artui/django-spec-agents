@@ -41,6 +41,8 @@ SPEC_TOOLS_MAY_IMPORT = {
     "django_spec_agents.agent.types.attachment_inline_config.AttachmentInlineConfig",
     "django_spec_agents.agent.utils.as_text",
     "django_spec_agents.agent.utils.attached_file",
+    "django_spec_agents.agent.utils.call_again",
+    "django_spec_agents.agent.utils.calling_repeats",
     "django_spec_agents.agent.utils.is_textual",
     "django_spec_agents.agent.utils.over_limit_note",
     "django_spec_agents.agent.utils.unread_note",

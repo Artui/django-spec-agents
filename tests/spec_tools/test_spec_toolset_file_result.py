@@ -3,6 +3,7 @@ from __future__ import annotations
 import io
 import json
 import logging
+from dataclasses import replace
 from typing import Any
 
 import pytest
@@ -15,9 +16,19 @@ from django_service_specs import (
     ServiceSpec,
 )
 from pydantic_ai import Agent, ToolFailed
-from pydantic_ai.messages import BinaryContent, ImageUrl, ModelRequest, ToolReturn, UserPromptPart
+from pydantic_ai.messages import (
+    BinaryContent,
+    ImageUrl,
+    ModelRequest,
+    ModelResponse,
+    TextPart,
+    ToolCallPart,
+    ToolReturn,
+    UserPromptPart,
+)
+from pydantic_ai.models.function import FunctionModel
 
-from django_spec_agents import AgentDeps
+from django_spec_agents import AgentConfig, AgentDeps, ToolRegistry, build_agent
 from django_spec_agents.agent.types.attachment_inline_config import AttachmentInlineConfig
 from django_spec_agents.spec_tools import SpecToolset
 from django_spec_agents.spec_tools.spec_toolset import _enforce_result_bytes
@@ -116,6 +127,54 @@ async def test_a_selector_tools_attached_file_note_names_the_tool_to_call_again(
     )
     (attached,) = _attached(result)
     assert attached.data == PNG
+
+
+@pytest.mark.parametrize(
+    ("kind", "way_back"),
+    [
+        (
+            "selector",
+            "Call chart again with the same arguments before using its contents.",
+        ),
+        ("service", "Say so instead of guessing; calling chart again repeats what it does."),
+    ],
+)
+async def test_a_later_run_without_the_file_reads_that_it_is_gone(kind: str, way_back: str):
+    def chart(user):
+        """Draw a chart."""
+        return FileResult(PNG, "chart.png")
+
+    shared = {"presenter": FilePresenter("image/png"), "permissions": allow()}
+    spec = (
+        SelectorSpec(selector=chart, kind=SelectorKind.RETRIEVE, **shared)
+        if kind == "selector"
+        else ServiceSpec(service=chart, atomic=False, **shared)
+    )
+    sent: list[Any] = []
+
+    def model(messages: list[Any], info: Any) -> ModelResponse:
+        sent[:] = [part.content for part in tool_answers(messages)]
+        return ModelResponse([TextPart("ok") if sent else ToolCallPart("chart", {})])
+
+    agent = build_agent(
+        ToolRegistry(),
+        AgentConfig(model=FunctionModel(model), toolsets=[SpecToolset({"chart": spec})]),
+    )
+    first = await agent.run("go", deps=AgentDeps(user="alice"))
+    note = _answer(first)
+    assert sent == [note]
+    posted = [
+        replace(message, parts=[p for p in message.parts if not _holds_a_file(p)])
+        for message in first.all_messages()
+    ]
+
+    await agent.run("and now?", message_history=posted, deps=AgentDeps(user="alice"))
+
+    assert sent == [f"[chart.png] is no longer attached. {way_back}"]
+
+
+def _holds_a_file(part: Any) -> bool:
+    return isinstance(part, UserPromptPart) and not isinstance(part.content, str)
 
 
 async def test_a_file_over_the_ceiling_is_a_one_line_manifest():

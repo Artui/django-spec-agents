@@ -19,6 +19,10 @@ Construction: a [`ToolRegistry`](registry.md) plus an `AgentConfig` in, a
 
 ::: django_spec_agents.build_agent
 
+## `DetachedFileNotes`
+
+::: django_spec_agents.DetachedFileNotes
+
 ## `build_model_fallback`
 
 ::: django_spec_agents.build_model_fallback

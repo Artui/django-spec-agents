@@ -1251,7 +1251,7 @@ async def test_a_rerun_sorted_after_audit_and_refused_ahead_of_it_mixes_two_runs
 
     audit = CapturingAuditLogger()
     agent = _agent(lookup, sink=audit, capabilities=[_RefuseTheSecondAttempt()])
-    await _run_with(agent, [_OneThing("wrapper-reruns")])
+    await _run_with(agent, [_OneThing("wrapper-reruns", inside_audit=True)])
 
     refused = ("lookup", '{"n": 0}', False, "ModelRetry: not again", None)
     assert ran == [0, 0]
