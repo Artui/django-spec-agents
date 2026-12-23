@@ -34,7 +34,7 @@ class WorkItem(AbstractWorkItem):
 | `chain`, `requester_id` | the `[kind, identifier]` pairs, and the person's id from the last one, or the sponsor's in a standing duty |
 | `task` | what the agent is asked to do |
 | `source` | `chat`, `routine`, `agent` or `host` |
-| `state`, `reason` | where it stands, and why it was refused, could not be checked or [lost its worker](#when-a-worker-dies) |
+| `state`, `reason` | where it stands, and why it was refused, could not be checked, [failed](#when-a-run-fails) or [lost its worker](#when-a-worker-dies) |
 | `started_at` | when a worker took it |
 | `cancel_requested_at` | when its run was asked to stop |
 | `thread_id` | the thread it runs in, under the scope `agent_id` |
@@ -89,6 +89,23 @@ raises, leaves the item `failed` with a `reason` and tells the parent too.
 The run goes into the item's thread and acts as the chain. When a tool needs an approval it
 parks, and the person answers it in that thread, as with a routine. When it settles, the report
 arrives in the parent thread as a child session's does.
+
+### When a run fails
+
+The item becomes `failed`, its `reason` says which kind of failure it was, and the error is raised
+to the worker, whose log has the rest:
+
+| What happened | What `reason` says |
+| --- | --- |
+| `ImproperlyConfigured` or an `ImportError`, such as a missing extra | the server is not set up for this work, and the error's class |
+| `TimeoutError`, or a run that stopped as `timed_out` | it ran out of time |
+| any other error | the error's class, such as `ValueError` |
+| the worker's task was cancelled | it was stopped before it ended |
+| the runner says the run failed, and raises nothing | the run failed |
+
+The error's own text is never in `reason`, because the person who reads it may not be allowed to see
+what it holds. If `reason` cannot be written, the log says so, the run's own error is still raised,
+and the item is settled as one whose worker died.
 
 ### When a worker dies
 
