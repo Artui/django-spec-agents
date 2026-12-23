@@ -236,7 +236,7 @@ async def test_a_run_cancelled_during_a_tool_call_closes_its_client_and_stays_ca
     templates = await _templates(member)
     built = len(recorded.clients)
     run = asyncio.ensure_future(_run(_Script([("remote__hold", {})]), member, templates))
-    await asyncio.to_thread(HELD.wait, 5)
+    assert await asyncio.to_thread(HELD.wait, 30)
 
     run.cancel()
     with pytest.raises(asyncio.CancelledError):
