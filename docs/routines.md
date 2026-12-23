@@ -466,7 +466,8 @@ there. Put `RemoveConstraint` or `RemoveIndex` before the `RenameField`, and add
 
 Each `principal` is kept as the `requester`, since the column is renamed in place, and every
 `actor` starts empty, so each routine fires as it did. `makemigrations --check` then finds nothing
-to do. Code from before the upgrade cannot read the new column, so stop `run_due_routines` while
+to do, unless your `Meta.ordering` names `principal`: change it to `requester`, and let
+`makemigrations` record that. Code from before the upgrade cannot read the new column, so stop `run_due_routines` while
 you deploy.
 
 Then change your policy:

@@ -39,8 +39,7 @@ class AuditCapability(AbstractCapability[Any]):
 
     **One record per execution, describing the tool's own execution**, whatever
     other capabilities sort ahead of it and on every supported pydantic-ai.
-    That is everything composed through ``AgentConfig.capabilities`` unless
-    its own ordering places it inside audit. A capability that sorts after
+    That is every capability that is not innermost. One that sorts after
     audit is the exception, below.
 
     - ``arguments_repr`` holds the arguments the tool received, after every

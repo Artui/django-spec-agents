@@ -79,7 +79,7 @@ class _Allowed(AbstractCapability[Any]):
     id: str | None
 
     def get_ordering(self) -> CapabilityOrdering:
-        """Innermost, so it filters what every other capability has added."""
+        """Innermost, so it filters what every capability that is not innermost has added."""
         return CapabilityOrdering(position="innermost")
 
     async def prepare_tools(

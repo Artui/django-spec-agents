@@ -55,9 +55,8 @@ Each declares its position via `get_ordering()` and pydantic-ai's
 capability to `config.capabilities` doesn't have to think about where. Audit is
 **innermost**, closest to the tool, and the failure policy **outermost**, so it
 converts a failure only after every other capability has seen it; the guard is
-orthogonal. Within a tier list order breaks ties, which is why `build_agent`
-appends audit after `config.capabilities` and places the policy before them.
-[Ordering](policy.md#ordering) says what each position buys.
+orthogonal. The order among innermost capabilities is not promised.
+[Ordering](policy.md#ordering) says what each position buys, and how to fix one's place.
 
 The agent's `output_type` includes `DeferredToolRequests`, which turns on the
 tool-approval interrupt loop for **server-side** tools. That is deliberate and

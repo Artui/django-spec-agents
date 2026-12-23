@@ -39,8 +39,7 @@ person the run is logged in as: `("user", "42")`, or `impersonated=user:42` on t
 
 **There is one record per tool execution, and it describes the tool's own
 execution**, whatever other capabilities sort ahead of audit, which is
-everything composed through `AgentConfig.capabilities` unless its own ordering
-places it inside audit, and on every supported pydantic-ai release:
+every capability that is not innermost, and on every supported pydantic-ai release:
 
 - `arguments_repr` holds the arguments the tool received, after every other
   capability's `before_tool_execute` has rewritten them.
