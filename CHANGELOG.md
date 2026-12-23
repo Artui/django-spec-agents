@@ -42,7 +42,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   of `enabled` or `paused_reason` with `update_fields` now also writes `updated_at`.
 - **An enable that was rolled back can be done again.** Saving the same instance once more left the
   agent disabled, with no error. A disable that was rolled back no longer lets `enabled = True` undo
-  a later pause; if someone else saved the agent since the rollback, read it again first.
+  a later pause. If the agent was saved in any other way since the rollback, read the whole row again
+  first.
 - **A named agent read before it was paused keeps `paused_reason` when it is saved disabled.** The
   save cleared it, and so did one whose `update_fields` names `paused_reason`. A reason you change on
   an agent you read as disabled is still written. See

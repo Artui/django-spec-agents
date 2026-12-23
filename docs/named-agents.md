@@ -294,10 +294,12 @@ the row until its transaction ends. Mind these:
 - **Inside your own `atomic()` block the lock lasts until that block ends**, and a duty that ends
   meanwhile waits to write how it did. If the block is rolled back, save the same instance again to
   enable the agent, or to write the reason.
-- **After a rollback, read the row again if someone else may have saved the agent since.** The
-  instance knows its save was rolled back only while `updated_at` is still what that save found.
-  Once another save has moved it, a disable that was rolled back reads as done, so after a later
-  pause `enabled = True` enables the agent.
+- **After a rollback, do the same save again at once, or read the whole row again** with
+  `refresh_from_db()` and no `fields`. The instance knows its save was rolled back only while
+  `updated_at` is still what that save found. Any other save moves it, one of the same instance with
+  `update_fields` too. Then an enable or a reason that was rolled back can be dropped with no error,
+  and a disable that was rolled back reads as done, so after a later pause `enabled = True` enables
+  the agent.
 - **An instance read while the agent was disabled disables it again** if you save it in full after
   someone else enabled it.
 - **SQLite has no row locks**, so there a save holds the whole database for writing.

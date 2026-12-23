@@ -19,7 +19,7 @@ from django_spec_agents.work_items.types.work_source import WorkSource
 from django_spec_agents.work_items.types.work_state import WorkState
 from django_spec_agents.work_items.utils import STRANDED, UNCHECKED, written_rows
 
-# A failed item with one of these reasons may have had no run, so only its row can show it.
+# With these reasons only the row can say it failed; one whose own run failed is not kept here.
 _NOT_YET_LISTED = Q(state__in=(WorkState.QUEUED, WorkState.RUNNING, WorkState.REFUSED)) | Q(
     state=WorkState.FAILED, reason__in=(UNCHECKED, STRANDED)
 )
