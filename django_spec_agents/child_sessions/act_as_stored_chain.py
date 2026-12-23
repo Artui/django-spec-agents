@@ -10,7 +10,8 @@ from django_spec_agents.child_sessions.report_refusal import report_refusal
 from django_spec_agents.child_sessions.types.inbound_queue import InboundQueue
 from django_spec_agents.persistence.types.conversation import Conversation
 from django_spec_agents.persistence.types.thread_ref import ThreadRef
-from django_spec_agents.utils import chain_pairs, chain_requester
+from django_spec_agents.types.agent_principal_kind import AGENT_PRINCIPAL_KIND
+from django_spec_agents.utils import chain_pairs, chain_requester, is_standing_duty
 
 DepsT = TypeVar("DepsT", bound=AgentDeps)
 
@@ -34,17 +35,21 @@ async def act_as_stored_chain(
     Every link is looked up again, now. ``principal`` becomes the kernel's ``ActingFor`` and
     ``chain`` the stored links, as
     [`act_as_named_agent`][django_spec_agents.named_agents.act_as_named_agent.act_as_named_agent]
-    sets them, and ``user`` is unchanged. ``principals`` is the kernel's ``PrincipalResolvers``,
+    sets them, ``charter`` is what bounds the agent, and ``user`` is unchanged. A named agent
+    alone, a standing duty, is run by its sponsor: ``principal`` is then the agent's own and
+    ``user`` becomes ``None``. ``principals`` is the kernel's ``PrincipalResolvers``,
     from
     [`named_agent_principals`][django_spec_agents.named_agents.named_agent_principals.named_agent_principals]
     or a work item model's ``principal_resolvers()``. ``agent_id`` and ``queue`` are the ones
     [`child_lineage_for`][django_spec_agents.child_lineage_for] takes.
 
     Raises the kernel's ``PrincipalUnavailable`` when ``deps.user`` is not the person the chain
-    works for, when the deps already act as someone the chain leaves out, and when a link may
-    no longer act; that last refusal, or any other failed lookup, is first reported to the
-    thread's parent as ``failed``. Raises ``ValueError`` for a chain with no ``principals``.
-    Never run the thread after a refusal. A thread with a chain needs the ``[specs]`` extra.
+    works for, or the sponsor of an agent alone, when the deps already act as someone the chain
+    leaves out, and when a link may no longer act; that last refusal, or any other failed lookup,
+    is first reported to the thread's parent as ``failed``. Raises ``ValueError`` for a chain with
+    no ``principals``, and for an agent alone whose ``principals`` did not come from
+    ``named_agent_principals``. Never run the thread after a refusal. A
+    thread with a chain needs the ``[specs]`` extra.
     """
     record = conversation.lineage
     if record is None or not record.chain:
@@ -54,25 +59,42 @@ async def act_as_stored_chain(
             f"Thread {conversation.thread_id!r} acts through a chain; pass principals= to "
             "act_as_stored_chain, from named_agent_principals(YourNamedAgent)."
         )
-    from django_service_specs import PrincipalUnavailable, resolve_acting_for  # noqa: PLC0415 - the [specs] extra
+    from django_service_specs import PrincipalUnavailable  # noqa: PLC0415 - the [specs] extra
 
     chain = chain_pairs(record.chain)
-    await sync_to_async(_refuse_others)(deps, chain)
+    agents = dict(principals.resolvers).get(AGENT_PRINCIPAL_KIND)
+    duty = is_standing_duty(chain)
+    if duty and not hasattr(agents, "charter"):
+        raise ValueError("A named agent alone needs principals= from named_agent_principals().")
+    await sync_to_async(_refuse_others)(deps, chain, agents)
     try:
-        principal = await sync_to_async(resolve_acting_for)(chain, principal_resolvers=principals)
+        principal, charter = await sync_to_async(_look_up)(chain, principals, agents)
     except Exception as error:
         child = ThreadRef(conversation.thread_id, agent_id)
         known = isinstance(error, PrincipalUnavailable)
         reason = str(error) if known else "Who this work acts as could not be checked."
         await report_refusal(queue, conversation.parent, child, deps.user, reason)
         raise
-    return replace(deps, principal=principal, chain=chain)
+    user = None if duty else deps.user
+    return replace(deps, user=user, principal=principal, chain=chain, charter=charter)
 
 
-def _refuse_others(deps: AgentDeps, chain: tuple[tuple[str, str], ...]) -> None:
+def _look_up(chain: tuple[tuple[str, str], ...], principals: Any, agents: Any) -> tuple[Any, Any]:
+    from django_service_specs import resolve_acting_for  # noqa: PLC0415 - the [specs] extra
+
+    if is_standing_duty(chain):
+        principal = principals.resolve(*chain[0])
+    else:
+        principal = resolve_acting_for(chain, principal_resolvers=principals)
+    bounded = chain[0][0] == AGENT_PRINCIPAL_KIND and hasattr(agents, "charter")
+    return principal, agents.charter(chain[0][1]) if bounded else None
+
+
+def _refuse_others(deps: AgentDeps, chain: tuple[tuple[str, str], ...], agents: Any) -> None:
     from django_service_specs import PrincipalUnavailable  # noqa: PLC0415 - the [specs] extra
 
-    if str(getattr(deps.user, "pk", None)) != chain_requester(chain):
+    person = agents.sponsor_id(chain[0][1]) if is_standing_duty(chain) else chain_requester(chain)
+    if str(getattr(deps.user, "pk", None)) != person:
         raise PrincipalUnavailable("Only the person this thread works for may run it.")
     if deps.principal is not None:
         held = chain_pairs(deps.chain)

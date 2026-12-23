@@ -1,7 +1,7 @@
 # Work items
 
 A **work item** is one piece of work for one [named agent](named-agents.md), on behalf of a
-person. It is a row you own: whom it is for, what to do, where it stands and the thread it
+person or as a [duty of its own](#a-standing-duty). It is a row you own: whom it is for, what to do, where it stands and the thread it
 runs in. A queue of yours runs it, with no browser attached, and its report comes back to the
 conversation that asked.
 
@@ -31,7 +31,7 @@ class WorkItem(AbstractWorkItem):
 | Field | What it holds |
 | --- | --- |
 | `agent`, `agent_id` | the named agent's handle, and the configuration it was queued for |
-| `chain`, `requester_id` | the `[kind, identifier]` pairs, and the person's id from the last one |
+| `chain`, `requester_id` | the `[kind, identifier]` pairs, and the person's id from the last one, or the sponsor's in a standing duty |
 | `task` | what the agent is asked to do |
 | `source` | `chat`, `routine`, `agent` or `host` |
 | `state`, `reason` | where it stands, and why a worker refused it or could not check it |
@@ -76,8 +76,8 @@ registry.register(
 `queue` the [inbound queue](child-sessions.md#delivery) of your child sessions. The package
 depends on no task library: `FiringQueue` is the seam.
 
-The worker trusts nothing from when the item was queued. It refuses a chain with no person at
-its end, looks up every link again, and asks the agent's `can_delegate` again. A sponsor who
+The worker trusts nothing from when the item was queued. It refuses a chain that names someone and
+has no person at its end, looks up every link again, and asks the agent's `can_delegate` again. A sponsor who
 was deactivated, or for whom `sponsor_valid` now answers `False`, therefore stops every item
 still queued. A refused item becomes `refused`, no run starts, and its parent thread gets a
 `failed` report with the reason. A check that breaks, on a malformed chain or a policy that
@@ -114,7 +114,7 @@ Both do nothing for a thread that stores no lineage.
 
 `act_as_stored_chain` looks every link up again and returns deps with the `principal` and the
 `chain` set. It refuses with `PrincipalUnavailable` when the user is not the person the chain works
-for, when the deps already act as someone the chain leaves out, and when a link may no longer act,
+for (the sponsor, in a standing duty), when the deps already act as someone the chain leaves out, and when a link may no longer act,
 so an approval given after the sponsor left starts nothing. For that last one the thread's parent
 gets a `failed` report first. A thread with a chain and no `principals=` raises `ValueError`.
 
@@ -150,7 +150,8 @@ It raises `WorkRefusedError`, and queues nothing, for one of these. `refused` ho
 
 | `refused` | Why |
 | --- | --- |
-| `chain` | no person is at the end of the chain |
+| `chain` | the chain names someone, and no person is at its end |
+| `charter` | the chain is empty, and the agent's charter permits no tool |
 | `max_chain_length` | the work would pass through too many agents |
 | `principal` | the agent, or someone in the chain, may not act now, or is of a kind your `principal_resolvers()` does not know |
 | `agent` | the agent runs another configuration than the `agent_id` asked for |
@@ -160,6 +161,27 @@ It raises `WorkRefusedError`, and queues nothing, for one of these. `refused` ho
 **Never put a bot's user row in a chain as `("user", pk)`.** The kind `"user"` means a person: a
 bot named that way satisfies the rule that someone is there to answer for the work, and may
 read its thread. Name an agent `("agent", handle)`.
+
+### A standing duty
+
+An empty chain queues work that no person asked for, which the agent does within its
+[charter](named-agents.md#its-charter):
+
+```python
+item = enqueue_work(WorkItem, "triage", "Flag the invoices that are overdue.", [])
+```
+
+The chain is then the agent alone, and its **sponsor** stands where the person would: the thread
+is theirs, they answer its approvals, `parent=` is a thread of theirs and `requester_id` is their
+id. They lend it no permission: every spec asks about the agent only. `can_delegate` is not asked,
+since no one hands the work on. The worker looks the agent up and reads its charter again, and
+refuses the item when the charter permits nothing any more or the agent has another sponsor.
+A thread that parked before the sponsor changed is refused too, so queue the duty again.
+
+An agent in a duty hands no work on: `delegate_to` and child sessions need a person.
+
+**Never pass an empty chain for work a person asked for.** It drops their permissions from every
+check, and leaves only the charter.
 
 ### From a chat
 
@@ -185,7 +207,7 @@ as well.
 
 ## Who reads the thread
 
-A thread belongs to the person at the end of the chain. To open it to the others who answer for
+A thread belongs to the person at the end of the chain, or to the sponsor in a standing duty. To open it to the others who answer for
 it, tell the store which model your agents are:
 
 ```python

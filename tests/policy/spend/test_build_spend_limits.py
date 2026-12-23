@@ -14,6 +14,7 @@ from pydantic_ai_harness.spend_limits import InMemorySpendStore, SpendLimitExcee
 from django_spec_agents.agent.agent_factory import build_agent
 from django_spec_agents.agent.types.agent_config import AgentConfig
 from django_spec_agents.agent.types.agent_deps import AgentDeps
+from django_spec_agents.policy.charter.types.agent_charter import AgentCharter
 from django_spec_agents.policy.spend.build_spend_limits import build_spend_limits
 from django_spec_agents.policy.spend.types.spend_budget import SpendBudget
 from django_spec_agents.policy.spend.types.spend_limits_config import SpendLimitsConfig
@@ -99,6 +100,20 @@ async def test_runs_with_no_authenticated_user_share_one_counter(anonymous: Any)
         await agent.run("Go.", deps=AgentDeps(user=anonymous))
 
     [status] = await limits.status(scope="anonymous")
+    assert status.spent.usd == Decimal("1")
+
+
+async def test_a_standing_duty_has_a_counter_of_its_own() -> None:
+    limits: Any = build_spend_limits(config := _limits(InMemorySpendStore(), per_user=True))
+    charter = AgentCharter("triage", frozenset({"look"}), None, None, None, lambda *_: None)
+    chain = (("agent", "triage"),)
+
+    with pytest.raises(SpendLimitExceeded):
+        await _agent(config).run(
+            "Go.", deps=AgentDeps(user=None, principal=object(), chain=chain, charter=charter)
+        )
+
+    [status] = await limits.status(scope="agent:triage")
     assert status.spent.usd == Decimal("1")
 
 

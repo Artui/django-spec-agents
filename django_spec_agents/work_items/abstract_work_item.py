@@ -14,12 +14,13 @@ from django_spec_agents.work_items.types.work_state import WorkState
 
 
 class AbstractWorkItem(models.Model):
-    """One piece of work for one named agent, on behalf of the person at the end of its chain.
+    """One piece of work for one named agent, for the person at the end of its chain or no one.
 
     The consumer subclasses it and returns its named agent model from `named_agent_model()` and
     its queue from `work_queue()`; a system check refuses a model that leaves one out. Create
     one only with `enqueue_work`, which checks the chain. `chain` holds `[kind, identifier]`
-    pairs, `agent` first and the person last, whose id `requester_id` repeats for queries.
+    pairs, `agent` first and the person last, whose id `requester_id` repeats for queries. In a
+    standing duty the chain is the agent alone, and `requester_id` is its sponsor's id.
     `agent_id` is the configuration it was queued for, and with `thread_id` names its thread.
     `parent_thread_id` and `parent_scope` are the thread its report goes to, when there is one.
     `budget` is yours to read, in dollars: nothing in the package enforces it.

@@ -60,7 +60,7 @@ def test_what_the_host_says_of_the_item_is_kept(
     assert (kept.get_lineage().root, kept.get_lineage().depth) == (parent, 1)
 
 
-@pytest.mark.parametrize("behind", [[], [("agent", "research")], [("user", 1), ("agent", "bot")]])
+@pytest.mark.parametrize("behind", [[("agent", "research")], [("user", 1), ("agent", "bot")]])
 def test_a_chain_with_no_person_at_its_end_is_refused_at_enqueue(
     worker: TaskWorker, triage: TeamAgent, research: TeamAgent, behind: list[Any]
 ) -> None:

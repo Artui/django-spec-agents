@@ -11,6 +11,7 @@ from django_spec_agents.child_sessions.child_session_budgets import child_sessio
 from django_spec_agents.child_sessions.types.child_session_spend import ChildSessionSpend
 from django_spec_agents.child_sessions.types.inbound_queue import InboundQueue
 from django_spec_agents.persistence.types.conversation import Conversation
+from django_spec_agents.policy.charter.charter_guard import CharterGuard
 from django_spec_agents.utils import chain_pairs
 
 
@@ -34,7 +35,8 @@ def child_lineage_for(
     [`ActingChain`][django_spec_agents.child_sessions.acting_chain.ActingChain], whether or not
     it still has a parent. That refuses a run whose deps did not come from
     [`act_as_stored_chain`][django_spec_agents.child_sessions.act_as_stored_chain.act_as_stored_chain],
-    so none goes on as the person alone.
+    so none goes on as the person alone. It also gets the ``CharterGuard`` that holds the run to
+    its agent's charter.
     """
     record, parent = conversation.lineage, conversation.parent
     if record is None or (parent is None and not record.chain):
@@ -42,6 +44,7 @@ def child_lineage_for(
     capabilities: list[AbstractCapability[Any]] = []
     if record.chain:
         capabilities.append(ActingChain(chain_pairs(record.chain)))
+        capabilities.append(CharterGuard(id="thread_charter"))
     tools = None if record.tools is None else frozenset(record.tools)
     capabilities.append(
         ChildLineage(record.root, parent, record.depth, tools, frozenset(record.gated))

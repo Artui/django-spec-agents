@@ -20,7 +20,8 @@ from django_spec_agents.child_sessions.types.inbound_queue import InboundQueue
 from django_spec_agents.headless.types.headless_runner import HeadlessRunner
 from django_spec_agents.headless.types.run_stop import RunStop
 from django_spec_agents.persistence.types.run_outcome import RunOutcome
-from django_spec_agents.utils import chain_pairs, chain_requester
+from django_spec_agents.policy.charter.charter_guard import CharterGuard
+from django_spec_agents.utils import chain_pairs, chain_requester, is_standing_duty
 from django_spec_agents.work_items.abstract_work_item import AbstractWorkItem
 from django_spec_agents.work_items.types.work_dispatch import WorkDispatch
 from django_spec_agents.work_items.types.work_state import WorkState
@@ -88,7 +89,9 @@ def run_work_item(
     and the thread takes it from there, as a routine's does.
 
     Nothing is trusted from when the item was queued. The worker refuses a chain with no
-    person at its end, looks every link up again, and asks the agent's `can_delegate` again. An
+    person at its end, looks every link up again, and asks the agent's `can_delegate` again. A
+    standing duty, the agent alone, is refused instead when its charter permits no tool or the
+    agent has another sponsor than when it was queued. An
     item refused there becomes `refused` with its `reason`, no run starts, and
     `WorkRefusedError` is raised. A check that raises anything else, as a malformed chain does,
     leaves the item `failed` with a `reason`, and that error is raised. With `queue`, the child
@@ -137,7 +140,7 @@ def run_work_item(
                 thread_id=item.thread_id,
                 parent=item.parent,
                 lineage=item.get_lineage(),
-                capabilities=[acting, cancel],
+                capabilities=[acting, CharterGuard(id="work_item_charter"), cancel],
                 parent_run_id=item.parent_run_id,
                 routine_id=None,
             )
@@ -164,7 +167,10 @@ def run_work_item(
 
 def _check(model: type[AbstractWorkItem], item: AbstractWorkItem) -> None:
     chain = chain_pairs(item.chain)
-    if chain_requester(chain) is None:
+    duty = is_standing_duty(chain)
+    if chain_requester(chain) is None and not duty:
         raise WorkRefusedError("chain", "This work names no person it is for.")
-    authorize_chain(model, chain, item.agent_id)
+    _, answers = authorize_chain(model, chain, item.agent_id)
+    if duty and str(answers.pk) != item.requester_id:
+        raise WorkRefusedError("principal", f"{item.agent!r} has another sponsor now.")
     item.get_lineage()

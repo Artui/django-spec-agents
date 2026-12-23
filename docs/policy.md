@@ -584,7 +584,8 @@ config = AgentConfig(
 
 A budget's `window` is one `run`, one `conversation`, a UTC `day` or `month`, or the
 `total`. `per_user` counts each acting user (`AgentDeps.user`) apart; every run with no
-authenticated user shares one `anonymous` counter. Without it, the whole mount shares one
+authenticated user shares one `anonymous` counter, except a named agent's
+[standing duty](named-agents.md#its-charter), which counts under the agent. Without it, the whole mount shares one
 counter, as long as the same `store` holds it. A budget with neither `usd` nor `tokens`
 only counts.
 

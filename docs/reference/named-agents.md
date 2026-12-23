@@ -35,6 +35,14 @@ These need the `[specs]` extra, so each is imported from its module, never from 
 
 ::: django_spec_agents.named_agents.named_agent_principals.named_agent_principals
 
+### `disable_unsponsored_agents`
+
+::: django_spec_agents.named_agents.disable_unsponsored_agents.disable_unsponsored_agents
+
+### `CharterGuard`
+
+::: django_spec_agents.policy.charter.charter_guard.CharterGuard
+
 ## The agent users app
 
 The opt-in `django_spec_agents.contrib.agent_users` app. Add it to `INSTALLED_APPS` and run

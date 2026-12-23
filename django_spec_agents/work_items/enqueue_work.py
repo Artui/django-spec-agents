@@ -11,7 +11,7 @@ from django.db import router, transaction
 from django_spec_agents.persistence.types.child_lineage_record import ChildLineageRecord
 from django_spec_agents.persistence.types.thread_ref import ThreadRef
 from django_spec_agents.types.agent_principal_kind import AGENT_PRINCIPAL_KIND
-from django_spec_agents.utils import chain_pairs, chain_requester
+from django_spec_agents.utils import chain_pairs, chain_requester, is_standing_duty
 from django_spec_agents.work_items.abstract_work_item import AbstractWorkItem
 from django_spec_agents.work_items.types.work_source import WorkSource
 from django_spec_agents.work_items.utils import authorize_chain, written_rows
@@ -42,11 +42,16 @@ def enqueue_work(
     text. A pair of kind `"user"` is read as a person, so never pass a bot's user row as one:
     name an agent `("agent", handle)`.
 
-    Raises `WorkRefusedError`, with nothing queued, when no person is at the end of the chain,
-    when the chain would hold more agents than the queue's `max_chain_length`, when the
-    agent or a link may not act now, when the agent does not run `agent_id`, or when its policy's
-    `can_delegate` answers false. A link of a kind the model's `principal_resolvers()` does not
-    know may not act. The worker checks all but the length again.
+    An empty chain is a standing duty: the agent works for no one, within its charter. Its
+    sponsor answers the approvals, owns the thread and is the item's `requester_id`, and
+    `can_delegate` is not asked.
+
+    Raises `WorkRefusedError`, with nothing queued, when a chain that names someone has no person
+    at its end, when a standing duty's charter permits no tool, when the chain would hold more
+    agents than the queue's `max_chain_length`, when the agent or a link may not act now, when the
+    agent does not run `agent_id`, or when its policy's `can_delegate` answers false. A link of a
+    kind the model's `principal_resolvers()` does not know may not act. The worker checks all but
+    the length again.
 
     The item and its queue entry are written in one transaction, and the run goes into a fresh
     thread of the agent's configuration. `parent` is the thread of the same person that gets
@@ -58,8 +63,7 @@ def enqueue_work(
     """
     behind = chain_pairs(chain)
     links = ((AGENT_PRINCIPAL_KIND, agent), *behind)
-    requester_id = chain_requester(links)
-    if requester_id is None:
+    if chain_requester(links) is None and not is_standing_duty(links):
         raise WorkRefusedError("chain", "Work needs a person it is for at the end of its chain.")
     work_queue = model.work_queue()
     assert work_queue is not None
@@ -85,7 +89,7 @@ def enqueue_work(
         "budget": budget,
     }
     with transaction.atomic(using=router.db_for_write(model)):
-        rows, key = written_rows(model), {"agent": agent, "requester_id": requester_id}
+        rows, key = written_rows(model), {"agent": agent, "requester_id": str(requester.pk)}
         if dedupe_key is None:
             item, created = rows.create(**key, **fields), True
         else:

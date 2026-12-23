@@ -7,6 +7,36 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- **A named agent has a charter, and may do work of its own.** `enqueue_work` with an empty chain
+  queues a standing duty, work no person asked for. It runs only the tools in the agent's
+  `charter_tools`, and an empty charter permits nothing. Its sponsor owns the thread and answers
+  its approvals, and lends it no permission. `WorkRefusedError` has a new code, `charter`. See
+  [its charter](https://artui.github.io/django-spec-agents/named-agents/#its-charter).
+- **A named agent can be held to an amount a run and a day**, with `charter_run_usd` and
+  `charter_day_usd`, in every run of it. Return a store from the new `spend_store()` on your
+  model first: an agent with an amount and no store is refused.
+- **A runaway duty disables its agent**, with the cause in `paused_reason`: one that reaches an
+  amount, one that loops, and `charter_max_failures` failures in a row.
+- **`disable_unsponsored_agents(model)`** disables each named agent whose sponsor may no longer
+  answer for it.
+- **`CharterGuard`**, the capability that enforces this. `build_agent` and `child_lineage_for`
+  add it; add it to an `Agent` you construct yourself.
+
+### Changed
+
+- **`AbstractNamedAgent` has five new fields, so a host with a named agent model owes a
+  migration**: run `makemigrations` and `migrate`.
+- **`run_due_routines` disables the named agents whose sponsor is lost** before it fires a
+  routine. A host that installs no named agent model sees no change.
+- **Enabling a disabled named agent needs a valid sponsor.** `save()` and `full_clean()` raise
+  `ValidationError` without one, and clear `paused_reason` when they enable it.
+- **A named agent's run that makes the same call again and again ends with `LoopDetectedError`**
+  where the `[harness]` extra is installed, one for a person included.
+- **`enqueue_work` with an empty chain no longer raises `WorkRefusedError("chain")`.** It is
+  a standing duty now, refused as `charter` until you give the agent one.
+
 ## [0.58.0] — 2026-12-22
 
 ### Added

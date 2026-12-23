@@ -38,6 +38,8 @@ class NamedAgent(AbstractNamedAgent):
 | `agent_id` | the configuration it runs, one of yours; many named agents may share it |
 | `identity_key` | what your identity resolver looks its principal up by |
 | `enabled`, `paused_reason` | whether it may act, and why not |
+| `charter_tools`, `charter_run_usd`, `charter_day_usd`, `charter_max_failures` | what it may do and spend: see [Its charter](#its-charter) |
+| `charter_failures` | how many of its own duties failed in a row; the package counts it |
 
 The handle keys the agent's memory, which outlives it: see [Its memory](#its-memory).
 
@@ -130,8 +132,9 @@ A child session it starts is another named agent's, with that agent in front of 
 [Child sessions](child-sessions.md#in-a-named-agents-run). The routine authoring tools act as the
 person alone, so do not offer them to a named agent yet.
 
-An agent that works for no one, a missing or anonymous `user`, is refused: it does not act on
-its own grants for someone unknown.
+A missing or anonymous `user` is refused: `act_as_named_agent` never lets an agent act on its own
+grants for someone unknown. Work that no person asked for is a [standing duty](#its-charter),
+which you queue.
 
 ### When it may not act
 
@@ -167,6 +170,101 @@ For a thread that stores its chain, `act_as_stored_chain` does this and checks w
 
 The three go together: `AgentDeps` raises `ValueError` for a `chain` with no `principal`, and
 for an `ActingFor` with no `chain`.
+
+## Its charter
+
+A named agent may also have work of its own, which no person asked for: a **standing duty**.
+Nobody's permissions narrow it then, so its **charter** does. Queue one as a
+[work item](work-items.md#a-standing-duty) with an empty chain:
+
+```python
+agent.charter_tools = ["list_invoices", "flag_invoice"]
+agent.charter_run_usd = Decimal("0.50")
+agent.charter_day_usd = Decimal("5")
+agent.save()
+
+enqueue_work(WorkItem, "triage", "Flag the invoices that are overdue.", [])
+```
+
+| Field | Default | What it sets |
+| --- | --- | --- |
+| `charter_tools` | `[]` | the names of the tools a duty may call. **An empty charter permits nothing**: no duty is queued or run |
+| `charter_run_usd` | `None` | the most it may spend in one run |
+| `charter_day_usd` | `None` | the most it may spend in a UTC day |
+| `charter_max_failures` | `3` | how many duties may fail in a row before it is disabled; `None` for no limit |
+
+**The tool list is strict.** It covers every tool the run would offer, the ones a capability adds
+included (memory, skills, delegation), and a provider's own tools by their kind, such as
+`web_search`. A name in it grants nothing: a spec still asks its permission checks, about the
+agent alone.
+
+**A tool that needs an approval still does.** The run parks, and the sponsor answers it in the
+duty's thread, which is theirs. `AgentDeps.user` is `None` in the run, so a tool of your own that
+reads it finds no one.
+
+**The two amounts hold in every run of the agent**, one for a person included, and people and
+duties share the day's. They are counted in the store your model returns, and a run of an agent
+with an amount and no store is refused:
+
+```python
+from django_spec_agents.contrib.store.default_spend_store import DefaultSpendStore
+
+
+class NamedAgent(AbstractNamedAgent):
+    ...
+
+    @classmethod
+    def spend_store(cls):
+        return DefaultSpendStore()
+```
+
+As with [spend limits](policy.md#spend-limits), a model with no known price counts as nothing,
+and the request that crosses the amount is still paid. The amounts need the `[harness]` extra.
+
+### What disables it
+
+A duty has no one watching, so the package disables the agent, with the cause in `paused_reason`,
+when:
+
+- a duty reaches one of the two amounts;
+- a duty makes the same call again and again;
+- `charter_max_failures` duties in a row failed, one that ran out of time included. A duty that
+  ends well starts the count over, and a cancelled one changes nothing.
+
+In a run for a person an amount or a loop ends that run and the agent stays enabled. So does a
+duty refused before its first request because the day's money was already spent.
+
+### When its sponsor is lost
+
+An agent whose sponsor left is refused each time it would act. `disable_unsponsored_agents(model)`
+also disables it, so that a person sees it and hands it over:
+
+```python
+from django_spec_agents.named_agents.disable_unsponsored_agents import disable_unsponsored_agents
+
+handles = disable_unsponsored_agents(NamedAgent)
+```
+
+[`manage.py run_due_routines`](routines.md#firing-due-routines) does that for every named agent
+model before it fires anything. Call it yourself when you run no routines.
+
+**Only a valid sponsor enables an agent again.** `save()` and `full_clean()` raise
+`ValidationError` when a disabled agent would be enabled and `sponsor_valid` does not hold for the
+sponsor it then has. Enabling one clears `paused_reason` and `charter_failures`. A queryset
+`update()` skips both, as it skips every `save()`.
+
+### In an agent you build yourself
+
+`build_agent` and `child_lineage_for` add `CharterGuard`, the capability behind all of this. Add
+it to an `Agent` you construct yourself:
+
+```python
+from django_spec_agents.policy.charter.charter_guard import CharterGuard
+
+agent = Agent(model, capabilities=[CharterGuard()])
+```
+
+It reads `AgentDeps.charter`, which `act_as_named_agent` and `act_as_stored_chain` set.
 
 ## What the audit records
 

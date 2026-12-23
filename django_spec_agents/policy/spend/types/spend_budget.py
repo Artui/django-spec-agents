@@ -9,13 +9,13 @@ from typing import Literal
 class SpendBudget:
     """One ceiling a [`SpendLimitsConfig`][django_spec_agents.SpendLimitsConfig] enforces.
 
-    ``usd`` and ``tokens`` are the ceilings, either, both or neither (a budget with
-    neither only counts). ``window`` is the period the counter covers: one ``run``, one
-    ``conversation``, a UTC ``day`` or ``month``, or the ``total`` for all time.
-    ``per_user`` counts each acting user (``ctx.deps.user``) apart, every run with no
-    authenticated user sharing one ``anonymous`` counter; otherwise the whole mount shares
-    one. ``warn_at`` is the fraction past which the harness reports a warning, never a stop.
-    ``name`` tells budgets on one window apart.
+    ``usd`` and ``tokens`` are the ceilings, either, both or neither (a budget with neither only
+    counts). ``window`` is the period the counter covers: one ``run``, one ``conversation``, a UTC
+    ``day`` or ``month``, or the ``total`` for all time. ``per_user`` counts each acting user
+    (``ctx.deps.user``) apart, every run with no authenticated user sharing one ``anonymous``
+    counter, except a named agent on a standing duty, which has its own; otherwise the whole mount
+    shares one. ``warn_at`` is the fraction past which the harness reports a warning, never a
+    stop. ``name`` tells budgets on one window apart.
     """
 
     name: str

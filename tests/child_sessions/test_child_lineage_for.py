@@ -11,6 +11,7 @@ from django_spec_agents.child_sessions.child_report import ChildReport
 from django_spec_agents.persistence.types.child_lineage_record import ChildLineageRecord
 from django_spec_agents.persistence.types.conversation import Conversation
 from django_spec_agents.persistence.types.thread_ref import ThreadRef
+from django_spec_agents.policy.charter.charter_guard import CharterGuard
 
 _ROOT, _PARENT = ThreadRef("root1", "main"), ThreadRef("p1", "main")
 _RECORD = ChildLineageRecord(_ROOT, 2, ["delete", "search"], ["delete"])
@@ -66,8 +67,9 @@ def test_a_thread_with_a_chain_is_guarded_with_or_without_a_parent(
         queue=object(),
     )
 
-    assert rebuilt[:2] == [
+    assert rebuilt[:3] == [
         ActingChain((("agent", "triage"), ("user", "7"))),
+        CharterGuard(id="thread_charter"),
         ChildLineage(_ROOT, parent, 1, None),
     ]
-    assert len(rebuilt) == (2 if parent is None else 3)
+    assert len(rebuilt) == (3 if parent is None else 4)
