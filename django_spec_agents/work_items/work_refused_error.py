@@ -1,5 +1,7 @@
 from __future__ import annotations
 
+from typing import Any
+
 from django.core.exceptions import PermissionDenied
 
 
@@ -22,3 +24,7 @@ class WorkRefusedError(PermissionDenied):
         super().__init__(reason)
         self.refused = refused
         self.reason = reason
+
+    def __reduce__(self) -> tuple[Any, ...]:
+        """An exception is rebuilt from `args` alone, which `__init__` refuses."""
+        return PermissionDenied.__new__, (type(self), *self.args), self.__dict__
