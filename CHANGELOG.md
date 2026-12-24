@@ -7,6 +7,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Fixed
+
+- **`RecipeError`, `ConnectorNotConnectedError` and `WorkRefusedError` can be pickled and copied.**
+  Pickling one, as on the way between processes, or copying it raised an error about its
+  constructor, or about a `str` with no `name`, in place of the error itself. The copy now has the
+  same type, message and attributes.
+
 ## [0.62.0] — 2026-12-23
 
 ### Fixed
