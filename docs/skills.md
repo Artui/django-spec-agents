@@ -257,6 +257,16 @@ It also adds the bundled `create-skill` skill, which interviews the user, drafts
 description and body, and calls `create_skill`. A visible stored skill named `create-skill`
 replaces the bundled one, by the same rule that lets a personal skill replace a company one.
 
+**A [named agent](named-agents.md)'s run is offered `list_skills` alone.** `can_write` is asked
+about the person on the request, never about the agent, so the four writes are left out of any run
+whose `ctx.deps.chain` is not empty, and so is the bundled `create-skill`. The stored skills are
+offered as in any run. `writable` still answers for the person: it says what they may change
+themselves, not what the agent may. This holds for `build_skill_tools` mounted on its own too.
+
+In an [impersonated run](impersonation.md) the tools follow the request they were built with, not
+`principal`. Built with the actor's request, they list and write the actor's skills, not the
+subject's.
+
 ## Refusing a model with no policy at startup
 
 No setting names your model. Your code holds it and passes `Skill.skill_policy()` to

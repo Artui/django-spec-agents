@@ -5,15 +5,23 @@ from typing import Any
 import pytest
 from asgiref.sync import sync_to_async
 from django.contrib.auth.models import AbstractBaseUser
-from pydantic_ai import DeferredToolRequests
+from django_service_specs import ActingFor, Impersonating
+from pydantic_ai import DeferredToolRequests, DeferredToolResults
 from pydantic_ai.exceptions import UserError
-from pydantic_ai.messages import ModelMessage, ModelResponse, TextPart, ToolCallPart
+from pydantic_ai.messages import (
+    ModelMessage,
+    ModelRequest,
+    ModelResponse,
+    TextPart,
+    ToolCallPart,
+)
 from pydantic_ai.models.function import AgentInfo, FunctionModel
 
 from django_spec_agents.agent.agent_factory import build_agent
 from django_spec_agents.agent.types.agent_config import AgentConfig
 from django_spec_agents.agent.types.agent_deps import AgentDeps
 from django_spec_agents.guides import Guide, Guides
+from django_spec_agents.policy.charter.types.agent_charter import AgentCharter
 from django_spec_agents.policy.guard.types.tool_guard_config import ToolGuardConfig
 from django_spec_agents.registry.decorator import tool
 from django_spec_agents.registry.tool_registry import ToolRegistry
@@ -24,6 +32,7 @@ from tests.skills.testapp.models import PersonalFirstPolicy, TenantSkill
 pytestmark = pytest.mark.django_db(transaction=True)
 
 BODY = "Write three bullet points, then stop."
+WRITES = {"create_skill", "update_skill", "disable_skill", "enable_skill"}
 
 
 class Recorder:
@@ -56,12 +65,19 @@ async def _run(
     capability: StoredSkills,
     registry: ToolRegistry | None = None,
     guarded: bool = True,
+    deps: Any = None,
 ) -> Any:
     guard = ToolGuardConfig(enabled=guarded)
     config = AgentConfig(model=FunctionModel(recorder), tool_guard=guard)
     agent = build_agent(registry or ToolRegistry(), config)
-    result = await agent.run("go", deps=AgentDeps(user=None), capabilities=[capability])
+    result = await agent.run("go", deps=deps or AgentDeps(user=None), capabilities=[capability])
     return result.output
+
+
+def _for_agent(person: AbstractBaseUser, agent: AbstractBaseUser) -> AgentDeps:
+    """The deps of a named agent's run for ``person``."""
+    chain = (("agent", "scout"), ("user", person.pk))
+    return AgentDeps(user=person, principal=ActingFor((agent, person)), chain=chain)
 
 
 async def test_only_the_id_and_description_reach_the_model_until_the_skill_loads(
@@ -284,3 +300,101 @@ async def test_excluding_create_skill_drops_the_bundled_one_too(member: Abstract
 
     assert "- create-skill" not in recorder.requests[0]
     assert "create_skill" in recorder.tools[0]
+
+
+async def test_a_named_agents_run_may_not_write_a_skill(
+    member: AbstractBaseUser, admin: AbstractBaseUser
+) -> None:
+    await _skill(None, "triage")
+    recorder = Recorder()
+    skills = StoredSkills(PersonalFirstPolicy(), request_as(admin), authoring=True)
+
+    await _run(recorder, skills, deps=_for_agent(admin, member))
+
+    assert WRITES.isdisjoint(recorder.tools[0])
+    assert "list_skills" in recorder.tools[0]
+    assert "- triage: Use triage." in recorder.requests[0]
+    assert "- create-skill" not in recorder.requests[0]
+
+
+async def test_a_standing_duty_may_not_write_a_skill(admin: AbstractBaseUser) -> None:
+    recorder = Recorder()
+    skills = StoredSkills(PersonalFirstPolicy(), request_as(admin), authoring=True)
+    charter = AgentCharter("scout", frozenset(), None, None, None, lambda *_: None)
+    deps = AgentDeps(user=None, principal=admin, chain=(("agent", "scout"),), charter=charter)
+
+    await _run(recorder, skills, deps=deps)
+
+    assert WRITES.isdisjoint(recorder.tools[0])
+    assert "- create-skill" not in recorder.requests[0]
+
+
+async def test_a_named_agents_call_to_a_write_saves_nothing(
+    member: AbstractBaseUser, admin: AbstractBaseUser
+) -> None:
+    args = {"name": "triage", "description": "Triage.", "body": "Sort the inbox."}
+    recorder = Recorder(ModelResponse(parts=[ToolCallPart("create_skill", args)]))
+    skills = StoredSkills(PersonalFirstPolicy(), request_as(admin), authoring=True)
+
+    output = await _run(recorder, skills, guarded=False, deps=_for_agent(admin, member))
+
+    assert output == "done"
+    assert "Unknown tool name: 'create_skill'" in recorder.requests[1]
+    assert not await sync_to_async(TenantSkill.objects.exists)()
+
+
+async def test_a_write_approved_for_a_named_agent_saves_nothing_on_resume(
+    member: AbstractBaseUser, admin: AbstractBaseUser
+) -> None:
+    args = {"name": "triage", "description": "Triage.", "body": "Sort the inbox."}
+    call = ToolCallPart("create_skill", args, tool_call_id="c1")
+    recorder = Recorder()
+    config = AgentConfig(model=FunctionModel(recorder), tool_guard=ToolGuardConfig(enabled=True))
+    skills = StoredSkills(PersonalFirstPolicy(), request_as(admin), authoring=True)
+
+    await build_agent(ToolRegistry(), config).run(
+        message_history=[ModelRequest.user_text_prompt("go"), ModelResponse(parts=[call])],
+        deferred_tool_results=DeferredToolResults(approvals={"c1": True}),
+        deps=_for_agent(admin, member),
+        capabilities=[skills],
+    )
+
+    assert "Unknown tool name: 'create_skill'" in recorder.requests[0]
+    assert not await sync_to_async(TenantSkill.objects.exists)()
+
+
+async def test_a_named_agents_run_keeps_a_stored_create_skill(
+    member: AbstractBaseUser, admin: AbstractBaseUser
+) -> None:
+    await _skill(None, "create-skill", description="Our own way.")
+    recorder = Recorder()
+    skills = StoredSkills(PersonalFirstPolicy(), request_as(admin), authoring=True)
+
+    await _run(recorder, skills, deps=_for_agent(admin, member))
+
+    assert "- create-skill: Our own way." in recorder.requests[0]
+
+
+async def test_deps_with_no_chain_field_are_offered_the_writes(member: AbstractBaseUser) -> None:
+    recorder = Recorder()
+    skills = StoredSkills(PersonalFirstPolicy(), request_as(member), authoring=True)
+
+    await _run(recorder, skills, deps=object())
+
+    assert set(recorder.tools[0]) >= WRITES
+    assert "- create-skill: " in recorder.requests[0]
+
+
+async def test_an_impersonated_run_writes_the_actors_skills(
+    member: AbstractBaseUser, admin: AbstractBaseUser
+) -> None:
+    args = {"name": "triage", "description": "Triage.", "body": "Sort the inbox."}
+    recorder = Recorder(ModelResponse(parts=[ToolCallPart("create_skill", args)]))
+    skills = StoredSkills(PersonalFirstPolicy(), request_as(member), authoring=True)
+    deps = AgentDeps(user=member, principal=Impersonating(member, admin))
+
+    await _run(recorder, skills, guarded=False, deps=deps)
+
+    assert set(recorder.tools[0]) >= WRITES
+    saved = await sync_to_async(TenantSkill.objects.get)(name="triage")
+    assert saved.owner_id == member.pk

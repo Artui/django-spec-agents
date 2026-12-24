@@ -18,7 +18,7 @@ from django_spec_agents.skills.skill_capability import SkillCapability
 from django_spec_agents.skills.types.create_skill_name import CREATE_SKILL_NAME
 from django_spec_agents.skills.types.skill_draft import SkillDraft
 from django_spec_agents.skills.types.skill_policy import SkillPolicy
-from django_spec_agents.skills.utils import scan_skill
+from django_spec_agents.skills.utils import acts_in_a_chain, scan_skill
 from django_spec_agents.utils import OnWrite
 
 logger = logging.getLogger(__name__)
@@ -28,6 +28,7 @@ class StoredSkills(AbstractCapability[Any]):
     """The caller's stored skills, one deferred capability each, read per run: pass it in a
     run's `capabilities=`. With `authoring=True` the run also gets `build_skill_tools` and the
     bundled `create-skill` skill, which a visible stored skill of that name shadows.
+    A named agent's run gets `list_skills` alone of these.
 
     `exclude` names capabilities the run already has, such as guides: a stored skill of one of
     those names is left out with a logged warning, and so is the bundled skill. `on_write` is
@@ -66,8 +67,8 @@ class StoredSkills(AbstractCapability[Any]):
             and scan_skill(self.policy, skill.name, skill.description, skill.body) is None
         ]
         if self.authoring:
-            taken = CREATE_SKILL_NAME in self.exclude
-            if not taken and all(skill.name != CREATE_SKILL_NAME for skill in skills):
+            withheld = CREATE_SKILL_NAME in self.exclude or acts_in_a_chain(ctx.deps)
+            if not withheld and all(skill.name != CREATE_SKILL_NAME for skill in skills):
                 draft = _bundled_create_skill()
                 offered.append(SkillCapability(draft.name, draft.description, draft.body))
             offered.append(

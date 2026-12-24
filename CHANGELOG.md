@@ -7,6 +7,20 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Security
+
+- **A named agent's run is no longer offered the tools that write a skill.** `SkillPolicy.can_write`
+  is asked about the person on the request, never about the agent. So an agent working for an
+  organisation admin could write a company-wide skill that it may not write itself, once the admin
+  approved the card, or at once with the tool guard off. In a run whose `ctx.deps.chain` is not
+  empty, `StoredSkills(authoring=True)` and `build_skill_tools` now offer `list_skills` and none of
+  `create_skill`, `update_skill`, `disable_skill` and `enable_skill`, and the bundled `create-skill`
+  skill is left out. The stored skills are offered as before, and a run with no named agent keeps
+  every tool. There is nothing to turn on, and a filter of your own that hid these four tools from a
+  named agent can go. A write that was waiting for approval in such a run when you upgrade is not
+  made: the model is told the tool is unknown. See
+  [offering stored skills](https://artui.github.io/django-spec-agents/skills/#offering-stored-skills-to-the-agent).
+
 ## [0.64.0] — 2026-12-24
 
 ### Fixed

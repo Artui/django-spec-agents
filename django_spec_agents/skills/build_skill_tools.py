@@ -5,8 +5,8 @@ from typing import Any
 
 from asgiref.sync import sync_to_async
 from django.http import HttpRequest
-from pydantic_ai import ModelRetry
-from pydantic_ai.tools import Tool
+from pydantic_ai import ModelRetry, RunContext
+from pydantic_ai.tools import Tool, ToolDefinition
 from pydantic_ai.toolsets.function import FunctionToolset
 
 from django_spec_agents.skills.create_skill import create_skill
@@ -20,7 +20,7 @@ from django_spec_agents.skills.skill_write_refused_error import SkillWriteRefuse
 from django_spec_agents.skills.types.skill_draft import SkillDraft
 from django_spec_agents.skills.types.skill_policy import SkillPolicy
 from django_spec_agents.skills.update_skill import update_skill
-from django_spec_agents.skills.utils import scan_skill
+from django_spec_agents.skills.utils import acts_in_a_chain, scan_skill
 from django_spec_agents.types.destructive_metadata_key import DESTRUCTIVE_METADATA_KEY
 from django_spec_agents.utils import OnWrite, call_on_write
 
@@ -58,6 +58,8 @@ def build_skill_tools(
     `on_write`, when given, is called with the saved skill after each create, update, disable
     and enable, in the thread and transaction of the write, so an `on_commit` it registers runs
     once the write commits. A refusal, the cap, a broken draft or an unknown name calls nothing.
+
+    A named agent's run is offered `list_skills` alone: `can_write` is asked about the person only.
     """
 
     async def list_skills() -> list[dict[str, Any]]:
@@ -92,13 +94,25 @@ def build_skill_tools(
     return FunctionToolset(
         [
             Tool(list_skills, name="list_skills", description=_LIST),
-            Tool(create, name="create_skill", description=_CREATE, metadata=_GATED),
-            Tool(update, name="update_skill", description=_UPDATE, metadata=_GATED),
-            Tool(disable, name="disable_skill", description=_DISABLE, metadata=_GATED),
-            Tool(enable, name="enable_skill", description=_ENABLE, metadata=_GATED),
+            _write_tool(create, "create_skill", _CREATE),
+            _write_tool(update, "update_skill", _UPDATE),
+            _write_tool(disable, "disable_skill", _DISABLE),
+            _write_tool(enable, "enable_skill", _ENABLE),
         ],
         id="django-spec-agents-skill-tools",
     )
+
+
+def _write_tool(function: Callable[..., Any], name: str, description: str) -> Tool[Any]:
+    return Tool(
+        function, name=name, description=description, metadata=_GATED, prepare=_offer_to_a_person
+    )
+
+
+async def _offer_to_a_person(
+    ctx: RunContext[Any], tool_def: ToolDefinition
+) -> ToolDefinition | None:
+    return None if acts_in_a_chain(ctx.deps) else tool_def
 
 
 async def _write(write: Callable[[], str]) -> str:

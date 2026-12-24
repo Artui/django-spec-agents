@@ -3,6 +3,7 @@ from __future__ import annotations
 import json
 import re
 from dataclasses import replace
+from typing import Any
 
 from django.http import HttpRequest
 
@@ -23,6 +24,11 @@ from django_spec_agents.skills.types.skill_t import SkillT
 
 _KEBAB_CASE = re.compile(r"[a-z0-9]+(?:-[a-z0-9]+)*")
 _PLAIN_INDICATORS = tuple("|>[]{}&*!%@`'\"#,?:-")
+
+
+def acts_in_a_chain(deps: Any) -> bool:
+    """Whether a run with `deps` acts as a named agent, whom no `SkillPolicy` is asked about."""
+    return bool(getattr(deps, "chain", ()))
 
 
 def strip_blank_edges(text: str) -> str:
