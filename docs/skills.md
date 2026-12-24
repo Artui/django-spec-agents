@@ -260,9 +260,9 @@ replaces the bundled one, by the same rule that lets a personal skill replace a 
 **A [named agent](named-agents.md)'s run is offered `list_skills` alone.** `can_write` is asked
 about the person on the request, never about the agent, so the four writes are left out of any run
 whose `ctx.deps.chain`, or whose principal's own, is not empty, and so is the bundled
-`create-skill`. The stored skills are
-offered as in any run. `writable` still answers for the person: it says what they may change
-themselves, not what the agent may. This holds for `build_skill_tools` mounted on its own too.
+`create-skill`. The stored skills are offered as in any run. `writable` still answers for the
+person: it says what they may change themselves, not what the agent may. This holds for
+`build_skill_tools` mounted on its own too.
 
 In an [impersonated run](impersonation.md) the tools follow the request they were built with, not
 `principal`. Built with the actor's request, they list and write the actor's skills, not the
