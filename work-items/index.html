@@ -2181,8 +2181,10 @@ memory capability picks its namespace before any other capability could change t
 would pick the person's. <code>child_lineage_for</code> therefore only adds a guard, <code>ActingChain</code>: a run
 whose deps do not already act as exactly the stored chain is refused with <code>ImproperlyConfigured</code>
 before its first step.</p>
-<p>A thread id with no conversation may belong to an item that is still queued. Never run or wake one
-as the person: look for it among your items' <code>thread_id</code> first. Unlinking a thread from its parent
+<p>A thread id with no conversation may belong to an item that is still queued. Never run one as the
+person: look for it among your items' <code>thread_id</code> first. <code>wake_thread</code> starts nothing for one when
+it is <a href="../child-sessions/#waking-a-thread">passed the mount's <code>conversations</code></a>, and wakes it as
+the person when it is not. Unlinking a thread from its parent
 keeps its chain.</p>
 <h2 id="hand-work-on">Hand work on<a class="headerlink" href="#hand-work-on" title="Permanent link">&para;</a></h2>
 <h3 id="from-your-own-code">From your own code<a class="headerlink" href="#from-your-own-code" title="Permanent link">&para;</a></h3>

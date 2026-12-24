@@ -2108,21 +2108,24 @@ Break the cycle with a runner that is built on its first use:</p>
 </span><span id="__span-1-56"><a id="__codelineno-1-56" name="__codelineno-1-56" href="#__codelineno-1-56"></a>    <span class="n">runner</span><span class="p">,</span>
 </span><span id="__span-1-57"><a id="__codelineno-1-57" name="__codelineno-1-57" href="#__codelineno-1-57"></a>    <span class="n">run_store</span><span class="p">,</span>
 </span><span id="__span-1-58"><a id="__codelineno-1-58" name="__codelineno-1-58" href="#__codelineno-1-58"></a>    <span class="n">CHILD_TIMEOUT</span><span class="p">,</span>
-</span><span id="__span-1-59"><a id="__codelineno-1-59" name="__codelineno-1-59" href="#__codelineno-1-59"></a>    <span class="n">conversations</span><span class="o">=</span><span class="p">{</span><span class="s2">"support"</span><span class="p">:</span> <span class="n">ScopedConversationStore</span><span class="p">(</span><span class="n">DefaultConversationStore</span><span class="p">(),</span> <span class="n">scope</span><span class="o">=</span><span class="s2">"support"</span><span class="p">)},</span>
-</span><span id="__span-1-60"><a id="__codelineno-1-60" name="__codelineno-1-60" href="#__codelineno-1-60"></a><span class="p">)</span>
-</span><span id="__span-1-61"><a id="__codelineno-1-61" name="__codelineno-1-61" href="#__codelineno-1-61"></a>
-</span><span id="__span-1-62"><a id="__codelineno-1-62" name="__codelineno-1-62" href="#__codelineno-1-62"></a><span class="n">children</span> <span class="o">=</span> <span class="n">ChildSessionsToolset</span><span class="p">(</span>
-</span><span id="__span-1-63"><a id="__codelineno-1-63" name="__codelineno-1-63" href="#__codelineno-1-63"></a>    <span class="s2">"support"</span><span class="p">,</span>
-</span><span id="__span-1-64"><a id="__codelineno-1-64" name="__codelineno-1-64" href="#__codelineno-1-64"></a>    <span class="n">agents</span><span class="o">=</span><span class="p">{</span><span class="s2">"research"</span><span class="p">:</span> <span class="s2">"Reads the docs and answers one question."</span><span class="p">},</span>
-</span><span id="__span-1-65"><a id="__codelineno-1-65" name="__codelineno-1-65" href="#__codelineno-1-65"></a>    <span class="n">runner</span><span class="o">=</span><span class="n">runner</span><span class="p">,</span>
-</span><span id="__span-1-66"><a id="__codelineno-1-66" name="__codelineno-1-66" href="#__codelineno-1-66"></a>    <span class="n">index</span><span class="o">=</span><span class="n">index</span><span class="p">,</span>
-</span><span id="__span-1-67"><a id="__codelineno-1-67" name="__codelineno-1-67" href="#__codelineno-1-67"></a>    <span class="n">queue</span><span class="o">=</span><span class="n">inbound_queue</span><span class="p">,</span>
-</span><span id="__span-1-68"><a id="__codelineno-1-68" name="__codelineno-1-68" href="#__codelineno-1-68"></a>    <span class="n">limits</span><span class="o">=</span><span class="n">ChildSessionLimits</span><span class="p">(</span><span class="n">timeout</span><span class="o">=</span><span class="n">CHILD_TIMEOUT</span><span class="p">),</span>
-</span><span id="__span-1-69"><a id="__codelineno-1-69" name="__codelineno-1-69" href="#__codelineno-1-69"></a><span class="p">)</span>
-</span><span id="__span-1-70"><a id="__codelineno-1-70" name="__codelineno-1-70" href="#__codelineno-1-70"></a>
-</span><span id="__span-1-71"><a id="__codelineno-1-71" name="__codelineno-1-71" href="#__codelineno-1-71"></a><span class="n">server</span> <span class="o">=</span> <span class="n">Server</span><span class="p">(</span><span class="s2">"support"</span><span class="p">,</span> <span class="n">toolsets</span><span class="o">=</span><span class="p">[</span><span class="n">children</span><span class="p">])</span>
-</span><span id="__span-1-72"><a id="__codelineno-1-72" name="__codelineno-1-72" href="#__codelineno-1-72"></a>
-</span><span id="__span-1-73"><a id="__codelineno-1-73" name="__codelineno-1-73" href="#__codelineno-1-73"></a><span class="n">drain</span> <span class="o">=</span> <span class="n">DrainInbound</span><span class="p">(</span><span class="n">inbox</span><span class="p">,</span> <span class="s2">"support"</span><span class="p">)</span>
+</span><span id="__span-1-59"><a id="__codelineno-1-59" name="__codelineno-1-59" href="#__codelineno-1-59"></a>    <span class="n">conversations</span><span class="o">=</span><span class="p">{</span>
+</span><span id="__span-1-60"><a id="__codelineno-1-60" name="__codelineno-1-60" href="#__codelineno-1-60"></a>        <span class="s2">"support"</span><span class="p">:</span> <span class="n">ScopedConversationStore</span><span class="p">(</span><span class="n">DefaultConversationStore</span><span class="p">(),</span> <span class="n">scope</span><span class="o">=</span><span class="s2">"support"</span><span class="p">),</span>
+</span><span id="__span-1-61"><a id="__codelineno-1-61" name="__codelineno-1-61" href="#__codelineno-1-61"></a>        <span class="s2">"research"</span><span class="p">:</span> <span class="n">ScopedConversationStore</span><span class="p">(</span><span class="n">DefaultConversationStore</span><span class="p">(),</span> <span class="n">scope</span><span class="o">=</span><span class="s2">"research"</span><span class="p">),</span>
+</span><span id="__span-1-62"><a id="__codelineno-1-62" name="__codelineno-1-62" href="#__codelineno-1-62"></a>    <span class="p">},</span>
+</span><span id="__span-1-63"><a id="__codelineno-1-63" name="__codelineno-1-63" href="#__codelineno-1-63"></a><span class="p">)</span>
+</span><span id="__span-1-64"><a id="__codelineno-1-64" name="__codelineno-1-64" href="#__codelineno-1-64"></a>
+</span><span id="__span-1-65"><a id="__codelineno-1-65" name="__codelineno-1-65" href="#__codelineno-1-65"></a><span class="n">children</span> <span class="o">=</span> <span class="n">ChildSessionsToolset</span><span class="p">(</span>
+</span><span id="__span-1-66"><a id="__codelineno-1-66" name="__codelineno-1-66" href="#__codelineno-1-66"></a>    <span class="s2">"support"</span><span class="p">,</span>
+</span><span id="__span-1-67"><a id="__codelineno-1-67" name="__codelineno-1-67" href="#__codelineno-1-67"></a>    <span class="n">agents</span><span class="o">=</span><span class="p">{</span><span class="s2">"research"</span><span class="p">:</span> <span class="s2">"Reads the docs and answers one question."</span><span class="p">},</span>
+</span><span id="__span-1-68"><a id="__codelineno-1-68" name="__codelineno-1-68" href="#__codelineno-1-68"></a>    <span class="n">runner</span><span class="o">=</span><span class="n">runner</span><span class="p">,</span>
+</span><span id="__span-1-69"><a id="__codelineno-1-69" name="__codelineno-1-69" href="#__codelineno-1-69"></a>    <span class="n">index</span><span class="o">=</span><span class="n">index</span><span class="p">,</span>
+</span><span id="__span-1-70"><a id="__codelineno-1-70" name="__codelineno-1-70" href="#__codelineno-1-70"></a>    <span class="n">queue</span><span class="o">=</span><span class="n">inbound_queue</span><span class="p">,</span>
+</span><span id="__span-1-71"><a id="__codelineno-1-71" name="__codelineno-1-71" href="#__codelineno-1-71"></a>    <span class="n">limits</span><span class="o">=</span><span class="n">ChildSessionLimits</span><span class="p">(</span><span class="n">timeout</span><span class="o">=</span><span class="n">CHILD_TIMEOUT</span><span class="p">),</span>
+</span><span id="__span-1-72"><a id="__codelineno-1-72" name="__codelineno-1-72" href="#__codelineno-1-72"></a><span class="p">)</span>
+</span><span id="__span-1-73"><a id="__codelineno-1-73" name="__codelineno-1-73" href="#__codelineno-1-73"></a>
+</span><span id="__span-1-74"><a id="__codelineno-1-74" name="__codelineno-1-74" href="#__codelineno-1-74"></a><span class="n">server</span> <span class="o">=</span> <span class="n">Server</span><span class="p">(</span><span class="s2">"support"</span><span class="p">,</span> <span class="n">toolsets</span><span class="o">=</span><span class="p">[</span><span class="n">children</span><span class="p">])</span>
+</span><span id="__span-1-75"><a id="__codelineno-1-75" name="__codelineno-1-75" href="#__codelineno-1-75"></a>
+</span><span id="__span-1-76"><a id="__codelineno-1-76" name="__codelineno-1-76" href="#__codelineno-1-76"></a><span class="n">drain</span> <span class="o">=</span> <span class="n">DrainInbound</span><span class="p">(</span><span class="n">inbox</span><span class="p">,</span> <span class="s2">"support"</span><span class="p">)</span>
 </span></code></pre></div>
 <!-- fmt:on -->
 
@@ -2241,8 +2244,8 @@ then still arrives. When the runner has none, the tool answers that it asked the
 that it is still running. The item stays <code>running</code>, with <code>cancel_requested_at</code> set: a run that has
 not taken its first step ends <code>cancelled</code> there, and any other ends as it would have.</p>
 <p><code>message_task</code> and <code>answer_task</code> refuse a child that has no conversation yet, still waiting or
-refused, and enqueue nothing: a message would wake its thread, which would then run as the person
-alone.</p>
+refused, and enqueue nothing: a wake that is not given the child's store in <code>conversations</code> would
+run its thread as the person alone, and one that is would leave the message queued.</p>
 <p>A run with no chain ignores both arguments and starts its child as above. A run whose deps hold a
 <code>principal</code> and no <code>chain</code> starts no child, refused as <code>principal</code>: a child would lose whom the run
 acts as.</p>
@@ -2601,9 +2604,24 @@ stand in the <code>RunStore</code>:</p>
 <td>by the resumed run, at its first request</td>
 </tr>
 <tr>
-<td>idle, failed or never run, with messages</td>
+<td>idle or failed, with messages</td>
 <td>starts one headless run</td>
 <td>at that run's first request</td>
+</tr>
+<tr>
+<td>never run, with messages and no <code>conversations</code> passed</td>
+<td>starts one headless run</td>
+<td>at that run's first request</td>
+</tr>
+<tr>
+<td>not parked or running, with no conversation in the <code>conversations</code> passed: deleted, never run, or failed before its first save</td>
+<td>starts nothing</td>
+<td>by the thread's next run, if it has one</td>
+</tr>
+<tr>
+<td>parked on questions, its conversation deleted from the <code>conversations</code> passed</td>
+<td>starts nothing, and acks no answer</td>
+<td>by the thread's next run, if it has one</td>
 </tr>
 <tr>
 <td>idle, with nothing pending, or only messages a run took and has not released</td>
@@ -2649,14 +2667,21 @@ idle. Pass <code>conversations</code>, the store the child's mount reads (a
 the run with the <code>parent</code> and <code>lineage</code> the child's conversation stores. The runner
 composes the child's bounds from them, as
 <a href="#every-run-of-a-childs-thread">Every run of a child's thread</a> describes.
-<code>wake_thread</code> never passes <code>capabilities</code>. A thread with no stored conversation, or a call
-with no <code>conversations</code>, is started with neither. <strong>Never wake a queued
-<a href="../work-items/">work item</a>'s thread</strong>: it has no conversation yet, so nothing says that it must
-not run as the person. <code>wake_thread</code> cannot tell it from a thread that never ran.</p>
+<code>wake_thread</code> never passes <code>capabilities</code>.</p>
+<p>A thread the store has no conversation for is not started, and its messages stay queued. A
+child's bounds are stored with its conversation, so once that is deleted a run would have every
+tool of the mount. Nothing stored tells a deleted thread from one that never ran, or whose first
+run failed before its conversation was saved, so those are not woken either: the thread's next run
+reads the messages. A queued <a href="../work-items/">work item</a>'s thread has no conversation yet, and is
+left to its worker the same way.</p>
+<p>A call with no <code>conversations</code> checks none of this and starts the run with no <code>parent</code> and no
+<code>lineage</code>. <strong>Pass <code>conversations</code> wherever a child's or a work item's thread can be woken</strong>, and
+leave it out for a mount that keeps no conversations: <code>NullConversationStore</code> holds nothing for
+any thread, so passing it wakes none.</p>
 <h3 id="waking-on-every-message">Waking on every message<a class="headerlink" href="#waking-on-every-message" title="Permanent link">&para;</a></h3>
 <p><code>WakingInboundQueue</code> wraps a queue and calls <code>wake_thread</code> after each <code>enqueue</code>. Pass it
 wherever the toolset and <code>child_lineage_for</code> take a queue, and every message wakes its
-thread: a child's report or question wakes an idle parent, <code>message_task</code> or
+thread, unless its store in <code>conversations</code> holds no conversation for it: a child's report or question wakes an idle parent, <code>message_task</code> or
 <code>answer_task</code> wakes a settled child, whose new run starts with the wake line as its
 prompt and the message delivered beside it by <code>DrainInbound</code>, and <code>answer_task</code> resumes
 a child parked on <code>ask_parent</code> with the answer. A message that lands on a running thread
@@ -2669,11 +2694,15 @@ running; the runner's wake after <code>RunStore.finish</code> starts the next ru
 </span><span id="__span-8-5"><a id="__codelineno-8-5" name="__codelineno-8-5" href="#__codelineno-8-5"></a>    <span class="n">headless_runner</span><span class="p">,</span>
 </span><span id="__span-8-6"><a id="__codelineno-8-6" name="__codelineno-8-6" href="#__codelineno-8-6"></a>    <span class="n">run_store</span><span class="p">,</span>
 </span><span id="__span-8-7"><a id="__codelineno-8-7" name="__codelineno-8-7" href="#__codelineno-8-7"></a>    <span class="mf">300.0</span><span class="p">,</span>  <span class="c1"># each woken run's timeout</span>
-</span><span id="__span-8-8"><a id="__codelineno-8-8" name="__codelineno-8-8" href="#__codelineno-8-8"></a>    <span class="n">conversations</span><span class="o">=</span><span class="p">{</span><span class="s2">"research"</span><span class="p">:</span> <span class="n">research_store</span><span class="p">},</span>  <span class="c1"># agent id to the store its mount reads</span>
-</span><span id="__span-8-9"><a id="__codelineno-8-9" name="__codelineno-8-9" href="#__codelineno-8-9"></a><span class="p">)</span>
+</span><span id="__span-8-8"><a id="__codelineno-8-8" name="__codelineno-8-8" href="#__codelineno-8-8"></a>    <span class="n">conversations</span><span class="o">=</span><span class="p">{</span>  <span class="c1"># agent id to the store its mount reads, the parent's included</span>
+</span><span id="__span-8-9"><a id="__codelineno-8-9" name="__codelineno-8-9" href="#__codelineno-8-9"></a>        <span class="s2">"support"</span><span class="p">:</span> <span class="n">support_store</span><span class="p">,</span>
+</span><span id="__span-8-10"><a id="__codelineno-8-10" name="__codelineno-8-10" href="#__codelineno-8-10"></a>        <span class="s2">"research"</span><span class="p">:</span> <span class="n">research_store</span><span class="p">,</span>
+</span><span id="__span-8-11"><a id="__codelineno-8-11" name="__codelineno-8-11" href="#__codelineno-8-11"></a>    <span class="p">},</span>
+</span><span id="__span-8-12"><a id="__codelineno-8-12" name="__codelineno-8-12" href="#__codelineno-8-12"></a><span class="p">)</span>
 </span></code></pre></div>
 <p>A thread whose agent id is not in <code>conversations</code> wakes with no <code>parent</code> or <code>lineage</code>, as
-a root thread does. A wake that fails is logged, and the message stays queued for the
+a root thread does, even if it is a child's or its conversation was deleted: name every agent
+whose mount keeps conversations. A wake that fails is logged, and the message stays queued for the
 thread's next run.</p>
 
 

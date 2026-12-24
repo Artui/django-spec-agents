@@ -3853,10 +3853,10 @@ for the next wake. An ack lost once the run started lets its drain deliver them 
 as the queue's at-least-once, and the claim holds the thread's other messages from the
 resumed run until the wake releases it. Waiting on
 anything else, or on more questions than there are answers, it does nothing, since a
-second run must not start before the resume, which reads the queue; idle, failed or never
-run, with messages pending, it starts one run on the thread's scope as <code>request.user</code>,
-with <code>prompt</code> as its new message (by default a line saying messages arrived), and
-returns it. For a runner opted in as a
+second run must not start before the resume, which reads the queue; idle or failed, or never
+run and with no <code>conversations</code> given, with messages pending, it starts one run
+on the thread's scope as <code>request.user</code>, with <code>prompt</code> as its new message (by default a
+line saying messages arrived), and returns it. For a runner opted in as a
 <a class="autorefs autorefs-internal" title="PromptMetadataRunner" href="../persistence/#django_spec_agents.PromptMetadataRunner"><code>PromptMetadataRunner</code></a>, that start also passes
 <code>prompt_metadata={"origin": "wake"}</code>, for the runner to keep on the stored message, whatever
 <code>prompt</code> says; a resume sends no prompt and passes none. The run's mount composes
@@ -3869,11 +3869,15 @@ returns it. For a runner opted in as a
 <p>It never passes the runner <code>capabilities</code>. With <code>conversations</code>, the store the thread's
 mount reads (scoped as that mount scopes it), a child's thread is started with the
 <code>parent</code> and <code>lineage</code> its conversation stores, from which the runner composes its
-bounds; a thread with neither stored, or no <code>conversations</code>, is started with neither. It
-cannot tell why a thread has no conversation. One queued as a
-<a class="autorefs autorefs-internal" title="AbstractWorkItem" href="../work-items/#django_spec_agents.work_items.AbstractWorkItem">work item</a> has none until its worker runs it,
-and must not run as the person before that, so never enqueue for or wake such a thread:
-<code>message_task</code> and <code>answer_task</code> refuse to.
+bounds; a thread whose conversation stores neither is started with neither. A thread that
+store holds no conversation for is not started, and its messages, answers included, stay
+pending: a deleted child's bounds went with its conversation, so a run would have every tool
+of the mount. Nothing stored tells such a thread from one that never ran, whose run failed
+before its conversation was saved, or that waits as a
+<a class="autorefs autorefs-internal" title="AbstractWorkItem" href="../work-items/#django_spec_agents.work_items.AbstractWorkItem">work item</a> for its worker, so none of them
+is started. With no <code>conversations</code> nothing is checked and every thread is started with
+neither, so pass it wherever a child's or a work item's thread can be woken, and leave it out
+for a mount that keeps no conversations.
 It passes the stored <code>routine_id</code> the same way, and as <code>parent_run_id</code> the parked
 run a resume answers, <code>None</code> for any other start.
 A message another run took and has not released starts nothing: that run hands it on
@@ -3918,8 +3922,9 @@ that wakes the thread it enqueues for, through
 <p>Pass it where the toolset and <code>child_lineage_for</code> take a queue: a child's report and
 question then wake an idle parent, and <code>message_task</code> or <code>answer_task</code> wakes a
 settled child. <code>conversations</code> maps an agent id to the store its mount reads, so a
-child's thread wakes with its stored <code>parent</code> and <code>lineage</code>. A wake that fails is
-logged and the message stays queued for the thread's next run.</p>
+child's thread wakes with its stored <code>parent</code> and <code>lineage</code>, and a thread that store
+holds nothing for, such as a deleted child's, is not woken: the message stays queued. A
+wake that fails is logged and the message stays queued for the thread's next run.</p>
 
 
 
