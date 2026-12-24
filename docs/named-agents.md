@@ -134,6 +134,9 @@ A child session it starts is another named agent's, with that agent in front of 
 person alone, so do not offer them to a named agent yet. A [routine](routines.md#a-routine-as-a-named-agent)
 may still run as one: you set its `actor`.
 
+The [skill tools](skills.md#offering-stored-skills-to-the-agent) that write are not offered to it,
+since a `SkillPolicy` is asked about the person alone. It lists and loads the person's skills.
+
 A missing or anonymous `user` is refused: `act_as_named_agent` never lets an agent act on its own
 grants for someone unknown. Work that no person asked for is a [standing duty](#its-charter),
 which you queue.
