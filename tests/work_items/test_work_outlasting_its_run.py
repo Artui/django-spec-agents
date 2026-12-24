@@ -1,6 +1,8 @@
 from __future__ import annotations
 
 import asyncio
+import sys
+import time
 from collections.abc import Callable
 from contextvars import ContextVar
 from dataclasses import dataclass, field
@@ -10,14 +12,18 @@ from typing import Any
 import pytest
 from asgiref.sync import async_to_sync, sync_to_async
 from django.db.models import F
+from django.db.models.query import QuerySet
 from django.utils import timezone
 from django_service_specs import kernel_spec
+from pydantic_ai import Agent
 from pydantic_ai.exceptions import RunTimedOut
 from pydantic_ai.messages import ModelResponse, TextPart
 from pydantic_ai.models.function import FunctionModel
 from pydantic_ai.toolsets import ApprovalRequiredToolset, FunctionToolset
 
 from django_spec_agents.child_sessions.report_refusal import report_refusal
+from django_spec_agents.child_sessions.types.inbound_kind import InboundKind
+from django_spec_agents.child_sessions.wake_thread import wake_thread
 from django_spec_agents.child_sessions.waking_inbound_queue import WakingInboundQueue
 from django_spec_agents.contrib.store.default_inbound_queue import DefaultInboundQueue
 from django_spec_agents.contrib.store.default_run_store import DefaultRunStore
@@ -25,12 +31,14 @@ from django_spec_agents.headless.types.headless_start import HeadlessStart
 from django_spec_agents.headless.types.run_stop import RunStop
 from django_spec_agents.persistence.types.conversation import Conversation
 from django_spec_agents.persistence.types.run_outcome import RunOutcome
+from django_spec_agents.persistence.types.run_waiting import RunWaiting
 from django_spec_agents.persistence.types.thread_ref import ThreadRef
 from django_spec_agents.testing import tool_calling_model
 from django_spec_agents.work_items.enqueue_work import enqueue_work
 from django_spec_agents.work_items.run_work_item import run_work_item
 from django_spec_agents.work_items.settle_stranded_work import settle_stranded_work
 from django_spec_agents.work_items.types.work_dispatch import WorkDispatch
+from django_spec_agents.work_items.work_refused_error import WorkRefusedError
 from tests.headless.task_worker import TaskWorker
 from tests.named_agents.testapp.models import CLOSED, TeamAgent, TeamPolicy, TeamWork
 from tests.work_items.runner import StoreRunner, request_of
@@ -47,6 +55,8 @@ class JobRunner(StoreRunner):
     it has ended, and ``start`` outside one leaves its run on the caller's loop."""
 
     replies: list[str] = field(default_factory=list)
+    read: list[list[str]] = field(default_factory=list)
+    reads: bool = False
     while_replying: Callable[[], Any] = lambda: None
     once_stopped: Callable[[], Any] = lambda: None
     then_says: Any = None
@@ -99,11 +109,20 @@ class JobRunner(StoreRunner):
         return RunStop(kwargs["thread_id"], "r", outcome)
 
     async def _reply(self, thread_id: str, user: Any) -> None:
+        request, runs, run_id = request_of(user), DefaultRunStore(), f"reply-{len(self.read)}"
+        await runs.claim(thread_id, run_id, request=request, lease=timedelta(minutes=1))
         await asyncio.sleep(0.05)
+        inbox, thread = DefaultInboundQueue(), ThreadRef(thread_id, "main")
+        mail = await inbox.take(thread, run_id, request=request, lease=timedelta(minutes=1))
+        self.read.append([message.kind.value for message in mail])
+        if self.reads:
+            await inbox.ack(thread, [message.id for message in mail], request=request)
+        await inbox.release(thread, run_id, request=request)
         await sync_to_async(self.while_replying)()
         messages = [{"id": "a1", "role": "assistant", "content": "Told."}]
         await self.store("main").save(Conversation(thread_id, messages), request=request_of(user))
         self.replies.append(thread_id)
+        await runs.finish(thread_id, run_id, RunOutcome.COMPLETED, request=request)
 
 
 @pytest.fixture
@@ -233,6 +252,85 @@ def test_the_reply_to_work_the_worker_did_not_run_is_finished_and_stored(
     assert queue.runner is runner
 
 
+@pytest.mark.parametrize("parked", [True, False])
+def test_a_refusal_is_read_by_a_parent_its_report_resumes_with_an_answer(
+    worker: TaskWorker,
+    runner: JobRunner,
+    queue: Any,
+    triage: TeamAgent,
+    ana: Any,
+    monkeypatch: pytest.MonkeyPatch,
+    parked: bool,
+) -> None:
+    """The answer is in the inbox already, as after a wake that failed. Its claim lasts the run."""
+    monkeypatch.setattr(sys.modules[wake_thread.__module__], "_PAIRING_LEASE", timedelta(0))
+    runner.reads, request = True, request_of(ana)
+    if parked:
+        waiting = (RunWaiting("question", "ask", "q1", True),)
+        runs, lease = DefaultRunStore(), timedelta(minutes=1)
+        async_to_sync(runs.claim)("chat", "r0", request=request, lease=lease)
+        end = async_to_sync(runs.finish)
+        end("chat", "r0", RunOutcome.WAITING, request=request, waiting=waiting)
+        ask = async_to_sync(DefaultInboundQueue().enqueue)
+        ask(CHAT, InboundKind.ANSWER, {"text": "Blue."}, request=request)
+    item = _queue(ana)
+    CLOSED.add("triage")
+
+    with pytest.raises(WorkRefusedError):
+        _dispatch(runner, queue, item, ana)
+
+    assert runner.read == ([[], ["report"]] if parked else [["report"]])
+    assert _reports(ana) == []
+
+
+def test_a_parent_that_reads_no_mail_replies_once(
+    worker: TaskWorker, runner: JobRunner, queue: Any, triage: TeamAgent, ana: Any
+) -> None:
+    item = _queue(ana)
+    CLOSED.add("triage")
+
+    with pytest.raises(WorkRefusedError):
+        _dispatch(runner, queue, item, ana)
+
+    assert (runner.replies, _reports(ana)) == (["chat"], ["failed"])
+
+
+@pytest.mark.parametrize("stores", [True, False])
+def test_a_deadline_while_the_end_is_written_still_leaves_the_runner_the_last_word(
+    worker: TaskWorker,
+    runner: JobRunner,
+    queue: Any,
+    triage: TeamAgent,
+    ana: Any,
+    monkeypatch: pytest.MonkeyPatch,
+    stores: bool,
+) -> None:
+    update = QuerySet.update
+
+    def slowly(rows: Any, **values: Any) -> int:
+        if values.get("state") == "done":
+            time.sleep(0.6)
+        return update(rows, **values)
+
+    async def keeps_nothing(*_: Any, capabilities: Any, **kwargs: Any) -> RunStop:
+        ours = [each for each in capabilities if each.id == "work_item_ended"]
+        with pytest.raises(RunTimedOut):
+            await Agent(runner.mounts["support"][0]).run("go", timeout=0.3, capabilities=ours)
+        return RunStop(kwargs["thread_id"], "r", RunOutcome.TIMED_OUT)
+
+    monkeypatch.setattr(QuerySet, "update", slowly)
+    runner.limit = 0.3
+    if not stores:
+        monkeypatch.setattr(runner, "run_to_first_stop", keeps_nothing)
+    item = _queue(ana)
+
+    stop = _dispatch(runner, queue, item, ana)
+
+    assert (stop.outcome, item.state) == ("timed_out", "failed")
+    assert "ran out of time" in item.reason
+    assert _reports(ana) == (["timeout"] if stores else [])
+
+
 def test_the_reply_to_stranded_work_is_finished_and_stored(
     worker: TaskWorker, runner: JobRunner, queue: Any, triage: TeamAgent, ana: Any
 ) -> None:
@@ -284,7 +382,7 @@ def test_a_run_that_ends_otherwise_is_recorded_before_its_job_ends_too(
         "fails": (_raising(KeyError("secret")), ()),
         "times-out": (FunctionModel(_too_slow), ()),
     }[ends]
-    runner.limit = 0.05 if ends == "times-out" else None
+    runner.limit = 0.05 if ends == "times-out" else 5.0
     seen: list[str] = []
     sweep = _Sweep(queue)
 

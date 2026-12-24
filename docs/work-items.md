@@ -103,11 +103,17 @@ What the runner returns or raises at last replaces that record. An item whose ru
 whose thread then could not be saved is `failed` in the end. An item that something else changed
 since keeps that state, as does one that was cancelled or settled before its run stopped.
 
+One end comes later: when a link of the chain loses access between the worker's checks and the run's
+first step, the parent is told first and the item is `failed` once the runner returns. A sweep past
+the limit in between settles it, and the parent is told a second time.
+
 A refused item and one whose checks raised never had a run: they are recorded at once, then the
 parent is told. The worker's event loop may close right behind that, so when `queue` is a
 [`WakingInboundQueue`](child-sessions.md#waking-on-every-message) the parent's reply is run to its
 first stop before the job ends, for at most the `timeout` of that queue and whatever the runner
-waits for besides. The same goes for `settle_stranded_work`. Two cases differ:
+waits for besides. The same goes for `settle_stranded_work`. A parent parked on a question whose answer
+was already waiting resumes with that answer first, and reads the report in a run of its own right
+after. Two cases differ:
 
 - **A runner that hands its runs to a worker**, with a true `queued` attribute as django-ag-ui's has
   when it is given a `queue`, enqueues the reply instead, and nothing waits for it.

@@ -90,6 +90,7 @@ class _ItemRun(AbstractCapability[Any]):
     mine: Any
     stopped: bool = False
     recorded: WorkState = WorkState.RUNNING
+    writing: asyncio.Future[None] | None = None
     _: KW_ONLY
     id: str | None = "work_item_ended"
 
@@ -125,6 +126,16 @@ class _ItemRun(AbstractCapability[Any]):
         return result
 
     async def _stops(self, state: WorkState, reason: str) -> None:
+        self.writing = asyncio.ensure_future(self._write(state, reason))
+        await asyncio.shield(self.writing)
+
+    async def left(self) -> Any:
+        """`unsettled`, once a write that a cancel or a deadline cut the run off from is done."""
+        if self.writing is not None:
+            await self.writing
+        return self.unsettled
+
+    async def _write(self, state: WorkState, reason: str) -> None:
         if await _record(self.unsettled, state, reason):
             self.recorded = state
 
@@ -227,7 +238,7 @@ def run_work_item(
             )
         except BaseException as error:
             if not ended.stopped:
-                await _record(ended.unsettled, WorkState.FAILED, _reason_for(error))
+                await _record(await ended.left(), WorkState.FAILED, _reason_for(error))
                 raise
             await _record(running, WorkState.CANCELLED, "")
             if not isinstance(error, Exception):
@@ -238,7 +249,7 @@ def run_work_item(
             reason = _TIMED_OUT if stop.outcome == RunOutcome.TIMED_OUT else _RUN_FAILED
         if ended.stopped:
             state, reason = WorkState.CANCELLED, ""
-        settled = await ended.unsettled.aupdate(state=state, reason=reason)
+        settled = await (await ended.left()).aupdate(state=state, reason=reason)
         if ended.stopped or not settled:
             return _ending(await mine.aget())
         return stop

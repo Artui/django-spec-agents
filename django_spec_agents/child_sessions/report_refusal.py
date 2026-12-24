@@ -18,10 +18,14 @@ logger = logging.getLogger(__name__)
 
 class _RunsToFirstStop:
     """A runner whose ``start`` returns once the run has stopped, not once it has begun: a loop that
-    closes behind the caller would cancel a run only begun on it."""
+    closes behind the caller would cancel a run only begun on it. The inbox is closed to a run that
+    ``resumed`` with answers until ``start`` returns, so its thread is woken again for the rest."""
+
+    start_lasts_the_run = True
 
     def __init__(self, runner: HeadlessRunner) -> None:
         self._runner = runner
+        self.resumed = False
 
     def __getattr__(self, name: str) -> Any:
         return getattr(self._runner, name)
@@ -30,6 +34,7 @@ class _RunsToFirstStop:
         self, agent_id: str, prompt: str, principal: Any, **options: Any
     ) -> HeadlessStart:
         stop = await self._runner.run_to_first_stop(agent_id, prompt, principal, **options)
+        self.resumed = "answers" in options
         return HeadlessStart(thread_id=stop.thread_id, run_id=stop.run_id)
 
 
@@ -45,16 +50,20 @@ async def report_refusal(
     """Tell ``parent``, when there is one, that ``child`` did not run; a failure is logged."""
     if queue is None or parent is None:
         return
-    waking = loop_closes and isinstance(queue, WakingInboundQueue)
-    if waking and not getattr(queue.runner, "queued", False):
-        queue = copy(queue)
-        queue.runner = cast("HeadlessRunner", _RunsToFirstStop(queue.runner))
+    waits = waking = None
+    if (
+        loop_closes
+        and isinstance(queue, WakingInboundQueue)
+        and not getattr(queue.runner, "queued", False)
+    ):
+        waits, waking = _RunsToFirstStop(queue.runner), copy(queue)
+        waking.runner = cast("HeadlessRunner", waits)
     request = HttpRequest()
     request.user = user
     agent_id = child.scope or ""
     try:
         await send_report(
-            queue,
+            waking or queue,
             parent,
             child,
             agent_id=agent_id,
@@ -62,6 +71,8 @@ async def report_refusal(
             outcome="failed",
             request=request,
         )
+        if waits is not None and waking is not None and waits.resumed:
+            await waking.wake(parent, request=request)
     except Exception:
         logger.exception("Child %s could not report its refusal to %s.", child, parent)
 

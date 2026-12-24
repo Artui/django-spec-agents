@@ -99,7 +99,10 @@ async def wake_thread(
             thread.scope, thread, request, runner, runs, timeout, conversations, prompt, extra
         )
     holder = f"wake-{uuid4().hex}"
-    taken = await queue.take(thread, holder, request=request, lease=_PAIRING_LEASE)
+    lease = _PAIRING_LEASE
+    if getattr(runner, "start_lasts_the_run", False):
+        lease += timedelta(seconds=timeout)
+    taken = await queue.take(thread, holder, request=request, lease=lease)
     try:
         answers = [m for m in taken if m.kind is InboundKind.ANSWER][: len(waiting)]
         if len(answers) < len(waiting):

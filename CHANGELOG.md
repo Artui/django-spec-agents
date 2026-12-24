@@ -7,6 +7,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- **`WakingInboundQueue.wake(thread, *, request)`** wakes a thread that is idle and holds messages,
+  as each `enqueue` does, without adding one.
+
 ### Fixed
 
 - **Work that succeeded is no longer marked failed while its job waits for a reply.** `run_work_item`
