@@ -107,6 +107,21 @@ async def test_a_message_to_a_settled_child_wakes_it_within_its_bounds(tool: str
     assert "capabilities" not in start
 
 
+async def test_a_message_to_a_deleted_child_is_queued_and_wakes_nothing() -> None:
+    request = authed_request("7")
+    await _save_child(request)
+    runner = _Runner(DefaultRunStore())
+    queue = _waking(runner)
+    await queue.conversations["research"].delete("c1", request=request)
+
+    queued = await queue.enqueue(
+        _CHILD, InboundKind.STEER, {"text": "more"}, request=request, sender=_PARENT
+    )
+
+    assert runner.starts == []
+    assert [m.id for m in await queue.pending(_CHILD, request=request)] == [queued]
+
+
 async def test_a_childs_report_wakes_its_idle_parent_once() -> None:
     request = authed_request("7")
     runner = _Runner(DefaultRunStore())

@@ -461,8 +461,9 @@ async def test_a_steered_idle_child_wakes_with_its_stored_parent_and_lineage() -
 
 
 @pytest.mark.django_db(transaction=True)
-async def test_a_thread_with_no_stored_conversation_wakes_with_no_lineage() -> None:
+async def test_a_kept_thread_with_no_parent_wakes_with_no_lineage() -> None:
     request = authed_request("7")
+    await DefaultConversationStore().save(Conversation("p1", owner_id="7"), request=request)
     await _report(request)
     runner = _Runner(DefaultRunStore())
 
@@ -470,6 +471,79 @@ async def test_a_thread_with_no_stored_conversation_wakes_with_no_lineage() -> N
 
     [start] = runner.starts
     assert (start["parent"], start["lineage"]) == (None, None)
+
+
+@pytest.mark.django_db(transaction=True)
+async def test_a_thread_that_never_ran_is_not_woken_when_its_store_is_given() -> None:
+    request = authed_request("7")
+    await _report(request)
+    runner = _Runner(DefaultRunStore())
+
+    assert await _wake(runner, request, conversations=DefaultConversationStore()) is None
+
+    assert runner.attempts == 0
+    [message] = await DefaultInboundQueue().pending(_PARENT, request=request)
+    assert message.taken_by is None
+
+
+async def _save_child(request: HttpRequest) -> tuple[ScopedConversationStore, ChildLineageRecord]:
+    lineage = ChildLineageRecord(_PARENT, 1, ["search"], [])
+    store = ScopedConversationStore(DefaultConversationStore(), scope="research")
+    child = Conversation("c1", owner_id="7", parent=_PARENT, lineage=lineage)
+    await store.save(child, request=request)
+    return store, lineage
+
+
+@pytest.mark.django_db(transaction=True)
+async def test_a_message_to_a_deleted_child_starts_nothing_and_stays_queued() -> None:
+    request = authed_request("7")
+    runs = DefaultRunStore()
+    store, _ = await _save_child(request)
+    await runs.claim("c1", "before", request=request, lease=_LEASE)
+    await runs.finish("c1", "before", RunOutcome.COMPLETED, request=request)
+    await store.delete("c1", request=request)
+    sent = await _send(request, InboundKind.STEER, "more")
+    runner = _Runner(runs)
+
+    assert await _wake(runner, request, _CHILD, conversations=store) is None
+
+    assert runner.attempts == 0
+    [message] = await DefaultInboundQueue().pending(_CHILD, request=request)
+    assert (message.id, message.taken_by) == (sent, None)
+
+
+@pytest.mark.django_db(transaction=True)
+async def test_answers_to_a_deleted_child_parked_on_questions_are_not_acked() -> None:
+    request = authed_request("7")
+    runs = DefaultRunStore()
+    store, _ = await _save_child(request)
+    await _park_on(runs, request, "c1", "question", "question")
+    await store.delete("c1", request=request)
+    sent = [await _send(request, InboundKind.ANSWER, text) for text in ("one", "two")]
+    runner = _Runner(runs)
+
+    assert await _wake(runner, request, _CHILD, conversations=store) is None
+
+    assert runner.attempts == 0
+    pending = await DefaultInboundQueue().pending(_CHILD, request=request)
+    assert [(m.id, m.taken_by) for m in pending] == [(i, None) for i in sent]
+
+
+@pytest.mark.django_db(transaction=True)
+async def test_a_kept_child_parked_on_its_question_resumes_with_its_bounds() -> None:
+    request = authed_request("7")
+    runs = DefaultRunStore()
+    store, lineage = await _save_child(request)
+    await _park(runs, request, "question", "c1")
+    await _send(request, InboundKind.ANSWER, "1999")
+    runner = _Runner(runs)
+
+    assert await _wake(runner, request, _CHILD, conversations=store) is not None
+
+    [start] = runner.starts
+    assert (start["parent"], start["lineage"]) == (_PARENT, lineage)
+    assert start["answers"] == {"t-1": "1999"}
+    assert await DefaultInboundQueue().pending(_CHILD, request=request) == []
 
 
 @pytest.mark.django_db(transaction=True)

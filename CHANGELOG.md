@@ -7,6 +7,20 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Fixed
+
+- **A message to a deleted child's thread no longer starts a run with every tool of the mount.** A
+  child runs with its parent's tools only, and those bounds are stored with its conversation. Once
+  the conversation was deleted, a message or an answer still woke the thread, and the run had no
+  bounds. `wake_thread`, given `conversations`, now starts nothing for a thread that store holds no
+  conversation for, and the message stays queued; answers to a deleted child's questions are not
+  acked. `WakingInboundQueue` does the same for the agents named in its `conversations`. The threads
+  no longer woken are a deleted one, one that never ran, one whose first run failed before its
+  conversation was saved, and one queued as a work item, since nothing stored tells them apart. A
+  call with no `conversations` is unchanged, so name every agent whose mount keeps conversations. If
+  you pass a `NullConversationStore`, which holds nothing, leave it out to keep waking its threads.
+  See [waking a thread](https://artui.github.io/django-spec-agents/child-sessions/#waking-a-thread).
+
 ## [0.62.0] — 2026-12-23
 
 ### Fixed

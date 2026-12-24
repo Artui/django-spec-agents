@@ -56,7 +56,10 @@ inbound_queue = WakingInboundQueue(
     runner,
     run_store,
     CHILD_TIMEOUT,
-    conversations={"support": ScopedConversationStore(DefaultConversationStore(), scope="support")},
+    conversations={
+        "support": ScopedConversationStore(DefaultConversationStore(), scope="support"),
+        "research": ScopedConversationStore(DefaultConversationStore(), scope="research"),
+    },
 )
 
 children = ChildSessionsToolset(
