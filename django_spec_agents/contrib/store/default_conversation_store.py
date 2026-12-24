@@ -1,9 +1,11 @@
 from __future__ import annotations
 
+from collections.abc import Collection
 from typing import Any
 
 from django.db import router, transaction
 from django.db.models import F, Model, QuerySet
+from django.db.models.functions import Left
 from django.http import HttpRequest
 from django.utils import timezone
 
@@ -76,10 +78,15 @@ class DefaultConversationStore(ModelConversationStore):
     and leaves its place in the list alone, as a rename does. A thread that acts through a
     chain keeps its lineage, or its next run would act as the person alone.
 
+    It is a [`SearchableConversationStore`][django_spec_agents.SearchableConversationStore]
+    too: ``list_by_ids`` and ``list_by_title`` are one query each, however many threads the
+    owner has. A title is matched ignoring case as the database folds it, which on SQLite
+    is for ASCII letters alone.
+
     ``agent_model``, your ``AbstractNamedAgent`` model, opens a named agent's thread to more
     than its owner. ``load``, and nothing else, then also answers every person in the thread's
     chain and its agent's sponsor, while the policy's ``sponsor_valid`` holds and the agent's
-    ``agent_id`` is this store's ``scope``. A list, ``exists``
+    ``agent_id`` is this store's ``scope``. Every list, ``exists``
     and every write stay the owner's, so a reader finds the thread by its id. A bot whose user
     row is in the chain under the kind ``"user"`` counts as a person here. ``None``, the default,
     opens each thread to its owner alone.
@@ -186,34 +193,23 @@ class DefaultConversationStore(ModelConversationStore):
         delete_unreferenced(referenced)
 
     def _list(self, owner_id: str | None, limit: int | None) -> ConversationMetaList:
-        rows = (
-            StoredConversation.objects.filter(owner_id=owner_id or "", scope=self._scope)
-            .order_by("-updated_at")
-            .values(
-                "thread_id",
-                "title",
-                "preview",
-                "updated_at",
-                "owner_id",
-                "parent_thread_id",
-                "parent_scope",
-                "routine_id",
-            )
-        )
-        if limit is not None:
-            rows = rows[:limit]
-        return [
-            ConversationMeta(
-                thread_id=row["thread_id"],
-                title=row["title"],
-                updated_at=row["updated_at"],
-                preview=row["preview"],
-                owner_id=row["owner_id"] or None,
-                parent=_parent(row["parent_thread_id"], row["parent_scope"]),
-                routine_id=row["routine_id"],
-            )
-            for row in rows
-        ]
+        rows = self._newest_rows(owner_id)
+        return _metas(rows if limit is None else rows[:limit])
+
+    def _list_by_ids(
+        self, thread_ids: Collection[str], owner_id: str | None
+    ) -> ConversationMetaList:
+        return _metas(self._newest_rows(owner_id).filter(thread_id__in=thread_ids))
+
+    def _list_by_title(
+        self, text: str, owner_id: str | None, limit: int, thread_id_prefix: str
+    ) -> ConversationMetaList:
+        rows = self._newest_rows(owner_id).filter(title__icontains=text)
+        if thread_id_prefix:
+            # Not startswith: SQLite's ignores case, so a scope would match its other spellings.
+            head = Left("thread_id", len(thread_id_prefix))
+            rows = rows.alias(head=head).filter(head=thread_id_prefix)
+        return _metas(rows[:limit])
 
     def _exists(self, thread_id: str, owner_id: str | None) -> bool:
         # Metadata-only, unlike the base's ``_fetch`` fallback: no message body is deserialized.
@@ -232,6 +228,12 @@ class DefaultConversationStore(ModelConversationStore):
             if not (lineage or {}).get("chain"):
                 rows.update(lineage=None)
 
+    def _newest_rows(self, owner_id: str | None) -> QuerySet[StoredConversation]:
+        """The owner's rows in this scope, the newest first."""
+        return StoredConversation.objects.filter(
+            owner_id=owner_id or "", scope=self._scope
+        ).order_by("-updated_at")
+
     def _thread_rows(self, thread_id: str, owner_id: str | None) -> QuerySet[StoredConversation]:
         """The owner's row for ``thread_id`` in this scope; anonymous is stored as ``""``."""
         return StoredConversation.objects.filter(
@@ -248,6 +250,31 @@ def _conversation(row: StoredConversation) -> Conversation:
         lineage=None if row.lineage is None else ChildLineageRecord.from_json(row.lineage),
         routine_id=row.routine_id,
     )
+
+
+def _metas(rows: QuerySet[StoredConversation]) -> ConversationMetaList:
+    """The metadata alone, in one query that reads no message."""
+    return [
+        ConversationMeta(
+            thread_id=row["thread_id"],
+            title=row["title"],
+            updated_at=row["updated_at"],
+            preview=row["preview"],
+            owner_id=row["owner_id"] or None,
+            parent=_parent(row["parent_thread_id"], row["parent_scope"]),
+            routine_id=row["routine_id"],
+        )
+        for row in rows.values(
+            "thread_id",
+            "title",
+            "preview",
+            "updated_at",
+            "owner_id",
+            "parent_thread_id",
+            "parent_scope",
+            "routine_id",
+        )
+    ]
 
 
 def _gains_title(row: StoredConversation, title: str) -> bool:

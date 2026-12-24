@@ -51,10 +51,10 @@ async def wake_thread(
     as the queue's at-least-once, and the claim holds the thread's other messages from the
     resumed run until the wake releases it. Waiting on
     anything else, or on more questions than there are answers, it does nothing, since a
-    second run must not start before the resume, which reads the queue; idle, failed or never
-    run, with messages pending, it starts one run on the thread's scope as ``request.user``,
-    with ``prompt`` as its new message (by default a line saying messages arrived), and
-    returns it. For a runner opted in as a
+    second run must not start before the resume, which reads the queue; idle or failed, or never
+    run and with no ``conversations`` given, with messages pending, it starts one run
+    on the thread's scope as ``request.user``, with ``prompt`` as its new message (by default a
+    line saying messages arrived), and returns it. For a runner opted in as a
     [`PromptMetadataRunner`][django_spec_agents.PromptMetadataRunner], that start also passes
     ``prompt_metadata={"origin": "wake"}``, for the runner to keep on the stored message, whatever
     ``prompt`` says; a resume sends no prompt and passes none. The run's mount composes
@@ -63,11 +63,15 @@ async def wake_thread(
     It never passes the runner ``capabilities``. With ``conversations``, the store the thread's
     mount reads (scoped as that mount scopes it), a child's thread is started with the
     ``parent`` and ``lineage`` its conversation stores, from which the runner composes its
-    bounds; a thread with neither stored, or no ``conversations``, is started with neither. It
-    cannot tell why a thread has no conversation. One queued as a
-    [work item][django_spec_agents.work_items.AbstractWorkItem] has none until its worker runs it,
-    and must not run as the person before that, so never enqueue for or wake such a thread:
-    ``message_task`` and ``answer_task`` refuse to.
+    bounds; a thread whose conversation stores neither is started with neither. A thread that
+    store holds no conversation for is not started, and its messages, answers included, stay
+    pending: a deleted child's bounds went with its conversation, so a run would have every tool
+    of the mount. Nothing stored tells such a thread from one that never ran, whose run failed
+    before its conversation was saved, or that waits as a
+    [work item][django_spec_agents.work_items.AbstractWorkItem] for its worker, so none of them
+    is started. With no ``conversations`` nothing is checked and every thread is started with
+    neither, so pass it wherever a child's or a work item's thread can be woken, and leave it out
+    for a mount that keeps no conversations.
     It passes the stored ``routine_id`` the same way, and as ``parent_run_id`` the parked
     run a resume answers, ``None`` for any other start.
     A message another run took and has not released starts nothing: that run hands it on
@@ -136,11 +140,11 @@ async def _start(
     prompt: str,
     extra: dict[str, Any],
 ) -> HeadlessStart | None:
-    stored = (
-        None
-        if conversations is None
-        else await conversations.load(thread.thread_id, request=request)
-    )
+    stored = None
+    if conversations is not None:
+        stored = await conversations.load(thread.thread_id, request=request)
+        if stored is None:
+            return None
     try:
         return await runner.start(
             agent_id,

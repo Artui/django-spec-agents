@@ -318,3 +318,80 @@ def test_an_unlink_attribute_that_is_not_callable_is_not_offered(value: object) 
     inner.unlink_parent = value  # ty: ignore[unresolved-attribute]
 
     assert not hasattr(ScopedConversationStore(inner, scope="internal"), "unlink_parent")
+
+
+@pytest.mark.django_db(transaction=True)
+async def test_a_scoped_search_answers_the_ids_the_client_sent() -> None:
+    request, store = authed_request(), DefaultConversationStore()
+    a, b = ScopedConversationStore(store, scope="a"), ScopedConversationStore(store, scope="b")
+    for scoped in (a, b):
+        await scoped.save(Conversation(thread_id="t1", messages=[]), request=request)
+    await b.save(Conversation(thread_id="t2", messages=[]), request=request)
+
+    by_ids = await a.list_by_ids(["t1", "t2", "b:t2"], request=request)
+    by_title = await a.list_by_title("new", request=request, limit=10)
+
+    assert [meta.thread_id for meta in by_ids] == ["t1"]
+    assert [meta.thread_id for meta in by_title] == ["t1"]
+
+
+@pytest.mark.django_db(transaction=True)
+@pytest.mark.parametrize("sibling", ["busy", "QUIET", "quiet2"])
+async def test_a_scoped_search_limit_counts_only_its_own_scope(sibling: str) -> None:
+    request, store = authed_request(), DefaultConversationStore()
+    quiet = ScopedConversationStore(store, scope="quiet")
+    busy = ScopedConversationStore(store, scope=sibling)
+    for thread_id in ("q1", "q2", "q3"):
+        await quiet.save(Conversation(thread_id=thread_id, messages=[]), request=request)
+    for number in range(10):
+        await busy.save(Conversation(thread_id=f"b{number}", messages=[]), request=request)
+
+    found = await quiet.list_by_title("new", request=request, limit=2)
+
+    assert [meta.thread_id for meta in found] == ["q3", "q2"]
+
+
+@pytest.mark.django_db(transaction=True)
+async def test_a_scope_inside_a_scope_searches_its_own_threads() -> None:
+    request, store = authed_request(), DefaultConversationStore()
+    middle = ScopedConversationStore(store, scope="a")
+    nested = ScopedConversationStore(middle, scope="b")
+    await nested.save(Conversation(thread_id="t1", messages=[]), request=request)
+    await middle.save(Conversation(thread_id="t2", messages=[]), request=request)
+
+    by_ids = await nested.list_by_ids(["t1", "t2"], request=request)
+    by_title = await nested.list_by_title("new", request=request, limit=1)
+
+    assert [meta.thread_id for meta in by_ids] == ["t1"]
+    assert [meta.thread_id for meta in by_title] == ["t1"]
+
+
+@pytest.mark.parametrize("name", ["list_by_ids", "list_by_title"])
+def test_a_wrapper_over_a_store_with_one_search_read_offers_neither(name: str) -> None:
+    inner = _MemoryStore()
+    setattr(inner, name, inner.list)
+    scoped = ScopedConversationStore(inner, scope="internal")
+
+    assert not hasattr(scoped, "list_by_ids")
+    assert not hasattr(scoped, "list_by_title")
+
+
+def test_search_is_offered_over_a_proxy_that_forwards_it() -> None:
+    scoped = ScopedConversationStore(_Proxy(DefaultConversationStore()), scope="internal")
+
+    assert callable(scoped.list_by_ids)
+    assert callable(scoped.list_by_title)
+
+
+@pytest.mark.parametrize(
+    "name", ["check_identifiers", "unlink_parent", "list_by_ids", "list_by_title"]
+)
+def test_a_subclass_keeps_its_own_method_of_an_offered_name(name: str) -> None:
+    def own(self: Any) -> str:
+        return "own"
+
+    store = type("_Own", (ScopedConversationStore,), {name: own})(
+        DefaultConversationStore(), scope="a"
+    )
+
+    assert getattr(store, name)() == "own"

@@ -29,8 +29,9 @@ class WakingInboundQueue:
     Pass it where the toolset and ``child_lineage_for`` take a queue: a child's report and
     question then wake an idle parent, and ``message_task`` or ``answer_task`` wakes a
     settled child. ``conversations`` maps an agent id to the store its mount reads, so a
-    child's thread wakes with its stored ``parent`` and ``lineage``. A wake that fails is
-    logged and the message stays queued for the thread's next run.
+    child's thread wakes with its stored ``parent`` and ``lineage``, and a thread that store
+    holds nothing for, such as a deleted child's, is not woken: the message stays queued. A
+    wake that fails is logged and the message stays queued for the thread's next run.
     """
 
     queue: InboundQueue

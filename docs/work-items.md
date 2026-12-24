@@ -178,8 +178,10 @@ would pick the person's. `child_lineage_for` therefore only adds a guard, `Actin
 whose deps do not already act as exactly the stored chain is refused with `ImproperlyConfigured`
 before its first step.
 
-A thread id with no conversation may belong to an item that is still queued. Never run or wake one
-as the person: look for it among your items' `thread_id` first. Unlinking a thread from its parent
+A thread id with no conversation may belong to an item that is still queued. Never run one as the
+person: look for it among your items' `thread_id` first. `wake_thread` starts nothing for one when
+it is [passed the mount's `conversations`](child-sessions.md#waking-a-thread), and wakes it as
+the person when it is not. Unlinking a thread from its parent
 keeps its chain.
 
 ## Hand work on

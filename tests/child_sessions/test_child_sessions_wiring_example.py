@@ -8,6 +8,7 @@ from types import ModuleType
 import pytest
 
 from django_spec_agents.child_sessions.types.inbound_kind import InboundKind
+from django_spec_agents.persistence.types.conversation import Conversation
 from django_spec_agents.persistence.types.thread_ref import ThreadRef
 from tests.request_helpers import authed_request
 
@@ -43,11 +44,15 @@ def test_the_server_carries_the_toolset_and_the_runner_is_built_only_on_first_us
 async def test_a_report_wakes_the_idle_parent_through_the_late_bound_runner_marked(
     wiring: ModuleType,
 ) -> None:
+    request = authed_request("7")
+    store = wiring.inbound_queue.conversations["support"]
+    await store.save(Conversation("p1", owner_id="7"), request=request)
+
     await wiring.inbound_queue.enqueue(
         ThreadRef("p1", "support"),
         InboundKind.REPORT,
         {"text": "Found 3.", "outcome": "ok"},
-        request=authed_request("7"),
+        request=request,
         sender=ThreadRef("c1", "research"),
     )
 

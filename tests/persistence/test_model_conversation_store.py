@@ -1,5 +1,11 @@
 from __future__ import annotations
 
+from collections.abc import Collection
+from typing import Any
+
+import pytest
+
+from django_spec_agents.contrib.store.default_conversation_store import DefaultConversationStore
 from django_spec_agents.persistence.model_conversation_store import ModelConversationStore
 from django_spec_agents.persistence.types.conversation import Conversation
 from django_spec_agents.persistence.types.conversation_meta import ConversationMeta
@@ -108,3 +114,51 @@ async def test_unlink_calls_the_hook_with_the_resolved_owner() -> None:
     await store.unlink_parent("t1", request=request)
 
     assert store.rows[("7", "t1")].parent is None
+
+
+class _SearchableStore(_DictStore):
+    def __init__(self) -> None:
+        super().__init__()
+        self.calls: list[tuple[object, ...]] = []
+
+    def _list_by_ids(
+        self, thread_ids: Collection[str], owner_id: str | None
+    ) -> list[ConversationMeta]:
+        self.calls.append((sorted(thread_ids), owner_id))
+        return [ConversationMeta(thread_id="t1", title="One")]
+
+    def _list_by_title(
+        self, text: str, owner_id: str | None, limit: int, thread_id_prefix: str
+    ) -> list[ConversationMeta]:
+        self.calls.append((text, owner_id, limit, thread_id_prefix))
+        return [ConversationMeta(thread_id="t2", title="Two")]
+
+
+async def test_the_search_hooks_get_the_resolved_owner_and_a_clean_input() -> None:
+    store = _SearchableStore()
+    request = authed_request()
+
+    by_ids = await store.list_by_ids(iter(["t2", "t1", "t2"]), request=request)
+    by_title = await store.list_by_title("one", request=request, limit=5)
+    await store.list_by_title("", request=request, limit=-1, thread_id_prefix="a:")
+
+    assert [meta.thread_id for meta in (*by_ids, *by_title)] == ["t1", "t2"]
+    assert store.calls == [(["t1", "t2"], "7"), ("one", "7", 5, ""), ("", "7", 0, "a:")]
+
+
+@pytest.mark.parametrize("missing", ["_list_by_ids", "_list_by_title"])
+def test_a_subclass_with_one_search_hook_offers_neither_read(missing: str) -> None:
+    store = type("_Half", (_SearchableStore,), {missing: None})()
+
+    assert not hasattr(store, "list_by_ids")
+    assert not hasattr(store, "list_by_title")
+
+
+@pytest.mark.parametrize("name", ["unlink_parent", "list_by_ids", "list_by_title"])
+def test_a_subclass_keeps_its_own_method_of_an_offered_name(name: str) -> None:
+    def own(self: Any) -> str:
+        return "own"
+
+    store = type("_Own", (DefaultConversationStore,), {name: own})()
+
+    assert getattr(store, name)() == "own"

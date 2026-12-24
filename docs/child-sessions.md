@@ -152,8 +152,8 @@ that it is still running. The item stays `running`, with `cancel_requested_at` s
 not taken its first step ends `cancelled` there, and any other ends as it would have.
 
 `message_task` and `answer_task` refuse a child that has no conversation yet, still waiting or
-refused, and enqueue nothing: a message would wake its thread, which would then run as the person
-alone.
+refused, and enqueue nothing: a wake that is not given the child's store in `conversations` would
+run its thread as the person alone, and one that is would leave the message queued.
 
 A run with no chain ignores both arguments and starts its child as above. A run whose deps hold a
 `principal` and no `chain` starts no child, refused as `principal`: a child would lose whom the run
@@ -423,7 +423,10 @@ stand in the `RunStore`:
 | running | starts nothing | at the run's next model request; after its last one, by the wake its runner makes once it ends |
 | waiting on questions only, with an `ANSWER` pending for each | resumes the parked calls with those answers | each answer as its call's result; the rest by the resumed run |
 | waiting on any approval, or on more questions than there are answers pending | starts nothing | by the resumed run, at its first request |
-| idle, failed or never run, with messages | starts one headless run | at that run's first request |
+| idle or failed, with messages | starts one headless run | at that run's first request |
+| never run, with messages and no `conversations` passed | starts one headless run | at that run's first request |
+| not parked or running, with no conversation in the `conversations` passed: deleted, never run, or failed before its first save | starts nothing | by the thread's next run, if it has one |
+| parked on questions, its conversation deleted from the `conversations` passed | starts nothing, and acks no answer | by the thread's next run, if it has one |
 | idle, with nothing pending, or only messages a run took and has not released | starts nothing | the holder hands them on when it releases; a dead holder's, to the next run once its lease lapses |
 
 A child parked on `ask_parent` resumes when its parent answers. `wake_thread` takes the
@@ -466,16 +469,25 @@ idle. Pass `conversations`, the store the child's mount reads (a
 the run with the `parent` and `lineage` the child's conversation stores. The runner
 composes the child's bounds from them, as
 [Every run of a child's thread](#every-run-of-a-childs-thread) describes.
-`wake_thread` never passes `capabilities`. A thread with no stored conversation, or a call
-with no `conversations`, is started with neither. **Never wake a queued
-[work item](work-items.md)'s thread**: it has no conversation yet, so nothing says that it must
-not run as the person. `wake_thread` cannot tell it from a thread that never ran.
+`wake_thread` never passes `capabilities`.
+
+A thread the store has no conversation for is not started, and its messages stay queued. A
+child's bounds are stored with its conversation, so once that is deleted a run would have every
+tool of the mount. Nothing stored tells a deleted thread from one that never ran, or whose first
+run failed before its conversation was saved, so those are not woken either: the thread's next run
+reads the messages. A queued [work item](work-items.md)'s thread has no conversation yet, and is
+left to its worker the same way.
+
+A call with no `conversations` checks none of this and starts the run with no `parent` and no
+`lineage`. **Pass `conversations` wherever a child's or a work item's thread can be woken**, and
+leave it out for a mount that keeps no conversations: `NullConversationStore` holds nothing for
+any thread, so passing it wakes none.
 
 ### Waking on every message
 
 `WakingInboundQueue` wraps a queue and calls `wake_thread` after each `enqueue`. Pass it
 wherever the toolset and `child_lineage_for` take a queue, and every message wakes its
-thread: a child's report or question wakes an idle parent, `message_task` or
+thread, unless its store in `conversations` holds no conversation for it: a child's report or question wakes an idle parent, `message_task` or
 `answer_task` wakes a settled child, whose new run starts with the wake line as its
 prompt and the message delivered beside it by `DrainInbound`, and `answer_task` resumes
 a child parked on `ask_parent` with the answer. A message that lands on a running thread
@@ -490,10 +502,14 @@ queue = WakingInboundQueue(
     headless_runner,
     run_store,
     300.0,  # each woken run's timeout
-    conversations={"research": research_store},  # agent id to the store its mount reads
+    conversations={  # agent id to the store its mount reads, the parent's included
+        "support": support_store,
+        "research": research_store,
+    },
 )
 ```
 
 A thread whose agent id is not in `conversations` wakes with no `parent` or `lineage`, as
-a root thread does. A wake that fails is logged, and the message stays queued for the
+a root thread does, even if it is a child's or its conversation was deleted: name every agent
+whose mount keeps conversations. A wake that fails is logged, and the message stays queued for the
 thread's next run.

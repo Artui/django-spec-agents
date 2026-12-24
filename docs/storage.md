@@ -195,6 +195,50 @@ longer one's threads: it lists them, and load, rename and delete resolve there
 too, silently and in both directions. Names that merely share a prefix
 (`admin` / `administrators`) are fine; the separator ends the scope.
 
+## Finding threads by id or by title
+
+A host that resolves mentions needs the titles of a few threads, and a title search as the
+person types. `list` answers either only by reading the metadata of every thread the person
+has. The optional
+[`SearchableConversationStore`](reference/persistence.md#searchableconversationstore)
+protocol has a read for each:
+
+```python
+named = await store.list_by_ids(["t1", "t2"], request=request)
+titles = {meta.thread_id: meta.title for meta in named}
+
+matches = await store.list_by_title("budget", request=request, limit=10)
+```
+
+Both answer `ConversationMeta`, the newest first, for the acting user's own threads in the
+store's scope.
+
+- **`list_by_ids`** leaves out an id it does not know and one that is another owner's, without
+  saying which, so an id a browser sent is safe to pass. Look a row up by its `thread_id`: the
+  order is not that of the ids, and a repeated id is answered once. No ids answer an empty list.
+  Each id is a parameter of one query, so cap how many a client may send.
+- **`list_by_title`** matches the text anywhere in the title, as it is typed: `%`, `_` and spaces
+  are plain characters. An empty text matches every title, so a picker that has just been opened
+  shows the newest threads. `limit` is required, and one below 1 answers an empty list. Case is
+  ignored as the database folds it; SQLite does that for ASCII letters alone, so there `école`
+  does not find `ÉCOLE`.
+
+`DefaultConversationStore` runs one query for each, however many threads the person has. A
+subclass of it that narrows `_list` narrows `_list_by_ids` and `_list_by_title` as well.
+`ModelConversationStore` offers both reads only to a subclass that defines both of those hooks,
+and the session and null stores have neither. So check before calling, as for `unlink_parent`:
+
+```python
+if callable(getattr(store, "list_by_title", None)):
+    matches = await store.list_by_title("budget", request=request, limit=10)
+```
+
+`ScopedConversationStore` offers them only over a store that has both. It passes the inner store
+its scope as `thread_id_prefix`, which `list_by_title` applies before `limit`, so a busy sibling
+scope cannot crowd rows out, as it can in the wrapper's `list(limit=)`. In a store of your own,
+compare that prefix exactly: `startswith` ignores case on SQLite, and `Admin` and `admin` are two
+scopes.
+
 ## What ships
 
 | Implementation | Use it when |

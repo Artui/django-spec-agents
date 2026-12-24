@@ -7,6 +7,45 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.63.0] — 2026-12-24
+
+### Added
+
+- **A host can look conversations up by id and by title without listing them all.**
+  `SearchableConversationStore`, an optional protocol beside `ConversationStore`, adds
+  `list_by_ids(thread_ids, *, request)` and
+  `list_by_title(text, *, request, limit, thread_id_prefix="")`. Both answer the owner's own
+  `ConversationMeta` rows, the newest first, and `DefaultConversationStore` runs one query for
+  each. `ScopedConversationStore` offers them only over a store that has both, and there the limit
+  counts this scope's threads alone. There is nothing to turn on and no migration: a host that uses
+  `DefaultConversationStore` calls them when it wants them. `ConversationStore` is unchanged, so a
+  custom store keeps working without them; a `ModelConversationStore` subclass opts in by defining
+  the `_list_by_ids` and `_list_by_title` hooks. A subclass of `DefaultConversationStore` that
+  narrows `_list` inherits both reads without its narrowing, so narrow their two hooks as well. See
+  [finding threads by id or by title](https://artui.github.io/django-spec-agents/storage/#finding-threads-by-id-or-by-title).
+
+### Fixed
+
+- **A message to a deleted child's thread no longer starts a run with every tool of the mount.** A
+  child runs with its parent's tools only, and those bounds are stored with its conversation. Once
+  the conversation was deleted, a message or an answer still woke the thread, and the run had no
+  bounds. `wake_thread`, given `conversations`, now starts nothing for a thread that store holds no
+  conversation for, and the message stays queued; answers to a deleted child's questions are not
+  acked. `WakingInboundQueue` does the same for the agents named in its `conversations`. The threads
+  no longer woken are a deleted one, one that never ran, one whose first run failed before its
+  conversation was saved, and one queued as a work item, since nothing stored tells them apart. A
+  call with no `conversations` is unchanged, so name every agent whose mount keeps conversations. If
+  you pass a `NullConversationStore`, which holds nothing, leave it out to keep waking its threads.
+  See [waking a thread](https://artui.github.io/django-spec-agents/child-sessions/#waking-a-thread).
+- **A store subclass's own `unlink_parent` or `check_identifiers` is called.**
+  `ModelConversationStore` set its `unlink_parent`, and `ScopedConversationStore` both methods, over
+  one a subclass defined, which was then never called. The subclass's method is now kept, as it is
+  for the new `list_by_ids` and `list_by_title`.
+- **Five exceptions can be pickled and copied**: `RecipeError`, `ConnectorNotConnectedError`,
+  `WorkRefusedError`, `RunIdReusedError` and `RunNotParkedError`. Pickling one, as on the way
+  between processes, or copying it raised an error about its constructor, or about a `str` with no
+  `name`, in place of the error itself. The copy now has the same type, message and attributes.
+
 ## [0.62.0] — 2026-12-23
 
 ### Fixed
@@ -3045,7 +3084,8 @@ starts at [Moving from the old packages](https://artui.github.io/django-spec-age
   and `UrlKwarg` from `rest_framework_services`; the `spec_tools.types` modules for
   them are gone.
 
-[Unreleased]: https://github.com/Artui/django-spec-agents/compare/v0.62.0...HEAD
+[Unreleased]: https://github.com/Artui/django-spec-agents/compare/v0.63.0...HEAD
+[0.63.0]: https://github.com/Artui/django-spec-agents/compare/v0.62.0...v0.63.0
 [0.62.0]: https://github.com/Artui/django-spec-agents/compare/v0.61.0...v0.62.0
 [0.61.0]: https://github.com/Artui/django-spec-agents/compare/v0.60.0...v0.61.0
 [0.60.0]: https://github.com/Artui/django-spec-agents/compare/v0.59.0...v0.60.0

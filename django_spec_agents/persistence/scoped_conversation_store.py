@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import dataclasses
+from collections.abc import Iterable
 from typing import Any, cast
 
 from django.http import HttpRequest
@@ -9,9 +10,13 @@ from django_spec_agents.persistence.identifier_too_long_error import IdentifierT
 from django_spec_agents.persistence.types.conversation import Conversation
 from django_spec_agents.persistence.types.conversation_meta import ConversationMetaList
 from django_spec_agents.persistence.types.conversation_store import ConversationStore
+from django_spec_agents.persistence.types.searchable_conversation_store import (
+    SearchableConversationStore,
+)
 from django_spec_agents.persistence.types.unlinkable_conversation_store import (
     UnlinkableConversationStore,
 )
+from django_spec_agents.persistence.utils import offer, offers_all
 
 
 class ScopedConversationStore:
@@ -49,6 +54,9 @@ class ScopedConversationStore:
     only when the inner store has it; ``preflight_identifiers`` skips one without.
     ``unlink_parent`` is offered the same way, only over an
     [`UnlinkableConversationStore`][django_spec_agents.UnlinkableConversationStore].
+    ``list_by_ids`` and ``list_by_title`` are offered only over a
+    [`SearchableConversationStore`][django_spec_agents.SearchableConversationStore],
+    and the inner store is told the scope, so their ``limit`` counts this scope alone.
     A ``thread_id`` refused there or by ``save`` is reported at the length the
     client sent, against the room the prefix leaves.
 
@@ -78,9 +86,11 @@ class ScopedConversationStore:
         self._scope = scope
         # Offered only over a store that has it, so a scoped custom store never looks capable.
         if callable(getattr(inner, "check_identifiers", None)):
-            self.check_identifiers = self._check_identifiers
+            offer(self, check_identifiers=self._check_identifiers)
         if callable(getattr(inner, "unlink_parent", None)):
-            self.unlink_parent = self._unlink_parent
+            offer(self, unlink_parent=self._unlink_parent)
+        if offers_all(inner, "list_by_ids", "list_by_title"):
+            offer(self, list_by_ids=self._list_by_ids, list_by_title=self._list_by_title)
 
     def _check_identifiers(self, **ids: str | None) -> None:
         thread_id = ids.get("thread_id")
@@ -94,6 +104,24 @@ class ScopedConversationStore:
     async def _unlink_parent(self, thread_id: str, *, request: HttpRequest) -> None:
         await cast("UnlinkableConversationStore", self._inner).unlink_parent(
             self._key(thread_id), request=request
+        )
+
+    async def _list_by_ids(
+        self, thread_ids: Iterable[str], *, request: HttpRequest
+    ) -> ConversationMetaList:
+        return self._own(
+            await cast("SearchableConversationStore", self._inner).list_by_ids(
+                [self._key(thread_id) for thread_id in thread_ids], request=request
+            )
+        )
+
+    async def _list_by_title(
+        self, text: str, *, request: HttpRequest, limit: int, thread_id_prefix: str = ""
+    ) -> ConversationMetaList:
+        return self._own(
+            await cast("SearchableConversationStore", self._inner).list_by_title(
+                text, request=request, limit=limit, thread_id_prefix=self._key(thread_id_prefix)
+            )
         )
 
     def _as_sent(
@@ -117,6 +145,14 @@ class ScopedConversationStore:
     def _unkey(self, thread_id: str) -> str:
         prefix = f"{self._scope}:"
         return thread_id[len(prefix) :] if thread_id.startswith(prefix) else thread_id
+
+    def _own(self, metas: ConversationMetaList) -> ConversationMetaList:
+        """This scope's rows of ``metas``, under the ids the client sent."""
+        return [
+            dataclasses.replace(meta, thread_id=self._unkey(meta.thread_id))
+            for meta in metas
+            if meta.thread_id.startswith(self._key(""))
+        ]
 
     async def load(self, thread_id: str, *, request: HttpRequest) -> Conversation | None:
         conversation = await self._inner.load(self._key(thread_id), request=request)
@@ -142,14 +178,10 @@ class ScopedConversationStore:
 
         ``limit`` is applied by the inner store *before* this filter, so a busy
         sibling scope can crowd out rows. A store needing exact per-scope paging
-        should partition at the query rather than by wrapping.
+        should partition at the query rather than by wrapping. ``list_by_title``
+        has no such gap: its limit counts this scope's threads alone.
         """
-        prefix = f"{self._scope}:"
-        return [
-            dataclasses.replace(meta, thread_id=self._unkey(meta.thread_id))
-            for meta in await self._inner.list(request=request, limit=limit)
-            if meta.thread_id.startswith(prefix)
-        ]
+        return self._own(await self._inner.list(request=request, limit=limit))
 
     async def exists(self, thread_id: str, *, request: HttpRequest) -> bool:
         return await self._inner.exists(self._key(thread_id), request=request)

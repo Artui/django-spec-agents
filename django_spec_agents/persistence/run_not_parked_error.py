@@ -1,5 +1,7 @@
 from __future__ import annotations
 
+from typing import Any
+
 
 class RunNotParkedError(ValueError):
     """Raised by ``claim(..., resumes=...)`` when the thread is not waiting on the run it resumes.
@@ -15,6 +17,10 @@ class RunNotParkedError(ValueError):
         super().__init__(message)
         self.run_id = run_id
         self.active_run_id = active_run_id
+
+    def __reduce__(self) -> tuple[Any, ...]:
+        """An exception is rebuilt from `args` alone, which `__init__` refuses."""
+        return ValueError.__new__, (type(self), *self.args), self.__dict__
 
 
 __all__ = ["RunNotParkedError"]
