@@ -289,6 +289,10 @@ LEAF_PATHS_OF_SUBPACKAGES = [
     ("django_spec_agents.persistence.types.run_outcome", ["RunOutcome"]),
     ("django_spec_agents.persistence.types.run_store", ["RunStore"]),
     ("django_spec_agents.persistence.types.run_waiting", ["RunWaiting"]),
+    (
+        "django_spec_agents.persistence.types.searchable_conversation_store",
+        ["SearchableConversationStore"],
+    ),
     ("django_spec_agents.persistence.types.thread_ref", ["ThreadRef"]),
     ("django_spec_agents.persistence.types.thread_run_state", ["ThreadRunState"]),
     ("django_spec_agents.persistence.types.thread_run_status", ["ThreadRunStatus"]),

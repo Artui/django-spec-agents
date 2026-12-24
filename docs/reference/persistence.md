@@ -34,6 +34,10 @@ models.
 
 ::: django_spec_agents.ScopedConversationStore
 
+### `SearchableConversationStore`
+
+::: django_spec_agents.SearchableConversationStore
+
 ### `UnlinkableConversationStore`
 
 ::: django_spec_agents.UnlinkableConversationStore

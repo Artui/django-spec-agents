@@ -67,6 +67,9 @@ from django_spec_agents.persistence.types.run_log_entry import RunLogEntry
 from django_spec_agents.persistence.types.run_outcome import RunOutcome
 from django_spec_agents.persistence.types.run_store import RunStore
 from django_spec_agents.persistence.types.run_waiting import RunWaiting
+from django_spec_agents.persistence.types.searchable_conversation_store import (
+    SearchableConversationStore,
+)
 from django_spec_agents.persistence.types.thread_ref import ThreadRef
 from django_spec_agents.persistence.types.thread_run_state import ThreadRunState
 from django_spec_agents.persistence.types.thread_run_status import ThreadRunStatus
@@ -183,6 +186,7 @@ __all__ = [
     "RunWaiting",
     "SchemaStrategy",
     "ScopedConversationStore",
+    "SearchableConversationStore",
     "SpendBudget",
     "SpendLimitsConfig",
     "ThreadRef",

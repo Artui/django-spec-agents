@@ -39,6 +39,11 @@ def resolve_owner_id(request: HttpRequest, *, allow_anonymous: bool) -> str:
     return f"anon:{session_key_for(request)}"
 
 
+def offers_all(store: object, *names: str) -> bool:
+    """Whether ``store`` has every one of these methods; one set to ``None`` is not one."""
+    return all(callable(getattr(store, name, None)) for name in names)
+
+
 def session_key_for(request: HttpRequest) -> str:
     """The request's session key, creating the session if the browser has none."""
     session = request.session

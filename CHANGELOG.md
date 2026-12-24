@@ -7,6 +7,20 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- **A host can look conversations up by id and by title without listing them all.**
+  `SearchableConversationStore`, an optional protocol beside `ConversationStore`, adds
+  `list_by_ids(thread_ids, *, request)` and
+  `list_by_title(text, *, request, limit, thread_id_prefix="")`. Both answer the owner's own
+  `ConversationMeta` rows, the newest first, and `DefaultConversationStore` runs one query for
+  each. `ScopedConversationStore` offers them only over a store that has both, and there the limit
+  counts this scope's threads alone. There is nothing to turn on and no migration: a host that uses
+  `DefaultConversationStore` calls them when it wants them. `ConversationStore` is unchanged, so a
+  custom store keeps working without them; a `ModelConversationStore` subclass opts in by defining
+  the `_list_by_ids` and `_list_by_title` hooks. See
+  [finding threads by id or by title](https://artui.github.io/django-spec-agents/storage/#finding-threads-by-id-or-by-title).
+
 ## [0.62.0] — 2026-12-23
 
 ### Fixed

@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 from abc import ABC, abstractmethod
+from collections.abc import Iterable
 from typing import Any, cast
 
 from asgiref.sync import sync_to_async
@@ -8,7 +9,7 @@ from django.http import HttpRequest
 
 from django_spec_agents.persistence.types.conversation import Conversation
 from django_spec_agents.persistence.types.conversation_meta import ConversationMetaList
-from django_spec_agents.persistence.utils import resolve_owner_id
+from django_spec_agents.persistence.utils import offers_all, resolve_owner_id
 
 
 class ModelConversationStore(ABC):
@@ -40,6 +41,13 @@ class ModelConversationStore(ABC):
     without one is not unlinkable, so a transport never believes a link it cannot clear
     was cleared.
 
+    ``list_by_ids`` and ``list_by_title`` (see
+    [`SearchableConversationStore`][django_spec_agents.SearchableConversationStore])
+    are offered the same way, only by a subclass that defines both synchronous hooks,
+    ``_list_by_ids(thread_ids, owner_id)`` and
+    ``_list_by_title(text, owner_id, limit, thread_id_prefix)``. The hooks get the ids
+    as a set, and a ``limit`` of zero or more.
+
     Example:
 
         class MyStore(ModelConversationStore):
@@ -60,6 +68,9 @@ class ModelConversationStore(ABC):
         self._allow_anonymous: bool = allow_anonymous
         if callable(getattr(self, "_unlink_parent", None)):
             self.unlink_parent = self._unlink_parent_offered
+        if offers_all(self, "_list_by_ids", "_list_by_title"):
+            self.list_by_ids = self._list_by_ids_offered
+            self.list_by_title = self._list_by_title_offered
 
     async def load(self, thread_id: str, *, request: HttpRequest) -> Conversation | None:
         return await sync_to_async(self._load)(thread_id, request)
@@ -81,6 +92,18 @@ class ModelConversationStore(ABC):
 
     async def _unlink_parent_offered(self, thread_id: str, *, request: HttpRequest) -> None:
         await sync_to_async(self._unlink_parent_scoped)(thread_id, request)
+
+    async def _list_by_ids_offered(
+        self, thread_ids: Iterable[str], *, request: HttpRequest
+    ) -> ConversationMetaList:
+        return await sync_to_async(self._list_by_ids_scoped)(frozenset(thread_ids), request)
+
+    async def _list_by_title_offered(
+        self, text: str, *, request: HttpRequest, limit: int, thread_id_prefix: str = ""
+    ) -> ConversationMetaList:
+        return await sync_to_async(self._list_by_title_scoped)(
+            text, request, max(limit, 0), thread_id_prefix
+        )
 
     # resolve_owner_id may create a session row, so this must not run on the event loop.
     def _load(self, thread_id: str, request: HttpRequest) -> Conversation | None:
@@ -111,6 +134,19 @@ class ModelConversationStore(ABC):
         cast("Any", self)._unlink_parent(
             thread_id, resolve_owner_id(request, allow_anonymous=self._allow_anonymous)
         )
+
+    def _list_by_ids_scoped(
+        self, thread_ids: frozenset[str], request: HttpRequest
+    ) -> ConversationMetaList:
+        return cast("Any", self)._list_by_ids(
+            thread_ids, resolve_owner_id(request, allow_anonymous=self._allow_anonymous)
+        )
+
+    def _list_by_title_scoped(
+        self, text: str, request: HttpRequest, limit: int, thread_id_prefix: str
+    ) -> ConversationMetaList:
+        owner_id = resolve_owner_id(request, allow_anonymous=self._allow_anonymous)
+        return cast("Any", self)._list_by_title(text, owner_id, limit, thread_id_prefix)
 
     @abstractmethod
     def _fetch(self, thread_id: str, owner_id: str | None) -> Conversation | None: ...
