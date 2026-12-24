@@ -113,7 +113,7 @@ parent is told. The worker's event loop may close right behind that, so when `qu
 first stop before the job ends, for at most the `timeout` of that queue and whatever the runner
 waits for besides. The same goes for `settle_stranded_work`. A parent parked on a question whose answer
 was already waiting resumes with that answer first, and reads the report in a run of its own right
-after. Two cases differ:
+after, so the job then lasts for up to two such runs. Two cases differ:
 
 - **A runner that hands its runs to a worker**, with a true `queued` attribute as django-ag-ui's has
   when it is given a `queue`, enqueues the reply instead, and nothing waits for it.

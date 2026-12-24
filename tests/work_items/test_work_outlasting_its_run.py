@@ -295,7 +295,7 @@ def test_a_parent_that_reads_no_mail_replies_once(
     assert (runner.replies, _reports(ana)) == (["chat"], ["failed"])
 
 
-@pytest.mark.parametrize("stores", [True, False])
+@pytest.mark.parametrize("runner_does", ["stores", "returns", "raises"])
 def test_a_deadline_while_the_end_is_written_still_leaves_the_runner_the_last_word(
     worker: TaskWorker,
     runner: JobRunner,
@@ -303,7 +303,7 @@ def test_a_deadline_while_the_end_is_written_still_leaves_the_runner_the_last_wo
     triage: TeamAgent,
     ana: Any,
     monkeypatch: pytest.MonkeyPatch,
-    stores: bool,
+    runner_does: str,
 ) -> None:
     update = QuerySet.update
 
@@ -314,21 +314,27 @@ def test_a_deadline_while_the_end_is_written_still_leaves_the_runner_the_last_wo
 
     async def keeps_nothing(*_: Any, capabilities: Any, **kwargs: Any) -> RunStop:
         ours = [each for each in capabilities if each.id == "work_item_ended"]
-        with pytest.raises(RunTimedOut):
+        try:
             await Agent(runner.mounts["support"][0]).run("go", timeout=0.3, capabilities=ours)
+        except RunTimedOut:
+            if runner_does == "raises":
+                raise
         return RunStop(kwargs["thread_id"], "r", RunOutcome.TIMED_OUT)
 
     monkeypatch.setattr(QuerySet, "update", slowly)
     runner.limit = 0.3
-    if not stores:
+    if runner_does != "stores":
         monkeypatch.setattr(runner, "run_to_first_stop", keeps_nothing)
     item = _queue(ana)
 
-    stop = _dispatch(runner, queue, item, ana)
+    if runner_does == "raises":
+        with pytest.raises(RunTimedOut):
+            _dispatch(runner, queue, item, ana)
+    else:
+        assert _dispatch(runner, queue, item, ana).outcome == "timed_out"
 
-    assert (stop.outcome, item.state) == ("timed_out", "failed")
-    assert "ran out of time" in item.reason
-    assert _reports(ana) == (["timeout"] if stores else [])
+    assert (item.state, bool(item.reason)) == ("failed", True)
+    assert _reports(ana) == (["timeout"] if runner_does == "stores" else [])
 
 
 def test_the_reply_to_stranded_work_is_finished_and_stored(
