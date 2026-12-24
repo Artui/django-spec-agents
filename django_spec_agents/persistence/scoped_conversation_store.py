@@ -16,7 +16,7 @@ from django_spec_agents.persistence.types.searchable_conversation_store import (
 from django_spec_agents.persistence.types.unlinkable_conversation_store import (
     UnlinkableConversationStore,
 )
-from django_spec_agents.persistence.utils import offers_all
+from django_spec_agents.persistence.utils import offer, offers_all
 
 
 class ScopedConversationStore:
@@ -86,12 +86,11 @@ class ScopedConversationStore:
         self._scope = scope
         # Offered only over a store that has it, so a scoped custom store never looks capable.
         if callable(getattr(inner, "check_identifiers", None)):
-            self.check_identifiers = self._check_identifiers
+            offer(self, check_identifiers=self._check_identifiers)
         if callable(getattr(inner, "unlink_parent", None)):
-            self.unlink_parent = self._unlink_parent
+            offer(self, unlink_parent=self._unlink_parent)
         if offers_all(inner, "list_by_ids", "list_by_title"):
-            self.list_by_ids = self._list_by_ids
-            self.list_by_title = self._list_by_title
+            offer(self, list_by_ids=self._list_by_ids, list_by_title=self._list_by_title)
 
     def _check_identifiers(self, **ids: str | None) -> None:
         thread_id = ids.get("thread_id")

@@ -381,3 +381,17 @@ def test_search_is_offered_over_a_proxy_that_forwards_it() -> None:
 
     assert callable(scoped.list_by_ids)
     assert callable(scoped.list_by_title)
+
+
+@pytest.mark.parametrize(
+    "name", ["check_identifiers", "unlink_parent", "list_by_ids", "list_by_title"]
+)
+def test_a_subclass_keeps_its_own_method_of_an_offered_name(name: str) -> None:
+    def own(self: Any) -> str:
+        return "own"
+
+    store = type("_Own", (ScopedConversationStore,), {name: own})(
+        DefaultConversationStore(), scope="a"
+    )
+
+    assert getattr(store, name)() == "own"

@@ -2,7 +2,7 @@ from __future__ import annotations
 
 import hashlib
 import re
-from collections.abc import Mapping
+from collections.abc import Callable, Mapping
 from typing import Any
 
 from django.http import HttpRequest
@@ -42,6 +42,13 @@ def resolve_owner_id(request: HttpRequest, *, allow_anonymous: bool) -> str:
 def offers_all(store: object, *names: str) -> bool:
     """Whether ``store`` has every one of these methods; one set to ``None`` is not one."""
     return all(callable(getattr(store, name, None)) for name in names)
+
+
+def offer(store: object, **methods: Callable[..., Any]) -> None:
+    """Set each method on ``store``, unless its class defines one of that name itself."""
+    for name, method in methods.items():
+        if not hasattr(type(store), name):
+            setattr(store, name, method)
 
 
 def session_key_for(request: HttpRequest) -> str:

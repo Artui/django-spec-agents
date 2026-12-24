@@ -1,9 +1,11 @@
 from __future__ import annotations
 
 from collections.abc import Collection
+from typing import Any
 
 import pytest
 
+from django_spec_agents.contrib.store.default_conversation_store import DefaultConversationStore
 from django_spec_agents.persistence.model_conversation_store import ModelConversationStore
 from django_spec_agents.persistence.types.conversation import Conversation
 from django_spec_agents.persistence.types.conversation_meta import ConversationMeta
@@ -150,3 +152,13 @@ def test_a_subclass_with_one_search_hook_offers_neither_read(missing: str) -> No
 
     assert not hasattr(store, "list_by_ids")
     assert not hasattr(store, "list_by_title")
+
+
+@pytest.mark.parametrize("name", ["unlink_parent", "list_by_ids", "list_by_title"])
+def test_a_subclass_keeps_its_own_method_of_an_offered_name(name: str) -> None:
+    def own(self: Any) -> str:
+        return "own"
+
+    store = type("_Own", (DefaultConversationStore,), {name: own})()
+
+    assert getattr(store, name)() == "own"

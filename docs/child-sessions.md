@@ -152,8 +152,8 @@ that it is still running. The item stays `running`, with `cancel_requested_at` s
 not taken its first step ends `cancelled` there, and any other ends as it would have.
 
 `message_task` and `answer_task` refuse a child that has no conversation yet, still waiting or
-refused, and enqueue nothing: a message would wake its thread, which would then run as the person
-alone.
+refused, and enqueue nothing: a wake that is not given the child's store in `conversations` would
+run its thread as the person alone, and one that is would leave the message queued.
 
 A run with no chain ignores both arguments and starts its child as above. A run whose deps hold a
 `principal` and no `chain` starts no child, refused as `principal`: a child would lose whom the run
@@ -487,7 +487,7 @@ any thread, so passing it wakes none.
 
 `WakingInboundQueue` wraps a queue and calls `wake_thread` after each `enqueue`. Pass it
 wherever the toolset and `child_lineage_for` take a queue, and every message wakes its
-thread: a child's report or question wakes an idle parent, `message_task` or
+thread, unless its store in `conversations` holds no conversation for it: a child's report or question wakes an idle parent, `message_task` or
 `answer_task` wakes a settled child, whose new run starts with the wake line as its
 prompt and the message delivered beside it by `DrainInbound`, and `answer_task` resumes
 a child parked on `ask_parent` with the answer. A message that lands on a running thread
@@ -502,7 +502,10 @@ queue = WakingInboundQueue(
     headless_runner,
     run_store,
     300.0,  # each woken run's timeout
-    conversations={"research": research_store},  # agent id to the store its mount reads
+    conversations={  # agent id to the store its mount reads, the parent's included
+        "support": support_store,
+        "research": research_store,
+    },
 )
 ```
 

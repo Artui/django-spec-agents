@@ -9,7 +9,7 @@ from django.http import HttpRequest
 
 from django_spec_agents.persistence.types.conversation import Conversation
 from django_spec_agents.persistence.types.conversation_meta import ConversationMetaList
-from django_spec_agents.persistence.utils import offers_all, resolve_owner_id
+from django_spec_agents.persistence.utils import offer, offers_all, resolve_owner_id
 
 
 class ModelConversationStore(ABC):
@@ -67,10 +67,13 @@ class ModelConversationStore(ABC):
         """A subclass overriding this must call ``super().__init__()``."""
         self._allow_anonymous: bool = allow_anonymous
         if callable(getattr(self, "_unlink_parent", None)):
-            self.unlink_parent = self._unlink_parent_offered
+            offer(self, unlink_parent=self._unlink_parent_offered)
         if offers_all(self, "_list_by_ids", "_list_by_title"):
-            self.list_by_ids = self._list_by_ids_offered
-            self.list_by_title = self._list_by_title_offered
+            offer(
+                self,
+                list_by_ids=self._list_by_ids_offered,
+                list_by_title=self._list_by_title_offered,
+            )
 
     async def load(self, thread_id: str, *, request: HttpRequest) -> Conversation | None:
         return await sync_to_async(self._load)(thread_id, request)

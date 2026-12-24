@@ -5,6 +5,7 @@ from typing import Any
 
 import pytest
 from asgiref.sync import async_to_sync
+from django.contrib.sessions.backends.cache import SessionStore
 from django.core.files.storage import default_storage
 from django.db import connection
 
@@ -12,6 +13,7 @@ from django_spec_agents.contrib.store.default_conversation_store import DefaultC
 from django_spec_agents.contrib.store.models import StoredAttachment, StoredConversation
 from django_spec_agents.persistence.anonymous_operation_error import AnonymousOperationError
 from django_spec_agents.persistence.identifier_too_long_error import IdentifierTooLongError
+from django_spec_agents.persistence.scoped_conversation_store import ScopedConversationStore
 from django_spec_agents.persistence.types.child_lineage_record import ChildLineageRecord
 from django_spec_agents.persistence.types.conversation import Conversation
 from django_spec_agents.persistence.types.thread_ref import ThreadRef
@@ -648,6 +650,24 @@ def test_another_owners_thread_is_never_answered() -> None:
 
     assert _by_ids(store, "mine", "theirs") == ["mine"]
     assert _by_title(store, "Budget") == ["mine"]
+
+
+@pytest.mark.parametrize("scoped", [False, True])
+def test_an_anonymous_visitor_is_answered_only_their_own_threads(scoped: bool) -> None:
+    store: Any = DefaultConversationStore(allow_anonymous=True)
+    if scoped:
+        store = ScopedConversationStore(store, scope="public")
+    visitors = [anonymous_request(), anonymous_request()]
+    for n, request in enumerate(visitors, start=1):
+        request.session = SessionStore()
+        async_to_sync(store.save)(Conversation(f"t{n}"), request=request)
+        async_to_sync(store.rename)(f"t{n}", "Budget", request=request)
+
+    for request, own in [(visitors[0], ["t1"]), (visitors[1], ["t2"]), (authed_request(), [])]:
+        by_ids = async_to_sync(store.list_by_ids)(["t1", "t2"], request=request)
+        by_title = async_to_sync(store.list_by_title)("Budget", request=request, limit=9)
+        assert [meta.thread_id for meta in by_ids] == own
+        assert [meta.thread_id for meta in by_title] == own
 
 
 def test_another_scopes_thread_is_never_answered() -> None:

@@ -35,6 +35,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   call with no `conversations` is unchanged, so name every agent whose mount keeps conversations. If
   you pass a `NullConversationStore`, which holds nothing, leave it out to keep waking its threads.
   See [waking a thread](https://artui.github.io/django-spec-agents/child-sessions/#waking-a-thread).
+- **A store subclass's own `unlink_parent` or `check_identifiers` is called.**
+  `ModelConversationStore` set its `unlink_parent`, and `ScopedConversationStore` both methods, over
+  one a subclass defined, which was then never called. The subclass's method is now kept, as it is
+  for the new `list_by_ids` and `list_by_title`.
 - **Five exceptions can be pickled and copied**: `RecipeError`, `ConnectorNotConnectedError`,
   `WorkRefusedError`, `RunIdReusedError` and `RunNotParkedError`. Pickling one, as on the way
   between processes, or copying it raised an error about its constructor, or about a `str` with no
