@@ -69,6 +69,11 @@ class HeadlessRunner(Protocol):
     [`PromptMetadataRunner`][django_spec_agents.PromptMetadataRunner], so a runner without it
     serves every run. A queued start carries it in its ``HeadlessFiring``.
 
+    A runner whose ``start`` only hands the run to a worker says so with a true ``queued``
+    attribute; one without it is taken to run on the caller's event loop. A caller whose loop is
+    about to close, as a work item's worker is when it reports a refusal, then uses
+    ``run_to_first_stop`` in place of ``start``.
+
     ``parent_run_id`` is the run this one comes from: the parent run that started a child,
     or the parked run a resume answers; the runner reports it as the run's
     ``RUN_STARTED.parentRunId``. ``routine_id`` is the routine a firing runs; the runner

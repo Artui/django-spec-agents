@@ -1,0 +1,398 @@
+from __future__ import annotations
+
+import asyncio
+from collections.abc import Callable
+from contextvars import ContextVar
+from dataclasses import dataclass, field
+from datetime import timedelta
+from typing import Any
+
+import pytest
+from asgiref.sync import async_to_sync, sync_to_async
+from django.db.models import F
+from django.utils import timezone
+from django_service_specs import kernel_spec
+from pydantic_ai.exceptions import RunTimedOut
+from pydantic_ai.messages import ModelResponse, TextPart
+from pydantic_ai.models.function import FunctionModel
+from pydantic_ai.toolsets import ApprovalRequiredToolset, FunctionToolset
+
+from django_spec_agents.child_sessions.report_refusal import report_refusal
+from django_spec_agents.child_sessions.waking_inbound_queue import WakingInboundQueue
+from django_spec_agents.contrib.store.default_inbound_queue import DefaultInboundQueue
+from django_spec_agents.contrib.store.default_run_store import DefaultRunStore
+from django_spec_agents.headless.types.headless_start import HeadlessStart
+from django_spec_agents.headless.types.run_stop import RunStop
+from django_spec_agents.persistence.types.conversation import Conversation
+from django_spec_agents.persistence.types.run_outcome import RunOutcome
+from django_spec_agents.persistence.types.thread_ref import ThreadRef
+from django_spec_agents.testing import tool_calling_model
+from django_spec_agents.work_items.enqueue_work import enqueue_work
+from django_spec_agents.work_items.run_work_item import run_work_item
+from django_spec_agents.work_items.settle_stranded_work import settle_stranded_work
+from django_spec_agents.work_items.types.work_dispatch import WorkDispatch
+from tests.headless.task_worker import TaskWorker
+from tests.named_agents.testapp.models import CLOSED, TeamAgent, TeamPolicy, TeamWork
+from tests.work_items.runner import StoreRunner, request_of
+
+pytestmark = pytest.mark.django_db(transaction=True)
+
+CHAT = ThreadRef("chat", "main")
+JOB: ContextVar[list[asyncio.Task[Any]] | None] = ContextVar("job", default=None)
+
+
+@dataclass
+class JobRunner(StoreRunner):
+    """django-ag-ui 0.124.0's waiting: ``run_to_first_stop`` returns once every run started inside
+    it has ended, and ``start`` outside one leaves its run on the caller's loop."""
+
+    replies: list[str] = field(default_factory=list)
+    while_replying: Callable[[], Any] = lambda: None
+    once_stopped: Callable[[], Any] = lambda: None
+    then_says: Any = None
+    runs_twice: bool = False
+    queued: bool = False
+
+    async def start(
+        self, agent_id: str, prompt: str, principal: Any, **kwargs: Any
+    ) -> HeadlessStart:
+        await super().start(agent_id, prompt, principal, **kwargs)
+        if not self.queued:
+            task = asyncio.create_task(self._reply(kwargs["thread_id"], principal))
+            job = JOB.get()
+            if job is not None:
+                job.append(task)
+        return HeadlessStart(kwargs["thread_id"], "reply")
+
+    async def run_to_first_stop(
+        self, agent_id: str, prompt: str, principal: Any, **kwargs: Any
+    ) -> RunStop:
+        job: list[asyncio.Task[Any]] = []
+        token = JOB.set(job)
+        try:
+            if agent_id == CHAT.scope:
+                await self._reply(kwargs["thread_id"], principal)
+                return RunStop(kwargs["thread_id"], "reply", RunOutcome.COMPLETED)
+            stop = await self._own(agent_id, prompt, principal, **kwargs)
+            while job:
+                await asyncio.wait({job.pop()})
+            await sync_to_async(self.once_stopped)()
+            if isinstance(self.then_says, Exception):
+                raise self.then_says
+            return stop
+        finally:
+            JOB.reset(token)
+
+    async def _own(self, agent_id: str, prompt: str, principal: Any, **kwargs: Any) -> RunStop:
+        """The run's end as a stop: ag-ui's runner raises none of a run's own errors."""
+        run = super().run_to_first_stop
+        try:
+            if self.runs_twice:
+                await run(agent_id, prompt, principal, **kwargs)
+            return await run(agent_id, prompt, principal, **kwargs)
+        except asyncio.CancelledError:
+            outcome = RunOutcome.CANCELLED
+        except RunTimedOut:
+            outcome = RunOutcome.TIMED_OUT
+        except Exception:
+            outcome = RunOutcome.ERROR
+        return RunStop(kwargs["thread_id"], "r", outcome)
+
+    async def _reply(self, thread_id: str, user: Any) -> None:
+        await asyncio.sleep(0.05)
+        await sync_to_async(self.while_replying)()
+        messages = [{"id": "a1", "role": "assistant", "content": "Told."}]
+        await self.store("main").save(Conversation(thread_id, messages), request=request_of(user))
+        self.replies.append(thread_id)
+
+
+@pytest.fixture
+def runner(db: None) -> JobRunner:
+    says_done = FunctionModel(lambda *_: ModelResponse([TextPart("done")]))
+    return JobRunner({"support": (says_done, ())})
+
+
+@pytest.fixture
+def queue(runner: JobRunner) -> WakingInboundQueue:
+    return WakingInboundQueue(DefaultInboundQueue(), runner, DefaultRunStore(), 60.0)
+
+
+@pytest.fixture(autouse=True)
+def reports_wake(monkeypatch: pytest.MonkeyPatch, queue: WakingInboundQueue) -> None:
+    monkeypatch.setattr("tests.work_items.runner.DefaultInboundQueue", lambda: queue)
+
+
+def _queue(ana: Any) -> TeamWork:
+    return enqueue_work(TeamWork, "triage", "Go.", [("user", ana.pk)], parent=CHAT)
+
+
+def _dispatch(runner: Any, queue: Any, item: TeamWork, ana: Any) -> RunStop:
+    """As a worker does it: on a loop that closes, and cancels what it left, behind the job."""
+    spec: Any = kernel_spec(run_work_item(TeamWork, runner, timeout=5.0, queue=queue))
+    try:
+        return async_to_sync(spec.service)(user=ana, data=WorkDispatch(work_item_id=item.pk))
+    finally:
+        item.refresh_from_db()
+
+
+def _reports(ana: Any) -> list[str]:
+    pending = async_to_sync(DefaultInboundQueue().pending)(CHAT, request=request_of(ana))
+    return [message.body["outcome"] for message in pending]
+
+
+def _stored_reply(runner: JobRunner, ana: Any) -> list[Any]:
+    stored = async_to_sync(runner.store("main").load)("chat", request=request_of(ana))
+    return [] if stored is None else [message["content"] for message in stored.messages]
+
+
+class _Sweep:
+    """The scheduler's sweep, once the job has run past its limit."""
+
+    def __init__(self, queue: Any) -> None:
+        self.queue = queue
+        self.settled: list[Any] = []
+        self.states: list[str] = []
+
+    def __call__(self) -> None:
+        TeamWork.objects.update(started_at=F("started_at") - timedelta(seconds=66))
+        self.settled += settle_stranded_work(TeamWork, timeout=5.0, queue=self.queue)
+        self.states += TeamWork.objects.values_list("state", flat=True)
+
+
+def test_work_that_finished_is_done_though_its_job_outlasts_the_limit(
+    worker: TaskWorker, runner: JobRunner, queue: Any, triage: TeamAgent, ana: Any
+) -> None:
+    runner.while_replying = sweep = _Sweep(queue)
+    item = _queue(ana)
+
+    stop = _dispatch(runner, queue, item, ana)
+
+    assert (item.state, item.reason, stop.outcome) == ("done", "", "completed")
+    assert (sweep.settled, sweep.states) == ([], ["done"])
+    assert _reports(ana) == ["ok"]
+    assert _stored_reply(runner, ana) == ["Told."]
+
+
+def test_an_items_end_is_recorded_before_its_parent_is_told(
+    worker: TaskWorker,
+    runner: JobRunner,
+    queue: Any,
+    triage: TeamAgent,
+    ana: Any,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    states: list[str] = []
+
+    async def told(*_: Any, **__: Any) -> int:
+        states.extend([state async for state in TeamWork.objects.values_list("state", flat=True)])
+        return 1
+
+    monkeypatch.setattr(queue.queue, "enqueue", told)
+
+    _dispatch(runner, queue, _queue(ana), ana)
+
+    assert states == ["done"]
+
+
+def test_work_delivered_again_while_its_job_goes_on_presents_its_end(
+    worker: TaskWorker, runner: JobRunner, queue: Any, triage: TeamAgent, ana: Any
+) -> None:
+    item, again = _queue(ana), []
+
+    def deliver() -> None:
+        TeamWork.objects.update(started_at=F("started_at") - timedelta(seconds=66))
+        again.append(_dispatch(runner, queue, item, ana).outcome)
+
+    runner.while_replying = deliver
+    _dispatch(runner, queue, item, ana)
+
+    assert (again, item.state, _reports(ana)) == (["completed"], "done", ["ok"])
+
+
+@pytest.mark.parametrize("broken", [False, True], ids=["refused", "check-raises"])
+def test_the_reply_to_work_the_worker_did_not_run_is_finished_and_stored(
+    worker: TaskWorker,
+    runner: JobRunner,
+    queue: Any,
+    triage: TeamAgent,
+    ana: Any,
+    monkeypatch: pytest.MonkeyPatch,
+    broken: bool,
+) -> None:
+    item = _queue(ana)
+    if broken:
+        monkeypatch.setattr(TeamPolicy, "can_delegate", lambda *_: {}["no policy"])
+    else:
+        CLOSED.add("triage")
+
+    with pytest.raises(Exception, match="no policy" if broken else "takes no work"):
+        _dispatch(runner, queue, item, ana)
+
+    assert (item.state, _reports(ana)) == ("failed" if broken else "refused", ["failed"])
+    assert _stored_reply(runner, ana) == ["Told."]
+    assert queue.runner is runner
+
+
+def test_the_reply_to_stranded_work_is_finished_and_stored(
+    worker: TaskWorker, runner: JobRunner, queue: Any, triage: TeamAgent, ana: Any
+) -> None:
+    item = _queue(ana)
+    TeamWork.objects.update(state="running", started_at=timezone.now() - timedelta(minutes=5))
+
+    settled = settle_stranded_work(TeamWork, timeout=5.0, queue=queue)
+
+    assert ([each.pk for each in settled], _reports(ana)) == ([item.pk], ["failed"])
+    assert _stored_reply(runner, ana) == ["Told."]
+
+
+def _raising(error: BaseException) -> FunctionModel:
+    def answer(*_: Any) -> ModelResponse:
+        raise error
+
+    return FunctionModel(answer)
+
+
+async def _too_slow(*_: Any) -> ModelResponse:
+    await asyncio.sleep(5)
+    raise AssertionError("the run had no deadline")
+
+
+@pytest.mark.parametrize(
+    ("ends", "state", "reason", "reports"),
+    [
+        ("parks", "waiting", "", []),
+        ("cancelled", "cancelled", "", []),
+        ("fails", "failed", "This work ended on an error (KeyError).", ["failed"]),
+        ("times-out", "failed", "This work ran out of time.", ["timeout"]),
+    ],
+)
+def test_a_run_that_ends_otherwise_is_recorded_before_its_job_ends_too(
+    worker: TaskWorker,
+    runner: JobRunner,
+    queue: Any,
+    triage: TeamAgent,
+    ana: Any,
+    ends: str,
+    state: str,
+    reason: str,
+    reports: list[str],
+) -> None:
+    gated = ApprovalRequiredToolset(FunctionToolset([_delete]))
+    runner.mounts["support"] = {
+        "parks": (tool_calling_model("_delete", {}), (gated,)),
+        "cancelled": (_raising(asyncio.CancelledError()), ()),
+        "fails": (_raising(KeyError("secret")), ()),
+        "times-out": (FunctionModel(_too_slow), ()),
+    }[ends]
+    runner.limit = 0.05 if ends == "times-out" else None
+    seen: list[str] = []
+    sweep = _Sweep(queue)
+
+    def late() -> None:
+        sweep()
+        seen.extend(TeamWork.objects.values_list("reason", flat=True))
+
+    runner.once_stopped = late
+    item = _queue(ana)
+
+    _dispatch(runner, queue, item, ana)
+
+    assert (sweep.states, sweep.settled, item.state) == ([state], [], state)
+    assert seen[0].startswith(reason) and bool(seen[0]) == bool(reason)
+    assert "secret" not in item.reason and bool(item.reason) == bool(reason)
+    assert _reports(ana) == reports
+
+
+def _delete() -> str:
+    raise AssertionError("no one approved this")
+
+
+def test_what_the_runner_says_at_last_replaces_what_the_run_recorded(
+    worker: TaskWorker, runner: JobRunner, queue: Any, triage: TeamAgent, ana: Any
+) -> None:
+    states: list[str] = []
+    runner.once_stopped = lambda: states.extend(TeamWork.objects.values_list("state", flat=True))
+    runner.then_says = KeyError("the thread was not saved")
+    item = _queue(ana)
+
+    with pytest.raises(KeyError):
+        _dispatch(runner, queue, item, ana)
+
+    assert (states, item.state) == (["done"], "failed")
+    assert "(KeyError)" in item.reason
+
+
+def test_an_item_changed_after_its_run_stopped_keeps_that_state(
+    worker: TaskWorker, runner: JobRunner, queue: Any, triage: TeamAgent, ana: Any
+) -> None:
+    runner.once_stopped = lambda: TeamWork.objects.update(state="cancelled")
+    item = _queue(ana)
+
+    stop = _dispatch(runner, queue, item, ana)
+
+    assert (item.state, stop.outcome) == ("cancelled", "cancelled")
+
+
+@pytest.mark.parametrize("cancelled", [False, True])
+def test_a_runner_that_runs_the_item_twice_in_one_call_runs_it_unless_cancelled(
+    worker: TaskWorker,
+    runner: JobRunner,
+    queue: Any,
+    triage: TeamAgent,
+    ana: Any,
+    cancelled: bool,
+) -> None:
+    def between() -> None:
+        if cancelled and runner.seen:
+            TeamWork.objects.update(cancel_requested_at=timezone.now())
+
+    runner.runs_twice, runner.on_claim = True, between
+    item = _queue(ana)
+
+    _dispatch(runner, queue, item, ana)
+
+    assert item.state == ("cancelled" if cancelled else "done")
+    assert _reports(ana) == (["ok"] if cancelled else ["ok", "ok"])
+
+
+def test_a_queued_runner_hands_the_reply_to_a_worker(
+    worker: TaskWorker, runner: JobRunner, queue: Any, triage: TeamAgent, ana: Any
+) -> None:
+    runner.queued = True
+    item = _queue(ana)
+    CLOSED.add("triage")
+
+    with pytest.raises(Exception, match="takes no work"):
+        _dispatch(runner, queue, item, ana)
+
+    assert [start["thread_id"] for start in runner.started] == ["chat"]
+    assert runner.replies == []
+    assert queue.runner is runner
+
+
+def test_a_wake_that_waits_still_marks_its_prompt(
+    worker: TaskWorker, runner: JobRunner, queue: Any, triage: TeamAgent, ana: Any
+) -> None:
+    given: list[Any] = []
+
+    async def told(*args: Any, **kwargs: Any) -> RunStop:
+        given.append(kwargs.get("prompt_metadata"))
+        return RunStop("chat", "r", RunOutcome.COMPLETED)
+
+    runner.accepts_prompt_metadata, runner.run_to_first_stop = True, told
+    item = _queue(ana)
+    CLOSED.add("triage")
+
+    with pytest.raises(Exception, match="takes no work"):
+        _dispatch(runner, queue, item, ana)
+
+    assert given == [{"origin": "wake"}]
+
+
+async def test_a_refusal_told_from_a_loop_that_stays_waits_for_no_reply(
+    runner: JobRunner, queue: Any, ana: Any
+) -> None:
+    await report_refusal(queue, CHAT, ThreadRef("c1", "support"), ana, "No longer allowed.")
+
+    assert [start["thread_id"] for start in runner.started] == ["chat"]
+    assert runner.replies == []

@@ -100,4 +100,6 @@ def _report_stranded(
     except Exception:
         logger.exception("Work item %s stopped, and no one was told.", item.pk)
         return
-    async_to_sync(report_refusal)(queue, item.parent, item.thread, person, item.reason)
+    async_to_sync(report_refusal)(
+        queue, item.parent, item.thread, person, item.reason, loop_closes=True
+    )
