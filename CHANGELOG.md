@@ -7,6 +7,21 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.64.0] — 2026-12-24
+
+### Fixed
+
+- **A stand-in request around another stand-in is still recognised as a request.** A call made for a
+  named agent, or for a lone `principal`, hands a spec's checks and service a stand-in for the run's
+  request, which answers `user` and `auser()` with whom the call acts as. When the run's own request
+  was already such a stand-in, `isinstance` did not see the request inside. django-spec-rest's
+  `DRFPermissionCheck` could then write the person it was asking about onto a live DRF request, and
+  handed permission classes a Django request without DRF's attributes. This is hardening: no path in
+  the package that nests them was found. Your own code would nest them by passing the `request` a
+  service receives into another run's `call_context` beside a `principal`. If you do, use
+  django-spec-rest 0.25.0, which the full effect needs: 0.24.0 overwrites the live request even under
+  a single stand-in, and now does so for a nested Django request too.
+
 ## [0.63.0] — 2026-12-24
 
 ### Added
@@ -3084,7 +3099,8 @@ starts at [Moving from the old packages](https://artui.github.io/django-spec-age
   and `UrlKwarg` from `rest_framework_services`; the `spec_tools.types` modules for
   them are gone.
 
-[Unreleased]: https://github.com/Artui/django-spec-agents/compare/v0.63.0...HEAD
+[Unreleased]: https://github.com/Artui/django-spec-agents/compare/v0.64.0...HEAD
+[0.64.0]: https://github.com/Artui/django-spec-agents/compare/v0.63.0...v0.64.0
 [0.63.0]: https://github.com/Artui/django-spec-agents/compare/v0.62.0...v0.63.0
 [0.62.0]: https://github.com/Artui/django-spec-agents/compare/v0.61.0...v0.62.0
 [0.61.0]: https://github.com/Artui/django-spec-agents/compare/v0.60.0...v0.61.0

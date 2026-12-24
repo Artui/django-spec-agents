@@ -2507,7 +2507,7 @@ class _StandIn:
 
     @property
     def __class__(self) -> type:
-        return type(self._stood_in_for)
+        return self._stood_in_for.__class__
 
     def __getattr__(self, name: str) -> Any:
         return getattr(self._stood_in_for, name)

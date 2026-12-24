@@ -334,6 +334,26 @@ async def test_a_stand_ins_copy_still_answers_with_the_chain(triage: TeamAgent, 
     }
 
 
+async def test_a_stand_in_around_a_stand_in_is_still_a_request(triage: TeamAgent, ana: Any) -> None:
+    request = RequestFactory().get("/orders/")
+    request.user = ana
+    seen: list[Any] = []
+
+    def read(request: Any) -> dict[str, bool]:
+        """Keep the request."""
+        seen.append(request)
+        return {"ok": True}
+
+    toolset = _toolset(*allow(), service=read)
+    await _call(toolset, await _deps(ana, request=request))
+    deps = await _deps(ana, request=seen[0])
+    await _call(toolset, deps)
+
+    assert seen[1] is not seen[0]
+    assert isinstance(seen[1], HttpRequest)
+    assert seen[1].user is deps.principal
+
+
 async def test_a_requests_own_underscore_request_is_not_shadowed(
     triage: TeamAgent, ana: Any
 ) -> None:
