@@ -51,18 +51,22 @@ class WakingInboundQueue:
     ) -> int:
         queued = await self.queue.enqueue(thread, kind, body, request=request, sender=sender)
         try:
-            await wake_thread(
-                thread,
-                request=request,
-                runner=self.runner,
-                runs=self.runs,
-                queue=self.queue,
-                timeout=self.timeout,
-                conversations=self.conversations.get(thread.scope or ""),
-            )
+            await self.wake(thread, request=request)
         except Exception:
             logger.exception("Could not wake %s after enqueueing message %s.", thread, queued)
         return queued
+
+    async def wake(self, thread: ThreadRef, *, request: HttpRequest) -> None:
+        """Wake ``thread`` if it is idle and holds messages, as after each ``enqueue``."""
+        await wake_thread(
+            thread,
+            request=request,
+            runner=self.runner,
+            runs=self.runs,
+            queue=self.queue,
+            timeout=self.timeout,
+            conversations=self.conversations.get(thread.scope or ""),
+        )
 
     async def pending(
         self, thread: ThreadRef, *, request: HttpRequest, after: int = 0, limit: int | None = None

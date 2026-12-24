@@ -46,7 +46,8 @@ class WorkItem(AbstractWorkItem):
 `state` follows the item to the first stop of its run: `queued`, `running`, then `done`,
 `waiting`, `failed` or `cancelled`, or `refused` when no run started. The runs after a `waiting`
 one belong to your transport, so read the thread's run state for those. An item that has ended
-keeps how it ended.
+keeps how it ended. [When its end is recorded](#when-an-items-end-is-recorded) says at what moment
+`running` stops.
 
 With `django_spec_agents` in `INSTALLED_APPS`, `manage.py check` refuses a concrete model that
 brings no named agent model (`django_spec_agents.E008`) or no queue (`E009`). A `Meta` of your
@@ -90,6 +91,35 @@ The run goes into the item's thread and acts as the chain. When a tool needs an 
 parks, and the person answers it in that thread, as with a routine. When it settles, the report
 arrives in the parent thread as a child session's does.
 
+### When an item's end is recorded
+
+An item leaves `running` when **its own run stops**, before its parent thread is told. The job that
+ran it may go on for longer: a runner may return only once the runs started inside that run have
+ended too, such as the parent's reply to the report, as django-ag-ui's does from 0.124.0. Meanwhile
+the item already says how it ended, so a sweep for [lost workers](#when-a-worker-dies) leaves it
+alone and a second delivery presents its end.
+
+What the runner returns or raises at last replaces that record. An item whose run completed and
+whose thread then could not be saved is `failed` in the end. An item that something else changed
+since keeps that state, as does one that was cancelled or settled before its run stopped.
+
+One end comes later: when a link of the chain loses access between the worker's checks and the run's
+first step, the parent is told first and the item is `failed` once the runner returns. A sweep past
+the limit in between settles it, and the parent is told a second time.
+
+A refused item and one whose checks raised never had a run: they are recorded at once, then the
+parent is told. The worker's event loop may close right behind that, so when `queue` is a
+[`WakingInboundQueue`](child-sessions.md#waking-on-every-message) the parent's reply is run to its
+first stop before the job ends, for at most the `timeout` of that queue and whatever the runner
+waits for besides. The same goes for `settle_stranded_work`. A parent parked on a question whose answer
+was already waiting resumes with that answer first, and reads the report in a run of its own right
+after, so the job then lasts for up to two such runs. Two cases differ:
+
+- **A runner that hands its runs to a worker**, with a true `queued` attribute as django-ag-ui's has
+  when it is given a `queue`, enqueues the reply instead, and nothing waits for it.
+- **An inbound queue of your own that wakes threads** and is no `WakingInboundQueue` has to finish
+  the reply itself, with the runner's `run_to_first_stop` in place of `start`.
+
 ### When a run fails
 
 The item becomes `failed`, its `reason` says which kind of failure it was, and the error is raised
@@ -122,7 +152,8 @@ settled = settle_stranded_work(WorkItem, timeout=600.0, queue=inbound_queue)
 
 An item that has been `running` for a minute longer than `timeout` becomes `failed` with a
 `reason`, and its parent thread gets one `failed` report, however many sweeps race for it. The
-sweep never runs an item again, since part of the work may have been done: read the thread, then
+sweep waits for the reply that report wakes, as
+[above](#when-an-items-end-is-recorded), so allow it that time. It never runs an item again, since part of the work may have been done: read the thread, then
 queue new work if you want it. `manage.py run_due_routines` does not call it, as it knows neither
 value. Mind these:
 
@@ -133,8 +164,8 @@ value. Mind these:
 - **A run can outlive the settling**, if your runner does not hold it to `timeout`. The item stays
   `failed`. The run's own report still reaches the parent after the `failed` one, because it says
   what was really done. A run that had not taken its first step is stopped instead.
-- **A worker killed just after its run ended or parked** leaves the same `running` row, so that item
-  is settled as `failed` too. Its thread shows what happened.
+- **A worker killed in the moment between its run's end and the record of it** leaves the same
+  `running` row, so that item is settled as `failed` too. Its thread shows what happened.
 
 **A queue that delivers an item twice does not run it twice.** The second delivery presents how the
 item ended: `completed`, `cancelled`, or `error` for one that failed or was refused. Past the limit

@@ -47,6 +47,7 @@ class StoreRunner:
     on_claim: Callable[[], Any] = lambda: None
     holds: bool = True
     quiet: bool = False
+    limit: float | None = None
     seen: list[AgentDeps] = field(default_factory=list)
     cancelled: list[str] = field(default_factory=list)
     started: list[dict[str, Any]] = field(default_factory=list)
@@ -124,6 +125,7 @@ class StoreRunner:
                 "go",
                 deps=deps,
                 conversation_id=thread_id,
+                timeout=self.limit,
                 capabilities=[*capabilities, *(rebuilt if self.composes else [])],
             )
             outcome = RunOutcome.COMPLETED

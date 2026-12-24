@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import asyncio
 import logging
 from collections.abc import Mapping
 from dataclasses import KW_ONLY, dataclass
@@ -14,10 +15,13 @@ from django_service_specs import (
     PermissionCheck,
     ServiceSpec,
 )
-from pydantic_ai.capabilities import AbstractCapability
+from pydantic_ai import DeferredToolRequests
+from pydantic_ai.capabilities import AbstractCapability, CapabilityOrdering, WrapRunHandler
+from pydantic_ai.run import AgentRunResult
 from pydantic_ai.tools import RunContext
 
 from django_spec_agents.child_sessions.acting_chain import ActingChain
+from django_spec_agents.child_sessions.child_report import ChildReport
 from django_spec_agents.child_sessions.report_refusal import report_refusal
 from django_spec_agents.child_sessions.types.inbound_queue import InboundQueue
 from django_spec_agents.headless.types.headless_runner import HeadlessRunner
@@ -53,6 +57,7 @@ _ENDINGS = {
 _IN_PART = "Part of it may have been done."
 _RUN_FAILED = f"This work's run failed. {_IN_PART}"
 _TIMED_OUT = f"This work ran out of time. {_IN_PART}"
+_CANCELLED = (WorkState.CANCELLED, "")
 
 
 class _IsRequester(PermissionCheck):
@@ -77,20 +82,62 @@ class _WorkEnded(Exception): ...
 
 
 @dataclass
-class _StopEnded(AbstractCapability[Any]):
-    """Stops a run whose item was cancelled or settled before it claimed the thread, unseen by the
-    runner."""
+class _ItemRun(AbstractCapability[Any]):
+    """The item's own run. It stops one whose item was cancelled or settled before it claimed the
+    thread, unseen by the runner, and records how the run stopped before its parent is told: the
+    runner may wait on the runs that report starts. What the runner then says replaces it."""
 
-    wanted: Any
+    mine: Any
     stopped: bool = False
+    recorded: WorkState = WorkState.RUNNING
+    writing: asyncio.Future[None] | None = None
     _: KW_ONLY
     id: str | None = "work_item_ended"
 
+    @property
+    def unsettled(self) -> Any:
+        """The item, while it is as this run left it: no one cancelled or settled it since."""
+        return self.mine.filter(state=self.recorded)
+
+    def get_ordering(self) -> CapabilityOrdering:
+        return CapabilityOrdering(wrapped_by=[ChildReport])
+
     async def for_run(self, ctx: RunContext[Any]) -> AbstractCapability[Any]:
-        self.stopped = not await self.wanted.aexists()
+        self.stopped = not await self.unsettled.filter(cancel_requested_at__isnull=True).aexists()
         if self.stopped:
             raise _WorkEnded("This work was cancelled or settled before its run began.")
         return self
+
+    async def wrap_run(
+        self, ctx: RunContext[Any], *, handler: WrapRunHandler
+    ) -> AgentRunResult[Any]:
+        try:
+            result = await handler()
+        except asyncio.CancelledError:
+            left = ctx.remaining_time()
+            timed_out = left is not None and left <= 0
+            await self._stops(*((WorkState.FAILED, _TIMED_OUT) if timed_out else _CANCELLED))
+            raise
+        except Exception as error:
+            await self._stops(WorkState.FAILED, _reason_for(error))
+            raise
+        parked = isinstance(result.output, DeferredToolRequests)
+        await self._stops(WorkState.WAITING if parked else WorkState.DONE, "")
+        return result
+
+    async def _stops(self, state: WorkState, reason: str) -> None:
+        self.writing = asyncio.ensure_future(self._write(state, reason))
+        await asyncio.shield(self.writing)
+
+    async def left(self) -> Any:
+        """`unsettled`, once a write that a cancel or a deadline cut the run off from is done."""
+        if self.writing is not None:
+            await self.writing
+        return self.unsettled
+
+    async def _write(self, state: WorkState, reason: str) -> None:
+        if await _record(self.unsettled, state, reason):
+            self.recorded = state
 
 
 def run_work_item(
@@ -119,6 +166,16 @@ def run_work_item(
     fails: its `reason` names the kind of error, never its text, which may hold data or a secret.
     With `queue`, the child sessions' inbound queue, the item's parent thread is told of a refusal
     and of either failure. An item cancelled before its run's first step presents `cancelled`.
+
+    The item's end is recorded when its own run stops, before its parent thread is told. A
+    `runner` may return later, once the runs started inside this one have ended too: the item no
+    longer counts as `running` meanwhile. What the runner then returns or raises has the last word,
+    unless the item was changed since.
+
+    `queue` is told of a refusal, or of a check that raised, outside any run. When it is a
+    [`WakingInboundQueue`][django_spec_agents.child_sessions.waking_inbound_queue.WakingInboundQueue],
+    the reply that wakes runs to its first stop before the error is raised, since the worker's
+    event loop may close behind it.
 
     An item delivered again never runs again. It presents how it ended: `completed`, `cancelled`,
     or `error` when it failed or was refused. One still `running` a minute past `timeout` has lost
@@ -157,13 +214,15 @@ def run_work_item(
             if isinstance(error, WorkRefusedError):
                 state, reason = WorkState.REFUSED, error.reason
             if await _record(running, state, reason):
-                await report_refusal(queue, item.parent, item.thread, user, reason)
+                await report_refusal(
+                    queue, item.parent, item.thread, user, reason, loop_closes=True
+                )
             raise
         if not await wanted.aexists():
             await running.aupdate(state=WorkState.CANCELLED)
             return _ending(await mine.aget())
         acting = ActingChain(chain_pairs(item.chain), id="work_item_chain")
-        ended = _StopEnded(wanted)
+        ended = _ItemRun(mine)
         try:
             stop = await runner.run_to_first_stop(
                 item.agent_id,
@@ -179,7 +238,7 @@ def run_work_item(
             )
         except BaseException as error:
             if not ended.stopped:
-                await _record(running, WorkState.FAILED, _reason_for(error))
+                await _record(await ended.left(), WorkState.FAILED, _reason_for(error))
                 raise
             await _record(running, WorkState.CANCELLED, "")
             if not isinstance(error, Exception):
@@ -190,7 +249,7 @@ def run_work_item(
             reason = _TIMED_OUT if stop.outcome == RunOutcome.TIMED_OUT else _RUN_FAILED
         if ended.stopped:
             state, reason = WorkState.CANCELLED, ""
-        settled = await running.aupdate(state=state, reason=reason)
+        settled = await (await ended.left()).aupdate(state=state, reason=reason)
         if ended.stopped or not settled:
             return _ending(await mine.aget())
         return stop

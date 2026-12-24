@@ -7,6 +7,33 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.66.0] — 2026-12-24
+
+### Added
+
+- **`WakingInboundQueue.wake(thread, *, request)`** wakes a thread that is idle and holds messages,
+  as each `enqueue` does, without adding one.
+
+### Fixed
+
+- **Work that succeeded is no longer marked failed while its job waits for a reply.** `run_work_item`
+  recorded an item's end only once the runner returned, and from 0.124.0 django-ag-ui's runner also
+  waits there for the replies its run started. An item whose own run was over stayed `running`
+  through a slow reply. Past `timeout` plus a minute, `settle_stranded_work` or a second delivery then
+  marked it `failed` and told its parent so. The end is now recorded when the item's own run stops,
+  before its parent is told, whether it completed, parked, failed, timed out or was cancelled. What
+  the runner returns or raises at last still replaces it, unless the item was changed since. A larger
+  `timeout` that you gave `settle_stranded_work` because of this can go back to the one
+  `run_work_item` has. See
+  [when an item's end is recorded](https://artui.github.io/django-spec-agents/work-items/#when-an-items-end-is-recorded).
+- **The reply to refused work is no longer cut off.** The report of an item that the worker refused,
+  or whose checks raised, wakes the parent thread outside any run, and so does the report of an item
+  settled as stranded. That reply was cancelled when the worker's event loop closed behind it. With a
+  `WakingInboundQueue` it now runs to its first stop before the job, or `settle_stranded_work`,
+  returns, so either can take as long as the reply does. A runner whose `queued` attribute is true, as
+  django-ag-ui's is when it is given a `queue`, enqueues the reply as before. There is nothing to turn
+  on. A host that replaced the runner for such reports itself can stop doing so.
+
 ## [0.65.0] — 2026-12-24
 
 ### Security
@@ -3115,7 +3142,8 @@ starts at [Moving from the old packages](https://artui.github.io/django-spec-age
   and `UrlKwarg` from `rest_framework_services`; the `spec_tools.types` modules for
   them are gone.
 
-[Unreleased]: https://github.com/Artui/django-spec-agents/compare/v0.65.0...HEAD
+[Unreleased]: https://github.com/Artui/django-spec-agents/compare/v0.66.0...HEAD
+[0.66.0]: https://github.com/Artui/django-spec-agents/compare/v0.65.0...v0.66.0
 [0.65.0]: https://github.com/Artui/django-spec-agents/compare/v0.64.0...v0.65.0
 [0.64.0]: https://github.com/Artui/django-spec-agents/compare/v0.63.0...v0.64.0
 [0.63.0]: https://github.com/Artui/django-spec-agents/compare/v0.62.0...v0.63.0
