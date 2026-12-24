@@ -28,7 +28,8 @@ _PLAIN_INDICATORS = tuple("|>[]{}&*!%@`'\"#,?:-")
 
 def acts_in_a_chain(deps: Any) -> bool:
     """Whether a run with `deps` acts as a named agent, whom no `SkillPolicy` is asked about."""
-    return bool(getattr(deps, "chain", ()))
+    principal = getattr(deps, "principal", None)
+    return bool(getattr(deps, "chain", ()) or getattr(principal, "chain", ()))
 
 
 def strip_blank_edges(text: str) -> str:

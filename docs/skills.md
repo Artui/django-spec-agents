@@ -259,7 +259,8 @@ replaces the bundled one, by the same rule that lets a personal skill replace a 
 
 **A [named agent](named-agents.md)'s run is offered `list_skills` alone.** `can_write` is asked
 about the person on the request, never about the agent, so the four writes are left out of any run
-whose `ctx.deps.chain` is not empty, and so is the bundled `create-skill`. The stored skills are
+whose `ctx.deps.chain`, or whose principal's own, is not empty, and so is the bundled
+`create-skill`. The stored skills are
 offered as in any run. `writable` still answers for the person: it says what they may change
 themselves, not what the agent may. This holds for `build_skill_tools` mounted on its own too.
 

@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+from types import SimpleNamespace
 from typing import Any
 
 import pytest
@@ -25,7 +26,7 @@ from django_spec_agents.policy.charter.types.agent_charter import AgentCharter
 from django_spec_agents.policy.guard.types.tool_guard_config import ToolGuardConfig
 from django_spec_agents.registry.decorator import tool
 from django_spec_agents.registry.tool_registry import ToolRegistry
-from django_spec_agents.skills import StoredSkills
+from django_spec_agents.skills import StoredSkills, build_skill_tools
 from tests.skills.conftest import request_as
 from tests.skills.testapp.models import PersonalFirstPolicy, TenantSkill
 
@@ -329,6 +330,19 @@ async def test_a_standing_duty_may_not_write_a_skill(admin: AbstractBaseUser) ->
     assert "- create-skill" not in recorder.requests[0]
 
 
+async def test_deps_whose_principal_alone_has_links_may_not_write_a_skill(
+    member: AbstractBaseUser, admin: AbstractBaseUser
+) -> None:
+    recorder = Recorder()
+    skills = StoredSkills(PersonalFirstPolicy(), request_as(admin), authoring=True)
+    deps = SimpleNamespace(user=admin, principal=ActingFor((member, admin)))
+
+    await _run(recorder, skills, deps=deps)
+
+    assert WRITES.isdisjoint(recorder.tools[0])
+    assert "- create-skill" not in recorder.requests[0]
+
+
 async def test_a_named_agents_call_to_a_write_saves_nothing(
     member: AbstractBaseUser, admin: AbstractBaseUser
 ) -> None:
@@ -398,3 +412,15 @@ async def test_an_impersonated_run_writes_the_actors_skills(
     assert set(recorder.tools[0]) >= WRITES
     saved = await sync_to_async(TenantSkill.objects.get)(name="triage")
     assert saved.owner_id == member.pk
+
+
+async def test_the_tools_mounted_on_their_own_withhold_the_writes_too(
+    member: AbstractBaseUser, admin: AbstractBaseUser
+) -> None:
+    recorder = Recorder()
+    tools = build_skill_tools(PersonalFirstPolicy(), request_as(admin))
+    agent = build_agent(ToolRegistry(), AgentConfig(model=FunctionModel(recorder)))
+
+    await agent.run("go", deps=_for_agent(admin, member), toolsets=[tools])
+
+    assert recorder.tools == [["list_skills"]]
