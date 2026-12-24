@@ -8064,6 +8064,10 @@ of the user message it stores for the prompt, and never sends it to the model. O
 an idle thread passes it, and only to a runner that opted in as a
 <a class="autorefs autorefs-internal" title="PromptMetadataRunner" href="#django_spec_agents.PromptMetadataRunner"><code>PromptMetadataRunner</code></a>, so a runner without it
 serves every run. A queued start carries it in its <code>HeadlessFiring</code>.</p>
+<p>A runner whose <code>start</code> only hands the run to a worker says so with a true <code>queued</code>
+attribute; one without it is taken to run on the caller's event loop. A caller whose loop is
+about to close, as a work item's worker is when it reports a refusal, then uses
+<code>run_to_first_stop</code> in place of <code>start</code>.</p>
 <p><code>parent_run_id</code> is the run this one comes from: the parent run that started a child,
 or the parked run a resume answers; the runner reports it as the run's
 <code>RUN_STARTED.parentRunId</code>. <code>routine_id</code> is the routine a firing runs; the runner

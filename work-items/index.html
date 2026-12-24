@@ -847,6 +847,17 @@
       <ul class="md-nav__list">
         
           <li class="md-nav__item">
+  <a href="#when-an-items-end-is-recorded" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        When an item's end is recorded
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
   <a href="#when-a-run-fails" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -1815,6 +1826,17 @@
       <ul class="md-nav__list">
         
           <li class="md-nav__item">
+  <a href="#when-an-items-end-is-recorded" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        When an item's end is recorded
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
   <a href="#when-a-run-fails" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -2033,7 +2055,8 @@ standing duties the <code>[harness]</code> extra too.</p>
 <p><code>state</code> follows the item to the first stop of its run: <code>queued</code>, <code>running</code>, then <code>done</code>,
 <code>waiting</code>, <code>failed</code> or <code>cancelled</code>, or <code>refused</code> when no run started. The runs after a <code>waiting</code>
 one belong to your transport, so read the thread's run state for those. An item that has ended
-keeps how it ended.</p>
+keeps how it ended. <a href="#when-an-items-end-is-recorded">When its end is recorded</a> says at what moment
+<code>running</code> stops.</p>
 <p>With <code>django_spec_agents</code> in <code>INSTALLED_APPS</code>, <code>manage.py check</code> refuses a concrete model that
 brings no named agent model (<code>django_spec_agents.E008</code>) or no queue (<code>E009</code>). A <code>Meta</code> of your
 own should inherit <code>AbstractWorkItem.Meta</code>, which holds the constraint behind <code>dedupe_key</code>.</p>
@@ -2086,6 +2109,31 @@ raises, leaves the item <code>failed</code> with a <code>reason</code> and tells
 <p>The run goes into the item's thread and acts as the chain. When a tool needs an approval it
 parks, and the person answers it in that thread, as with a routine. When it settles, the report
 arrives in the parent thread as a child session's does.</p>
+<h3 id="when-an-items-end-is-recorded">When an item's end is recorded<a class="headerlink" href="#when-an-items-end-is-recorded" title="Permanent link">&para;</a></h3>
+<p>An item leaves <code>running</code> when <strong>its own run stops</strong>, before its parent thread is told. The job that
+ran it may go on for longer: a runner may return only once the runs started inside that run have
+ended too, such as the parent's reply to the report, as django-ag-ui's does from 0.124.0. Meanwhile
+the item already says how it ended, so a sweep for <a href="#when-a-worker-dies">lost workers</a> leaves it
+alone and a second delivery presents its end.</p>
+<p>What the runner returns or raises at last replaces that record. An item whose run completed and
+whose thread then could not be saved is <code>failed</code> in the end. An item that something else changed
+since keeps that state, as does one that was cancelled or settled before its run stopped.</p>
+<p>One end comes later: when a link of the chain loses access between the worker's checks and the run's
+first step, the parent is told first and the item is <code>failed</code> once the runner returns. A sweep past
+the limit in between settles it, and the parent is told a second time.</p>
+<p>A refused item and one whose checks raised never had a run: they are recorded at once, then the
+parent is told. The worker's event loop may close right behind that, so when <code>queue</code> is a
+<a href="../child-sessions/#waking-on-every-message"><code>WakingInboundQueue</code></a> the parent's reply is run to its
+first stop before the job ends, for at most the <code>timeout</code> of that queue and whatever the runner
+waits for besides. The same goes for <code>settle_stranded_work</code>. A parent parked on a question whose answer
+was already waiting resumes with that answer first, and reads the report in a run of its own right
+after, so the job then lasts for up to two such runs. Two cases differ:</p>
+<ul>
+<li><strong>A runner that hands its runs to a worker</strong>, with a true <code>queued</code> attribute as django-ag-ui's has
+  when it is given a <code>queue</code>, enqueues the reply instead, and nothing waits for it.</li>
+<li><strong>An inbound queue of your own that wakes threads</strong> and is no <code>WakingInboundQueue</code> has to finish
+  the reply itself, with the runner's <code>run_to_first_stop</code> in place of <code>start</code>.</li>
+</ul>
 <h3 id="when-a-run-fails">When a run fails<a class="headerlink" href="#when-a-run-fails" title="Permanent link">&para;</a></h3>
 <p>The item becomes <code>failed</code>, its <code>reason</code> says which kind of failure it was, and the error is raised
 to the worker, whose log has the rest:</p>
@@ -2133,7 +2181,8 @@ minutes, with the <code>timeout</code> and <code>queue</code> you gave <code>run
 </span></code></pre></div>
 <p>An item that has been <code>running</code> for a minute longer than <code>timeout</code> becomes <code>failed</code> with a
 <code>reason</code>, and its parent thread gets one <code>failed</code> report, however many sweeps race for it. The
-sweep never runs an item again, since part of the work may have been done: read the thread, then
+sweep waits for the reply that report wakes, as
+<a href="#when-an-items-end-is-recorded">above</a>, so allow it that time. It never runs an item again, since part of the work may have been done: read the thread, then
 queue new work if you want it. <code>manage.py run_due_routines</code> does not call it, as it knows neither
 value. Mind these:</p>
 <ul>
@@ -2144,8 +2193,8 @@ value. Mind these:</p>
 <li><strong>A run can outlive the settling</strong>, if your runner does not hold it to <code>timeout</code>. The item stays
   <code>failed</code>. The run's own report still reaches the parent after the <code>failed</code> one, because it says
   what was really done. A run that had not taken its first step is stopped instead.</li>
-<li><strong>A worker killed just after its run ended or parked</strong> leaves the same <code>running</code> row, so that item
-  is settled as <code>failed</code> too. Its thread shows what happened.</li>
+<li><strong>A worker killed in the moment between its run's end and the record of it</strong> leaves the same
+  <code>running</code> row, so that item is settled as <code>failed</code> too. Its thread shows what happened.</li>
 </ul>
 <p><strong>A queue that delivers an item twice does not run it twice.</strong> The second delivery presents how the
 item ended: <code>completed</code>, <code>cancelled</code>, or <code>error</code> for one that failed or was refused. Past the limit

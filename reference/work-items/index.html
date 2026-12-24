@@ -2833,6 +2833,19 @@ leaves the item <code>failed</code> with a <code>reason</code>, and that error i
 fails: its <code>reason</code> names the kind of error, never its text, which may hold data or a secret.
 With <code>queue</code>, the child sessions' inbound queue, the item's parent thread is told of a refusal
 and of either failure. An item cancelled before its run's first step presents <code>cancelled</code>.</p>
+<p>The item's end is recorded when its own run stops, before its parent thread is told. A
+<code>runner</code> may return later, once the runs started inside this one have ended too: the item no
+longer counts as <code>running</code> meanwhile. What the runner then returns or raises has the last word,
+unless the item was changed since.</p>
+<p><code>queue</code> is told of a refusal, or of a check that raised, outside any run. When it is a
+<a class="autorefs autorefs-internal" title="WakingInboundQueue
+
+
+  
+      dataclass
+  " href="../child-sessions/#django_spec_agents.child_sessions.waking_inbound_queue.WakingInboundQueue"><code>WakingInboundQueue</code></a>,
+the reply that wakes runs to its first stop before the error is raised, since the worker's
+event loop may close behind it.</p>
 <p>An item delivered again never runs again. It presents how it ended: <code>completed</code>, <code>cancelled</code>,
 or <code>error</code> when it failed or was refused. One still <code>running</code> a minute past <code>timeout</code> has lost
 its worker, so it is settled as
