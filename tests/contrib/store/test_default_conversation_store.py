@@ -4,16 +4,19 @@ import dataclasses
 from typing import Any
 
 import pytest
+from asgiref.sync import async_to_sync
 from django.core.files.storage import default_storage
+from django.db import connection
 
 from django_spec_agents.contrib.store.default_conversation_store import DefaultConversationStore
 from django_spec_agents.contrib.store.models import StoredAttachment, StoredConversation
+from django_spec_agents.persistence.anonymous_operation_error import AnonymousOperationError
 from django_spec_agents.persistence.identifier_too_long_error import IdentifierTooLongError
 from django_spec_agents.persistence.types.child_lineage_record import ChildLineageRecord
 from django_spec_agents.persistence.types.conversation import Conversation
 from django_spec_agents.persistence.types.thread_ref import ThreadRef
 from tests.contrib.store.rows import at_limit, refusal, stored_attachment, too_long
-from tests.request_helpers import authed_request
+from tests.request_helpers import anonymous_request, authed_request
 
 pytestmark = pytest.mark.django_db
 
@@ -585,3 +588,161 @@ def test_a_lists_limit_counts_only_its_own_scopes_threads() -> None:
     beta._store(_conv("b1"), "7")
 
     assert [m.thread_id for m in alpha._list("7", 1)] == ["a2"]
+
+
+def _save(store: DefaultConversationStore, owner: str = "7", **titles: str) -> None:
+    """One thread per keyword, saved in order, so the last is the newest."""
+    for thread_id, title in titles.items():
+        store._store(Conversation(thread_id=thread_id, messages=[]), owner)
+        store._rename(thread_id, title, owner)
+
+
+def _by_ids(store: DefaultConversationStore, *thread_ids: str) -> list[str]:
+    found = async_to_sync(store.list_by_ids)(thread_ids, request=authed_request())
+    return [meta.thread_id for meta in found]
+
+
+def _by_title(store: DefaultConversationStore, text: str, **kwargs: Any) -> list[str]:
+    found = async_to_sync(store.list_by_title)(
+        text, request=authed_request(), **{"limit": 10, **kwargs}
+    )
+    return [meta.thread_id for meta in found]
+
+
+@pytest.mark.parametrize("others", [0, 20])
+def test_each_read_is_one_query_however_many_threads_the_owner_has(
+    django_assert_num_queries: Any, others: int
+) -> None:
+    store = DefaultConversationStore()
+    _save(store, **{f"o{i}": "Lunch" for i in range(others)}, t1="Budget one", t2="Budget two")
+
+    with django_assert_num_queries(1):
+        assert _by_ids(store, "t1", "t2") == ["t2", "t1"]
+    with django_assert_num_queries(1):
+        assert _by_title(store, "budget") == ["t2", "t1"]
+
+
+def test_both_reads_answer_the_row_a_list_does() -> None:
+    store = DefaultConversationStore()
+    store._store(
+        Conversation(
+            thread_id="t1",
+            messages=[{"id": "u1", "role": "user", "content": "book a flight"}],
+            parent=ThreadRef("p1", "a"),
+            routine_id="r1",
+        ),
+        "7",
+    )
+    listed = store._list("7", None)
+    request = authed_request()
+
+    assert listed[0].title == "book a flight"
+    assert async_to_sync(store.list_by_ids)(["t1"], request=request) == listed
+    assert async_to_sync(store.list_by_title)("flight", request=request, limit=1) == listed
+
+
+def test_another_owners_thread_is_never_answered() -> None:
+    store = DefaultConversationStore()
+    _save(store, mine="Budget")
+    _save(store, "99", theirs="Budget")
+
+    assert _by_ids(store, "mine", "theirs") == ["mine"]
+    assert _by_title(store, "Budget") == ["mine"]
+
+
+def test_another_scopes_thread_is_never_answered() -> None:
+    alpha, beta = DefaultConversationStore(scope="alpha"), DefaultConversationStore(scope="beta")
+    _save(alpha, a1="Budget")
+    _save(beta, b1="Budget", b2="Budget")
+
+    assert _by_ids(alpha, "a1", "b1") == ["a1"]
+    assert _by_title(alpha, "Budget", limit=1) == ["a1"]
+
+
+def test_unknown_and_repeated_ids_add_no_row() -> None:
+    store = DefaultConversationStore()
+    _save(store, t1="Budget")
+
+    assert _by_ids(store, "t1", "absent", "t1") == ["t1"]
+
+
+def test_no_ids_answer_nothing_without_a_query(django_assert_num_queries: Any) -> None:
+    store = DefaultConversationStore()
+    _save(store, t1="Budget")
+
+    with django_assert_num_queries(0):
+        assert _by_ids(store) == []
+
+
+def test_ids_can_come_from_an_iterator() -> None:
+    store = DefaultConversationStore()
+    _save(store, t1="Budget")
+
+    found = async_to_sync(store.list_by_ids)(iter(["t1"]), request=authed_request())
+
+    assert [meta.thread_id for meta in found] == ["t1"]
+
+
+def test_the_limit_keeps_the_newest_matches() -> None:
+    store = DefaultConversationStore()
+    _save(store, t1="Budget", t2="Budget", t3="Budget", t4="Lunch")
+
+    assert _by_title(store, "budget", limit=2) == ["t3", "t2"]
+
+
+@pytest.mark.parametrize("limit", [0, -1])
+def test_a_limit_below_one_answers_nothing(limit: int) -> None:
+    store = DefaultConversationStore()
+    _save(store, t1="Budget", t2="Budget")
+
+    assert _by_title(store, "budget", limit=limit) == []
+
+
+def test_an_empty_text_answers_the_newest_threads() -> None:
+    store = DefaultConversationStore()
+    _save(store, t1="Budget", t2="", t3="Lunch")
+
+    assert _by_title(store, "", limit=2) == ["t3", "t2"]
+
+
+@pytest.mark.parametrize("text", ["%", "_", "\\"])
+def test_a_wildcard_in_the_text_is_a_plain_character(text: str) -> None:
+    store = DefaultConversationStore()
+    _save(store, plain="Budget", literal=f"a{text}b")
+
+    assert _by_title(store, text) == ["literal"]
+
+
+def test_a_title_matches_anywhere_in_either_case_with_spaces_kept() -> None:
+    store = DefaultConversationStore()
+    _save(store, t1="The BUDGET plan")
+
+    assert _by_title(store, "budget") == ["t1"]
+    assert _by_title(store, "budget  plan") == []
+    assert _by_title(store, "plan ") == []
+
+
+@pytest.mark.skipif(connection.vendor != "sqlite", reason="how SQLite's LIKE folds case")
+def test_sqlite_ignores_case_in_ascii_letters_alone() -> None:
+    store = DefaultConversationStore()
+    _save(store, t1="\u00c9COLE")
+
+    assert _by_title(store, "\u00c9cole") == ["t1"]
+    assert _by_title(store, "\u00e9cole") == []
+
+
+@pytest.mark.parametrize("prefix", ["a_%:", "A:"])
+def test_a_thread_id_prefix_is_matched_exactly_and_before_the_limit(prefix: str) -> None:
+    store = DefaultConversationStore()
+    _save(store, **{f"{prefix}t1": "Budget", "a:t2": "Budget", "abc:t3": "Budget"})
+
+    assert _by_title(store, "Budget", limit=1, thread_id_prefix=prefix) == [f"{prefix}t1"]
+
+
+def test_an_anonymous_request_is_refused_even_with_nothing_to_look_up() -> None:
+    store = DefaultConversationStore()
+
+    with pytest.raises(AnonymousOperationError):
+        async_to_sync(store.list_by_ids)([], request=anonymous_request())
+    with pytest.raises(AnonymousOperationError):
+        async_to_sync(store.list_by_title)("", request=anonymous_request(), limit=0)
