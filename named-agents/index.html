@@ -2127,6 +2127,8 @@ that server filters its listings by permissions, as
 <a href="../child-sessions/#in-a-named-agents-run">Child sessions</a>. The routine authoring tools act as the
 person alone, so do not offer them to a named agent yet. A <a href="../routines/#a-routine-as-a-named-agent">routine</a>
 may still run as one: you set its <code>actor</code>.</p>
+<p>The <a href="../skills/#offering-stored-skills-to-the-agent">skill tools</a> that write are not offered to it,
+since a <code>SkillPolicy</code> is asked about the person alone. It lists and loads the person's skills.</p>
 <p>A missing or anonymous <code>user</code> is refused: <code>act_as_named_agent</code> never lets an agent act on its own
 grants for someone unknown. Work that no person asked for is a <a href="#its-charter">standing duty</a>,
 which you queue.</p>

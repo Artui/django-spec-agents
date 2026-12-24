@@ -2131,6 +2131,15 @@ but keeps the write: keep it cheap, and catch inside it what may fail.</p>
 <p>It also adds the bundled <code>create-skill</code> skill, which interviews the user, drafts a name,
 description and body, and calls <code>create_skill</code>. A visible stored skill named <code>create-skill</code>
 replaces the bundled one, by the same rule that lets a personal skill replace a company one.</p>
+<p><strong>A <a href="../named-agents/">named agent</a>'s run is offered <code>list_skills</code> alone.</strong> <code>can_write</code> is asked
+about the person on the request, never about the agent, so the four writes are left out of any run
+whose <code>ctx.deps.chain</code>, or whose principal's own, is not empty, and so is the bundled
+<code>create-skill</code>. The stored skills are offered as in any run. <code>writable</code> still answers for the
+person: it says what they may change themselves, not what the agent may. This holds for
+<code>build_skill_tools</code> mounted on its own too.</p>
+<p>In an <a href="../impersonation/">impersonated run</a> the tools follow the request they were built with, not
+<code>principal</code>. Built with the actor's request, they list and write the actor's skills, not the
+subject's.</p>
 <h2 id="refusing-a-model-with-no-policy-at-startup">Refusing a model with no policy at startup<a class="headerlink" href="#refusing-a-model-with-no-policy-at-startup" title="Permanent link">&para;</a></h2>
 <p>No setting names your model. Your code holds it and passes <code>Skill.skill_policy()</code> to
 every function, and to a transport as a constructor argument. To have startup refuse a

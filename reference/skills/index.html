@@ -4346,7 +4346,8 @@ as <code>create_skill</code> does, and <code>SkillWriteRefusedError</code> when 
 
         <p>The caller's stored skills, one deferred capability each, read per run: pass it in a
 run's <code>capabilities=</code>. With <code>authoring=True</code> the run also gets <code>build_skill_tools</code> and the
-bundled <code>create-skill</code> skill, which a visible stored skill of that name shadows.</p>
+bundled <code>create-skill</code> skill, which a visible stored skill of that name shadows.
+A named agent's run gets <code>list_skills</code> alone of these.</p>
 <p><code>exclude</code> names capabilities the run already has, such as guides: a stored skill of one of
 those names is left out with a logged warning, and so is the bundled skill. <code>on_write</code> is
 passed to <code>build_skill_tools</code>.</p>
@@ -4456,6 +4457,7 @@ passed to <code>build_skill_tools</code>.</p>
 <p><code>on_write</code>, when given, is called with the saved skill after each create, update, disable
 and enable, in the thread and transaction of the write, so an <code>on_commit</code> it registers runs
 once the write commits. A refusal, the cap, a broken draft or an unknown name calls nothing.</p>
+<p>A named agent's run is offered <code>list_skills</code> alone: <code>can_write</code> is asked about the person only.</p>
 
 
     </div>
