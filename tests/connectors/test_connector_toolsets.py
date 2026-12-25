@@ -233,8 +233,8 @@ def test_the_id_stays_the_key_when_the_url_changes(
 ) -> None:
     connector = _connector(owner=member)
     dns["other.example.com"] = ["93.184.216.35"]
-    connector.url = "https://other.example.com/mcp/"
-    connector.save()
+    moved = TenantConnector.objects.filter(pk=connector.pk)
+    moved.update(url="https://other.example.com/mcp/")
 
     [toolset] = connector_toolsets(policy, request_as(member), _Store({}), claimed=())
 

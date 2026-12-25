@@ -86,8 +86,9 @@ URL must be https, carry no userinfo, and resolve only to global addresses: loop
 private, link-local, shared (CGNAT), multicast and cloud metadata addresses are refused,
 including when IPv6 carries them (IPv4-mapped, NAT64, SIIT, IPv4-compatible).
 
-The check runs twice. `save()` checks a new or changed URL, and `clean()` reports the
-same refusal as a form error on `url`. Each connect checks again, because a name that
+The check runs twice. `save()` checks the URL of a new connector, and `clean()` reports the
+same refusal as a form error on `url`; a saved one [keeps its URL](#moving-a-connector-to-another-url).
+Each connect checks again, because a name that
 resolved to a public address on save can resolve to `127.0.0.1` an hour later. The
 client a connector runs through resolves the host on every request, checks every
 address, and sends the request to the address it checked, under the original name for
@@ -301,6 +302,45 @@ that raises leaves the row in place, so no credential outlives its connector unn
 A queryset delete or a cascade from the connector's tenant does not go through
 `delete_connector`, so it revokes nothing: clean up those credentials in your own
 delete path.
+
+## Moving a connector to another URL
+
+A saved connector keeps its `url` and its `shared_credential`: `save()` raises a
+`ValidationError` when either changed, and `clean()` reports it on the field, so a Django
+admin form shows it. Members' stored credentials and approved tools belong to the server
+they were given for, and would go to the new one with the row. The model cannot clear the
+credentials itself, since it does not hold your `CredentialStore`. The usual way is to
+remove the connector with `delete_connector` and add it again.
+
+To move one on purpose and keep its row, write the fields with a queryset update, which
+does not go through `save()`, and clear what belonged to the old server:
+
+```python
+async def move_connector(connector, store, url):
+    type(connector).url_policy().check_url(url)  # an update does not check it; resolves DNS
+    row = type(connector).objects.filter(pk=connector.pk)
+    await row.aupdate(
+        url=url,
+        enabled=False,
+        allowed_tools=None,
+        approved_tools=[],
+        always_allowed_tools=[],
+    )
+    await store.revoke_all(connector)
+```
+
+- **Disable it in the same update**, so no run sends an old credential to the new server.
+  If the revoke raises, the connector stays off.
+- **Revoke every credential** with `revoke_all`: each member's, a named agent's and the
+  shared one. A run or a sign-in that began before the move can still save one afterwards,
+  so call `revoke_all` again once those have ended, before you enable the connector.
+- **Clear all three tool lists.** An approval was for the old server's tools.
+- **Drop what your `AuthorizationFlow` keeps** for the old server, such as a client
+  registration or a sign-in under way.
+
+Then sign in, approve the tools and enable it. A change of `shared_credential` takes the
+same steps, with that field in the update: a credential saved under one setting is not
+used under the other, but it stays in the store until you revoke it.
 
 ## Connecting a run
 

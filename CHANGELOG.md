@@ -24,6 +24,16 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **Breaking: `update_skill`, `disable_skill` and `enable_skill` no longer change the instance you
   pass.** They read its row again under a lock, write that, and return it. Use the returned skill, or
   call `refresh_from_db()` on yours. A deleted row now raises the model's `DoesNotExist`.
+- **Breaking: a saved connector refuses a change of `url` or `shared_credential`.**
+  `AbstractConnector.save()` raises a `ValidationError` for either, and `clean()` reports it on the
+  field, so a Django admin form, a script or an `update_or_create` that changed one through `save()`
+  now fails. Members' stored credentials and approved tools went to the new server with the row, and
+  a credential could be stored as everyone's when the flag changed during a sign-in. Remove the
+  connector and add it again, or move it with a queryset update and revoke and clear what belonged to
+  the old server. A save whose `update_fields` names neither field is never refused, and `clean()` no
+  longer refuses an unchanged URL that the URL policy has since come to refuse, as `save()` did not.
+  See
+  [Moving a connector to another URL](https://artui.github.io/django-spec-agents/connectors/#moving-a-connector-to-another-url).
 
 ### Fixed
 
