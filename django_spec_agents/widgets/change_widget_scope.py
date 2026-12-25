@@ -10,6 +10,7 @@ from django.http import HttpRequest
 from pydantic_ai.capabilities import AgentCapability
 from pydantic_ai.toolsets import AbstractToolset
 
+from django_spec_agents.utils import write_database
 from django_spec_agents.widgets.actions.types.action_binding import ActionBinding
 from django_spec_agents.widgets.actions.utils import binding_fault, parse_binding
 from django_spec_agents.widgets.invalid_widget_error import InvalidWidgetError
@@ -19,7 +20,6 @@ from django_spec_agents.widgets.types.widget_mode import WidgetMode
 from django_spec_agents.widgets.types.widget_policy import WidgetPolicy
 from django_spec_agents.widgets.types.widget_scope import WidgetScope
 from django_spec_agents.widgets.types.widget_t import WidgetT
-from django_spec_agents.widgets.utils import write_database
 from django_spec_agents.widgets.widget_write_refused_error import WidgetWriteRefusedError
 
 

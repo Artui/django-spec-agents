@@ -1,5 +1,6 @@
 from django_spec_agents.skills.abstract_skill import AbstractSkill
 from django_spec_agents.skills.build_skill_tools import build_skill_tools
+from django_spec_agents.skills.change_skill_scope import change_skill_scope
 from django_spec_agents.skills.create_skill import create_skill
 from django_spec_agents.skills.disable_skill import disable_skill
 from django_spec_agents.skills.enable_skill import enable_skill
@@ -20,6 +21,8 @@ from django_spec_agents.skills.types.max_skill_name_length import MAX_SKILL_NAME
 from django_spec_agents.skills.types.max_visible_skills import MAX_VISIBLE_SKILLS
 from django_spec_agents.skills.types.reserved_skill_names import ReservedSkillNames
 from django_spec_agents.skills.types.skill_draft import SkillDraft
+from django_spec_agents.skills.types.skill_naming import SkillNaming
+from django_spec_agents.skills.types.skill_placing import SkillPlacing
 from django_spec_agents.skills.types.skill_policy import SkillPolicy
 from django_spec_agents.skills.types.skill_scan_result import SkillScanResult
 from django_spec_agents.skills.types.skill_scanner import SkillScanner
@@ -38,6 +41,8 @@ __all__ = [
     "ReservedSkillNames",
     "SkillDraft",
     "SkillLimitError",
+    "SkillNaming",
+    "SkillPlacing",
     "SkillPolicy",
     "SkillScanResult",
     "SkillScanner",
@@ -47,6 +52,7 @@ __all__ = [
     "SkillWriteRefusedError",
     "StoredSkills",
     "build_skill_tools",
+    "change_skill_scope",
     "create_skill",
     "disable_skill",
     "enable_skill",

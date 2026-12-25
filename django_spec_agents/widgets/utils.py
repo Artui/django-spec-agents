@@ -6,18 +6,12 @@ from dataclasses import fields, replace
 from typing import Any
 
 from django.core.exceptions import PermissionDenied
-from django.db import models, router
 from pydantic_ai.capabilities import AbstractCapability, DynamicCapability
 from pydantic_ai.tools import ToolDefinition
 from pydantic_ai.toolsets import AbstractToolset
 
 # django-spec-mcp's JSON-RPC `FORBIDDEN`; its own enum sits behind the `[mcp]` extra.
 _FORBIDDEN = -32006
-
-
-def write_database(row: models.Model) -> str:
-    """With the instance, a router with no answer leaves the row where it was read from."""
-    return router.db_for_write(type(row), instance=row)
 
 
 def function_capabilities(

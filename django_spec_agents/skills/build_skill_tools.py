@@ -19,8 +19,9 @@ from django_spec_agents.skills.skill_limit_error import SkillLimitError
 from django_spec_agents.skills.skill_write_refused_error import SkillWriteRefusedError
 from django_spec_agents.skills.types.skill_draft import SkillDraft
 from django_spec_agents.skills.types.skill_policy import SkillPolicy
+from django_spec_agents.skills.types.skill_scope import SkillScope
 from django_spec_agents.skills.update_skill import update_skill
-from django_spec_agents.skills.utils import acts_in_a_chain, scan_skill
+from django_spec_agents.skills.utils import acts_in_a_chain, placing, scan_skill
 from django_spec_agents.types.destructive_metadata_key import DESTRUCTIVE_METADATA_KEY
 from django_spec_agents.utils import OnWrite, call_on_write
 
@@ -34,6 +35,10 @@ _CREATE = (
     "Create a skill: a kebab-case name, a one-line description of when to use it, and the "
     "instructions in body. The write may need the user's approval after they read the body. "
     "user_invocable offers it in the user's palette; model_invocable offers it to you."
+)
+_CREATE_IN_A_SCOPE = (
+    f"{_CREATE} Always send scope: personal is for this user alone, shared is for everyone "
+    "the project shares skills with. Choose shared only when the user asked for that."
 )
 _UPDATE = (
     "Replace the description, body and flags of the enabled skill this user reaches by name. "
@@ -59,6 +64,10 @@ def build_skill_tools(
     and enable, in the thread and transaction of the write, so an `on_commit` it registers runs
     once the write commits. A refusal, the cap, a broken draft or an unknown name calls nothing.
 
+    Where the policy is a `SkillPlacing`, `create_skill` takes a `scope` and answers with the one
+    the skill got, and `list_skills` adds each skill's. No tool changes the scope of a stored
+    skill: that is a person's to do.
+
     A named agent's run is offered `list_skills` alone: `can_write` is asked about the person only.
     """
 
@@ -73,7 +82,18 @@ def build_skill_tools(
         model_invocable: bool = True,
     ) -> str:
         draft = SkillDraft(name, description, body, user_invocable, model_invocable)
-        return await _write(lambda: _created(policy, request, draft, on_write))
+        return await _write(lambda: _created(policy, request, draft, None, on_write))
+
+    async def create_in_a_scope(
+        name: str,
+        description: str,
+        body: str,
+        user_invocable: bool = True,
+        model_invocable: bool = True,
+        scope: SkillScope | None = None,
+    ) -> str:
+        draft = SkillDraft(name, description, body, user_invocable, model_invocable)
+        return await _write(lambda: _created(policy, request, draft, scope, on_write))
 
     async def update(
         name: str,
@@ -91,10 +111,14 @@ def build_skill_tools(
     async def enable(name: str) -> str:
         return await _write(lambda: _enabled(policy, request, name, on_write))
 
+    if placing(policy) is None:
+        create_tool = _write_tool(create, "create_skill", _CREATE)
+    else:
+        create_tool = _write_tool(create_in_a_scope, "create_skill", _CREATE_IN_A_SCOPE)
     return FunctionToolset(
         [
             Tool(list_skills, name="list_skills", description=_LIST),
-            _write_tool(create, "create_skill", _CREATE),
+            create_tool,
             _write_tool(update, "update_skill", _UPDATE),
             _write_tool(disable, "disable_skill", _DISABLE),
             _write_tool(enable, "enable_skill", _ENABLE),
@@ -126,6 +150,7 @@ async def _write(write: Callable[[], str]) -> str:
 
 
 def _listing(policy: SkillPolicy[Any], request: HttpRequest) -> list[dict[str, Any]]:
+    placer = placing(policy)
     return [
         {
             "name": skill.name,
@@ -133,6 +158,7 @@ def _listing(policy: SkillPolicy[Any], request: HttpRequest) -> list[dict[str, A
             "user_invocable": skill.user_invocable,
             "model_invocable": skill.model_invocable,
             "writable": policy.can_write(request, skill),
+            **({} if placer is None else {"scope": placer.scope(request, skill)}),
         }
         for skill in list_visible_skills(policy, request)
         if scan_skill(policy, skill.name, skill.description, skill.body) is None
@@ -143,10 +169,15 @@ def _created(
     policy: SkillPolicy[Any],
     request: HttpRequest,
     draft: SkillDraft,
+    scope: SkillScope | None,
     on_write: OnWrite | None,
 ) -> str:
-    call_on_write(on_write, create_skill(policy, request, draft))
-    return f"Created the skill {draft.name!r}."
+    skill = create_skill(policy, request, draft, scope=scope)
+    call_on_write(on_write, skill)
+    placer = placing(policy)
+    if placer is None:
+        return f"Created the skill {draft.name!r}."
+    return f"Created the skill {draft.name!r}. Its scope is {placer.scope(request, skill)}."
 
 
 def _on_reached(
@@ -161,10 +192,14 @@ def _on_reached(
     skill = resolve_skill(policy, request, name)
     if skill is None:
         return f"No skill named {name!r} is visible to this user."
-    if draft is None:
-        call_on_write(on_write, disable_skill(policy, request, skill))
-    else:
-        call_on_write(on_write, update_skill(policy, request, skill, draft))
+    try:
+        if draft is None:
+            written = disable_skill(policy, request, skill)
+        else:
+            written = update_skill(policy, request, skill, draft)
+    except type(skill).DoesNotExist:
+        return _deleted(name)
+    call_on_write(on_write, written)
     return f"{verb} the skill {name!r}."
 
 
@@ -177,5 +212,13 @@ def _enabled(
     skill = next((s for s in policy.visible(request) if s.name == name and not s.enabled), None)
     if skill is None:
         return f"No disabled skill named {name!r} is visible to this user."
-    call_on_write(on_write, enable_skill(policy, request, skill))
+    try:
+        written = enable_skill(policy, request, skill)
+    except type(skill).DoesNotExist:
+        return _deleted(name)
+    call_on_write(on_write, written)
     return f"Enabled the skill {name!r}."
+
+
+def _deleted(name: str) -> str:
+    return f"The skill {name!r} was deleted meanwhile, so nothing changed."

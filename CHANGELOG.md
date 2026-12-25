@@ -7,6 +7,30 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- **A stored skill can be shared and taken back.** `change_skill_scope(policy, request, skill, scope)`
+  moves a skill between `personal` and `shared`, and keeps its id, text, flags, `enabled` and
+  `created_by`. It needs a policy with two methods, `scope` and `place`, the new optional protocol
+  `SkillPlacing`, because the scope is held in your own columns. With them, `create_skill` takes a
+  `scope`, and so does the agent's `create_skill` tool. No tool moves a stored skill. See
+  [Sharing a skill and taking it back](https://artui.github.io/django-spec-agents/skills/#sharing-a-skill-and-taking-it-back).
+- **A skill name that is taken is refused with the reason.** A policy with `name_taken`, the new
+  optional protocol `SkillNaming`, is asked by a create, a rename and a change of scope. A taken name
+  raises `InvalidSkillError` with field `name`, also when only your database constraint catches it.
+
+### Changed
+
+- **Breaking: `update_skill`, `disable_skill` and `enable_skill` no longer change the instance you
+  pass.** They read its row again under a lock, write that, and return it. Use the returned skill, or
+  call `refresh_from_db()` on yours. A deleted row now raises the model's `DoesNotExist`.
+
+### Fixed
+
+- **An update, a disable or an enable no longer undoes what was written since its skill was read.**
+  Each saved the whole row from the instance it was given. One read before the skill changed owner
+  wrote the old owner back, and one read before a delete inserted the skill again.
+
 ## [0.67.0] — 2026-12-25
 
 ### Added

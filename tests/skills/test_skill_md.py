@@ -45,6 +45,7 @@ def _harness_load(text: str, name: str, tmp_path: Path) -> SkillDefinition:
 def test_a_skill_round_trips_through_skill_md_and_the_harness_reads_the_same_fields(
     policy: PersonalFirstPolicy,
     member: AbstractBaseUser,
+    admin: AbstractBaseUser,
     tmp_path: Path,
     user_invocable: bool,
     model_invocable: bool,
@@ -59,7 +60,7 @@ def test_a_skill_round_trips_through_skill_md_and_the_harness_reads_the_same_fie
     skill = create_skill(policy, request_as(member), draft)
     text = export_skill_md(skill)
 
-    imported = import_skill_md(policy, request_as(member), text)
+    imported = import_skill_md(policy, request_as(admin), text)
 
     assert _fields(imported) == _fields(skill)
     assert _fields(_harness_load(text, "sort-inbox", tmp_path)) == _fields(skill)
