@@ -7,6 +7,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- **The receipt of a delegated task says which agent got it.** `ChildSessionReceipt` has a `handle`,
+  which `delegate_to` fills with the handle it ran with. When a person changed the handle while
+  approving the call, the stored call kept the proposed one and nothing held the other, so a client
+  that reloaded the thread showed the wrong agent. `start_session` leaves it `None`, and a receipt
+  stored before this release has no such key. See
+  [From a chat](https://artui.github.io/django-spec-agents/work-items/#from-a-chat).
+
 ## [0.66.0] — 2026-12-24
 
 ### Added

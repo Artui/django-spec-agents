@@ -6,8 +6,14 @@ import pytest
 from asgiref.sync import async_to_sync
 from django.contrib.auth.models import AnonymousUser
 from django_service_specs import Impersonating
-from pydantic_ai import Agent
-from pydantic_ai.messages import ModelResponse, TextPart, ToolCallPart
+from pydantic_ai import Agent, DeferredToolRequests, DeferredToolResults, ToolApproved
+from pydantic_ai.messages import (
+    ModelMessagesTypeAdapter,
+    ModelResponse,
+    TextPart,
+    ToolCallPart,
+    ToolReturnPart,
+)
 from pydantic_ai.models.function import AgentInfo, FunctionModel
 from pydantic_ai.toolsets import FunctionToolset
 
@@ -44,12 +50,43 @@ def test_a_mentioned_agent_gets_the_work_with_the_person_behind_it(
     receipt = _delegate(AgentDeps(user=ana, mentioned_agents=("triage",)))
 
     item = TeamWork.objects.get()
-    assert receipt == ChildSessionReceipt("support", item.thread_id, None)
+    assert receipt == ChildSessionReceipt("support", item.thread_id, None, handle="triage")
     assert item.chain == [["agent", "triage"], ["user", str(ana.pk)]]
     assert (item.task, item.source, item.parent) == ("Sort it.", "chat", ThreadRef("chat", "main"))
     lineage = item.get_lineage()
     assert (lineage.root, lineage.depth, lineage.tools) == (ThreadRef("chat", "main"), 1, None)
     assert item.parent_run_id is not None
+
+
+def test_the_stored_receipt_names_the_agent_an_approval_changed_the_call_to(
+    worker: TaskWorker, triage: TeamAgent, research: TeamAgent, ana: Any
+) -> None:
+    agent = Agent(
+        tool_calling_model("delegate_to", {"handle": "triage", "task": "Sort it."}),
+        toolsets=[DelegationToolset("main", work_items=TeamWork).approval_required()],
+        output_type=[str, DeferredToolRequests],
+    )
+    deps = AgentDeps(user=ana, mentioned_agents=("triage", "research"))
+    asked = async_to_sync(agent.run)("go", deps=deps, conversation_id="chat")
+    assert isinstance(asked.output, DeferredToolRequests)
+    [call] = asked.output.approvals
+    assert TeamWork.objects.count() == 0
+    edited = ToolApproved(override_args={"handle": "research", "task": "Sort it."})
+
+    done = async_to_sync(agent.run)(
+        deps=deps,
+        conversation_id="chat",
+        message_history=asked.all_messages(),
+        deferred_tool_results=DeferredToolResults(approvals={call.tool_call_id: edited}),
+    )
+
+    stored = ModelMessagesTypeAdapter.validate_json(done.all_messages_json())
+    parts = [part for message in stored for part in message.parts]
+    [kept] = [part for part in parts if isinstance(part, ToolCallPart)]
+    [answer] = [part for part in parts if isinstance(part, ToolReturnPart)]
+    assert TeamWork.objects.get().chain[0] == ["agent", "research"]
+    assert kept.args_as_dict()["handle"] == "triage"
+    assert answer.model_response_object()["handle"] == "research"
 
 
 def test_an_agent_that_delegates_stays_in_the_chain(
