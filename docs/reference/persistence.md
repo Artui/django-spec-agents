@@ -212,6 +212,15 @@ and every thread can have a durable queue of messages waiting for it.
 
 ::: django_spec_agents.child_sessions.model_inbound_queue.ModelInboundQueue
 
+## Step stores
+
+A step store is `pydantic-ai-harness`'s `StepStore`. This package adds one optional protocol. See
+[Storage](../storage.md#one-run-answers-an-approval).
+
+### `ApprovalClaiming`
+
+::: django_spec_agents.ApprovalClaiming
+
 ## Reference implementations
 
 The opt-in `django_spec_agents.contrib.store` app. Add it to

@@ -59,6 +59,7 @@ from django_spec_agents import (
     NullAttachmentStore,
     ModelAttachmentStore,
     AnonymousOperationError,
+    ApprovalClaiming,
     # policy
     AuditLogger,
     AuditEvent,

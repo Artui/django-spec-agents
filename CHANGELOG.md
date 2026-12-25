@@ -7,6 +7,16 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- **A step store can hand an approval of a call to one run only.** `DefaultStepStore` has
+  `claim_approval`, `release_approval` and `settle_approval`, the new optional protocol
+  `ApprovalClaiming`, so a transport can keep two approvals sent at the same moment from running the
+  call twice. A claim lapses after the lease it was given; a settled one never does. It needs no
+  migration: claims are rows of the tool effects table, so a query of your own on `StoredToolEffect`
+  now also finds rows whose `status` is `approval_claimed` or `approval_settled`. See
+  [One run answers an approval](https://artui.github.io/django-spec-agents/storage/#one-run-answers-an-approval).
+
 ## [0.68.0] — 2026-12-25
 
 ### Added

@@ -53,6 +53,7 @@ from django_spec_agents.persistence.preflight_identifiers import preflight_ident
 from django_spec_agents.persistence.run_id_reused_error import RunIdReusedError
 from django_spec_agents.persistence.run_not_parked_error import RunNotParkedError
 from django_spec_agents.persistence.scoped_conversation_store import ScopedConversationStore
+from django_spec_agents.persistence.types.approval_claiming import ApprovalClaiming
 from django_spec_agents.persistence.types.attachment_ref import AttachmentRef
 from django_spec_agents.persistence.types.attachment_store import AttachmentStore
 from django_spec_agents.persistence.types.child_lineage_record import ChildLineageRecord
@@ -130,6 +131,7 @@ __all__ = [
     "AgentFactoryFn",
     "AnonymousOperationError",
     "AnsweredByMetadata",
+    "ApprovalClaiming",
     "ApprovalReviewerConfig",
     "AttachmentInlineConfig",
     "AttachmentRef",

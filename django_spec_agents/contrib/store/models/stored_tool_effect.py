@@ -4,7 +4,9 @@ from django.db import models
 
 
 class StoredToolEffect(models.Model):
-    """A tool call's side-effect status."""
+    """A tool call's side-effect status, or a run's claim on the approval of one.
+
+    A claim holds its run in ``idempotency_key`` and its lease's end in ``ended_at``."""
 
     run_id = models.CharField(max_length=255)
     owner_id = models.CharField(max_length=255, blank=True, default="")
