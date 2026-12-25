@@ -5,7 +5,7 @@ from typing import Any, Self
 
 from django.conf import settings
 from django.core.exceptions import ValidationError
-from django.db import models
+from django.db import models, router
 
 from django_spec_agents.connectors.connector_url_refused_error import ConnectorUrlRefusedError
 from django_spec_agents.connectors.types.approved_tool import ApprovedTool
@@ -19,6 +19,16 @@ from django_spec_agents.connectors.types.max_connector_url_length import (
     MAX_CONNECTOR_URL_LENGTH,
 )
 from django_spec_agents.connectors.url_policy import UrlPolicy
+
+_SAVE_ARGUMENTS = ("force_insert", "force_update", "using", "update_fields")
+
+# What a saved connector never changes, and what `save` and `clean` say to one who tries.
+_FIXED = {
+    "url": "A connector's URL cannot change: remove it and add it again.",
+    "shared_credential": (
+        "Whether a connector's credential is shared cannot change: remove it and add it again."
+    ),
+}
 
 
 class AbstractConnector(models.Model):
@@ -70,22 +80,38 @@ class AbstractConnector(models.Model):
         return CredentialHolder.REQUESTER
 
     def save(self, *args: Any, **kwargs: Any) -> None:
-        """Save, refusing a new or changed URL the `url_policy` refuses."""
-        stored = None
-        if not self._state.adding:
-            rows = type(self)._base_manager.using(self._state.db).filter(pk=self.pk)
-            stored = rows.values_list("url", flat=True).first()
-        if self.url != stored:
-            type(self).url_policy().check_url(self.url)
-        super().save(*args, **kwargs)
+        """Save, refusing a new URL the `url_policy` refuses, and with `ValidationError` a changed
+        `url` or `shared_credential`: stored credentials and approved tools belong to them."""
+        kwargs.update(zip(_SAVE_ARGUMENTS, args, strict=False))
+        written = kwargs.get("update_fields")
+        if written is not None:
+            written = kwargs["update_fields"] = frozenset(written)
+        fixed = [name for name in _FIXED if written is None or name in written]
+        if fixed:
+            using = kwargs.get("using") or router.db_for_write(type(self), instance=self)
+            self._check_fixed(fixed, using)
+        super().save(**kwargs)
 
     def clean(self) -> None:
-        """Validate the URL against the `url_policy`, as a form error on `url`."""
+        """Report what `save` refuses as form errors on `url` and `shared_credential`."""
         super().clean()
         try:
-            type(self).url_policy().check_url(self.url)
+            self._check_fixed(list(_FIXED), router.db_for_write(type(self), instance=self))
         except ConnectorUrlRefusedError as error:
             raise ValidationError({"url": str(error)}) from None
+
+    def _check_fixed(self, fields: list[str], using: str) -> None:
+        """Refuse a change of `fields` on a stored row, or on a new one a URL the policy refuses."""
+        stored = None
+        if self.pk is not None:
+            rows = type(self)._base_manager.using(using).filter(pk=self.pk)
+            stored = rows.values(*_FIXED).first()
+        if stored is None:
+            type(self).url_policy().check_url(self.url)
+            return
+        changed = {name: _FIXED[name] for name in fields if getattr(self, name) != stored[name]}
+        if changed:
+            raise ValidationError(changed)
 
     def get_allowed_tools(self) -> frozenset[str]:
         """The tool names a run may offer; `None` stored reads as none."""
