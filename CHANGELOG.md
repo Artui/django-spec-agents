@@ -7,6 +7,18 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.67.0] — 2026-12-25
+
+### Added
+
+- **The receipt of a delegated task says which agent got it.** `ChildSessionReceipt` has a `handle`,
+  which `delegate_to` fills with the handle it ran with. When a person changed the handle while
+  approving the call, the stored call kept the proposed one and nothing else in the thread's messages
+  held the other, so a client that reloaded the thread showed the wrong agent. The work item always
+  had the right one. `start_session` leaves it `None`, and a receipt stored before this release has
+  no such key. See
+  [From a chat](https://artui.github.io/django-spec-agents/work-items/#from-a-chat).
+
 ## [0.66.0] — 2026-12-24
 
 ### Added
@@ -3142,7 +3154,8 @@ starts at [Moving from the old packages](https://artui.github.io/django-spec-age
   and `UrlKwarg` from `rest_framework_services`; the `spec_tools.types` modules for
   them are gone.
 
-[Unreleased]: https://github.com/Artui/django-spec-agents/compare/v0.66.0...HEAD
+[Unreleased]: https://github.com/Artui/django-spec-agents/compare/v0.67.0...HEAD
+[0.67.0]: https://github.com/Artui/django-spec-agents/compare/v0.66.0...v0.67.0
 [0.66.0]: https://github.com/Artui/django-spec-agents/compare/v0.65.0...v0.66.0
 [0.65.0]: https://github.com/Artui/django-spec-agents/compare/v0.64.0...v0.65.0
 [0.64.0]: https://github.com/Artui/django-spec-agents/compare/v0.63.0...v0.64.0

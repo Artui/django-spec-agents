@@ -285,6 +285,11 @@ It is offered only when the run's `AgentDeps.mentioned_agents` names someone. Yo
 fills that field with the handles the person mentioned, once it has resolved each one with
 `can_mention`. An empty field offers no tool, and a handle that is not in it is refused.
 
+The tool returns a `ChildSessionReceipt`: the new thread's `agent_id` and `thread_id`, a `run_id` of
+`None`, and the `handle` the work went to. When a person changes the handle while approving the call,
+the stored call still holds the one the model proposed, so a client that shows who got the task reads
+`handle` from the receipt. A receipt stored before 0.67.0 has no `handle`; use the call's then.
+
 Work handed on from a child session keeps that child's bounds. A tool its parent gated asks for
 approval in the new thread too, and when the child was held to its parent's tools, so is the work.
 

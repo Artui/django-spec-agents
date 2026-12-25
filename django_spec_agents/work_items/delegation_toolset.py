@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+from dataclasses import replace
 from typing import Any
 
 from asgiref.sync import sync_to_async
@@ -57,7 +58,7 @@ class DelegationToolset(FunctionToolset[Any]):
             tools = None if lineage.tools is None else sorted(lineage.tools)
             gated = sorted(lineage.gated)
             placed = ChildLineageRecord(lineage.root, lineage.depth + 1, tools, gated)
-        return await sync_to_async(hand_on)(
+        answer = await sync_to_async(hand_on)(
             self._work_items,
             ctx.deps,
             handle,
@@ -67,6 +68,8 @@ class DelegationToolset(FunctionToolset[Any]):
             lineage=placed,
             parent_run_id=ctx.run_id,
         )
+        # Not in `hand_on`, which `start_session` also uses, for a child nobody mentioned.
+        return replace(answer, handle=handle) if isinstance(answer, ChildSessionReceipt) else answer
 
 
 async def _offer_when_mentioned(

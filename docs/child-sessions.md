@@ -82,7 +82,8 @@ queued); only a runner with no such attribute is woken without the mark.
 `start_session` returns a `ChildSessionReceipt`, and that receipt becomes the tool's result.
 It names the child's `agent_id` and `thread_id`. A client looks for the child's thread in
 the tool result, because the result is the one part of the parent's transcript that
-persists.
+persists. Its `handle` is `None`: only
+[`delegate_to`](work-items.md#from-a-chat) fills it.
 
 The other names are the ones upstream's `TaskControl` uses, and pydantic-ai refuses two
 tools with the same name. So a mount that carries both `ChildSessionsToolset` and

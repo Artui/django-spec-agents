@@ -90,6 +90,7 @@ def test_a_child_of_a_named_agent_is_queued_with_its_own_agent_in_front(
 
     item = TeamWork.objects.get()
     assert receipt == ChildSessionReceipt("research", item.thread_id, None)
+    assert receipt.handle is None
     assert item.chain == [["agent", "research"], ["agent", "triage"], ["user", str(ana.pk)]]
     assert (item.source, item.parent, runner.started) == ("agent", HERE, [])
 
@@ -180,6 +181,7 @@ def test_a_run_with_no_named_agent_starts_its_child_as_before(
     receipt = _call(_toolset(runner), "start_session", START, _deps(ana, chained=False))
 
     assert receipt == ChildSessionReceipt("research", "c-direct", "r-direct")
+    assert receipt.handle is None
     [start] = runner.started
     assert (start["agent_id"], start["principal"], start["parent"]) == ("research", ana, HERE)
     assert start["lineage"].chain == []
