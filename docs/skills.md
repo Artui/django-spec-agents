@@ -188,10 +188,18 @@ class PersonalFirstPolicy:
 It saves nothing itself, and changes nothing but the scope. With it, `change_skill_scope`
 moves a stored skill, and `create_skill` takes a `scope`.
 
+With `place`, let `scope` describe where the row is, not whose it is to the caller. If it calls a
+colleague's personal skill `"shared"`, an admin who shares that skill gets it back unchanged,
+since a skill already in the scope asked for is not moved.
+
 Who gets a skill that is taken back is `place`'s to decide. The example gives it to the person
 in `created_by`, whoever takes it back, so an admin cannot keep a colleague's skill by
 unsharing it. It refuses when that person is gone, since nobody would see the result. Where a
 person can leave an organisation and keep an account, refuse for that too.
+
+A skill taken back can meet a personal one of the same name. With `name_taken`, below, the
+refusal then tells the admin that its creator has a personal skill of that name, a disabled one
+included.
 
 ### Refusing a name that is taken
 
@@ -210,7 +218,8 @@ class PersonalFirstPolicy:
 
 A create, a rename and a change of scope ask it after `can_write`, and raise
 `InvalidSkillError` with `field="name"`. An update that keeps the name does not ask, so a
-duplicate stored earlier can still be edited.
+duplicate stored earlier can still be edited. If you read from a replica, query the write
+database in `name_taken`: a replica that lags can still answer that a taken name is free.
 
 Two requests can take one name at the same moment, and both are told that it is free. Only a
 constraint in the database stops the second. Add one for each scope:

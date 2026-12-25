@@ -7,6 +7,7 @@ from typing import Any
 import pytest
 from django.core.exceptions import ValidationError
 from django.db import router
+from django.db.models import Manager
 
 from django_spec_agents.connectors import (
     AbstractConnector,
@@ -167,6 +168,46 @@ def test_a_save_compares_with_the_row_in_the_database_it_writes(
 
     with pytest.raises(ValidationError, match="URL cannot change"):
         connector.save(using="default")
+
+
+@pytest.mark.parametrize(
+    "write", [TenantConnector.save, TenantConnector.clean], ids=["save", "clean"]
+)
+@pytest.mark.django_db
+def test_the_stored_row_is_read_where_the_router_writes_not_where_it_was_loaded(
+    write: Callable[[TenantConnector], None], settings: Any
+) -> None:
+    connector = TenantConnector.objects.create(name="remote", url=URL)
+    connector._state.db = "replica"
+    connector.url = MOVED
+
+    class ToDefault:
+        def db_for_write(self, model: Any, **hints: Any) -> str:
+            return "default"
+
+    settings.DATABASE_ROUTERS = [ToDefault()]
+
+    with pytest.raises(ValidationError, match="URL cannot change"):
+        write(connector)
+
+
+class _HidesEveryRow(Manager):
+    def get_queryset(self) -> Any:
+        return super().get_queryset().none()
+
+
+@pytest.mark.django_db
+def test_a_row_the_default_manager_hides_still_keeps_its_url(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    connector = TenantConnector.objects.create(name="remote", url=URL)
+    hiding = _HidesEveryRow()
+    hiding.model = TenantConnector
+    monkeypatch.setitem(vars(TenantConnector._meta), "default_manager", hiding)
+    connector.url = MOVED
+
+    with pytest.raises(ValidationError, match="URL cannot change"):
+        connector.save()
 
 
 @pytest.mark.django_db

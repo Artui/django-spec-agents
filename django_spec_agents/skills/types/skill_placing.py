@@ -18,6 +18,9 @@ class SkillPlacing(SkillScoping[SkillT], Protocol, Generic[SkillT]):
     skill and take it back, and ``create_skill`` accept a ``scope``. The scope is held in the
     host's own columns, so only the host can set them. A policy without either method, or
     where one is ``None``, moves nothing.
+
+    With ``place``, ``scope`` says where the row is, whoever asks. One that calls a colleague's
+    personal skill ``"shared"`` makes sharing that skill do nothing.
     """
 
     def place(self, request: HttpRequest, skill: SkillT, scope: SkillScope) -> None:

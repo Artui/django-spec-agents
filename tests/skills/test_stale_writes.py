@@ -6,19 +6,21 @@ from typing import Any
 import pytest
 from django.contrib.auth.models import AbstractBaseUser
 from django.db import connections, models
+from django.utils.connection import ConnectionDoesNotExist
 
 from django_spec_agents.skills import (
     MAX_VISIBLE_SKILLS,
     SkillDraft,
     SkillLimitError,
     SkillWriteRefusedError,
+    change_skill_scope,
     create_skill,
     disable_skill,
     enable_skill,
     update_skill,
 )
 from tests.skills.conftest import request_as
-from tests.skills.testapp.models import PersonalFirstPolicy, TenantSkill
+from tests.skills.testapp.models import PersonalFirstPolicy, SharingPolicy, TenantSkill
 
 DRAFT = SkillDraft(name="triage", description="Sort the inbox.", body="Read, then sort.")
 CHANGED = SkillDraft("renamed", "Other.", "Other body.", False, False)
@@ -63,10 +65,12 @@ def test_a_write_is_judged_on_the_stored_row_not_on_the_instance(
     policy: PersonalFirstPolicy, member: AbstractBaseUser, write: Write
 ) -> None:
     before = create_skill(policy, request_as(member), DRAFT)
-    TenantSkill.objects.update(owner=None)
+    TenantSkill.objects.update(owner=None, name="secret-plan")
 
-    with pytest.raises(SkillWriteRefusedError):
+    with pytest.raises(SkillWriteRefusedError) as refused:
         write(policy, request_as(member), before)
+
+    assert "secret-plan" not in str(refused.value)
 
 
 def test_a_disable_keeps_the_text_written_since_the_instance_was_read(
@@ -146,23 +150,44 @@ def test_a_write_locks_the_row_in_a_transaction(
     assert locked == [True]
 
 
-class _ReadsAnUnsetReplica:
-    """Sends reads to a database that does not exist, so a write that asks it fails."""
+class _Router:
+    """Names `first` for the first write it is asked about and an unset database afterwards."""
+
+    def __init__(self, first: str) -> None:
+        self.answers = [first]
 
     def db_for_read(self, model: type[models.Model], **hints: Any) -> str:
-        return "replica"
-
-    def db_for_write(self, model: type[models.Model], **hints: Any) -> str:
         return "default"
 
+    def db_for_write(self, model: type[models.Model], **hints: Any) -> str:
+        return self.answers.pop() if self.answers else "asked-again"
 
-def test_the_row_is_read_and_written_on_the_write_database(
-    policy: PersonalFirstPolicy, member: AbstractBaseUser, settings: Any
+
+ROUTED: list[Any] = [
+    *WRITES,
+    pytest.param(lambda *asked: change_skill_scope(*asked, "shared"), id="move"),
+]
+
+
+@pytest.mark.parametrize("write", ROUTED)
+def test_the_whole_write_uses_the_database_the_router_names_not_the_one_read_from(
+    admin: AbstractBaseUser, settings: Any, write: Write
 ) -> None:
-    skill = create_skill(policy, request_as(member), DRAFT)
-    settings.DATABASE_ROUTERS = [_ReadsAnUnsetReplica()]
+    skill = create_skill(SharingPolicy(), request_as(admin), DRAFT, scope="personal")
+    skill._state.db = "replica"
+    settings.DATABASE_ROUTERS = [_Router("default")]
 
-    updated = update_skill(policy, request_as(member), skill, CHANGED)
-    disabled = disable_skill(policy, request_as(member), skill)
+    written = write(SharingPolicy(), request_as(admin), skill)
 
-    assert (updated.name, disabled.enabled, disabled._state.db) == ("renamed", False, "default")
+    assert written._state.db == "default"
+
+
+@pytest.mark.parametrize("write", ROUTED)
+def test_a_write_goes_nowhere_but_the_database_the_router_names(
+    admin: AbstractBaseUser, settings: Any, write: Write
+) -> None:
+    skill = create_skill(SharingPolicy(), request_as(admin), DRAFT, scope="personal")
+    settings.DATABASE_ROUTERS = [_Router("primary")]
+
+    with pytest.raises(ConnectionDoesNotExist, match="primary"):
+        write(SharingPolicy(), request_as(admin), skill)

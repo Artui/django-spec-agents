@@ -217,7 +217,9 @@ Two things are left to the store:
 - **A dropped pair is not revoked.** The authorization server issued it, and `revoke` only
   knew the pair before it. After a sign-out during a refresh, the new tokens are held
   nowhere here but can stay valid upstream until they expire, unless the server ends the
-  whole grant when one of its tokens is revoked.
+  whole grant when one of its tokens is revoked. A `store.get` or `store.save` that raises
+  after the refresh drops the new pair too, and where refresh tokens rotate the person has
+  to sign in again.
 
 ### Authorizing
 
@@ -313,7 +315,7 @@ credentials itself, since it does not hold your `CredentialStore`. The usual way
 remove the connector with `delete_connector` and add it again.
 
 To move one on purpose and keep its row, write the fields with a queryset update, which
-does not go through `save()`, and clear what belonged to the old server:
+does not go through `save()` (nor does `bulk_update`), and clear what belonged to the old server:
 
 ```python
 async def move_connector(connector, store, url):
@@ -334,6 +336,9 @@ async def move_connector(connector, store, url):
 - **Revoke every credential** with `revoke_all`: each member's, a named agent's and the
   shared one. A run or a sign-in that began before the move can still save one afterwards,
   so call `revoke_all` again once those have ended, before you enable the connector.
+- **Move it while nobody edits it.** `save()` checks the stored row and then writes without a
+  lock, so a full save that passed its check just before the move can write the old URL, the
+  old tool lists and `enabled` back. Read the row again before you enable it.
 - **Clear all three tool lists.** An approval was for the old server's tools.
 - **Drop what your `AuthorizationFlow` keeps** for the old server, such as a client
   registration or a sign-in under way.
