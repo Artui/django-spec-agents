@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.68.0] — 2026-12-25
+
 ### Added
 
 - **A stored skill can be shared and taken back.** `change_skill_scope(policy, request, skill, scope)`
@@ -3199,7 +3201,8 @@ starts at [Moving from the old packages](https://artui.github.io/django-spec-age
   and `UrlKwarg` from `rest_framework_services`; the `spec_tools.types` modules for
   them are gone.
 
-[Unreleased]: https://github.com/Artui/django-spec-agents/compare/v0.67.0...HEAD
+[Unreleased]: https://github.com/Artui/django-spec-agents/compare/v0.68.0...HEAD
+[0.68.0]: https://github.com/Artui/django-spec-agents/compare/v0.67.0...v0.68.0
 [0.67.0]: https://github.com/Artui/django-spec-agents/compare/v0.66.0...v0.67.0
 [0.66.0]: https://github.com/Artui/django-spec-agents/compare/v0.65.0...v0.66.0
 [0.65.0]: https://github.com/Artui/django-spec-agents/compare/v0.64.0...v0.65.0
