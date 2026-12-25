@@ -107,7 +107,8 @@ A link of the chain can lose access between the worker's checks and the run's fi
 `act_as_stored_chain` then refuses the run before it begins, and the same order holds: the item is
 `failed`, then the parent is told, once. If the runner then raises, or says the run failed, the
 item keeps the `reason` the refusal gave it. An item that a sweep had settled by then, or that was
-`cancelled`, keeps its state, and the refusal sends no report of its own.
+`cancelled`, keeps its state, and the refusal sends no report of its own. The parent then hears only
+from that sweep, so give `settle_stranded_work` the same `queue`.
 
 In two cases the parent is told first and the item is `failed` only once the runner returns, so a
 sweep in between can still tell the parent twice:
@@ -174,8 +175,9 @@ value. Mind these:
   `failed`. The run's own report still reaches the parent after the `failed` one, because it says
   what was really done. A run that had not taken its first step is stopped instead.
 - **A report that is lost after the item's end was recorded is not sent again.** The item says how
-  it ended, so no sweep settles it. This happens when the worker is killed between the two, or when
-  the inbound queue refuses the report, which the log says. Read the item's `state` and `reason`.
+  it ended, so no sweep settles it. This happens when the worker is killed between the two, when a
+  deadline or a cancel stops a refused run there, or when the inbound queue refuses the report,
+  which the log says. Read the item's `state` and `reason`.
 - **A worker killed in the moment between its run's end and the record of it** leaves the same
   `running` row, so that item is settled as `failed` too. Its thread shows what happened.
 

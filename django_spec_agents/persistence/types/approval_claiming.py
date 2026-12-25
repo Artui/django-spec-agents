@@ -46,9 +46,10 @@ class ApprovalClaiming(Protocol):
     async def settle_approval(self, *, run_id: str, tool_call_id: str, claimed_by: str) -> bool:
         """Record that the approval is answered, so that no run can claim it again.
 
-        For a call that starts, and for one that was denied: a claim alone lapses, and the
+        For a call about to run, and for one that was denied: a claim alone lapses, and the
         same approval could then be given a second answer. ``False``, with nothing changed,
-        if ``claimed_by`` does not hold it. Settling again is ``True``, and a run whose lease
+        if ``claimed_by`` does not hold it: another run took it, so the caller must not run
+        the call. Settling again is ``True``, and a run whose lease
         has passed still holds the approval until another run claims it.
         """
         ...

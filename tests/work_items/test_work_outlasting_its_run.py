@@ -534,6 +534,50 @@ def test_a_refusal_of_an_item_that_ended_already_is_not_told_as_well(
     assert (item.state, _reports(ana)) == (state, ["failed"] if state == "failed" else [])
 
 
+@pytest.mark.parametrize("raises", [False, True])
+def test_a_run_its_runner_left_behind_is_told_when_it_is_refused(
+    worker: TaskWorker,
+    runner: JobRunner,
+    queue: Any,
+    triage: TeamAgent,
+    ana: Any,
+    monkeypatch: pytest.MonkeyPatch,
+    raises: bool,
+) -> None:
+    """The runner gives up at its timeout, and the run gets the thread after the item's end."""
+    run, returned, left = runner.run_to_first_stop, asyncio.Event(), []
+
+    async def gives_up(agent_id: str, prompt: str, principal: Any, **given: Any) -> RunStop:
+        if agent_id == "main":
+            return await run(agent_id, prompt, principal, **given)
+
+        async def later() -> None:
+            await returned.wait()
+            await sync_to_async(_sponsor_leaves)(ana)
+            await run(agent_id, prompt, principal, **given)
+
+        left.append(asyncio.create_task(later()))
+        if raises:
+            raise TimeoutError
+        return RunStop(given["thread_id"], "r1", RunOutcome.TIMED_OUT)
+
+    monkeypatch.setattr(runner, "run_to_first_stop", gives_up)
+    item = _queue(ana)
+
+    async def job() -> None:
+        spec: Any = kernel_spec(run_work_item(TeamWork, runner, timeout=5.0, queue=queue))
+        with pytest.raises(TimeoutError) if raises else nullcontext():
+            await spec.service(user=ana, data=WorkDispatch(work_item_id=item.pk))
+        assert await sync_to_async(_reports)(ana) == []
+        returned.set()
+        await asyncio.wait(left)
+
+    async_to_sync(job)()
+
+    item.refresh_from_db()
+    assert (item.state, _reports(ana)) == ("failed", ["failed"])
+
+
 @pytest.mark.parametrize("first", ["done", "failed"])
 def test_a_later_run_that_is_refused_is_told_and_leaves_the_items_end(
     worker: TaskWorker,

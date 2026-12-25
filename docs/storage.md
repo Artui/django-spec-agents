@@ -773,12 +773,14 @@ if not await step_store.claim_approval(**approval, lease=timedelta(minutes=10)):
 | Method | When the run calls it | What follows |
 | --- | --- | --- |
 | `claim_approval` | before it answers the call | no other run gets the approval while the lease lasts |
-| `settle_approval` | when the call starts, or is denied | no run can claim it again |
+| `settle_approval` | just before the call runs, or when it is denied | no run can claim it again |
 | `release_approval` | when it ends before the call starts | any run can claim it again |
 
 - **Make the lease at least the run's timeout.** A worker that is killed releases nothing, and
   the person can approve again only once the lease has passed. The run that holds the claim can
   call `claim_approval` again to renew it.
+- **Do not run the call when `settle_approval` answers `False`.** The lease passed and another run
+  took the approval, so that run answers the call.
 - **Give each request its own run id.** `claimed_by` is how the store tells two runs apart, so
   two requests with the same id both get `True`. `RunStore.claim` refuses an id that was used.
 - **Settle a denial too.** A denied call leaves no tool effect, so an unsettled denial could

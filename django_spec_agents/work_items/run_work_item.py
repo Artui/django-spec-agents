@@ -265,6 +265,8 @@ def run_work_item(
             return _ending(await mine.aget())
         finally:
             FIRST_RUN.reset(token)
+            # A run the runner left behind keeps `refuse`: this job tells no one, so that must.
+            ended.tried = True
         state, reason = _STATES.get(stop.outcome, WorkState.FAILED), ""
         if state == WorkState.FAILED:
             reason = _TIMED_OUT if stop.outcome == RunOutcome.TIMED_OUT else _RUN_FAILED
