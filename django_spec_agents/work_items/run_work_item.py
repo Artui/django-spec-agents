@@ -3,6 +3,7 @@ from __future__ import annotations
 import asyncio
 import logging
 from collections.abc import Awaitable, Mapping
+from contextlib import suppress
 from dataclasses import KW_ONLY, dataclass
 from typing import Any
 
@@ -59,6 +60,7 @@ _IN_PART = "Part of it may have been done."
 _RUN_FAILED = f"This work's run failed. {_IN_PART}"
 _TIMED_OUT = f"This work ran out of time. {_IN_PART}"
 _CANCELLED = (WorkState.CANCELLED, "")
+_LAST_WRITE_SECONDS = 5.0
 
 
 class _IsRequester(PermissionCheck):
@@ -138,10 +140,12 @@ class _ItemRun(AbstractCapability[Any]):
         if self.ending is None:
             written = await self._stops(WorkState.FAILED, _reason_for(error), refused=True)
             return written is not False
-        try:
-            return await asyncio.shield(self.ending) != 0
-        except Exception:
-            return True
+        ended = None
+        with suppress(Exception):
+            ended = await asyncio.wait_for(asyncio.shield(self.ending), _LAST_WRITE_SECONDS)
+        if ended is None:
+            await self._stops(WorkState.FAILED, _reason_for(error), refused=True)
+        return ended != 0
 
     async def ends(self, write: Awaitable[Any]) -> Any:
         """The job's own last write, which a run it left behind may have to wait for."""
@@ -155,7 +159,7 @@ class _ItemRun(AbstractCapability[Any]):
     async def left(self) -> Any:
         """`unsettled`, once a write that a cancel or a deadline cut the run off from is done."""
         if self.writing is not None:
-            await self.writing
+            await asyncio.shield(self.writing)
         return self.unsettled
 
     async def _write(self, state: WorkState, reason: str, refused: bool) -> bool | None:

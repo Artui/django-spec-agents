@@ -110,6 +110,9 @@ item keeps the `reason` the refusal gave it. An item that a sweep had settled by
 `cancelled`, keeps its state, and the refusal sends no report of its own. The parent then hears only
 from that sweep, so give `settle_stranded_work` the same `queue`.
 
+A runner can also return while the run it started still waits to begin. What the runner said is then
+the item's end, `done` and `cancelled` included, and the parent is told if that run is refused later.
+
 In two cases the parent is told first and the item is `failed` only once the runner returns, so a
 sweep in between can still tell the parent twice:
 
