@@ -2188,7 +2188,8 @@ queued); only a runner with no such attribute is woken without the mark.</p>
 <p><code>start_session</code> returns a <code>ChildSessionReceipt</code>, and that receipt becomes the tool's result.
 It names the child's <code>agent_id</code> and <code>thread_id</code>. A client looks for the child's thread in
 the tool result, because the result is the one part of the parent's transcript that
-persists.</p>
+persists. Its <code>handle</code> is <code>None</code>: only
+<a href="../work-items/#from-a-chat"><code>delegate_to</code></a> fills it.</p>
 <p>The other names are the ones upstream's <code>TaskControl</code> uses, and pydantic-ai refuses two
 tools with the same name. So a mount that carries both <code>ChildSessionsToolset</code> and
 <code>SubAgents(task_control=TaskControl())</code> fails on its first run. Inline delegation through

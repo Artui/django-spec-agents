@@ -2314,6 +2314,10 @@ check, and leaves only the charter.</p>
 <p>It is offered only when the run's <code>AgentDeps.mentioned_agents</code> names someone. Your transport
 fills that field with the handles the person mentioned, once it has resolved each one with
 <code>can_mention</code>. An empty field offers no tool, and a handle that is not in it is refused.</p>
+<p>The tool returns a <code>ChildSessionReceipt</code>: the new thread's <code>agent_id</code> and <code>thread_id</code>, a <code>run_id</code> of
+<code>None</code>, and the <code>handle</code> the work went to. When a person changes the handle while approving the call,
+the stored call still holds the one the model proposed, so a client that shows who got the task reads
+<code>handle</code> from the receipt. A receipt stored before 0.67.0 has no <code>handle</code>; use the call's then.</p>
 <p>Work handed on from a child session keeps that child's bounds. A tool its parent gated asks for
 approval in the new thread too, and when the child was held to its parent's tools, so is the work.</p>
 <h3 id="from-a-named-agents-child-session">From a named agent's child session<a class="headerlink" href="#from-a-named-agents-child-session" title="Permanent link">&para;</a></h3>

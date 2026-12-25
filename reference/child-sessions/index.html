@@ -4162,10 +4162,11 @@ sees, holds <code>origin</code> (<code>task_output</code>) and <code>task</code>
 
 
 
-        <p>What <code>start_session</code> returns as its tool result: the child's <code>(agent_id, thread_id)</code>.</p>
+        <p>What <code>start_session</code> and <code>delegate_to</code> return: the child's <code>(agent_id, thread_id)</code>.</p>
 <p>The tool result is the part of a delegation that persists, so a client finds the
 child's thread here after a reload. <code>run_id</code> is <code>None</code> for work queued for a named agent,
-whose run has not started yet.</p>
+whose run has not started yet. <code>handle</code> is the agent <code>delegate_to</code> gave the work to, which
+an approval may have changed from the stored call; <code>start_session</code> leaves it <code>None</code>.</p>
 
 
 
