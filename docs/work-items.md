@@ -103,9 +103,18 @@ What the runner returns or raises at last replaces that record. An item whose ru
 whose thread then could not be saved is `failed` in the end. An item that something else changed
 since keeps that state, as does one that was cancelled or settled before its run stopped.
 
-One end comes later: when a link of the chain loses access between the worker's checks and the run's
-first step, the parent is told first and the item is `failed` once the runner returns. A sweep past
-the limit in between settles it, and the parent is told a second time.
+A link of the chain can lose access between the worker's checks and the run's first step.
+`act_as_stored_chain` then refuses the run before it begins, and the same order holds: the item is
+`failed`, then the parent is told, once. If the runner then raises, or says the run failed, the
+item keeps the `reason` the refusal gave it. An item that a sweep had settled by then, or that was
+`cancelled`, keeps its state, and the refusal sends no report of its own.
+
+In two cases the parent is told first and the item is `failed` only once the runner returns, so a
+sweep in between can still tell the parent twice:
+
+- **The record could not be written.** The log says so.
+- **Your runner calls `act_as_stored_chain` outside the context of its `run_to_first_stop` call**, as
+  in another process. A task or a `sync_to_async` call started inside it is in that context.
 
 A refused item and one whose checks raised never had a run: they are recorded at once, then the
 parent is told. The worker's event loop may close right behind that, so when `queue` is a
@@ -164,6 +173,9 @@ value. Mind these:
 - **A run can outlive the settling**, if your runner does not hold it to `timeout`. The item stays
   `failed`. The run's own report still reaches the parent after the `failed` one, because it says
   what was really done. A run that had not taken its first step is stopped instead.
+- **A report that is lost after the item's end was recorded is not sent again.** The item says how
+  it ended, so no sweep settles it. This happens when the worker is killed between the two, or when
+  the inbound queue refuses the report, which the log says. Read the item's `state` and `reason`.
 - **A worker killed in the moment between its run's end and the record of it** leaves the same
   `running` row, so that item is settled as `failed` too. Its thread shows what happened.
 
@@ -201,7 +213,9 @@ Both do nothing for a thread that stores no lineage.
 `chain` set. It refuses with `PrincipalUnavailable` when the user is not the person the chain works
 for (the sponsor, in a standing duty), when the deps already act as someone the chain leaves out, and when a link may no longer act,
 so an approval given after the sponsor left starts nothing. For that last one the thread's parent
-gets a `failed` report first. A thread with a chain and no `principals=` raises `ValueError`.
+gets a `failed` report first, and on the item's first run
+[the item's end is recorded before that](#when-an-items-end-is-recorded). A thread with a chain and
+no `principals=` raises `ValueError`.
 
 It has to come before the run. pydantic-ai prepares all of a run's capabilities at once, so a
 memory capability picks its namespace before any other capability could change the deps, and it
