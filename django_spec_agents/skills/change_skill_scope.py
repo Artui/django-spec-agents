@@ -1,7 +1,5 @@
 from __future__ import annotations
 
-import copy
-
 from django.db import transaction
 from django.http import HttpRequest
 
@@ -49,15 +47,14 @@ def change_skill_scope(
         require_write(policy, request, stored)
         if in_scope(policy, request, stored, scope):
             return stored
-        moved = copy.copy(stored)
-        place_skill(policy, request, moved, scope)
+        place_skill(policy, request, stored, scope)
         if scope == "shared":
-            require_write(policy, request, moved)
-            require_unreserved(policy, request, moved.name)
-        require_free_name(policy, request, moved)
+            require_write(policy, request, stored)
+            require_unreserved(policy, request, stored.name)
+        require_free_name(policy, request, stored)
         if scope == "shared":
-            require_unflagged(policy, SkillDraft(moved.name, moved.description, moved.body))
-        return save_named(policy, request, moved, using)
+            require_unflagged(policy, SkillDraft(stored.name, stored.description, stored.body))
+        return save_named(policy, request, stored, using)
 
 
 __all__ = ["change_skill_scope"]

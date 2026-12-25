@@ -6,7 +6,7 @@ from unittest import mock
 
 import pytest
 from django.contrib.auth.models import AbstractBaseUser
-from django.db import IntegrityError, connections, models, transaction
+from django.db import IntegrityError, connection, connections, models, transaction
 from django.http import HttpRequest
 
 from django_spec_agents.skills import (
@@ -193,6 +193,27 @@ def test_a_name_only_the_constraint_catches_is_refused_too(admin: AbstractBaseUs
 
     assert refused.value.field == "name"
     assert TenantSkill.objects.get(pk=personal.pk).owner == admin
+
+
+def test_the_save_has_a_savepoint_of_its_own(
+    admin: AbstractBaseUser, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    depths: list[int] = []
+    save = TenantSkill.save
+
+    def watched(self: TenantSkill, **kwargs: Any) -> None:
+        depths.append(len(connection.savepoint_ids))
+        save(self, **kwargs)
+
+    policy = mock.Mock(wraps=SharingPolicy())
+    policy.name_taken.side_effect = lambda *asked: depths.append(len(connection.savepoint_ids))
+    personal = _stored(admin, admin)
+    monkeypatch.setattr(TenantSkill, "save", watched)
+
+    change_skill_scope(policy, request_as(admin), personal, "shared")
+
+    asked, saved = depths
+    assert saved == asked + 1
 
 
 @pytest.mark.parametrize("asked", [True, False], ids=["says-free", "cannot-say"])
