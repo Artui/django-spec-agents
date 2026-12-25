@@ -22,6 +22,7 @@ from pydantic_ai.models.function import AgentInfo, FunctionModel
 from pydantic_ai.tools import ToolDefinition
 
 from django_spec_agents import AgentConfig, AgentDeps, GrantedApprovals, build_agent
+from django_spec_agents.child_sessions.child_lineage import ChildLineage
 from django_spec_agents.connectors import (
     ApprovedTool,
     ConnectorLimits,
@@ -29,6 +30,7 @@ from django_spec_agents.connectors import (
     snapshot_tool,
 )
 from django_spec_agents.connectors.connector_http_client import connector_http_client
+from django_spec_agents.persistence.types.thread_ref import ThreadRef
 from django_spec_agents.registry.tool_registry import ToolRegistry
 from django_spec_agents.registry.types.tool_spec import ToolSpec
 from django_spec_agents.types.unavailable_instruction import UNAVAILABLE_INSTRUCTION
@@ -288,6 +290,22 @@ async def test_always_allow_is_honoured_only_for_a_caller_who_can_write_the_conn
 
     assert isinstance(result.output, DeferredToolRequests) is asks
     assert ([] if asks else ["hi"]) == CALLS
+
+
+@pytest.mark.parametrize("gated", [frozenset(), frozenset({"remote__echo"})], ids=["own", "child"])
+@pytest.mark.django_db(transaction=True)
+async def test_an_always_allowed_tool_asks_in_a_child_session_it_was_passed_to(
+    member: Any, gated: frozenset[str]
+) -> None:
+    member.is_staff = True
+    await _approved(["echo"], always_allowed_tools=["echo"])
+    here = ThreadRef("p1", None)
+    lineage = ChildLineage(here, here, 1, frozenset({"remote__echo"}), gated)
+
+    result = await _run(_Script([("remote__echo", {"word": "hi"})]), member, capabilities=[lineage])
+
+    assert isinstance(result.output, DeferredToolRequests) is bool(gated)
+    assert ([] if gated else ["hi"]) == CALLS
 
 
 @pytest.mark.parametrize(
