@@ -189,16 +189,33 @@ store, user)`, which a route with a request and no run calls itself:
 - a pair with no expiry or no refresh token, or more than a minute from `expires_at`,
   connects with its `access_token`;
 - a pair within a minute of `expires_at` calls `refresh` with the connector's guarded
-  client, saves the new pair through `store.save(connector, user, new_pair)` under
-  `credential_user(connector, user)`, and connects with its access token;
+  client, then asks the store once more:
+    - the same tokens are still there: the new pair is saved through
+      `store.save(connector, user, new_pair)` under `credential_user(connector, user)`,
+      and the run connects with its access token;
+    - another credential is there, from a new sign-in or another run's refresh: it is kept
+      and used, and the new pair is dropped;
+    - nothing is there, because the person signed out or the connector was deleted: nothing
+      is saved and the answer is `None`, as for a person who never signed in;
 - when `refresh` raises, the store is asked once more: a credential another run saved
   meanwhile (it rotated the refresh token first) is used, otherwise the error leaves
   the connector out of the run, as any connector that cannot connect does.
 
-`MCPToolset` never sees the pair, only its access token. Saving is last-write-wins: a
-store that must keep exactly one winner among concurrent refreshes compares and swaps
-inside `save`. A `TokenPair` that is due and does not implement `refresh` raises
-`NotImplementedError`.
+`MCPToolset` never sees the pair, only its access token. A `TokenPair` that is due and
+does not implement `refresh` raises `NotImplementedError`.
+
+Two things are left to the store:
+
+- **The last moment before the save.** `CredentialStore` has no compare-and-swap, so a
+  sign-out, a sign-in or another refresh that lands between the second look and
+  `store.save` is still overwritten. `save` is not told which pair the new one replaces,
+  so it cannot tell either. A store that must close this refreshes inside its own `get`,
+  replaces the row only if it still holds what was read, and returns the access token
+  rather than the pair. The gallery's store does that.
+- **A dropped pair is not revoked.** The authorization server issued it, and `revoke` only
+  knew the pair before it. After a sign-out during a refresh, the new tokens are held
+  nowhere here but can stay valid upstream until they expire, unless the server ends the
+  whole grant when one of its tokens is revoked.
 
 ### Authorizing
 
