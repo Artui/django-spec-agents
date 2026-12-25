@@ -2,7 +2,7 @@ from __future__ import annotations
 
 import asyncio
 import logging
-from collections.abc import Mapping
+from collections.abc import Awaitable, Mapping
 from dataclasses import KW_ONLY, dataclass
 from typing import Any
 
@@ -94,6 +94,7 @@ class _ItemRun(AbstractCapability[Any]):
     tried: bool = False
     refused: bool = False
     writing: asyncio.Future[bool | None] | None = None
+    ending: asyncio.Future[Any] | None = None
     _: KW_ONLY
     id: str | None = "work_item_ended"
 
@@ -130,16 +131,25 @@ class _ItemRun(AbstractCapability[Any]):
         return result
 
     async def refuse(self, error: Exception) -> bool:
-        """Whether to tell the parent: a failed write counts, since no one else may have told it."""
+        """Whether to tell the parent: unless someone but this job, which tells no one, ended it."""
         if self.tried:
             return True
         self.tried = True
-        written = await self._stops(WorkState.FAILED, _reason_for(error))
-        self.refused = bool(written)
-        return written is not False
+        if self.ending is None:
+            written = await self._stops(WorkState.FAILED, _reason_for(error), refused=True)
+            return written is not False
+        try:
+            return await asyncio.shield(self.ending) != 0
+        except Exception:
+            return True
 
-    async def _stops(self, state: WorkState, reason: str) -> bool | None:
-        self.writing = asyncio.ensure_future(self._write(state, reason))
+    async def ends(self, write: Awaitable[Any]) -> Any:
+        """The job's own last write, which a run it left behind may have to wait for."""
+        self.ending = asyncio.ensure_future(write)
+        return await asyncio.shield(self.ending)
+
+    async def _stops(self, state: WorkState, reason: str, refused: bool = False) -> bool | None:
+        self.writing = asyncio.ensure_future(self._write(state, reason, refused))
         return await asyncio.shield(self.writing)
 
     async def left(self) -> Any:
@@ -148,10 +158,10 @@ class _ItemRun(AbstractCapability[Any]):
             await self.writing
         return self.unsettled
 
-    async def _write(self, state: WorkState, reason: str) -> bool | None:
+    async def _write(self, state: WorkState, reason: str, refused: bool) -> bool | None:
         written = await _record(self.unsettled, state, reason)
         if written:
-            self.recorded = state
+            self.recorded, self.refused = state, refused
         return written
 
 
@@ -257,7 +267,7 @@ def run_work_item(
             if not ended.stopped:
                 rows = await ended.left()
                 if not ended.refused:
-                    await _record(rows, WorkState.FAILED, _reason_for(error))
+                    await ended.ends(_record(rows, WorkState.FAILED, _reason_for(error)))
                 raise
             await _record(running, WorkState.CANCELLED, "")
             if not isinstance(error, Exception):
@@ -265,8 +275,6 @@ def run_work_item(
             return _ending(await mine.aget())
         finally:
             FIRST_RUN.reset(token)
-            # A run the runner left behind keeps `refuse`: this job tells no one, so that must.
-            ended.tried = True
         state, reason = _STATES.get(stop.outcome, WorkState.FAILED), ""
         if state == WorkState.FAILED:
             reason = _TIMED_OUT if stop.outcome == RunOutcome.TIMED_OUT else _RUN_FAILED
@@ -276,7 +284,7 @@ def run_work_item(
         if ended.refused and state == WorkState.FAILED:
             settled = await rows.aexists()
         else:
-            settled = await rows.aupdate(state=state, reason=reason)
+            settled = await ended.ends(rows.aupdate(state=state, reason=reason))
         if ended.stopped or not settled:
             return _ending(await mine.aget())
         return stop
