@@ -30,6 +30,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **An update, a disable or an enable no longer undoes what was written since its skill was read.**
   Each saved the whole row from the instance it was given. One read before the skill changed owner
   wrote the old owner back, and one read before a delete inserted the skill again.
+- **Signing out of a connector while its token refreshes is no longer undone.**
+  `connector_credential` refreshed a due `TokenPair` over the network and then saved it whatever had
+  happened meanwhile, so a sign-out or a deleted connector got its credential back, and a new sign-in
+  was overwritten by the old one refreshed. It now asks the store again first. A credential that is
+  gone stays gone and the answer is `None`; one that was replaced is kept and used. So a refresh calls
+  `CredentialStore.get` twice, and the protocol is unchanged. A change that lands between that second
+  look and `save` can still be overwritten, and the pair that is dropped is not revoked upstream. See
+  [what is left to the store](https://artui.github.io/django-spec-agents/connectors/#a-token-pair-refreshes-itself).
 
 ## [0.67.0] — 2026-12-25
 
