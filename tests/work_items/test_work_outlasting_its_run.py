@@ -4,6 +4,7 @@ import asyncio
 import sys
 import time
 from collections.abc import Callable
+from contextlib import nullcontext, suppress
 from contextvars import ContextVar
 from dataclasses import dataclass, field
 from datetime import timedelta
@@ -11,16 +12,18 @@ from typing import Any
 
 import pytest
 from asgiref.sync import async_to_sync, sync_to_async
+from django.db import OperationalError
 from django.db.models import F
 from django.db.models.query import QuerySet
 from django.utils import timezone
-from django_service_specs import kernel_spec
+from django_service_specs import PrincipalUnavailable, kernel_spec
 from pydantic_ai import Agent
 from pydantic_ai.exceptions import RunTimedOut
 from pydantic_ai.messages import ModelResponse, TextPart
 from pydantic_ai.models.function import FunctionModel
 from pydantic_ai.toolsets import ApprovalRequiredToolset, FunctionToolset
 
+from django_spec_agents.child_sessions.first_run import FIRST_RUN
 from django_spec_agents.child_sessions.report_refusal import report_refusal
 from django_spec_agents.child_sessions.types.inbound_kind import InboundKind
 from django_spec_agents.child_sessions.wake_thread import wake_thread
@@ -89,7 +92,7 @@ class JobRunner(StoreRunner):
             await sync_to_async(self.once_stopped)()
             if isinstance(self.then_says, Exception):
                 raise self.then_says
-            return stop
+            return self.then_says or stop
         finally:
             JOB.reset(token)
 
@@ -98,7 +101,8 @@ class JobRunner(StoreRunner):
         run = super().run_to_first_stop
         try:
             if self.runs_twice:
-                await run(agent_id, prompt, principal, **kwargs)
+                with suppress(PrincipalUnavailable):
+                    await run(agent_id, prompt, principal, **kwargs)
             return await run(agent_id, prompt, principal, **kwargs)
         except asyncio.CancelledError:
             outcome = RunOutcome.CANCELLED
@@ -405,6 +409,203 @@ def test_a_run_that_ends_otherwise_is_recorded_before_its_job_ends_too(
     assert seen[0].startswith(reason) and bool(seen[0]) == bool(reason)
     assert "secret" not in item.reason and bool(item.reason) == bool(reason)
     assert _reports(ana) == reports
+
+
+def _sponsor_leaves(ana: Any) -> None:
+    """After the worker's checks, so that the lookup on the run's own claim refuses."""
+    type(ana).objects.exclude(pk=ana.pk).update(email="")
+
+
+@pytest.mark.parametrize("sweeps", ["while_replying", "once_stopped"])
+def test_a_refusal_on_the_runs_own_claim_is_told_and_answered_once_whatever_sweeps(
+    worker: TaskWorker, runner: JobRunner, queue: Any, triage: TeamAgent, ana: Any, sweeps: str
+) -> None:
+    sweep = _Sweep(queue)
+    runner.on_claim = lambda: _sponsor_leaves(ana)
+    setattr(runner, sweeps, sweep)
+    item = _queue(ana)
+
+    stop = _dispatch(runner, queue, item, ana)
+
+    assert (_reports(ana), runner.replies) == (["failed"], ["chat"])
+    assert (sweep.settled, sweep.states) == ([], ["failed"])
+    assert (item.state, stop.outcome) == ("failed", "error")
+    assert "(PrincipalUnavailable)" in item.reason
+
+
+def _failures_written(monkeypatch: pytest.MonkeyPatch, *, broken: int = 0) -> list[str]:
+    """The reason of each write of a failed end; the first `broken` of them raise."""
+    update, reasons = QuerySet.update, []
+
+    def noted(rows: Any, **values: Any) -> int:
+        if values.get("state") == "failed":
+            reasons.append(values["reason"])
+            if len(reasons) <= broken:
+                raise OperationalError("no database")
+        return update(rows, **values)
+
+    monkeypatch.setattr(QuerySet, "update", noted)
+    return reasons
+
+
+@pytest.mark.parametrize("in_a_task", [False, True])
+@pytest.mark.parametrize("then_says", [None, KeyError("the thread was not saved")])
+def test_a_refusal_on_the_runs_own_claim_is_recorded_once(
+    worker: TaskWorker,
+    runner: JobRunner,
+    queue: Any,
+    triage: TeamAgent,
+    ana: Any,
+    monkeypatch: pytest.MonkeyPatch,
+    then_says: Any,
+    in_a_task: bool,
+) -> None:
+    run = runner.run
+    if in_a_task:
+        monkeypatch.setattr(runner, "run", lambda *given: asyncio.create_task(run(*given)))
+    runner.on_claim, runner.then_says = lambda: _sponsor_leaves(ana), then_says
+    item = _queue(ana)
+    written = _failures_written(monkeypatch)
+
+    with pytest.raises(KeyError) if then_says else nullcontext():
+        _dispatch(runner, queue, item, ana)
+
+    assert written == [item.reason]
+    assert (item.state, _reports(ana)) == ("failed", ["failed"])
+    assert "(PrincipalUnavailable)" in item.reason
+    assert FIRST_RUN.get() is None
+
+
+def test_a_refusal_whose_record_cannot_be_written_is_still_told(
+    worker: TaskWorker,
+    runner: JobRunner,
+    queue: Any,
+    triage: TeamAgent,
+    ana: Any,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    runner.on_claim = lambda: _sponsor_leaves(ana)
+    item = _queue(ana)
+    written = _failures_written(monkeypatch, broken=1)
+
+    _dispatch(runner, queue, item, ana)
+
+    assert (item.state, len(written), _reports(ana)) == ("failed", 2, ["failed"])
+
+
+def test_a_refusal_whose_report_fails_is_recorded_and_no_sweep_tells_it(
+    worker: TaskWorker,
+    runner: JobRunner,
+    queue: Any,
+    triage: TeamAgent,
+    ana: Any,
+    monkeypatch: pytest.MonkeyPatch,
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    async def fails(*_: Any, **__: Any) -> int:
+        raise OperationalError("no inbox")
+
+    monkeypatch.setattr(queue.queue, "enqueue", fails)
+    runner.on_claim = lambda: _sponsor_leaves(ana)
+    runner.once_stopped = sweep = _Sweep(DefaultInboundQueue())
+    item = _queue(ana)
+
+    _dispatch(runner, queue, item, ana)
+
+    assert (item.state, sweep.settled, _reports(ana)) == ("failed", [], [])
+    assert "could not report its refusal" in caplog.text
+
+
+@pytest.mark.parametrize("state", ["failed", "cancelled"])
+def test_a_refusal_of_an_item_that_ended_already_is_not_told_as_well(
+    worker: TaskWorker, runner: JobRunner, queue: Any, triage: TeamAgent, ana: Any, state: str
+) -> None:
+    sweep = _Sweep(DefaultInboundQueue())
+
+    def ends_first() -> None:
+        sweep() if state == "failed" else TeamWork.objects.update(state="cancelled")
+        _sponsor_leaves(ana)
+
+    runner.on_claim = ends_first
+    item = _queue(ana)
+
+    _dispatch(runner, queue, item, ana)
+
+    assert (item.state, _reports(ana)) == (state, ["failed"] if state == "failed" else [])
+
+
+@pytest.mark.parametrize("first", ["done", "failed"])
+def test_a_later_run_that_is_refused_is_told_and_leaves_the_items_end(
+    worker: TaskWorker,
+    runner: JobRunner,
+    queue: Any,
+    triage: TeamAgent,
+    ana: Any,
+    monkeypatch: pytest.MonkeyPatch,
+    first: str,
+) -> None:
+    states: list[str] = []
+    item = _queue(ana)
+
+    def again() -> None:
+        _sponsor_leaves(ana)
+        with pytest.raises(PrincipalUnavailable):
+            async_to_sync(runner.run)("support", item.thread_id, ana)
+        states.extend(TeamWork.objects.values_list("state", flat=True))
+
+    runner.while_replying = again
+    if first == "failed":
+        runner.on_claim = lambda: _sponsor_leaves(ana)
+    written = _failures_written(monkeypatch)
+
+    _dispatch(runner, queue, item, ana)
+
+    assert (states, item.state, len(written)) == ([first], first, int(first == "failed"))
+    assert _reports(ana) == ["ok" if first == "done" else "failed", "failed"]
+
+
+@pytest.mark.parametrize("fails", [False, True])
+def test_a_run_begun_after_a_refusal_in_the_same_call_has_its_own_end(
+    worker: TaskWorker,
+    runner: JobRunner,
+    queue: Any,
+    triage: TeamAgent,
+    ana: Any,
+    sponsor: Any,
+    fails: bool,
+) -> None:
+    def once() -> None:
+        if runner.seen:
+            type(sponsor).objects.filter(pk=sponsor.pk).update(email=sponsor.email)
+        else:
+            _sponsor_leaves(ana)
+
+    runner.runs_twice, runner.on_claim = True, once
+    runner.then_says = KeyError("the thread was not saved") if fails else None
+    item = _queue(ana)
+
+    with pytest.raises(KeyError) if fails else nullcontext():
+        _dispatch(runner, queue, item, ana)
+
+    assert (item.state, "(KeyError)" in item.reason) == ("failed" if fails else "done", fails)
+    assert _reports(ana) == ["failed", "ok"]
+
+
+@pytest.mark.parametrize("changed", [False, True])
+def test_a_refused_item_that_is_cancelled_later_says_so(
+    worker: TaskWorker, runner: JobRunner, queue: Any, triage: TeamAgent, ana: Any, changed: bool
+) -> None:
+    """By a change of its row, or by what the runner says at last."""
+    runner.on_claim = lambda: _sponsor_leaves(ana)
+    if changed:
+        runner.once_stopped = lambda: TeamWork.objects.update(state="cancelled")
+    else:
+        runner.then_says = RunStop("c", "r", RunOutcome.CANCELLED)
+    item = _queue(ana)
+
+    stop = _dispatch(runner, queue, item, ana)
+
+    assert (item.state, stop.outcome) == ("cancelled", "cancelled")
 
 
 def _delete() -> str:

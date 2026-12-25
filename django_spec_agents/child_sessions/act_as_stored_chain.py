@@ -6,6 +6,7 @@ from typing import Any, TypeVar
 from asgiref.sync import sync_to_async
 
 from django_spec_agents.agent.types.agent_deps import AgentDeps
+from django_spec_agents.child_sessions.first_run import FIRST_RUN
 from django_spec_agents.child_sessions.report_refusal import report_refusal
 from django_spec_agents.child_sessions.types.inbound_queue import InboundQueue
 from django_spec_agents.persistence.types.conversation import Conversation
@@ -46,10 +47,11 @@ async def act_as_stored_chain(
     Raises the kernel's ``PrincipalUnavailable`` when ``deps.user`` is not the person the chain
     works for, or the sponsor of an agent alone, when the deps already act as someone the chain
     leaves out, and when a link may no longer act; that last refusal, or any other failed lookup,
-    is first reported to the thread's parent as ``failed``. Raises ``ValueError`` for a chain with
-    no ``principals``, and for an agent alone whose ``principals`` did not come from
-    ``named_agent_principals``. Never run the thread after a refusal. A
-    thread with a chain needs the ``[specs]`` extra.
+    is first reported to the thread's parent as ``failed``. On a work item's first run the item is
+    recorded as failed before that report, and one already settled or ``cancelled`` sends none.
+    Raises ``ValueError`` for a chain with no ``principals``, and for an agent alone whose
+    ``principals`` did not come from ``named_agent_principals``. Never run the thread after a
+    refusal. A thread with a chain needs the ``[specs]`` extra.
     """
     record = conversation.lineage
     if record is None or not record.chain:
@@ -73,7 +75,9 @@ async def act_as_stored_chain(
         child = ThreadRef(conversation.thread_id, agent_id)
         known = isinstance(error, PrincipalUnavailable)
         reason = str(error) if known else "Who this work acts as could not be checked."
-        await report_refusal(queue, conversation.parent, child, deps.user, reason)
+        first = FIRST_RUN.get()
+        if first is None or first[0] != child or await first[1](error):
+            await report_refusal(queue, conversation.parent, child, deps.user, reason)
         raise
     user = None if duty else deps.user
     return replace(deps, user=user, principal=principal, chain=chain, charter=charter)

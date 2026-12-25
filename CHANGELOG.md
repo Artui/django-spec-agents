@@ -7,6 +7,19 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Fixed
+
+- **A parent is no longer told twice that its work item was refused as its run began.** When a link
+  of the chain lost access after the worker's checks, `act_as_stored_chain` told the parent thread
+  while the item was still `running`, and the job then waited for the parent's reply. A
+  `settle_stranded_work` past the limit in that time settled the item and told the parent again, so
+  the parent agent answered twice. `run_work_item` now records the item as `failed` before that
+  report, as it does for a run that ended. An item that was already settled, or `cancelled`, sends no
+  report of the refusal. The item's `reason` names the kind of error also when the runner returns the
+  failure instead of raising it. No signature changes. A report lost after the record, as when the
+  worker is killed between the two, is not sent again: the item says how it ended. See
+  [When an item's end is recorded](https://artui.github.io/django-spec-agents/work-items/#when-an-items-end-is-recorded).
+
 ## [0.68.0] — 2026-12-25
 
 ### Added
