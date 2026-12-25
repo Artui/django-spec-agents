@@ -2336,7 +2336,9 @@ these capabilities to the first run itself; a runner that composes only on later
 child's first run unbounded.</p>
 <p>A named agent's thread also stores a chain, and a runner passes its deps through
 <code>act_as_stored_chain</code> before each run, as
-<a href="../work-items/#every-run-of-the-thread">Work items</a> shows.</p>
+<a href="../work-items/#every-run-of-the-thread">Work items</a> shows. A run refused there never starts, so
+<code>ChildReport</code> sends nothing for it: <code>act_as_stored_chain</code> itself sends the parent one <code>failed</code>
+report when a link may no longer act.</p>
 <p>The runner is also told which run started the child: <code>start_session</code> passes the parent
 run's id as <code>parent_run_id</code>, and a runner reports it as the child's first
 <code>RUN_STARTED.parentRunId</code>. A wake that resumes a parked child passes the parked run's
