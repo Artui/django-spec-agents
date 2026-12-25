@@ -789,6 +789,17 @@
 </li>
       
         <li class="md-nav__item">
+  <a href="#moving-a-connector-to-another-url" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Moving a connector to another URL
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
   <a href="#connecting-a-run" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -1896,6 +1907,17 @@
 </li>
       
         <li class="md-nav__item">
+  <a href="#moving-a-connector-to-another-url" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Moving a connector to another URL
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
   <a href="#connecting-a-run" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -2013,10 +2035,11 @@ user authorizes. No concrete connector model, credential store or OAuth client s
 <p>Install the extra, which brings pydantic-ai's <code>MCPToolset</code> and the MCP client:</p>
 <div class="language-bash highlight"><pre><span></span><code><span id="__span-0-1"><a id="__codelineno-0-1" name="__codelineno-0-1" href="#__codelineno-0-1"></a>pip<span class="w"> </span>install<span class="w"> </span><span class="s2">"django-spec-agents[connectors]"</span>
 </span></code></pre></div>
-<p>This release stores the connector and connects it for a run. It does not gate the
-connector's tools yet: the allow-list, the approved snapshot and "always allow" are
-stored, and nothing reads them. Until the trust wrapping lands, offer a connector's
-tools only behind your own approval.</p>
+<p>A run is offered only server tools that the connector allows and the user approved, and
+a tool that changed since its approval is left out: see
+<a href="#what-a-run-is-offered">What a run is offered</a>. A run asks the person before each call,
+unless the tool is always allowed and your policy admits that for the request: see
+<a href="#approval-on-every-call">Approval on every call</a>.</p>
 <h2 id="the-model">The model<a class="headerlink" href="#the-model" title="Permanent link">&para;</a></h2>
 <p>Subclass <code>AbstractConnector</code> and add whatever scopes a connector in your project:</p>
 <div class="language-python highlight"><pre><span></span><code><span id="__span-1-1"><a id="__codelineno-1-1" name="__codelineno-1-1" href="#__codelineno-1-1"></a><span class="kn">from</span><span class="w"> </span><span class="nn">django.conf</span><span class="w"> </span><span class="kn">import</span> <span class="n">settings</span>
@@ -2106,8 +2129,9 @@ installed connector model whose <code>connector_policy()</code> returns <code>No
 URL must be https, carry no userinfo, and resolve only to global addresses: loopback,
 private, link-local, shared (CGNAT), multicast and cloud metadata addresses are refused,
 including when IPv6 carries them (IPv4-mapped, NAT64, SIIT, IPv4-compatible).</p>
-<p>The check runs twice. <code>save()</code> checks a new or changed URL, and <code>clean()</code> reports the
-same refusal as a form error on <code>url</code>. Each connect checks again, because a name that
+<p>The check runs twice. <code>save()</code> checks the URL of a new connector, and <code>clean()</code> reports the
+same refusal as a form error on <code>url</code>; a saved one <a href="#moving-a-connector-to-another-url">keeps its URL</a>.
+Each connect checks again, because a name that
 resolved to a public address on save can resolve to <code>127.0.0.1</code> an hour later. The
 client a connector runs through resolves the host on every request, checks every
 address, and sends the request to the address it checked, under the original name for
@@ -2144,8 +2168,8 @@ string or an <code>httpx2.Auth</code> connects with it as it is; refreshing one 
 job, inside <code>get</code>.</p>
 <h3 id="a-token-pair-refreshes-itself">A token pair refreshes itself<a class="headerlink" href="#a-token-pair-refreshes-itself" title="Permanent link">&para;</a></h3>
 <p>A store that holds an OAuth token pair returns a <code>TokenPair</code>, and the library refreshes
-it. Subclass it with what the refresh grant needs and implement <code>refresh(client)</code>. A
-store like the gallery's, which adopts this shape next, keeps one such as:</p>
+it. Subclass it with what the refresh grant needs and implement <code>refresh(client)</code>. For
+an OAuth grant on an MCP server, such a subclass is:</p>
 <div class="language-python highlight"><pre><span></span><code><span id="__span-4-1"><a id="__codelineno-4-1" name="__codelineno-4-1" href="#__codelineno-4-1"></a><span class="kn">from</span><span class="w"> </span><span class="nn">dataclasses</span><span class="w"> </span><span class="kn">import</span> <span class="n">dataclass</span>
 </span><span id="__span-4-2"><a id="__codelineno-4-2" name="__codelineno-4-2" href="#__codelineno-4-2"></a><span class="kn">from</span><span class="w"> </span><span class="nn">datetime</span><span class="w"> </span><span class="kn">import</span> <span class="n">UTC</span><span class="p">,</span> <span class="n">datetime</span><span class="p">,</span> <span class="n">timedelta</span>
 </span><span id="__span-4-3"><a id="__codelineno-4-3" name="__codelineno-4-3" href="#__codelineno-4-3"></a>
@@ -2195,16 +2219,37 @@ store, user)</code>, which a route with a request and no run calls itself:</p>
 <li>a pair with no expiry or no refresh token, or more than a minute from <code>expires_at</code>,
   connects with its <code>access_token</code>;</li>
 <li>a pair within a minute of <code>expires_at</code> calls <code>refresh</code> with the connector's guarded
-  client, saves the new pair through <code>store.save(connector, user, new_pair)</code> under
-  <code>credential_user(connector, user)</code>, and connects with its access token;</li>
+  client, then asks the store once more:<ul>
+<li>the same tokens are still there: the new pair is saved through
+  <code>store.save(connector, user, new_pair)</code> under <code>credential_user(connector, user)</code>,
+  and the run connects with its access token;</li>
+<li>another credential is there, from a new sign-in or another run's refresh: it is kept
+  and used, and the new pair is dropped;</li>
+<li>nothing is there, because the person signed out or the connector was deleted: nothing
+  is saved and the answer is <code>None</code>, as for a person who never signed in;</li>
+</ul>
+</li>
 <li>when <code>refresh</code> raises, the store is asked once more: a credential another run saved
   meanwhile (it rotated the refresh token first) is used, otherwise the error leaves
   the connector out of the run, as any connector that cannot connect does.</li>
 </ul>
-<p><code>MCPToolset</code> never sees the pair, only its access token. Saving is last-write-wins: a
-store that must keep exactly one winner among concurrent refreshes compares and swaps
-inside <code>save</code>. A <code>TokenPair</code> that is due and does not implement <code>refresh</code> raises
-<code>NotImplementedError</code>.</p>
+<p><code>MCPToolset</code> never sees the pair, only its access token. A <code>TokenPair</code> that is due and
+does not implement <code>refresh</code> raises <code>NotImplementedError</code>.</p>
+<p>Two things are left to the store:</p>
+<ul>
+<li><strong>The last moment before the save.</strong> <code>CredentialStore</code> has no compare-and-swap, so a
+  sign-out, a sign-in or another refresh that lands between the second look and
+  <code>store.save</code> is still overwritten. <code>save</code> is not told which pair the new one replaces,
+  so it cannot tell either. A store that must close this refreshes inside its own <code>get</code>,
+  replaces the row only if it still holds what was read, and returns the access token
+  rather than the pair. The gallery's store does that.</li>
+<li><strong>A dropped pair is not revoked.</strong> The authorization server issued it, and <code>revoke</code> only
+  knew the pair before it. After a sign-out during a refresh, the new tokens are held
+  nowhere here but can stay valid upstream until they expire, unless the server ends the
+  whole grant when one of its tokens is revoked. A <code>store.get</code> or <code>store.save</code> that raises
+  after the refresh drops the new pair too, and where refresh tokens rotate the person has
+  to sign in again.</li>
+</ul>
 <h3 id="authorizing">Authorizing<a class="headerlink" href="#authorizing" title="Permanent link">&para;</a></h3>
 <p><code>AuthorizationFlow</code> is the other half: <code>begin(request, connector)</code> returns the URL to
 send the user to, or <code>None</code> when the credential is a form field, and
@@ -2238,8 +2283,9 @@ every member connects with it. <code>credential_user(connector, user)</code> is 
 rule lives, returning <code>None</code> for a shared connector and <code>user</code> otherwise; the resolver
 calls it, and so should every store call a host makes (authorize, sign out, an editor's
 test). Who may set the flag is your policy's <code>can_write</code>, which sees the unsaved
-connector with the flag already set. Approval is unchanged: every call still asks the
-member running it. The field is new in 0.33.0, so a concrete model needs a migration.</p>
+connector with the flag already set. The flag does not change
+<a href="#approval-on-every-call">when a call asks for approval</a>. The field is new in 0.33.0, so a
+concrete model needs a migration.</p>
 <h3 id="whose-credential">Whose credential<a class="headerlink" href="#whose-credential" title="Permanent link">&para;</a></h3>
 <p><code>credential_holder()</code> on your model answers with a <code>CredentialHolder</code>. As shipped it follows
 the flag, <code>SHARED</code> when <code>shared_credential</code> is set and <code>REQUESTER</code> otherwise. Override it when
@@ -2292,16 +2338,53 @@ that raises leaves the row in place, so no credential outlives its connector unn
 <p>A queryset delete or a cascade from the connector's tenant does not go through
 <code>delete_connector</code>, so it revokes nothing: clean up those credentials in your own
 delete path.</p>
+<h2 id="moving-a-connector-to-another-url">Moving a connector to another URL<a class="headerlink" href="#moving-a-connector-to-another-url" title="Permanent link">&para;</a></h2>
+<p>A saved connector keeps its <code>url</code> and its <code>shared_credential</code>: <code>save()</code> raises a
+<code>ValidationError</code> when either changed, and <code>clean()</code> reports it on the field, so a Django
+admin form shows it. Members' stored credentials and approved tools belong to the server
+they were given for, and would go to the new one with the row. The model cannot clear the
+credentials itself, since it does not hold your <code>CredentialStore</code>. The usual way is to
+remove the connector with <code>delete_connector</code> and add it again.</p>
+<p>To move one on purpose and keep its row, write the fields with a queryset update, which
+does not go through <code>save()</code> (nor does <code>bulk_update</code>), and clear what belonged to the old server:</p>
+<div class="language-python highlight"><pre><span></span><code><span id="__span-7-1"><a id="__codelineno-7-1" name="__codelineno-7-1" href="#__codelineno-7-1"></a><span class="k">async</span> <span class="k">def</span><span class="w"> </span><span class="nf">move_connector</span><span class="p">(</span><span class="n">connector</span><span class="p">,</span> <span class="n">store</span><span class="p">,</span> <span class="n">url</span><span class="p">):</span>
+</span><span id="__span-7-2"><a id="__codelineno-7-2" name="__codelineno-7-2" href="#__codelineno-7-2"></a>    <span class="nb">type</span><span class="p">(</span><span class="n">connector</span><span class="p">)</span><span class="o">.</span><span class="n">url_policy</span><span class="p">()</span><span class="o">.</span><span class="n">check_url</span><span class="p">(</span><span class="n">url</span><span class="p">)</span>  <span class="c1"># an update does not check it; resolves DNS</span>
+</span><span id="__span-7-3"><a id="__codelineno-7-3" name="__codelineno-7-3" href="#__codelineno-7-3"></a>    <span class="n">row</span> <span class="o">=</span> <span class="nb">type</span><span class="p">(</span><span class="n">connector</span><span class="p">)</span><span class="o">.</span><span class="n">objects</span><span class="o">.</span><span class="n">filter</span><span class="p">(</span><span class="n">pk</span><span class="o">=</span><span class="n">connector</span><span class="o">.</span><span class="n">pk</span><span class="p">)</span>
+</span><span id="__span-7-4"><a id="__codelineno-7-4" name="__codelineno-7-4" href="#__codelineno-7-4"></a>    <span class="k">await</span> <span class="n">row</span><span class="o">.</span><span class="n">aupdate</span><span class="p">(</span>
+</span><span id="__span-7-5"><a id="__codelineno-7-5" name="__codelineno-7-5" href="#__codelineno-7-5"></a>        <span class="n">url</span><span class="o">=</span><span class="n">url</span><span class="p">,</span>
+</span><span id="__span-7-6"><a id="__codelineno-7-6" name="__codelineno-7-6" href="#__codelineno-7-6"></a>        <span class="n">enabled</span><span class="o">=</span><span class="kc">False</span><span class="p">,</span>
+</span><span id="__span-7-7"><a id="__codelineno-7-7" name="__codelineno-7-7" href="#__codelineno-7-7"></a>        <span class="n">allowed_tools</span><span class="o">=</span><span class="kc">None</span><span class="p">,</span>
+</span><span id="__span-7-8"><a id="__codelineno-7-8" name="__codelineno-7-8" href="#__codelineno-7-8"></a>        <span class="n">approved_tools</span><span class="o">=</span><span class="p">[],</span>
+</span><span id="__span-7-9"><a id="__codelineno-7-9" name="__codelineno-7-9" href="#__codelineno-7-9"></a>        <span class="n">always_allowed_tools</span><span class="o">=</span><span class="p">[],</span>
+</span><span id="__span-7-10"><a id="__codelineno-7-10" name="__codelineno-7-10" href="#__codelineno-7-10"></a>    <span class="p">)</span>
+</span><span id="__span-7-11"><a id="__codelineno-7-11" name="__codelineno-7-11" href="#__codelineno-7-11"></a>    <span class="k">await</span> <span class="n">store</span><span class="o">.</span><span class="n">revoke_all</span><span class="p">(</span><span class="n">connector</span><span class="p">)</span>
+</span></code></pre></div>
+<ul>
+<li><strong>Disable it in the same update</strong>, so no run sends an old credential to the new server.
+  If the revoke raises, the connector stays off.</li>
+<li><strong>Revoke every credential</strong> with <code>revoke_all</code>: each member's, a named agent's and the
+  shared one. A run or a sign-in that began before the move can still save one afterwards,
+  so call <code>revoke_all</code> again once those have ended, before you enable the connector.</li>
+<li><strong>Move it while nobody edits it.</strong> <code>save()</code> checks the stored row and then writes without a
+  lock, so a full save that passed its check just before the move can write the old URL, the
+  old tool lists and <code>enabled</code> back. Read the row again before you enable it.</li>
+<li><strong>Clear all three tool lists.</strong> An approval was for the old server's tools.</li>
+<li><strong>Drop what your <code>AuthorizationFlow</code> keeps</strong> for the old server, such as a client
+  registration or a sign-in under way.</li>
+</ul>
+<p>Then sign in, approve the tools and enable it. A change of <code>shared_credential</code> takes the
+same steps, with that field in the update: a credential saved under one setting is not
+used under the other, but it stays in the store until you revoke it.</p>
 <h2 id="connecting-a-run">Connecting a run<a class="headerlink" href="#connecting-a-run" title="Permanent link">&para;</a></h2>
 <p><code>connector_toolsets(policy, request, store, claimed=...)</code> returns one <code>ConnectorToolset</code>
 per enabled connector the caller sees, each wrapping an <code>MCPToolset</code>. Call it per
 request, where you build the run's toolsets, and pass as <code>claimed</code> every tool name the
 run already offers (the registry, the <code>[mcp]</code> bridge, specs, attachments):</p>
-<div class="language-python highlight"><pre><span></span><code><span id="__span-7-1"><a id="__codelineno-7-1" name="__codelineno-7-1" href="#__codelineno-7-1"></a><span class="kn">from</span><span class="w"> </span><span class="nn">django_spec_agents.connectors</span><span class="w"> </span><span class="kn">import</span> <span class="n">connector_toolsets</span>
-</span><span id="__span-7-2"><a id="__codelineno-7-2" name="__codelineno-7-2" href="#__codelineno-7-2"></a>
-</span><span id="__span-7-3"><a id="__codelineno-7-3" name="__codelineno-7-3" href="#__codelineno-7-3"></a><span class="n">toolsets</span> <span class="o">=</span> <span class="n">connector_toolsets</span><span class="p">(</span>
-</span><span id="__span-7-4"><a id="__codelineno-7-4" name="__codelineno-7-4" href="#__codelineno-7-4"></a>    <span class="n">Connector</span><span class="o">.</span><span class="n">connector_policy</span><span class="p">(),</span> <span class="n">request</span><span class="p">,</span> <span class="n">store</span><span class="p">,</span> <span class="n">claimed</span><span class="o">=</span><span class="n">names_the_host_offers</span>
-</span><span id="__span-7-5"><a id="__codelineno-7-5" name="__codelineno-7-5" href="#__codelineno-7-5"></a><span class="p">)</span>
+<div class="language-python highlight"><pre><span></span><code><span id="__span-8-1"><a id="__codelineno-8-1" name="__codelineno-8-1" href="#__codelineno-8-1"></a><span class="kn">from</span><span class="w"> </span><span class="nn">django_spec_agents.connectors</span><span class="w"> </span><span class="kn">import</span> <span class="n">connector_toolsets</span>
+</span><span id="__span-8-2"><a id="__codelineno-8-2" name="__codelineno-8-2" href="#__codelineno-8-2"></a>
+</span><span id="__span-8-3"><a id="__codelineno-8-3" name="__codelineno-8-3" href="#__codelineno-8-3"></a><span class="n">toolsets</span> <span class="o">=</span> <span class="n">connector_toolsets</span><span class="p">(</span>
+</span><span id="__span-8-4"><a id="__codelineno-8-4" name="__codelineno-8-4" href="#__codelineno-8-4"></a>    <span class="n">Connector</span><span class="o">.</span><span class="n">connector_policy</span><span class="p">(),</span> <span class="n">request</span><span class="p">,</span> <span class="n">store</span><span class="p">,</span> <span class="n">claimed</span><span class="o">=</span><span class="n">names_the_host_offers</span>
+</span><span id="__span-8-5"><a id="__codelineno-8-5" name="__codelineno-8-5" href="#__codelineno-8-5"></a><span class="p">)</span>
 </span></code></pre></div>
 <p>Each toolset:</p>
 <ul>
@@ -2407,11 +2490,11 @@ changed on its server (or is no longer offered) and that the user re-approves it
 approved, allowed names are listed there: a name a server advertises is never written
 into the instructions. A new server tool nobody approved is left out without a word.</p>
 <h2 id="approval-on-every-call">Approval on every call<a class="headerlink" href="#approval-on-every-call" title="Permanent link">&para;</a></h2>
-<p>Every connector tool asks for approval on every call, whatever <code>ToolGuardConfig</code> says:
-the tool guard is off by default and honours a server's <code>readOnlyHint</code>, and a remote
-server's hints are its own claim. The toolset offers each tool as <code>unapproved</code>, and
-refuses again at call time a call that was not approved, so a capability that rewrites
-the tool's kind cannot un-gate it.</p>
+<p>Every connector tool asks for approval on every call unless it is always allowed
+(below), whatever <code>ToolGuardConfig</code> says: the tool guard is off by default and honours a
+server's <code>readOnlyHint</code>, and a remote server's hints are its own claim. The toolset
+offers a tool that must ask as <code>unapproved</code>, and refuses again at call time a call that
+was not approved, so a capability that rewrites the tool's kind cannot un-gate it.</p>
 <p><strong>"Always allow" is the policy's to permit, and only for writers.</strong> A name in
 <code>always_allowed_tools</code> runs without asking only when both <code>policy.can_write(request,
 connector)</code> and <code>policy.can_always_allow(request, connector, name)</code> admit the request that
@@ -2430,8 +2513,8 @@ pressed it, but nobody saw the arguments first. It holds even where the viewer n
 "always allow". The viewer must still have connected the connector and be allowed to call the
 tool.</p>
 <p><strong>Children.</strong> <code>start_session</code> gives a child none of the parent's connector tools unless
-its <code>connectors</code> argument names the connector, by its prefix; a passed connector's
-tools ask for approval in the child too.</p>
+its <code>connectors</code> argument names the connector, by its prefix. A passed connector's
+tools ask for approval in the child, an always-allowed one included.</p>
 <h2 id="bounds">Bounds<a class="headerlink" href="#bounds" title="Permanent link">&para;</a></h2>
 <p><code>AbstractConnector.connector_limits()</code> returns the <code>ConnectorLimits</code> of a model's
 connectors, <code>max_result_bytes=262_144</code> and <code>call_timeout=60.0</code> seconds by default;
@@ -2456,22 +2539,22 @@ working as a plain result. No connector shows a view until an editor approves it
 again.</p>
 <p><strong>A route reads a view through <code>ConnectorToolset.read_view(uri)</code></strong>, never through the
 <code>MCPToolset</code> it wraps, which reads any resource it is asked for:</p>
-<div class="language-python highlight"><pre><span></span><code><span id="__span-8-1"><a id="__codelineno-8-1" name="__codelineno-8-1" href="#__codelineno-8-1"></a><span class="kn">from</span><span class="w"> </span><span class="nn">django_spec_agents.connectors</span><span class="w"> </span><span class="kn">import</span> <span class="p">(</span>
-</span><span id="__span-8-2"><a id="__codelineno-8-2" name="__codelineno-8-2" href="#__codelineno-8-2"></a>    <span class="n">ConnectorNotConnectedError</span><span class="p">,</span>
-</span><span id="__span-8-3"><a id="__codelineno-8-3" name="__codelineno-8-3" href="#__codelineno-8-3"></a>    <span class="n">ConnectorViewRefusedError</span><span class="p">,</span>
-</span><span id="__span-8-4"><a id="__codelineno-8-4" name="__codelineno-8-4" href="#__codelineno-8-4"></a>    <span class="n">connector_view_toolset</span><span class="p">,</span>
-</span><span id="__span-8-5"><a id="__codelineno-8-5" name="__codelineno-8-5" href="#__codelineno-8-5"></a><span class="p">)</span>
-</span><span id="__span-8-6"><a id="__codelineno-8-6" name="__codelineno-8-6" href="#__codelineno-8-6"></a>
-</span><span id="__span-8-7"><a id="__codelineno-8-7" name="__codelineno-8-7" href="#__codelineno-8-7"></a><span class="n">connector</span> <span class="o">=</span> <span class="o">...</span>  <span class="c1"># one `policy.visible(request)` lists and is enabled, checked per request</span>
-</span><span id="__span-8-8"><a id="__codelineno-8-8" name="__codelineno-8-8" href="#__codelineno-8-8"></a><span class="k">try</span><span class="p">:</span>
-</span><span id="__span-8-9"><a id="__codelineno-8-9" name="__codelineno-8-9" href="#__codelineno-8-9"></a>    <span class="n">toolset</span> <span class="o">=</span> <span class="k">await</span> <span class="n">connector_view_toolset</span><span class="p">(</span><span class="n">connector</span><span class="p">,</span> <span class="n">store</span><span class="p">,</span> <span class="n">request</span><span class="o">.</span><span class="n">user</span><span class="p">)</span>
-</span><span id="__span-8-10"><a id="__codelineno-8-10" name="__codelineno-8-10" href="#__codelineno-8-10"></a><span class="k">except</span> <span class="n">ConnectorNotConnectedError</span><span class="p">:</span>
-</span><span id="__span-8-11"><a id="__codelineno-8-11" name="__codelineno-8-11" href="#__codelineno-8-11"></a>    <span class="o">...</span>  <span class="c1"># ask the member to connect; nothing was connected</span>
-</span><span id="__span-8-12"><a id="__codelineno-8-12" name="__codelineno-8-12" href="#__codelineno-8-12"></a><span class="k">try</span><span class="p">:</span>
-</span><span id="__span-8-13"><a id="__codelineno-8-13" name="__codelineno-8-13" href="#__codelineno-8-13"></a>    <span class="k">async</span> <span class="k">with</span> <span class="n">toolset</span><span class="p">:</span>  <span class="c1"># one MCP session; its client is closed on the way out</span>
-</span><span id="__span-8-14"><a id="__codelineno-8-14" name="__codelineno-8-14" href="#__codelineno-8-14"></a>        <span class="n">result</span> <span class="o">=</span> <span class="k">await</span> <span class="n">toolset</span><span class="o">.</span><span class="n">read_view</span><span class="p">(</span><span class="n">uri</span><span class="p">)</span>  <span class="c1"># an MCP ReadResourceResult, camelCase keys</span>
-</span><span id="__span-8-15"><a id="__codelineno-8-15" name="__codelineno-8-15" href="#__codelineno-8-15"></a><span class="k">except</span> <span class="n">ConnectorViewRefusedError</span> <span class="k">as</span> <span class="n">refused</span><span class="p">:</span>
-</span><span id="__span-8-16"><a id="__codelineno-8-16" name="__codelineno-8-16" href="#__codelineno-8-16"></a>    <span class="o">...</span>  <span class="c1"># the message names the rule or the limit</span>
+<div class="language-python highlight"><pre><span></span><code><span id="__span-9-1"><a id="__codelineno-9-1" name="__codelineno-9-1" href="#__codelineno-9-1"></a><span class="kn">from</span><span class="w"> </span><span class="nn">django_spec_agents.connectors</span><span class="w"> </span><span class="kn">import</span> <span class="p">(</span>
+</span><span id="__span-9-2"><a id="__codelineno-9-2" name="__codelineno-9-2" href="#__codelineno-9-2"></a>    <span class="n">ConnectorNotConnectedError</span><span class="p">,</span>
+</span><span id="__span-9-3"><a id="__codelineno-9-3" name="__codelineno-9-3" href="#__codelineno-9-3"></a>    <span class="n">ConnectorViewRefusedError</span><span class="p">,</span>
+</span><span id="__span-9-4"><a id="__codelineno-9-4" name="__codelineno-9-4" href="#__codelineno-9-4"></a>    <span class="n">connector_view_toolset</span><span class="p">,</span>
+</span><span id="__span-9-5"><a id="__codelineno-9-5" name="__codelineno-9-5" href="#__codelineno-9-5"></a><span class="p">)</span>
+</span><span id="__span-9-6"><a id="__codelineno-9-6" name="__codelineno-9-6" href="#__codelineno-9-6"></a>
+</span><span id="__span-9-7"><a id="__codelineno-9-7" name="__codelineno-9-7" href="#__codelineno-9-7"></a><span class="n">connector</span> <span class="o">=</span> <span class="o">...</span>  <span class="c1"># one `policy.visible(request)` lists and is enabled, checked per request</span>
+</span><span id="__span-9-8"><a id="__codelineno-9-8" name="__codelineno-9-8" href="#__codelineno-9-8"></a><span class="k">try</span><span class="p">:</span>
+</span><span id="__span-9-9"><a id="__codelineno-9-9" name="__codelineno-9-9" href="#__codelineno-9-9"></a>    <span class="n">toolset</span> <span class="o">=</span> <span class="k">await</span> <span class="n">connector_view_toolset</span><span class="p">(</span><span class="n">connector</span><span class="p">,</span> <span class="n">store</span><span class="p">,</span> <span class="n">request</span><span class="o">.</span><span class="n">user</span><span class="p">)</span>
+</span><span id="__span-9-10"><a id="__codelineno-9-10" name="__codelineno-9-10" href="#__codelineno-9-10"></a><span class="k">except</span> <span class="n">ConnectorNotConnectedError</span><span class="p">:</span>
+</span><span id="__span-9-11"><a id="__codelineno-9-11" name="__codelineno-9-11" href="#__codelineno-9-11"></a>    <span class="o">...</span>  <span class="c1"># ask the member to connect; nothing was connected</span>
+</span><span id="__span-9-12"><a id="__codelineno-9-12" name="__codelineno-9-12" href="#__codelineno-9-12"></a><span class="k">try</span><span class="p">:</span>
+</span><span id="__span-9-13"><a id="__codelineno-9-13" name="__codelineno-9-13" href="#__codelineno-9-13"></a>    <span class="k">async</span> <span class="k">with</span> <span class="n">toolset</span><span class="p">:</span>  <span class="c1"># one MCP session; its client is closed on the way out</span>
+</span><span id="__span-9-14"><a id="__codelineno-9-14" name="__codelineno-9-14" href="#__codelineno-9-14"></a>        <span class="n">result</span> <span class="o">=</span> <span class="k">await</span> <span class="n">toolset</span><span class="o">.</span><span class="n">read_view</span><span class="p">(</span><span class="n">uri</span><span class="p">)</span>  <span class="c1"># an MCP ReadResourceResult, camelCase keys</span>
+</span><span id="__span-9-15"><a id="__codelineno-9-15" name="__codelineno-9-15" href="#__codelineno-9-15"></a><span class="k">except</span> <span class="n">ConnectorViewRefusedError</span> <span class="k">as</span> <span class="n">refused</span><span class="p">:</span>
+</span><span id="__span-9-16"><a id="__codelineno-9-16" name="__codelineno-9-16" href="#__codelineno-9-16"></a>    <span class="o">...</span>  <span class="c1"># the message names the rule or the limit</span>
 </span></code></pre></div>
 <p><code>connector_view_toolset</code> connects with what <code>connector_credential</code> resolves for the user,
 as a run does, through the same guarded, cookieless <code>connector_server_toolset</code>. When the
@@ -2510,18 +2593,18 @@ nor names it among the approved tools it is missing.</p>
 <p><strong>A route calls through <code>ConnectorToolset.call_tool_for_view(name, arguments,
 audit_logger=...)</code></strong>, never through the <code>MCPToolset</code> it wraps, on the toolset
 <code>connector_view_toolset</code> builds for the request:</p>
-<div class="language-python highlight"><pre><span></span><code><span id="__span-9-1"><a id="__codelineno-9-1" name="__codelineno-9-1" href="#__codelineno-9-1"></a><span class="k">try</span><span class="p">:</span>
-</span><span id="__span-9-2"><a id="__codelineno-9-2" name="__codelineno-9-2" href="#__codelineno-9-2"></a>    <span class="k">async</span> <span class="k">with</span> <span class="n">toolset</span><span class="p">:</span>
-</span><span id="__span-9-3"><a id="__codelineno-9-3" name="__codelineno-9-3" href="#__codelineno-9-3"></a>        <span class="n">result</span> <span class="o">=</span> <span class="k">await</span> <span class="n">toolset</span><span class="o">.</span><span class="n">call_tool_for_view</span><span class="p">(</span>
-</span><span id="__span-9-4"><a id="__codelineno-9-4" name="__codelineno-9-4" href="#__codelineno-9-4"></a>            <span class="n">name</span><span class="p">,</span>
-</span><span id="__span-9-5"><a id="__codelineno-9-5" name="__codelineno-9-5" href="#__codelineno-9-5"></a>            <span class="n">arguments</span><span class="p">,</span>
-</span><span id="__span-9-6"><a id="__codelineno-9-6" name="__codelineno-9-6" href="#__codelineno-9-6"></a>            <span class="n">audit_logger</span><span class="o">=</span><span class="n">audit_logger</span><span class="p">,</span>
-</span><span id="__span-9-7"><a id="__codelineno-9-7" name="__codelineno-9-7" href="#__codelineno-9-7"></a>            <span class="n">answered_by</span><span class="o">=</span><span class="n">answered_by</span><span class="p">,</span>
-</span><span id="__span-9-8"><a id="__codelineno-9-8" name="__codelineno-9-8" href="#__codelineno-9-8"></a>            <span class="n">organization_id</span><span class="o">=</span><span class="n">organization_id</span><span class="p">,</span>  <span class="c1"># what the run's audit carries, if any</span>
-</span><span id="__span-9-9"><a id="__codelineno-9-9" name="__codelineno-9-9" href="#__codelineno-9-9"></a>            <span class="n">ip_address</span><span class="o">=</span><span class="n">ip_address</span><span class="p">,</span>
-</span><span id="__span-9-10"><a id="__codelineno-9-10" name="__codelineno-9-10" href="#__codelineno-9-10"></a>        <span class="p">)</span>  <span class="c1"># an MCP CallToolResult, camelCase keys, for the view as it is</span>
-</span><span id="__span-9-11"><a id="__codelineno-9-11" name="__codelineno-9-11" href="#__codelineno-9-11"></a><span class="k">except</span> <span class="n">ConnectorViewRefusedError</span> <span class="k">as</span> <span class="n">refused</span><span class="p">:</span>
-</span><span id="__span-9-12"><a id="__codelineno-9-12" name="__codelineno-9-12" href="#__codelineno-9-12"></a>    <span class="o">...</span>  <span class="c1"># the message names the rule or the limit</span>
+<div class="language-python highlight"><pre><span></span><code><span id="__span-10-1"><a id="__codelineno-10-1" name="__codelineno-10-1" href="#__codelineno-10-1"></a><span class="k">try</span><span class="p">:</span>
+</span><span id="__span-10-2"><a id="__codelineno-10-2" name="__codelineno-10-2" href="#__codelineno-10-2"></a>    <span class="k">async</span> <span class="k">with</span> <span class="n">toolset</span><span class="p">:</span>
+</span><span id="__span-10-3"><a id="__codelineno-10-3" name="__codelineno-10-3" href="#__codelineno-10-3"></a>        <span class="n">result</span> <span class="o">=</span> <span class="k">await</span> <span class="n">toolset</span><span class="o">.</span><span class="n">call_tool_for_view</span><span class="p">(</span>
+</span><span id="__span-10-4"><a id="__codelineno-10-4" name="__codelineno-10-4" href="#__codelineno-10-4"></a>            <span class="n">name</span><span class="p">,</span>
+</span><span id="__span-10-5"><a id="__codelineno-10-5" name="__codelineno-10-5" href="#__codelineno-10-5"></a>            <span class="n">arguments</span><span class="p">,</span>
+</span><span id="__span-10-6"><a id="__codelineno-10-6" name="__codelineno-10-6" href="#__codelineno-10-6"></a>            <span class="n">audit_logger</span><span class="o">=</span><span class="n">audit_logger</span><span class="p">,</span>
+</span><span id="__span-10-7"><a id="__codelineno-10-7" name="__codelineno-10-7" href="#__codelineno-10-7"></a>            <span class="n">answered_by</span><span class="o">=</span><span class="n">answered_by</span><span class="p">,</span>
+</span><span id="__span-10-8"><a id="__codelineno-10-8" name="__codelineno-10-8" href="#__codelineno-10-8"></a>            <span class="n">organization_id</span><span class="o">=</span><span class="n">organization_id</span><span class="p">,</span>  <span class="c1"># what the run's audit carries, if any</span>
+</span><span id="__span-10-9"><a id="__codelineno-10-9" name="__codelineno-10-9" href="#__codelineno-10-9"></a>            <span class="n">ip_address</span><span class="o">=</span><span class="n">ip_address</span><span class="p">,</span>
+</span><span id="__span-10-10"><a id="__codelineno-10-10" name="__codelineno-10-10" href="#__codelineno-10-10"></a>        <span class="p">)</span>  <span class="c1"># an MCP CallToolResult, camelCase keys, for the view as it is</span>
+</span><span id="__span-10-11"><a id="__codelineno-10-11" name="__codelineno-10-11" href="#__codelineno-10-11"></a><span class="k">except</span> <span class="n">ConnectorViewRefusedError</span> <span class="k">as</span> <span class="n">refused</span><span class="p">:</span>
+</span><span id="__span-10-12"><a id="__codelineno-10-12" name="__codelineno-10-12" href="#__codelineno-10-12"></a>    <span class="o">...</span>  <span class="c1"># the message names the rule or the limit</span>
 </span></code></pre></div>
 <p>It refuses with a <code>ConnectorViewRefusedError</code>, checked in this order:</p>
 <ul>

@@ -666,6 +666,28 @@
   
 </li>
         
+          <li class="md-nav__item">
+  <a href="#moving-a-skill-between-personal-and-shared" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Moving a skill between personal and shared
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#refusing-a-name-that-is-taken" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Refusing a name that is taken
+      
+    </span>
+  </a>
+  
+</li>
+        
       </ul>
     </nav>
   
@@ -679,6 +701,23 @@
       
     </span>
   </a>
+  
+    <nav class="md-nav" aria-label="Reading and writing">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#sharing-a-skill-and-taking-it-back" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Sharing a skill and taking it back
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
   
 </li>
       
@@ -1785,6 +1824,28 @@
   
 </li>
         
+          <li class="md-nav__item">
+  <a href="#moving-a-skill-between-personal-and-shared" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Moving a skill between personal and shared
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#refusing-a-name-that-is-taken" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Refusing a name that is taken
+      
+    </span>
+  </a>
+  
+</li>
+        
       </ul>
     </nav>
   
@@ -1798,6 +1859,23 @@
       
     </span>
   </a>
+  
+    <nav class="md-nav" aria-label="Reading and writing">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#sharing-a-skill-and-taking-it-back" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Sharing a skill and taking it back
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
   
 </li>
       
@@ -1967,7 +2045,7 @@ policy that has it satisfies <code>ReservedSkillNames</code>:</p>
 </span></code></pre></div>
 <p><code>create_skill</code>, <code>import_skill_md</code> and a rename through <code>update_skill</code> then raise
 <code>InvalidSkillError</code> for a reserved name, so the skill tools and an editor endpoint refuse
-it the same way. A skill that already holds a name reserved since it was stored can still
+it the same way. So does sharing a skill through <code>change_skill_scope</code>. A skill that already holds a name reserved since it was stored can still
 be edited. A policy without the method reserves nothing, and the bundled <code>create-skill</code>
 is never reserved, so a stored skill may shadow it.</p>
 <h3 id="scanning-what-users-write">Scanning what users write<a class="headerlink" href="#scanning-what-users-write" title="Permanent link">&para;</a></h3>
@@ -1991,9 +2069,9 @@ loads nothing of the harness. Any object with the same <code>scan(content, *, so
 <li><code>create_skill</code>, <code>update_skill</code> and <code>import_skill_md</code> scan the cleaned description and
   body, and raise <code>InvalidSkillError</code> with <code>field</code> set to the first one flagged. The
   message names the threats and patterns found, never the flagged text, so the skill
-  tools can send it back to the model to retry. A refused update leaves the row and the
-  instance as they were. An update scans the new draft, not the row as stored, so it can
-  repair a flagged row.</li>
+  tools can send it back to the model to retry. A refused update leaves the row as it was.
+  An update scans the new draft, not the row as stored, so it can
+  repair a flagged row. <code>change_skill_scope</code> scans the stored text when it shares a skill.</li>
 <li>A stored row the scanner flags is left out of what <code>StoredSkills</code> offers a run and of
   what the <code>list_skills</code> tool lists. That covers rows written before the scanner was set,
   or under older patterns. It still holds its name, so the company skill of the same name
@@ -2004,44 +2082,120 @@ loads nothing of the harness. Any object with the same <code>scan(content, *, so
 <p>A policy without the attribute, or with <code>scanner = None</code>, scans nothing.</p>
 <h3 id="labelling-a-skill-personal-or-shared">Labelling a skill personal or shared<a class="headerlink" href="#labelling-a-skill-personal-or-shared" title="Permanent link">&para;</a></h3>
 <p>A transport that lists skills for an editor can show whose each one is. To tell it, give
-the policy a <code>scope(request, skill)</code> method returning <code>"personal"</code> for a skill in the
-caller's own scope and <code>"shared"</code> for one another scope holds, such as a company skill. A
+the policy a <code>scope(request, skill)</code> method returning <code>"personal"</code> for a skill one person
+holds, which for most callers is their own, and <code>"shared"</code> for one a wider scope holds, such as
+a company skill. A
 policy that has it satisfies <code>SkillScoping</code>, and the values are the <code>SkillScope</code> literal:</p>
 <div class="language-python highlight"><pre><span></span><code><span id="__span-3-1"><a id="__codelineno-3-1" name="__codelineno-3-1" href="#__codelineno-3-1"></a><span class="k">class</span><span class="w"> </span><span class="nc">TenantSkillPolicy</span><span class="p">:</span>
 </span><span id="__span-3-2"><a id="__codelineno-3-2" name="__codelineno-3-2" href="#__codelineno-3-2"></a>    <span class="o">...</span>
 </span><span id="__span-3-3"><a id="__codelineno-3-3" name="__codelineno-3-3" href="#__codelineno-3-3"></a>
 </span><span id="__span-3-4"><a id="__codelineno-3-4" name="__codelineno-3-4" href="#__codelineno-3-4"></a>    <span class="k">def</span><span class="w"> </span><span class="nf">scope</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">request</span><span class="p">,</span> <span class="n">skill</span><span class="p">):</span>
-</span><span id="__span-3-5"><a id="__codelineno-3-5" name="__codelineno-3-5" href="#__codelineno-3-5"></a>        <span class="k">return</span> <span class="s2">"personal"</span> <span class="k">if</span> <span class="n">skill</span><span class="o">.</span><span class="n">owner_id</span> <span class="o">==</span> <span class="n">request</span><span class="o">.</span><span class="n">user</span><span class="o">.</span><span class="n">pk</span> <span class="k">else</span> <span class="s2">"shared"</span>
+</span><span id="__span-3-5"><a id="__codelineno-3-5" name="__codelineno-3-5" href="#__codelineno-3-5"></a>        <span class="k">return</span> <span class="s2">"shared"</span> <span class="k">if</span> <span class="n">skill</span><span class="o">.</span><span class="n">owner_id</span> <span class="ow">is</span> <span class="kc">None</span> <span class="k">else</span> <span class="s2">"personal"</span>
 </span></code></pre></div>
 <p>django-ag-ui's skill editor, from 0.91.0, carries it as each entry's <code>scope</code> key. The method is
 optional, and a policy without it labels nothing: the editor then leaves the key out.
 <code>scope</code> is a protocol of its own rather than a fourth <code>SkillPolicy</code> method because a
 protocol has no optional members, so a policy written before it still satisfies
-<code>SkillPolicy</code> under a type checker. Nothing in this package calls it, and the
-<code>list_skills</code> tool lists the same fields either way.</p>
+<code>SkillPolicy</code> under a type checker. On its own it changes nothing in this package. With
+<code>place</code>, below, it is what a change of scope starts from, and the <code>list_skills</code> tool adds it
+to each skill.</p>
+<h3 id="moving-a-skill-between-personal-and-shared">Moving a skill between personal and shared<a class="headerlink" href="#moving-a-skill-between-personal-and-shared" title="Permanent link">&para;</a></h3>
+<p>The scope of a skill is held in your own columns, so your policy has to set them. Give it a
+<code>place(request, skill, scope)</code> method beside <code>scope</code>, and it satisfies <code>SkillPlacing</code>:</p>
+<div class="language-python highlight"><pre><span></span><code><span id="__span-4-1"><a id="__codelineno-4-1" name="__codelineno-4-1" href="#__codelineno-4-1"></a><span class="kn">from</span><span class="w"> </span><span class="nn">django_spec_agents.skills</span><span class="w"> </span><span class="kn">import</span> <span class="n">InvalidSkillError</span>
+</span><span id="__span-4-2"><a id="__codelineno-4-2" name="__codelineno-4-2" href="#__codelineno-4-2"></a>
+</span><span id="__span-4-3"><a id="__codelineno-4-3" name="__codelineno-4-3" href="#__codelineno-4-3"></a>
+</span><span id="__span-4-4"><a id="__codelineno-4-4" name="__codelineno-4-4" href="#__codelineno-4-4"></a><span class="k">class</span><span class="w"> </span><span class="nc">PersonalFirstPolicy</span><span class="p">:</span>
+</span><span id="__span-4-5"><a id="__codelineno-4-5" name="__codelineno-4-5" href="#__codelineno-4-5"></a>    <span class="o">...</span>
+</span><span id="__span-4-6"><a id="__codelineno-4-6" name="__codelineno-4-6" href="#__codelineno-4-6"></a>
+</span><span id="__span-4-7"><a id="__codelineno-4-7" name="__codelineno-4-7" href="#__codelineno-4-7"></a>    <span class="k">def</span><span class="w"> </span><span class="nf">scope</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">request</span><span class="p">,</span> <span class="n">skill</span><span class="p">):</span>
+</span><span id="__span-4-8"><a id="__codelineno-4-8" name="__codelineno-4-8" href="#__codelineno-4-8"></a>        <span class="k">return</span> <span class="s2">"shared"</span> <span class="k">if</span> <span class="n">skill</span><span class="o">.</span><span class="n">owner_id</span> <span class="ow">is</span> <span class="kc">None</span> <span class="k">else</span> <span class="s2">"personal"</span>
+</span><span id="__span-4-9"><a id="__codelineno-4-9" name="__codelineno-4-9" href="#__codelineno-4-9"></a>
+</span><span id="__span-4-10"><a id="__codelineno-4-10" name="__codelineno-4-10" href="#__codelineno-4-10"></a>    <span class="k">def</span><span class="w"> </span><span class="nf">place</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">request</span><span class="p">,</span> <span class="n">skill</span><span class="p">,</span> <span class="n">scope</span><span class="p">):</span>
+</span><span id="__span-4-11"><a id="__codelineno-4-11" name="__codelineno-4-11" href="#__codelineno-4-11"></a>        <span class="k">if</span> <span class="n">scope</span> <span class="o">==</span> <span class="s2">"shared"</span><span class="p">:</span>
+</span><span id="__span-4-12"><a id="__codelineno-4-12" name="__codelineno-4-12" href="#__codelineno-4-12"></a>            <span class="n">skill</span><span class="o">.</span><span class="n">owner</span> <span class="o">=</span> <span class="kc">None</span>
+</span><span id="__span-4-13"><a id="__codelineno-4-13" name="__codelineno-4-13" href="#__codelineno-4-13"></a>            <span class="k">return</span>
+</span><span id="__span-4-14"><a id="__codelineno-4-14" name="__codelineno-4-14" href="#__codelineno-4-14"></a>        <span class="n">creator</span> <span class="o">=</span> <span class="n">skill</span><span class="o">.</span><span class="n">created_by</span>
+</span><span id="__span-4-15"><a id="__codelineno-4-15" name="__codelineno-4-15" href="#__codelineno-4-15"></a>        <span class="k">if</span> <span class="n">creator</span> <span class="ow">is</span> <span class="kc">None</span> <span class="ow">or</span> <span class="ow">not</span> <span class="n">creator</span><span class="o">.</span><span class="n">is_active</span><span class="p">:</span>
+</span><span id="__span-4-16"><a id="__codelineno-4-16" name="__codelineno-4-16" href="#__codelineno-4-16"></a>            <span class="k">raise</span> <span class="n">InvalidSkillError</span><span class="p">(</span>
+</span><span id="__span-4-17"><a id="__codelineno-4-17" name="__codelineno-4-17" href="#__codelineno-4-17"></a>                <span class="s2">"Nobody would see this skill, so turn it off instead."</span><span class="p">,</span> <span class="n">field</span><span class="o">=</span><span class="s2">"scope"</span>
+</span><span id="__span-4-18"><a id="__codelineno-4-18" name="__codelineno-4-18" href="#__codelineno-4-18"></a>            <span class="p">)</span>
+</span><span id="__span-4-19"><a id="__codelineno-4-19" name="__codelineno-4-19" href="#__codelineno-4-19"></a>        <span class="n">skill</span><span class="o">.</span><span class="n">owner</span> <span class="o">=</span> <span class="n">creator</span>
+</span></code></pre></div>
+<p><code>place</code> is handed a copy that nothing has saved, and sets the columns that put it in <code>scope</code>.
+It saves nothing itself, and changes nothing but the scope. With it, <code>change_skill_scope</code>
+moves a stored skill, and <code>create_skill</code> takes a <code>scope</code>.</p>
+<p>With <code>place</code>, let <code>scope</code> describe where the row is, not whose it is to the caller. If it calls a
+colleague's personal skill <code>"shared"</code>, an admin who shares that skill gets it back unchanged,
+since a skill already in the scope asked for is not moved.</p>
+<p>Who gets a skill that is taken back is <code>place</code>'s to decide. The example gives it to the person
+in <code>created_by</code>, whoever takes it back, so an admin cannot keep a colleague's skill by
+unsharing it. It refuses when that person is gone, since nobody would see the result. Where a
+person can leave an organisation and keep an account, refuse for that too.</p>
+<p>A skill taken back can meet a personal one of the same name. With <code>name_taken</code>, below, the
+refusal then tells the admin that its creator has a personal skill of that name, a disabled one
+included.</p>
+<h3 id="refusing-a-name-that-is-taken">Refusing a name that is taken<a class="headerlink" href="#refusing-a-name-that-is-taken" title="Permanent link">&para;</a></h3>
+<p>The package puts no constraint on <code>name</code>, so give the policy a <code>name_taken(request, skill)</code>
+method to have a second skill of one name in one scope refused with a reason. A policy that
+has it satisfies <code>SkillNaming</code>:</p>
+<div class="language-python highlight"><pre><span></span><code><span id="__span-5-1"><a id="__codelineno-5-1" name="__codelineno-5-1" href="#__codelineno-5-1"></a><span class="k">class</span><span class="w"> </span><span class="nc">PersonalFirstPolicy</span><span class="p">:</span>
+</span><span id="__span-5-2"><a id="__codelineno-5-2" name="__codelineno-5-2" href="#__codelineno-5-2"></a>    <span class="o">...</span>
+</span><span id="__span-5-3"><a id="__codelineno-5-3" name="__codelineno-5-3" href="#__codelineno-5-3"></a>
+</span><span id="__span-5-4"><a id="__codelineno-5-4" name="__codelineno-5-4" href="#__codelineno-5-4"></a>    <span class="k">def</span><span class="w"> </span><span class="nf">name_taken</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">request</span><span class="p">,</span> <span class="n">skill</span><span class="p">):</span>
+</span><span id="__span-5-5"><a id="__codelineno-5-5" name="__codelineno-5-5" href="#__codelineno-5-5"></a>        <span class="n">same</span> <span class="o">=</span> <span class="n">Skill</span><span class="o">.</span><span class="n">objects</span><span class="o">.</span><span class="n">filter</span><span class="p">(</span><span class="n">owner</span><span class="o">=</span><span class="n">skill</span><span class="o">.</span><span class="n">owner</span><span class="p">,</span> <span class="n">name</span><span class="o">=</span><span class="n">skill</span><span class="o">.</span><span class="n">name</span><span class="p">)</span>
+</span><span id="__span-5-6"><a id="__codelineno-5-6" name="__codelineno-5-6" href="#__codelineno-5-6"></a>        <span class="k">return</span> <span class="n">same</span><span class="o">.</span><span class="n">exclude</span><span class="p">(</span><span class="n">pk</span><span class="o">=</span><span class="n">skill</span><span class="o">.</span><span class="n">pk</span><span class="p">)</span><span class="o">.</span><span class="n">exists</span><span class="p">()</span>
+</span></code></pre></div>
+<p>A create, a rename and a change of scope ask it after <code>can_write</code>, and raise
+<code>InvalidSkillError</code> with <code>field="name"</code>. An update that keeps the name does not ask, so a
+duplicate stored earlier can still be edited. If you read from a replica, query the write
+database in <code>name_taken</code>: a replica that lags can still answer that a taken name is free.</p>
+<p>Two requests can take one name at the same moment, and both are told that it is free. Only a
+constraint in the database stops the second. Add one for each scope:</p>
+<div class="language-python highlight"><pre><span></span><code><span id="__span-6-1"><a id="__codelineno-6-1" name="__codelineno-6-1" href="#__codelineno-6-1"></a><span class="k">class</span><span class="w"> </span><span class="nc">Skill</span><span class="p">(</span><span class="n">AbstractSkill</span><span class="p">):</span>
+</span><span id="__span-6-2"><a id="__codelineno-6-2" name="__codelineno-6-2" href="#__codelineno-6-2"></a>    <span class="o">...</span>
+</span><span id="__span-6-3"><a id="__codelineno-6-3" name="__codelineno-6-3" href="#__codelineno-6-3"></a>
+</span><span id="__span-6-4"><a id="__codelineno-6-4" name="__codelineno-6-4" href="#__codelineno-6-4"></a>    <span class="k">class</span><span class="w"> </span><span class="nc">Meta</span><span class="p">:</span>
+</span><span id="__span-6-5"><a id="__codelineno-6-5" name="__codelineno-6-5" href="#__codelineno-6-5"></a>        <span class="n">constraints</span> <span class="o">=</span> <span class="p">[</span>
+</span><span id="__span-6-6"><a id="__codelineno-6-6" name="__codelineno-6-6" href="#__codelineno-6-6"></a>            <span class="n">models</span><span class="o">.</span><span class="n">UniqueConstraint</span><span class="p">(</span><span class="n">fields</span><span class="o">=</span><span class="p">[</span><span class="s2">"owner"</span><span class="p">,</span> <span class="s2">"name"</span><span class="p">],</span> <span class="n">name</span><span class="o">=</span><span class="s2">"one_personal_skill_per_name"</span><span class="p">),</span>
+</span><span id="__span-6-7"><a id="__codelineno-6-7" name="__codelineno-6-7" href="#__codelineno-6-7"></a>            <span class="n">models</span><span class="o">.</span><span class="n">UniqueConstraint</span><span class="p">(</span>
+</span><span id="__span-6-8"><a id="__codelineno-6-8" name="__codelineno-6-8" href="#__codelineno-6-8"></a>                <span class="n">fields</span><span class="o">=</span><span class="p">[</span><span class="s2">"name"</span><span class="p">],</span> <span class="n">condition</span><span class="o">=</span><span class="n">Q</span><span class="p">(</span><span class="n">owner</span><span class="o">=</span><span class="kc">None</span><span class="p">),</span> <span class="n">name</span><span class="o">=</span><span class="s2">"one_company_skill_per_name"</span>
+</span><span id="__span-6-9"><a id="__codelineno-6-9" name="__codelineno-6-9" href="#__codelineno-6-9"></a>            <span class="p">),</span>
+</span><span id="__span-6-10"><a id="__codelineno-6-10" name="__codelineno-6-10" href="#__codelineno-6-10"></a>        <span class="p">]</span>
+</span></code></pre></div>
+<p>When the constraint refuses a save, <code>name_taken</code> is asked again. If it now says yes, the
+caller gets the same <code>InvalidSkillError</code>, and otherwise the <code>IntegrityError</code> is raised as it
+is. Leave the constraint immediate: a deferred one is checked at the commit, where this cannot
+catch it.</p>
+<p>A policy without one of these methods, or where it is <code>None</code>, works as it did before they existed.</p>
 <h2 id="reading-and-writing">Reading and writing<a class="headerlink" href="#reading-and-writing" title="Permanent link">&para;</a></h2>
 <p>Every function takes the policy and the request:</p>
-<div class="language-python highlight"><pre><span></span><code><span id="__span-4-1"><a id="__codelineno-4-1" name="__codelineno-4-1" href="#__codelineno-4-1"></a><span class="kn">from</span><span class="w"> </span><span class="nn">django_spec_agents.skills</span><span class="w"> </span><span class="kn">import</span> <span class="n">SkillDraft</span><span class="p">,</span> <span class="n">create_skill</span><span class="p">,</span> <span class="n">list_visible_skills</span>
-</span><span id="__span-4-2"><a id="__codelineno-4-2" name="__codelineno-4-2" href="#__codelineno-4-2"></a>
-</span><span id="__span-4-3"><a id="__codelineno-4-3" name="__codelineno-4-3" href="#__codelineno-4-3"></a><span class="n">policy</span> <span class="o">=</span> <span class="n">Skill</span><span class="o">.</span><span class="n">skill_policy</span><span class="p">()</span>
-</span><span id="__span-4-4"><a id="__codelineno-4-4" name="__codelineno-4-4" href="#__codelineno-4-4"></a><span class="n">create_skill</span><span class="p">(</span><span class="n">policy</span><span class="p">,</span> <span class="n">request</span><span class="p">,</span> <span class="n">SkillDraft</span><span class="p">(</span><span class="s2">"triage"</span><span class="p">,</span> <span class="s2">"Sort the inbox."</span><span class="p">,</span> <span class="s2">"Read, then sort."</span><span class="p">))</span>
-</span><span id="__span-4-5"><a id="__codelineno-4-5" name="__codelineno-4-5" href="#__codelineno-4-5"></a><span class="n">list_visible_skills</span><span class="p">(</span><span class="n">policy</span><span class="p">,</span> <span class="n">request</span><span class="p">)</span>
+<div class="language-python highlight"><pre><span></span><code><span id="__span-7-1"><a id="__codelineno-7-1" name="__codelineno-7-1" href="#__codelineno-7-1"></a><span class="kn">from</span><span class="w"> </span><span class="nn">django_spec_agents.skills</span><span class="w"> </span><span class="kn">import</span> <span class="n">SkillDraft</span><span class="p">,</span> <span class="n">create_skill</span><span class="p">,</span> <span class="n">list_visible_skills</span>
+</span><span id="__span-7-2"><a id="__codelineno-7-2" name="__codelineno-7-2" href="#__codelineno-7-2"></a>
+</span><span id="__span-7-3"><a id="__codelineno-7-3" name="__codelineno-7-3" href="#__codelineno-7-3"></a><span class="n">policy</span> <span class="o">=</span> <span class="n">Skill</span><span class="o">.</span><span class="n">skill_policy</span><span class="p">()</span>
+</span><span id="__span-7-4"><a id="__codelineno-7-4" name="__codelineno-7-4" href="#__codelineno-7-4"></a><span class="n">create_skill</span><span class="p">(</span><span class="n">policy</span><span class="p">,</span> <span class="n">request</span><span class="p">,</span> <span class="n">SkillDraft</span><span class="p">(</span><span class="s2">"triage"</span><span class="p">,</span> <span class="s2">"Sort the inbox."</span><span class="p">,</span> <span class="s2">"Read, then sort."</span><span class="p">))</span>
+</span><span id="__span-7-5"><a id="__codelineno-7-5" name="__codelineno-7-5" href="#__codelineno-7-5"></a><span class="n">list_visible_skills</span><span class="p">(</span><span class="n">policy</span><span class="p">,</span> <span class="n">request</span><span class="p">)</span>
 </span></code></pre></div>
 <ul>
 <li><code>list_visible_skills</code> returns the caller's enabled skills, one per name.
   <code>resolve_skill</code> returns the one a name reaches, or <code>None</code>. A disabled skill shadows
   nothing, so disabling a personal skill brings back the company one of the same name.</li>
-<li><code>create_skill</code>, <code>update_skill</code>, <code>disable_skill</code> and <code>enable_skill</code> write. Each one asks
-  <code>can_write</code> and raises <code>SkillWriteRefusedError</code> when the policy refuses. That error is a
-  Django <code>PermissionDenied</code>. A create asks about the new skill. An update, a disable and
-  an enable ask twice, once about the row as stored and once about the result. A refused
-  update, disable or enable leaves both the row and the instance you passed as they were.</li>
+<li><code>create_skill</code>, <code>update_skill</code>, <code>disable_skill</code>, <code>enable_skill</code> and <code>change_skill_scope</code>
+  write. Each one asks <code>can_write</code> and raises <code>SkillWriteRefusedError</code> when the policy
+  refuses. That error is a Django <code>PermissionDenied</code>. A create asks about the new skill. An
+  update, a disable and an enable ask twice, once about the row as stored and once about the
+  result.</li>
+<li>Every write to a stored skill reads its row again under a lock, on the database that
+  <code>router.db_for_write</code> names, and judges and saves what it read. The instance you pass only
+  names the row and is left as it was, so use the one that is returned. A write from an
+  instance read before a move or an edit does not undo either, and one for a deleted row
+  raises the model's <code>DoesNotExist</code> and inserts nothing.</li>
 <li>A name that is not kebab-case raises <code>InvalidSkillError</code>. So do a blank or oversized
   description or body. A create or an enable by a caller who already sees
   <code>MAX_VISIBLE_SKILLS</code> (100) enabled skills raises <code>SkillLimitError</code>, a subclass of it. An
   enable asks <code>can_write</code> before it counts the cap, so a refused caller sees the refusal.</li>
-<li><code>InvalidSkillError.field</code> names the draft field that broke the rule: <code>name</code>,
-  <code>description</code> or <code>body</code>, and from a <code>SKILL.md</code> also <code>user_invocable</code> or
+<li><code>InvalidSkillError.field</code> names the field that broke the rule: <code>name</code>,
+  <code>description</code>, <code>body</code> or <code>scope</code>, and from a <code>SKILL.md</code> also <code>user_invocable</code> or
   <code>model_invocable</code>. It is <code>None</code> when no one field is at fault, as for the visible-skill
   cap, an unsupported frontmatter key or a malformed frontmatter. Build the error without
   <code>field</code> and it is <code>None</code>, so existing callers are unaffected.</li>
@@ -2052,6 +2206,68 @@ protocol has no optional members, so a policy written before it still satisfies
   come first in the policy's order, the member's own skills and their shadows survive the
   cut.</li>
 </ul>
+<p>A plain <code>skill.save()</code>, in the Django admin or a script, skips every check on this page:
+<code>can_write</code>, <code>place</code>, <code>name_taken</code>, the reserved names and the scanner. Go through these
+functions wherever a person is writing.</p>
+<h3 id="sharing-a-skill-and-taking-it-back">Sharing a skill and taking it back<a class="headerlink" href="#sharing-a-skill-and-taking-it-back" title="Permanent link">&para;</a></h3>
+<div class="language-python highlight"><pre><span></span><code><span id="__span-8-1"><a id="__codelineno-8-1" name="__codelineno-8-1" href="#__codelineno-8-1"></a><span class="kn">from</span><span class="w"> </span><span class="nn">django_spec_agents.skills</span><span class="w"> </span><span class="kn">import</span> <span class="n">change_skill_scope</span>
+</span><span id="__span-8-2"><a id="__codelineno-8-2" name="__codelineno-8-2" href="#__codelineno-8-2"></a>
+</span><span id="__span-8-3"><a id="__codelineno-8-3" name="__codelineno-8-3" href="#__codelineno-8-3"></a><span class="n">change_skill_scope</span><span class="p">(</span><span class="n">policy</span><span class="p">,</span> <span class="n">request</span><span class="p">,</span> <span class="n">skill</span><span class="p">,</span> <span class="s2">"shared"</span><span class="p">)</span>
+</span><span id="__span-8-4"><a id="__codelineno-8-4" name="__codelineno-8-4" href="#__codelineno-8-4"></a><span class="n">change_skill_scope</span><span class="p">(</span><span class="n">policy</span><span class="p">,</span> <span class="n">request</span><span class="p">,</span> <span class="n">skill</span><span class="p">,</span> <span class="s2">"personal"</span><span class="p">)</span>
+</span></code></pre></div>
+<p>It needs a policy with <a href="#moving-a-skill-between-personal-and-shared"><code>place</code></a>, and raises
+<code>InvalidSkillError</code> with <code>field="scope"</code> without one. The row keeps its id, its text, its
+flags, <code>enabled</code> and <code>created_by</code>, so a disabled skill moves too and stays off. Asking for the
+scope a skill already has changes nothing. The checks run in this order:</p>
+<table>
+<thead>
+<tr>
+<th>Asked</th>
+<th>To share</th>
+<th>To take back</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>can_write</code> of the stored row</td>
+<td>yes</td>
+<td>yes</td>
+</tr>
+<tr>
+<td><code>place</code></td>
+<td>yes</td>
+<td>yes</td>
+</tr>
+<tr>
+<td><code>can_write</code> of the result</td>
+<td>yes</td>
+<td>no</td>
+</tr>
+<tr>
+<td>the reserved names</td>
+<td>yes</td>
+<td>no</td>
+</tr>
+<tr>
+<td><code>name_taken</code> of the result</td>
+<td>yes</td>
+<td>yes</td>
+</tr>
+<tr>
+<td>the scanner, on the stored text</td>
+<td>yes</td>
+<td>no</td>
+</tr>
+</tbody>
+</table>
+<p>Taking a skill back asks less on purpose. The result may be somebody else's personal skill,
+which the caller may not write, and a reserved name or a flagged text must not keep a skill in
+the wider scope.</p>
+<p><code>create_skill(policy, request, draft, scope="personal")</code> picks the scope of a new skill.
+Without <code>scope</code> it goes where <code>new_skill</code> puts it. <code>place</code> runs after <code>created_by</code> is set, and
+<code>can_write</code> then judges the result.</p>
+<p>A move does not count <code>MAX_VISIBLE_SKILLS</code>, so sharing a skill can take a colleague past it, as
+creating a shared one can.</p>
 <p>Descriptions are stripped, and bodies lose their leading and trailing blank lines and
 take LF line endings. The harness's <code>Skills</code> loads a <code>SKILL.md</code> the same way.</p>
 <h2 id="skillmd">SKILL.md<a class="headerlink" href="#skillmd" title="Permanent link">&para;</a></h2>
@@ -2067,9 +2283,9 @@ double-quoted. Any other field, such as <code>allowed-tools</code>, raises <code
 so does a multi-line value. Dropping either one silently would lose part of the file.</p>
 <h2 id="offering-stored-skills-to-the-agent">Offering stored skills to the agent<a class="headerlink" href="#offering-stored-skills-to-the-agent" title="Permanent link">&para;</a></h2>
 <p>Pass <code>StoredSkills</code> in the per-run <code>capabilities=</code>, built for the request the run serves:</p>
-<div class="language-python highlight"><pre><span></span><code><span id="__span-5-1"><a id="__codelineno-5-1" name="__codelineno-5-1" href="#__codelineno-5-1"></a><span class="kn">from</span><span class="w"> </span><span class="nn">django_spec_agents.skills</span><span class="w"> </span><span class="kn">import</span> <span class="n">StoredSkills</span>
-</span><span id="__span-5-2"><a id="__codelineno-5-2" name="__codelineno-5-2" href="#__codelineno-5-2"></a>
-</span><span id="__span-5-3"><a id="__codelineno-5-3" name="__codelineno-5-3" href="#__codelineno-5-3"></a><span class="n">capabilities</span> <span class="o">=</span> <span class="p">[</span><span class="n">StoredSkills</span><span class="p">(</span><span class="n">Skill</span><span class="o">.</span><span class="n">skill_policy</span><span class="p">(),</span> <span class="n">request</span><span class="p">,</span> <span class="n">authoring</span><span class="o">=</span><span class="kc">True</span><span class="p">)]</span>
+<div class="language-python highlight"><pre><span></span><code><span id="__span-9-1"><a id="__codelineno-9-1" name="__codelineno-9-1" href="#__codelineno-9-1"></a><span class="kn">from</span><span class="w"> </span><span class="nn">django_spec_agents.skills</span><span class="w"> </span><span class="kn">import</span> <span class="n">StoredSkills</span>
+</span><span id="__span-9-2"><a id="__codelineno-9-2" name="__codelineno-9-2" href="#__codelineno-9-2"></a>
+</span><span id="__span-9-3"><a id="__codelineno-9-3" name="__codelineno-9-3" href="#__codelineno-9-3"></a><span class="n">capabilities</span> <span class="o">=</span> <span class="p">[</span><span class="n">StoredSkills</span><span class="p">(</span><span class="n">Skill</span><span class="o">.</span><span class="n">skill_policy</span><span class="p">(),</span> <span class="n">request</span><span class="p">,</span> <span class="n">authoring</span><span class="o">=</span><span class="kc">True</span><span class="p">)]</span>
 </span></code></pre></div>
 <p>On every run it reads the caller's visible skills through the policy, and offers each
 enabled skill with <code>model_invocable</code> set as a deferred capability. The capability's id is
@@ -2092,12 +2308,12 @@ a write, whatever a body says.</p>
 <tr>
 <td><code>list_skills</code></td>
 <td>no</td>
-<td>the visible skills: name, description, the two flags, and <code>writable</code>. No body</td>
+<td>the visible skills: name, description, the two flags, <code>writable</code>, and <code>scope</code> where the policy has <code>place</code>. No body</td>
 </tr>
 <tr>
 <td><code>create_skill</code></td>
 <td>yes</td>
-<td><code>create_skill</code> with the name, description, body and flags given</td>
+<td><code>create_skill</code> with the name, description, body and flags given, and a <code>scope</code> where the policy has <code>place</code></td>
 </tr>
 <tr>
 <td><code>update_skill</code></td>
@@ -2121,7 +2337,12 @@ defers them for approval and the approval card shows the body. <code>ToolGuardCo
 is off by default, and with it off the writes run at once, so pair <code>authoring=True</code> with
 <code>ToolGuardConfig(enabled=True)</code>. A draft that breaks a rule is sent back to the model to
 retry. A write the policy refuses is reported to the model as text, and nothing changes,
-and so is a create or an enable by a caller at <code>MAX_VISIBLE_SKILLS</code>: a retry cannot clear it.</p>
+and so is a create or an enable by a caller at <code>MAX_VISIBLE_SKILLS</code>: a retry cannot clear it. A
+skill deleted while the call was under way is reported too.</p>
+<p>Where the policy has <a href="#moving-a-skill-between-personal-and-shared"><code>place</code></a>, <code>create_skill</code>
+takes an optional <code>scope</code>, so the approval card shows it, and its answer names the scope the
+skill got. The model is told to always send it, and to choose <code>shared</code> only when the user asked
+for that. No tool shares or takes back a stored skill: that is for a person to do.</p>
 <p>To react to a write, such as refreshing an open page, pass <code>on_write</code>, to <code>StoredSkills</code> or
 <code>build_skill_tools</code>. It is called with the saved skill after each create, update, disable and
 enable, in the thread and transaction of the write, so a <code>transaction.on_commit</code> it registers
@@ -2144,11 +2365,11 @@ subject's.</p>
 <p>No setting names your model. Your code holds it and passes <code>Skill.skill_policy()</code> to
 every function, and to a transport as a constructor argument. To have startup refuse a
 model with no policy, add the package's opt-in app to <code>INSTALLED_APPS</code>:</p>
-<div class="language-python highlight"><pre><span></span><code><span id="__span-6-1"><a id="__codelineno-6-1" name="__codelineno-6-1" href="#__codelineno-6-1"></a><span class="n">INSTALLED_APPS</span> <span class="o">=</span> <span class="p">[</span>
-</span><span id="__span-6-2"><a id="__codelineno-6-2" name="__codelineno-6-2" href="#__codelineno-6-2"></a>    <span class="o">...</span><span class="p">,</span>
-</span><span id="__span-6-3"><a id="__codelineno-6-3" name="__codelineno-6-3" href="#__codelineno-6-3"></a>    <span class="s2">"django_spec_agents"</span><span class="p">,</span>
-</span><span id="__span-6-4"><a id="__codelineno-6-4" name="__codelineno-6-4" href="#__codelineno-6-4"></a>    <span class="s2">"myproject.skills"</span><span class="p">,</span>
-</span><span id="__span-6-5"><a id="__codelineno-6-5" name="__codelineno-6-5" href="#__codelineno-6-5"></a><span class="p">]</span>
+<div class="language-python highlight"><pre><span></span><code><span id="__span-10-1"><a id="__codelineno-10-1" name="__codelineno-10-1" href="#__codelineno-10-1"></a><span class="n">INSTALLED_APPS</span> <span class="o">=</span> <span class="p">[</span>
+</span><span id="__span-10-2"><a id="__codelineno-10-2" name="__codelineno-10-2" href="#__codelineno-10-2"></a>    <span class="o">...</span><span class="p">,</span>
+</span><span id="__span-10-3"><a id="__codelineno-10-3" name="__codelineno-10-3" href="#__codelineno-10-3"></a>    <span class="s2">"django_spec_agents"</span><span class="p">,</span>
+</span><span id="__span-10-4"><a id="__codelineno-10-4" name="__codelineno-10-4" href="#__codelineno-10-4"></a>    <span class="s2">"myproject.skills"</span><span class="p">,</span>
+</span><span id="__span-10-5"><a id="__codelineno-10-5" name="__codelineno-10-5" href="#__codelineno-10-5"></a><span class="p">]</span>
 </span></code></pre></div>
 <p>The app registers a Django system check that walks the app registry for every installed
 model subclassing <code>AbstractSkill</code>, so <code>manage.py check</code>, <code>runserver</code> and <code>migrate</code> fail

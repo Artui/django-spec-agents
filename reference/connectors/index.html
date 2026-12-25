@@ -4287,7 +4287,8 @@ allows no tool, not every tool; <code>approved_tools</code> is the snapshot the 
 
     <div class="doc doc-contents ">
 
-        <p>Save, refusing a new or changed URL the <code>url_policy</code> refuses.</p>
+        <p>Save, refusing a new URL the <code>url_policy</code> refuses, and with <code>ValidationError</code> a changed
+<code>url</code> or <code>shared_credential</code>: stored credentials and approved tools belong to them.</p>
 
 
     </div>
@@ -4307,7 +4308,7 @@ allows no tool, not every tool; <code>approved_tools</code> is the snapshot the 
 
     <div class="doc doc-contents ">
 
-        <p>Validate the URL against the <code>url_policy</code>, as a form error on <code>url</code>.</p>
+        <p>Report what <code>save</code> refuses as form errors on <code>url</code> and <code>shared_credential</code>.</p>
 
 
     </div>
@@ -5164,10 +5165,12 @@ being the principal of the named agent that acts, if any. A bearer string, an
   " href="#django_spec_agents.connectors.TokenPair"><code>TokenPair</code></a> gives its <code>access_token</code>, first
 refreshed when it has a <code>refresh_token</code> and is within a minute of <code>expires_at</code>: its
 <code>refresh</code> runs on the connector's own guarded client (<code>connector_http_client</code> with the
-model's <code>url_policy</code>), and the new pair is saved back through <code>store.save</code>. When
-<code>refresh</code> raises, the store is asked once more and a credential another run saved
-meanwhile is used; otherwise the error propagates, which leaves that connector out of
-a run. Saving is last-write-wins. The run's <code>auth</code> is
+model's <code>url_policy</code>). The store is then asked once more. A pair with the same tokens is
+replaced through <code>store.save</code>; a credential saved meanwhile is kept and used; one revoked
+meanwhile stays gone, and the answer is <code>None</code>. When <code>refresh</code> raises, a credential saved
+meanwhile is used too; otherwise the error propagates, which leaves that connector out of
+a run. A change between that second look and <code>store.save</code> is still overwritten, since a
+<code>CredentialStore</code> has no compare-and-swap. The run's <code>auth</code> is
 <a class="autorefs autorefs-internal" title="connector_auth" href="#django_spec_agents.connectors.connector_auth"><code>connector_auth</code></a>; a route that has a
 request and no run calls this with its user.</p>
 
