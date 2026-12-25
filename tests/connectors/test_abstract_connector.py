@@ -1,9 +1,14 @@
 from __future__ import annotations
 
+from collections.abc import Callable, Iterable
+from contextlib import AbstractContextManager
 from typing import Any
 
 import pytest
 from django.core.exceptions import ValidationError
+from django.db import router
+from django.db.models import Manager
+from django.utils.connection import ConnectionDoesNotExist
 
 from django_spec_agents.connectors import (
     AbstractConnector,
@@ -15,6 +20,21 @@ from django_spec_agents.connectors import (
 from tests.connectors.testapp.models import TenantConnector
 
 URL = "https://mcp.example.com/mcp/"
+MOVED = "https://other.example.com/mcp/"
+
+CHANGES = [
+    ("url", MOVED, "A connector's URL cannot change: remove it and add it again."),
+    (
+        "shared_credential",
+        True,
+        "Whether a connector's credential is shared cannot change: remove it and add it again.",
+    ),
+]
+
+
+@pytest.fixture(autouse=True)
+def _moved_resolves(dns: dict[str, list[str]]) -> None:
+    dns["other.example.com"] = ["93.184.216.35"]
 
 
 def test_the_abstract_model_carries_no_credential() -> None:
@@ -40,7 +60,7 @@ def test_the_default_url_policy_is_https_to_global_addresses() -> None:
 
 
 @pytest.mark.django_db
-def test_a_save_refuses_a_url_that_resolves_to_loopback(dns: dict[str, list[str]]) -> None:
+def test_a_new_connector_refuses_a_url_that_resolves_to_loopback(dns: dict[str, list[str]]) -> None:
     dns["mcp.example.com"] = ["127.0.0.1"]
 
     with pytest.raises(ConnectorUrlRefusedError, match="127.0.0.1"):
@@ -50,28 +70,219 @@ def test_a_save_refuses_a_url_that_resolves_to_loopback(dns: dict[str, list[str]
 
 
 @pytest.mark.django_db
-def test_a_save_that_keeps_the_url_resolves_nothing(dns: dict[str, list[str]]) -> None:
+@pytest.mark.parametrize("update_fields", [None, ["enabled"], ["enabled", "url"]])
+def test_a_save_that_keeps_the_url_resolves_nothing(
+    dns: dict[str, list[str]], update_fields: list[str] | None
+) -> None:
     connector = TenantConnector.objects.create(name="remote", url=URL)
     dns["mcp.example.com"] = ["127.0.0.1"]
     connector.enabled = False
 
-    connector.save()
+    connector.save(update_fields=update_fields)
     connector.refresh_from_db()
 
     assert connector.enabled is False
 
 
 @pytest.mark.django_db
-def test_a_save_that_changes_the_url_checks_it_again(dns: dict[str, list[str]]) -> None:
+@pytest.mark.parametrize(("field", "value", "message"), CHANGES)
+def test_a_save_refuses_a_change_of_what_the_credentials_hang_on(
+    field: str, value: Any, message: str
+) -> None:
     connector = TenantConnector.objects.create(name="remote", url=URL)
-    dns["internal.example.com"] = ["10.0.0.7"]
-    connector.url = "https://internal.example.com/mcp/"
+    setattr(connector, field, value)
 
-    with pytest.raises(ConnectorUrlRefusedError):
+    with pytest.raises(ValidationError) as raised:
         connector.save()
 
+    assert raised.value.message_dict == {field: [message]}
     connector.refresh_from_db()
-    assert connector.url == URL
+    assert (connector.url, connector.shared_credential) == (URL, False)
+
+
+@pytest.mark.django_db
+@pytest.mark.parametrize(("field", "value", "message"), CHANGES)
+def test_a_save_that_names_the_changed_field_is_refused(
+    field: str, value: Any, message: str
+) -> None:
+    connector = TenantConnector.objects.create(name="remote", url=URL)
+    setattr(connector, field, value)
+
+    with pytest.raises(ValidationError, match=message):
+        connector.save(update_fields=iter(["name", field]))
+
+
+@pytest.mark.django_db
+def test_turning_a_shared_credential_off_is_refused() -> None:
+    connector = TenantConnector.objects.create(name="remote", url=URL, shared_credential=True)
+    connector.shared_credential = False
+
+    with pytest.raises(ValidationError, match="is shared cannot change"):
+        connector.save()
+
+
+@pytest.mark.django_db
+def test_an_instance_built_over_a_saved_row_is_refused_too() -> None:
+    saved = TenantConnector.objects.create(name="remote", url=URL)
+    built = TenantConnector(pk=saved.pk, name="b", url=MOVED, created_at=saved.created_at)
+
+    with pytest.raises(ValidationError, match="URL cannot change"):
+        built.save()
+
+
+@pytest.mark.django_db
+@pytest.mark.parametrize("update_fields", [["enabled"], iter(["enabled"])])
+def test_a_save_that_writes_neither_field_ignores_a_change_in_memory(
+    update_fields: Iterable[str],
+) -> None:
+    connector = TenantConnector.objects.create(name="remote", url=URL)
+    connector.url = MOVED
+    connector.shared_credential = True
+    connector.enabled = False
+
+    connector.save(update_fields=update_fields)
+    connector.refresh_from_db()
+
+    assert connector.enabled is False
+    assert (connector.url, connector.shared_credential) == (URL, False)
+
+
+@pytest.mark.django_db
+def test_update_fields_passed_by_position_counts() -> None:
+    connector = TenantConnector.objects.create(name="remote", url=URL)
+    connector.url = MOVED
+    connector.enabled = False
+
+    connector.save(False, False, None, ["enabled"])
+    connector.refresh_from_db()
+
+    assert (connector.url, connector.enabled) == (URL, False)
+
+
+@pytest.mark.django_db
+def test_a_save_compares_with_the_row_in_the_database_it_writes(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    connector = TenantConnector.objects.create(name="remote", url=URL)
+    monkeypatch.setattr(router, "db_for_write", lambda *args, **kwargs: "elsewhere")
+    connector.url = MOVED
+
+    with pytest.raises(ValidationError, match="URL cannot change"):
+        connector.save(using="default")
+
+
+@pytest.mark.parametrize(
+    ("named", "error", "message"),
+    [
+        ("default", ValidationError, "URL cannot change"),
+        ("primary", ConnectionDoesNotExist, "primary"),
+    ],
+)
+@pytest.mark.parametrize(
+    "write", [TenantConnector.save, TenantConnector.clean], ids=["save", "clean"]
+)
+@pytest.mark.django_db
+def test_the_stored_row_is_read_where_the_router_writes_not_where_it_was_loaded(
+    write: Callable[[TenantConnector], None],
+    named: str,
+    error: type[Exception],
+    message: str,
+    settings: Any,
+) -> None:
+    connector = TenantConnector.objects.create(name="remote", url=URL)
+    connector._state.db = "replica"
+    connector.url = MOVED
+
+    class Router:
+        def db_for_write(self, model: Any, **hints: Any) -> str:
+            return named
+
+    settings.DATABASE_ROUTERS = [Router()]
+
+    with pytest.raises(error, match=message):
+        write(connector)
+
+
+class _HidesEveryRow(Manager):
+    def get_queryset(self) -> Any:
+        return super().get_queryset().none()
+
+
+@pytest.mark.django_db
+def test_a_row_the_default_manager_hides_still_keeps_its_url(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    connector = TenantConnector.objects.create(name="remote", url=URL)
+    hiding = _HidesEveryRow()
+    hiding.model = TenantConnector
+    monkeypatch.setitem(vars(TenantConnector._meta), "default_manager", hiding)
+    connector.url = MOVED
+
+    with pytest.raises(ValidationError, match="URL cannot change"):
+        connector.save()
+
+
+@pytest.mark.django_db
+def test_a_save_that_names_one_field_ignores_a_change_of_the_other() -> None:
+    connector = TenantConnector.objects.create(name="remote", url=URL)
+    connector.shared_credential = True
+
+    connector.save(update_fields=["url"])
+    connector.refresh_from_db()
+
+    assert connector.shared_credential is False
+
+
+@pytest.mark.django_db
+def test_a_save_reads_both_stored_fields_in_one_query(
+    django_assert_num_queries: Callable[[int], AbstractContextManager[Any]],
+) -> None:
+    connector = TenantConnector.objects.create(name="remote", url=URL)
+
+    with django_assert_num_queries(2):
+        connector.save()
+
+
+@pytest.mark.django_db
+def test_a_new_connector_saved_with_a_chosen_key_has_its_url_checked(
+    dns: dict[str, list[str]],
+) -> None:
+    dns["mcp.example.com"] = ["127.0.0.1"]
+
+    with pytest.raises(ConnectorUrlRefusedError, match="127.0.0.1"):
+        TenantConnector(pk=41, name="remote", url=URL).save()
+
+
+@pytest.mark.django_db
+def test_a_queryset_update_moves_a_connector_that_then_saves() -> None:
+    connector = TenantConnector.objects.create(name="remote", url=URL)
+
+    TenantConnector.objects.filter(pk=connector.pk).update(url=MOVED, shared_credential=True)
+    connector.refresh_from_db()
+    connector.save()
+
+    assert (connector.url, connector.shared_credential) == (MOVED, True)
+
+
+@pytest.mark.django_db
+def test_clean_reports_each_changed_field() -> None:
+    connector = TenantConnector.objects.create(name="remote", url=URL)
+    connector.url = MOVED
+    connector.shared_credential = True
+
+    with pytest.raises(ValidationError) as raised:
+        connector.clean()
+
+    assert raised.value.message_dict == {field: [message] for field, _, message in CHANGES}
+
+
+@pytest.mark.django_db
+def test_clean_passes_an_unchanged_url_the_policy_now_refuses(dns: dict[str, list[str]]) -> None:
+    connector = TenantConnector.objects.create(name="remote", url=URL)
+    dns["mcp.example.com"] = ["127.0.0.1"]
+    connector.name = "renamed"
+
+    connector.clean()
 
 
 def test_clean_reports_a_refused_url_on_the_field() -> None:

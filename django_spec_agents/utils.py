@@ -13,6 +13,7 @@ from typing import Any
 # function for this one and flags it as deprecated whatever Python it targets, so
 # the two calls below carry an ignore for that and nothing else.
 from asgiref.sync import async_to_sync, iscoroutinefunction, sync_to_async
+from django.db import router
 from django.db.models import Model
 from django.http import HttpRequest, JsonResponse
 
@@ -30,6 +31,11 @@ GetUser = Callable[[HttpRequest], Any] | Callable[[HttpRequest], Awaitable[Any]]
 AuthorizePredicate = Callable[[HttpRequest], bool]
 
 OnWrite = Callable[[Model], None]
+
+
+def write_database(row: Model) -> str:
+    """With the instance, a router with no answer leaves the row where it was read from."""
+    return router.db_for_write(type(row), instance=row)
 
 
 async def acall_get_user(hook: GetUser, request: HttpRequest) -> Any:

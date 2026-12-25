@@ -3,8 +3,9 @@ from __future__ import annotations
 import json
 import re
 from dataclasses import replace
-from typing import Any
+from typing import Any, cast, get_args
 
+from django.db import IntegrityError, transaction
 from django.http import HttpRequest
 
 from django_spec_agents.skills.abstract_skill import AbstractSkill
@@ -19,7 +20,9 @@ from django_spec_agents.skills.types.max_skill_description_length import (
 from django_spec_agents.skills.types.max_skill_name_length import MAX_SKILL_NAME_LENGTH
 from django_spec_agents.skills.types.max_visible_skills import MAX_VISIBLE_SKILLS
 from django_spec_agents.skills.types.skill_draft import SkillDraft
+from django_spec_agents.skills.types.skill_placing import SkillPlacing
 from django_spec_agents.skills.types.skill_policy import SkillPolicy
+from django_spec_agents.skills.types.skill_scope import SkillScope
 from django_spec_agents.skills.types.skill_t import SkillT
 
 _KEBAB_CASE = re.compile(r"[a-z0-9]+(?:-[a-z0-9]+)*")
@@ -150,7 +153,7 @@ def require_unflagged(policy: SkillPolicy[SkillT], draft: SkillDraft) -> None:
 def require_write(policy: SkillPolicy[SkillT], request: HttpRequest, skill: SkillT) -> None:
     """Raise `SkillWriteRefusedError` unless the policy's `can_write` admits `skill`."""
     if not policy.can_write(request, skill):
-        raise SkillWriteRefusedError(f"The skill {skill.name!r} may not be written by this caller.")
+        raise SkillWriteRefusedError("This skill may not be written by this caller.")
 
 
 def require_room(policy: SkillPolicy[SkillT], request: HttpRequest) -> None:
@@ -159,10 +162,66 @@ def require_room(policy: SkillPolicy[SkillT], request: HttpRequest) -> None:
         raise SkillLimitError(f"A caller sees at most {MAX_VISIBLE_SKILLS} enabled skills.")
 
 
-def write_skill(policy: SkillPolicy[SkillT], request: HttpRequest, skill: SkillT) -> SkillT:
-    """Save `skill` once `require_write` admits it."""
-    require_write(policy, request, skill)
-    skill.save()
+def lock_skill(skill: SkillT, using: str) -> SkillT:
+    """The stored row of `skill`, locked until the transaction ends; raises when it is gone."""
+    rows = type(skill)._base_manager.using(using).select_for_update()
+    stored = rows.filter(pk=skill.pk).first()
+    if stored is None:
+        raise type(skill).DoesNotExist("The skill is gone.")
+    return stored
+
+
+def placing(policy: SkillPolicy[SkillT]) -> SkillPlacing[SkillT] | None:
+    """`policy` when it can place a skill; a hook that is `None` counts as absent."""
+    if callable(getattr(policy, "scope", None)) and callable(getattr(policy, "place", None)):
+        return cast("SkillPlacing[SkillT]", policy)
+    return None
+
+
+def in_scope(
+    policy: SkillPolicy[SkillT], request: HttpRequest, skill: SkillT, scope: SkillScope
+) -> bool:
+    """Whether `policy` says `skill` is in `scope`; `False` when it labels nothing."""
+    ask = getattr(policy, "scope", None)
+    return callable(ask) and ask(request, skill) == scope
+
+
+def place_skill(
+    policy: SkillPolicy[SkillT], request: HttpRequest, skill: SkillT, scope: SkillScope
+) -> None:
+    """Have `policy` put the unsaved `skill` in `scope`; one that cannot is a refusal."""
+    placer = placing(policy)
+    if placer is not None:
+        placer.place(request, skill, scope)
+    elif not in_scope(policy, request, skill, scope):
+        raise InvalidSkillError("The scope of a skill cannot be chosen here.", field="scope")
+
+
+def require_scope(scope: str) -> None:
+    """Raise `InvalidSkillError` unless `scope` is one of the two there are."""
+    if scope not in get_args(SkillScope):
+        raise InvalidSkillError("The scope is personal or shared.", field="scope")
+
+
+def require_free_name(policy: SkillPolicy[SkillT], request: HttpRequest, skill: SkillT) -> None:
+    """Raise `InvalidSkillError` when the policy's `SkillNaming` hook says the name is taken."""
+    name_taken = getattr(policy, "name_taken", None)
+    if callable(name_taken) and name_taken(request, skill):
+        raise InvalidSkillError(
+            f"Another skill in the same scope is already named {skill.name!r}.", field="name"
+        )
+
+
+def save_named(
+    policy: SkillPolicy[SkillT], request: HttpRequest, skill: SkillT, using: str
+) -> SkillT:
+    """Save `skill` in a savepoint; a constraint's refusal asks `require_free_name` again."""
+    try:
+        with transaction.atomic(using=using):
+            skill.save(using=using)
+    except IntegrityError:
+        require_free_name(policy, request, skill)
+        raise
     return skill
 
 

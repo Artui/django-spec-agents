@@ -1,7 +1,8 @@
 from __future__ import annotations
 
 import importlib
-from dataclasses import dataclass
+from collections.abc import Callable
+from dataclasses import dataclass, replace
 from datetime import UTC, datetime, timedelta
 from typing import Any
 
@@ -47,6 +48,15 @@ class _OAuthPair(TokenPair):
         )
 
 
+@dataclass(kw_only=True)
+class _SelfRefreshingPair(TokenPair):
+    async def refresh(self, client: httpx2.AsyncClient) -> TokenPair:
+        self.access_token = "fresh"
+        self.refresh_token = "rotated"
+        self.expires_at = datetime.now(UTC) + timedelta(hours=1)
+        return self
+
+
 class _Store:
     def __init__(self, *held: Credential | None) -> None:
         self.held = list(held)
@@ -70,9 +80,11 @@ class _TokenEndpoint:
         self.status = status
         self.requests: list[httpx2.Request] = []
         self.clients: list[httpx2.AsyncClient] = []
+        self.meanwhile: Callable[[], None] = lambda: None
 
     def __call__(self, request: httpx2.Request) -> httpx2.Response:
         self.requests.append(request)
+        self.meanwhile()
         body = {"access_token": "fresh", "refresh_token": "rotated", "expires_in": 3600}
         return httpx2.Response(self.status, json=body)
 
@@ -161,8 +173,56 @@ async def test_a_shared_connectors_refreshed_pair_is_saved_under_no_user(
     connector = await sync_to_async(_connector)(shared_credential=True)
     store = _Store(_pair(-60))
     assert await connector_credential(connector, store, member) == "fresh"
-    assert store.asked == [None]
+    assert store.asked == [None, None]
     assert [user for user, _ in store.saved] == [None]
+
+
+@pytest.mark.django_db(transaction=True)
+async def test_a_credential_revoked_while_it_refreshes_is_not_saved_again(
+    endpoint: _TokenEndpoint, member: Any
+) -> None:
+    connector = await sync_to_async(_connector)()
+    store = _Store(_pair(-60))
+    endpoint.meanwhile = lambda: store.held.__setitem__(0, None)
+    assert await connector_credential(connector, store, member) is None
+    assert len(endpoint.requests) == 1
+    assert store.saved == []
+
+
+@pytest.mark.parametrize(
+    ("changed", "used"),
+    [
+        ({"access_token": "signed-in"}, "signed-in"),
+        ({"refresh_token": "signed-in-refresh"}, "stale"),
+        (None, "pasted"),
+    ],
+    ids=["access-token", "refresh-token", "plain"],
+)
+@pytest.mark.django_db(transaction=True)
+async def test_a_credential_replaced_while_it_refreshes_is_kept_and_used(
+    endpoint: _TokenEndpoint, member: Any, changed: dict[str, str] | None, used: str
+) -> None:
+    connector = await sync_to_async(_connector)()
+    pair = _pair(-60)
+    store = _Store(pair)
+    current = "pasted" if changed is None else replace(pair, **changed)
+    endpoint.meanwhile = lambda: store.held.__setitem__(0, current)
+    assert await connector_credential(connector, store, member) == used
+    assert len(endpoint.requests) == 1
+    assert store.saved == []
+
+
+@pytest.mark.django_db(transaction=True)
+async def test_a_pair_that_refreshes_itself_in_place_is_still_saved(member: Any) -> None:
+    connector = await sync_to_async(_connector)()
+    due = datetime.now(UTC) - timedelta(seconds=60)
+    first, again = (
+        _SelfRefreshingPair(access_token="stale", refresh_token="old-refresh", expires_at=due)
+        for _ in range(2)
+    )
+    store = _Store(first, again)
+    assert await connector_credential(connector, store, member) == "fresh"
+    assert store.saved == [(member, first)]
 
 
 @pytest.mark.django_db(transaction=True)

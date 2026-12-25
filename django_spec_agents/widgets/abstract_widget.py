@@ -8,6 +8,7 @@ from django.conf import settings
 from django.db import models
 from django.utils import timezone
 
+from django_spec_agents.utils import write_database
 from django_spec_agents.widgets.actions.surface_actions import surface_actions
 from django_spec_agents.widgets.actions.utils import parse_binding, unsent_keys
 from django_spec_agents.widgets.invalid_widget_error import InvalidWidgetError
@@ -19,7 +20,6 @@ from django_spec_agents.widgets.types.widget_mode import WidgetMode
 from django_spec_agents.widgets.types.widget_policy import WidgetPolicy
 from django_spec_agents.widgets.types.widget_scope import WidgetScope
 from django_spec_agents.widgets.uncovered_pointers import uncovered_pointers
-from django_spec_agents.widgets.utils import write_database
 from django_spec_agents.widgets.widget_data import widget_data
 
 _CHECKED = frozenset({"scope", "mode", "operations", "catalog_id", "recipe", "actions"})

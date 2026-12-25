@@ -13,10 +13,11 @@ Install the extra, which brings pydantic-ai's `MCPToolset` and the MCP client:
 pip install "django-spec-agents[connectors]"
 ```
 
-This release stores the connector and connects it for a run. It does not gate the
-connector's tools yet: the allow-list, the approved snapshot and "always allow" are
-stored, and nothing reads them. Until the trust wrapping lands, offer a connector's
-tools only behind your own approval.
+A run is offered only server tools that the connector allows and the user approved, and
+a tool that changed since its approval is left out: see
+[What a run is offered](#what-a-run-is-offered). A run asks the person before each call,
+unless the tool is always allowed and your policy admits that for the request: see
+[Approval on every call](#approval-on-every-call).
 
 ## The model
 
@@ -85,8 +86,9 @@ URL must be https, carry no userinfo, and resolve only to global addresses: loop
 private, link-local, shared (CGNAT), multicast and cloud metadata addresses are refused,
 including when IPv6 carries them (IPv4-mapped, NAT64, SIIT, IPv4-compatible).
 
-The check runs twice. `save()` checks a new or changed URL, and `clean()` reports the
-same refusal as a form error on `url`. Each connect checks again, because a name that
+The check runs twice. `save()` checks the URL of a new connector, and `clean()` reports the
+same refusal as a form error on `url`; a saved one [keeps its URL](#moving-a-connector-to-another-url).
+Each connect checks again, because a name that
 resolved to a public address on save can resolve to `127.0.0.1` an hour later. The
 client a connector runs through resolves the host on every request, checks every
 address, and sends the request to the address it checked, under the original name for
@@ -134,8 +136,8 @@ job, inside `get`.
 ### A token pair refreshes itself
 
 A store that holds an OAuth token pair returns a `TokenPair`, and the library refreshes
-it. Subclass it with what the refresh grant needs and implement `refresh(client)`. A
-store like the gallery's, which adopts this shape next, keeps one such as:
+it. Subclass it with what the refresh grant needs and implement `refresh(client)`. For
+an OAuth grant on an MCP server, such a subclass is:
 
 ```python
 from dataclasses import dataclass
@@ -189,16 +191,35 @@ store, user)`, which a route with a request and no run calls itself:
 - a pair with no expiry or no refresh token, or more than a minute from `expires_at`,
   connects with its `access_token`;
 - a pair within a minute of `expires_at` calls `refresh` with the connector's guarded
-  client, saves the new pair through `store.save(connector, user, new_pair)` under
-  `credential_user(connector, user)`, and connects with its access token;
+  client, then asks the store once more:
+    - the same tokens are still there: the new pair is saved through
+      `store.save(connector, user, new_pair)` under `credential_user(connector, user)`,
+      and the run connects with its access token;
+    - another credential is there, from a new sign-in or another run's refresh: it is kept
+      and used, and the new pair is dropped;
+    - nothing is there, because the person signed out or the connector was deleted: nothing
+      is saved and the answer is `None`, as for a person who never signed in;
 - when `refresh` raises, the store is asked once more: a credential another run saved
   meanwhile (it rotated the refresh token first) is used, otherwise the error leaves
   the connector out of the run, as any connector that cannot connect does.
 
-`MCPToolset` never sees the pair, only its access token. Saving is last-write-wins: a
-store that must keep exactly one winner among concurrent refreshes compares and swaps
-inside `save`. A `TokenPair` that is due and does not implement `refresh` raises
-`NotImplementedError`.
+`MCPToolset` never sees the pair, only its access token. A `TokenPair` that is due and
+does not implement `refresh` raises `NotImplementedError`.
+
+Two things are left to the store:
+
+- **The last moment before the save.** `CredentialStore` has no compare-and-swap, so a
+  sign-out, a sign-in or another refresh that lands between the second look and
+  `store.save` is still overwritten. `save` is not told which pair the new one replaces,
+  so it cannot tell either. A store that must close this refreshes inside its own `get`,
+  replaces the row only if it still holds what was read, and returns the access token
+  rather than the pair. The gallery's store does that.
+- **A dropped pair is not revoked.** The authorization server issued it, and `revoke` only
+  knew the pair before it. After a sign-out during a refresh, the new tokens are held
+  nowhere here but can stay valid upstream until they expire, unless the server ends the
+  whole grant when one of its tokens is revoked. A `store.get` or `store.save` that raises
+  after the refresh drops the new pair too, and where refresh tokens rotate the person has
+  to sign in again.
 
 ### Authorizing
 
@@ -239,8 +260,9 @@ every member connects with it. `credential_user(connector, user)` is the one pla
 rule lives, returning `None` for a shared connector and `user` otherwise; the resolver
 calls it, and so should every store call a host makes (authorize, sign out, an editor's
 test). Who may set the flag is your policy's `can_write`, which sees the unsaved
-connector with the flag already set. Approval is unchanged: every call still asks the
-member running it. The field is new in 0.33.0, so a concrete model needs a migration.
+connector with the flag already set. The flag does not change
+[when a call asks for approval](#approval-on-every-call). The field is new in 0.33.0, so a
+concrete model needs a migration.
 
 ### Whose credential
 
@@ -282,6 +304,48 @@ that raises leaves the row in place, so no credential outlives its connector unn
 A queryset delete or a cascade from the connector's tenant does not go through
 `delete_connector`, so it revokes nothing: clean up those credentials in your own
 delete path.
+
+## Moving a connector to another URL
+
+A saved connector keeps its `url` and its `shared_credential`: `save()` raises a
+`ValidationError` when either changed, and `clean()` reports it on the field, so a Django
+admin form shows it. Members' stored credentials and approved tools belong to the server
+they were given for, and would go to the new one with the row. The model cannot clear the
+credentials itself, since it does not hold your `CredentialStore`. The usual way is to
+remove the connector with `delete_connector` and add it again.
+
+To move one on purpose and keep its row, write the fields with a queryset update, which
+does not go through `save()` (nor does `bulk_update`), and clear what belonged to the old server:
+
+```python
+async def move_connector(connector, store, url):
+    type(connector).url_policy().check_url(url)  # an update does not check it; resolves DNS
+    row = type(connector).objects.filter(pk=connector.pk)
+    await row.aupdate(
+        url=url,
+        enabled=False,
+        allowed_tools=None,
+        approved_tools=[],
+        always_allowed_tools=[],
+    )
+    await store.revoke_all(connector)
+```
+
+- **Disable it in the same update**, so no run sends an old credential to the new server.
+  If the revoke raises, the connector stays off.
+- **Revoke every credential** with `revoke_all`: each member's, a named agent's and the
+  shared one. A run or a sign-in that began before the move can still save one afterwards,
+  so call `revoke_all` again once those have ended, before you enable the connector.
+- **Move it while nobody edits it.** `save()` checks the stored row and then writes without a
+  lock, so a full save that passed its check just before the move can write the old URL, the
+  old tool lists and `enabled` back. Read the row again before you enable it.
+- **Clear all three tool lists.** An approval was for the old server's tools.
+- **Drop what your `AuthorizationFlow` keeps** for the old server, such as a client
+  registration or a sign-in under way.
+
+Then sign in, approve the tools and enable it. A change of `shared_credential` takes the
+same steps, with that field in the update: a credential saved under one setting is not
+used under the other, but it stays in the store until you revoke it.
 
 ## Connecting a run
 
@@ -373,11 +437,11 @@ into the instructions. A new server tool nobody approved is left out without a w
 
 ## Approval on every call
 
-Every connector tool asks for approval on every call, whatever `ToolGuardConfig` says:
-the tool guard is off by default and honours a server's `readOnlyHint`, and a remote
-server's hints are its own claim. The toolset offers each tool as `unapproved`, and
-refuses again at call time a call that was not approved, so a capability that rewrites
-the tool's kind cannot un-gate it.
+Every connector tool asks for approval on every call unless it is always allowed
+(below), whatever `ToolGuardConfig` says: the tool guard is off by default and honours a
+server's `readOnlyHint`, and a remote server's hints are its own claim. The toolset
+offers a tool that must ask as `unapproved`, and refuses again at call time a call that
+was not approved, so a capability that rewrites the tool's kind cannot un-gate it.
 
 **"Always allow" is the policy's to permit, and only for writers.** A name in
 `always_allowed_tools` runs without asking only when both `policy.can_write(request,
@@ -400,8 +464,8 @@ pressed it, but nobody saw the arguments first. It holds even where the viewer n
 tool.
 
 **Children.** `start_session` gives a child none of the parent's connector tools unless
-its `connectors` argument names the connector, by its prefix; a passed connector's
-tools ask for approval in the child too.
+its `connectors` argument names the connector, by its prefix. A passed connector's
+tools ask for approval in the child, an always-allowed one included.
 
 ## Bounds
 

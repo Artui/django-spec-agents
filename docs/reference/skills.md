@@ -24,6 +24,14 @@ The stored-skill model, its policy and the functions over them. See
 
 ::: django_spec_agents.skills.SkillScoping
 
+## `SkillPlacing`
+
+::: django_spec_agents.skills.SkillPlacing
+
+## `SkillNaming`
+
+::: django_spec_agents.skills.SkillNaming
+
 ## `SkillScope`
 
 ::: django_spec_agents.skills.SkillScope
@@ -63,6 +71,10 @@ The stored-skill model, its policy and the functions over them. See
 ## `enable_skill`
 
 ::: django_spec_agents.skills.enable_skill
+
+## `change_skill_scope`
+
+::: django_spec_agents.skills.change_skill_scope
 
 ## `StoredSkills`
 

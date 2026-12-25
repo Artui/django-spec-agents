@@ -15,7 +15,7 @@ from django_spec_agents.policy.guard.types.tool_guard_config import ToolGuardCon
 from django_spec_agents.registry.tool_registry import ToolRegistry
 from django_spec_agents.skills import MAX_VISIBLE_SKILLS, build_skill_tools
 from tests.skills.conftest import request_as
-from tests.skills.testapp.models import PersonalFirstPolicy, TenantSkill
+from tests.skills.testapp.models import PersonalFirstPolicy, SharingPolicy, TenantSkill
 
 pytestmark = pytest.mark.django_db(transaction=True)
 
@@ -327,3 +327,83 @@ def test_an_on_commit_registered_in_on_write_runs_only_when_the_write_commits(
 
 
 class _Rollback(Exception): ...
+
+
+def _sharing(user: AbstractBaseUser) -> FunctionToolset[Any]:
+    return build_skill_tools(SharingPolicy(), request_as(user))
+
+
+def test_only_create_changes_its_schema_where_the_policy_can_place(
+    member: AbstractBaseUser,
+) -> None:
+    plain, sharing = _tools(member).tools, _sharing(member).tools
+
+    changed = {name for name in plain if plain[name].tool_def != sharing[name].tool_def}
+    before = plain["create_skill"].tool_def.parameters_json_schema
+    after = sharing["create_skill"].tool_def.parameters_json_schema
+    assert (changed, set(plain)) == ({"create_skill"}, set(sharing))
+    assert set(after["properties"]) - set(before["properties"]) == {"scope"}
+    assert after["required"] == before["required"] == ["name", "description", "body"]
+    assert "shared only when the user asked" in str(sharing["create_skill"].description)
+
+
+@pytest.mark.parametrize("missing", ["place", "scope"])
+async def test_a_hook_that_is_none_offers_and_answers_as_a_policy_without_it(
+    member: AbstractBaseUser, missing: str
+) -> None:
+    policy = SharingPolicy()
+    setattr(policy, missing, None)
+    toolset, plain = build_skill_tools(policy, request_as(member)), _tools(member)
+
+    created = await _call(toolset, "create_skill", name="triage", description="d", body="b")
+
+    assert {name: t.tool_def for name, t in toolset.tools.items()} == {
+        name: t.tool_def for name, t in plain.tools.items()
+    }
+    assert created == "Created the skill 'triage'."
+    assert await _call(toolset, "list_skills") == await _call(plain, "list_skills")
+
+
+async def test_create_takes_a_scope_and_answers_with_the_one_the_skill_got(
+    admin: AbstractBaseUser,
+) -> None:
+    toolset = _sharing(admin)
+
+    own = await _call(
+        toolset, "create_skill", name="mine", description="d", body="b", scope="personal"
+    )
+    default = await _call(toolset, "create_skill", name="ours", description="d", body="b")
+
+    assert own == "Created the skill 'mine'. Its scope is personal."
+    assert default == "Created the skill 'ours'. Its scope is shared."
+    assert (await _row(name="mine")).owner_id == admin.pk
+    listed = await _call(toolset, "list_skills")
+    assert {skill["name"]: skill["scope"] for skill in listed} == {
+        "mine": "personal",
+        "ours": "shared",
+    }
+
+
+@pytest.mark.parametrize("tool", ["update_skill", "disable_skill", "enable_skill"])
+async def test_a_skill_deleted_while_it_is_written_is_reported(
+    member: AbstractBaseUser, tool: str
+) -> None:
+    await sync_to_async(TenantSkill.objects.create)(
+        owner=member, name="triage", description="d", body="b", enabled=tool != "enable_skill"
+    )
+
+    class _DeletedOnceRead(PersonalFirstPolicy):
+        def visible(self, request: Any) -> list[TenantSkill]:
+            seen = list(super().visible(request))
+            TenantSkill.objects.all().delete()
+            return seen
+
+    seen: list[Any] = []
+    toolset = build_skill_tools(_DeletedOnceRead(), request_as(member), on_write=seen.append)
+    text = {"description": "New.", "body": "b"} if tool == "update_skill" else {}
+
+    result = await _call(toolset, tool, name="triage", **text)
+
+    assert result == "The skill 'triage' was deleted meanwhile, so nothing changed."
+    assert seen == []
+    assert not await sync_to_async(TenantSkill.objects.exists)()

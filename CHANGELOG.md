@@ -7,6 +7,53 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.68.0] — 2026-12-25
+
+### Added
+
+- **A stored skill can be shared and taken back.** `change_skill_scope(policy, request, skill, scope)`
+  moves a skill between `personal` and `shared`, and keeps its id, text, flags, `enabled` and
+  `created_by`. It needs a policy with two methods, `scope` and `place`, the new optional protocol
+  `SkillPlacing`, because the scope is held in your own columns. With them, `create_skill` takes a
+  `scope`, and so does the agent's `create_skill` tool. No tool moves a stored skill. See
+  [Sharing a skill and taking it back](https://artui.github.io/django-spec-agents/skills/#sharing-a-skill-and-taking-it-back).
+- **A skill name that is taken is refused with the reason.** A policy with `name_taken`, the new
+  optional protocol `SkillNaming`, is asked by a create, a rename and a change of scope. A taken name
+  raises `InvalidSkillError` with field `name`, also when only your database constraint catches it.
+
+### Changed
+
+- **A refused skill write no longer names the skill.** `SkillWriteRefusedError` reads "This skill may
+  not be written by this caller.", because the row read under the lock can have a new name that the
+  caller may not see.
+- **Breaking: `update_skill`, `disable_skill` and `enable_skill` no longer change the instance you
+  pass.** They read its row again under a lock, write that, and return it. Use the returned skill, or
+  call `refresh_from_db()` on yours. A deleted row now raises the model's `DoesNotExist`.
+- **Breaking: a saved connector refuses a change of `url` or `shared_credential`.**
+  `AbstractConnector.save()` raises a `ValidationError` for either, and `clean()` reports it on the
+  field, so a Django admin form, a script or an `update_or_create` that changed one through `save()`
+  now fails. Members' stored credentials and approved tools went to the new server with the row, and
+  a credential could be stored as everyone's when the flag changed during a sign-in. Remove the
+  connector and add it again, or move it with a queryset update and revoke and clear what belonged to
+  the old server. A save whose `update_fields` names neither field is never refused, and `clean()` no
+  longer refuses an unchanged URL that the URL policy has since come to refuse, as `save()` did not.
+  See
+  [Moving a connector to another URL](https://artui.github.io/django-spec-agents/connectors/#moving-a-connector-to-another-url).
+
+### Fixed
+
+- **An update, a disable or an enable no longer undoes what was written since its skill was read.**
+  Each saved the whole row from the instance it was given. One read before the skill changed owner
+  wrote the old owner back, and one read before a delete inserted the skill again.
+- **Signing out of a connector while its token refreshes is no longer undone.**
+  `connector_credential` refreshed a due `TokenPair` over the network and then saved it whatever had
+  happened meanwhile, so a sign-out or a deleted connector got its credential back, and a new sign-in
+  was overwritten by the old one refreshed. It now asks the store again first. A credential that is
+  gone stays gone and the answer is `None`; one that was replaced is kept and used. So a refresh calls
+  `CredentialStore.get` twice, and the protocol is unchanged. A change that lands between that second
+  look and `save` can still be overwritten, and the pair that is dropped is not revoked upstream. See
+  [what is left to the store](https://artui.github.io/django-spec-agents/connectors/#a-token-pair-refreshes-itself).
+
 ## [0.67.0] — 2026-12-25
 
 ### Added
@@ -3154,7 +3201,8 @@ starts at [Moving from the old packages](https://artui.github.io/django-spec-age
   and `UrlKwarg` from `rest_framework_services`; the `spec_tools.types` modules for
   them are gone.
 
-[Unreleased]: https://github.com/Artui/django-spec-agents/compare/v0.67.0...HEAD
+[Unreleased]: https://github.com/Artui/django-spec-agents/compare/v0.68.0...HEAD
+[0.68.0]: https://github.com/Artui/django-spec-agents/compare/v0.67.0...v0.68.0
 [0.67.0]: https://github.com/Artui/django-spec-agents/compare/v0.66.0...v0.67.0
 [0.66.0]: https://github.com/Artui/django-spec-agents/compare/v0.65.0...v0.66.0
 [0.65.0]: https://github.com/Artui/django-spec-agents/compare/v0.64.0...v0.65.0
