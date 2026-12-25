@@ -13,6 +13,7 @@ from django_service_specs import ActingFor, PrincipalResolvers, PrincipalUnavail
 from django_spec_agents import AgentDeps
 from django_spec_agents.child_sessions.act_as_stored_chain import act_as_stored_chain
 from django_spec_agents.child_sessions.acting_chain import ActingChain
+from django_spec_agents.child_sessions.first_run import FIRST_RUN
 from django_spec_agents.contrib.store.default_inbound_queue import DefaultInboundQueue
 from django_spec_agents.named_agents.named_agent_principals import named_agent_principals
 from django_spec_agents.persistence.types.child_lineage_record import ChildLineageRecord
@@ -118,6 +119,41 @@ async def test_a_link_that_may_no_longer_act_is_reported_to_the_parent(
     [first, second] = await _reports(ana)
     assert first == str(refused.value)
     assert second and "robot" not in second
+
+
+@pytest.mark.parametrize(
+    ("thread", "tell", "told"),
+    [
+        (ThreadRef("c1", "support"), False, 0),
+        (ThreadRef("c1", "support"), True, 1),
+        (ThreadRef("c1", "main"), False, 1),
+        (ThreadRef("c2", "support"), False, 1),
+    ],
+    ids=["told-already", "not-told-yet", "another-scope", "another-thread"],
+)
+async def test_only_the_first_run_of_its_own_thread_says_whether_a_refusal_is_told(
+    triage: Any,
+    ana: Any,
+    thread: ThreadRef,
+    tell: bool,
+    told: int,  # noqa: F811
+) -> None:
+    asked: list[Exception] = []
+
+    async def refuse(error: Exception) -> bool:
+        asked.append(error)
+        return tell
+
+    await sync_to_async(TeamAgent.objects.update)(enabled=False)
+    token = FIRST_RUN.set((thread, refuse))
+    try:
+        with pytest.raises(PrincipalUnavailable) as refused:
+            await _act(AgentDeps(user=ana), ("agent", "triage"), ("user", str(ana.pk)))
+    finally:
+        FIRST_RUN.reset(token)
+
+    assert asked == ([refused.value] if thread == ThreadRef("c1", "support") else [])
+    assert len(await _reports(ana)) == told
 
 
 ANA = User(pk=7)

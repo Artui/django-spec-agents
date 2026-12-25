@@ -1,16 +1,18 @@
 from __future__ import annotations
 
+import threading
 from datetime import UTC, datetime, timedelta
 from typing import Any
 
 import pytest
-from asgiref.sync import sync_to_async
+from asgiref.sync import async_to_sync, sync_to_async
 from django.contrib.sessions.backends.cache import SessionStore
 from django.db import connection, transaction
 from django.db.models import Model
 from django.db.models.signals import pre_delete
 from django.test import override_settings
 from django.test.utils import CaptureQueriesContext
+from django.utils import timezone
 from pydantic_ai.messages import (
     ModelMessagesTypeAdapter,
     ModelRequest,
@@ -35,6 +37,7 @@ from django_spec_agents.contrib.store.models import (
     StoredToolEffect,
 )
 from django_spec_agents.persistence.identifier_too_long_error import IdentifierTooLongError
+from django_spec_agents.persistence.types.approval_claiming import ApprovalClaiming
 from tests.contrib.store.rows import at_limit, refusal, too_long
 from tests.request_helpers import anonymous_request, authed_request
 
@@ -471,6 +474,220 @@ async def test_anonymous_allowed_persists_under_a_session_bucket() -> None:
     assert got is not None and got.agent_name == "anon-run"
     row = await StoredRun.objects.aget(run_id="r1")
     assert row.owner_id.startswith("anon:")
+
+
+# -- Approval claims ------------------------------------------------------------
+
+_LEASE = timedelta(minutes=10)
+
+
+def _asked(claimed_by: str, run_id: str = "asked", call: str = "c1") -> dict[str, str]:
+    return {"run_id": run_id, "tool_call_id": call, "claimed_by": claimed_by}
+
+
+async def _claim(store: DefaultStepStore, claimed_by: str, **approval: str) -> bool:
+    return await store.claim_approval(**_asked(claimed_by, **approval), lease=_LEASE)
+
+
+def _race(*claimed_by: str) -> list[bool]:
+    """What each run is answered when all claim one approval on connections of their own."""
+    start = threading.Barrier(len(claimed_by))
+    answers: list[bool] = []
+
+    def claim(run_id: str) -> None:
+        start.wait(timeout=30)
+        answers.append(async_to_sync(_claim)(_store(), run_id))
+        connection.close()
+
+    racers = [threading.Thread(target=claim, args=(run_id,)) for run_id in claimed_by]
+    for racer in racers:
+        racer.start()
+    for racer in racers:
+        racer.join()
+    return sorted(answers)
+
+
+@pytest.fixture
+def clock(monkeypatch: pytest.MonkeyPatch) -> list[datetime]:
+    now = [_T0]
+    monkeypatch.setattr(timezone, "now", lambda: now[0])
+    return now
+
+
+def test_the_default_store_hands_out_approvals() -> None:
+    assert isinstance(_store(), ApprovalClaiming)
+
+
+async def test_an_approval_is_claimed_by_one_run() -> None:
+    store = _store()
+
+    assert await _claim(store, "r1") is True
+    assert await _claim(store, "r2") is False
+    assert await _claim(store, "r1") is True
+
+
+@pytest.mark.skipif(connection.vendor != "postgresql", reason="SQLite serialises its writers")
+@pytest.mark.parametrize("left", ["free", "lapsed"])
+def test_of_runs_claiming_at_the_same_moment_one_wins(left: str) -> None:
+    for _ in range(20):
+        StoredToolEffect.objects.all().delete()
+        if left == "lapsed":
+            assert async_to_sync(_claim)(_store(), "dead") is True
+            StoredToolEffect.objects.update(ended_at=_T0)
+
+        assert _race("r1", "r2", "r3") == [False, False, True]
+
+
+def test_taking_over_a_claim_is_a_conditional_update() -> None:
+    async_to_sync(_claim)(_store(), "r1")
+
+    with CaptureQueriesContext(connection) as queries:
+        assert async_to_sync(_claim)(_store(), "r2") is False
+
+    updates = [q["sql"] for q in queries.captured_queries if q["sql"].startswith("UPDATE")]
+    assert len(updates) == 2 and all('"status" = ' in update for update in updates)
+    assert '"idempotency_key" = ' in updates[0].partition(" WHERE ")[2]
+    assert '"ended_at" < ' in updates[1].partition(" WHERE ")[2]
+
+
+async def test_a_claim_given_back_can_be_taken_again() -> None:
+    store = _store()
+    await _claim(store, "r1")
+
+    assert await store.release_approval(**_asked("r2")) is False
+    assert await _claim(store, "r2") is False
+    assert await store.release_approval(**_asked("r1")) is True
+    assert await store.release_approval(**_asked("r1")) is False
+    assert await _claim(store, "r2") is True
+
+
+async def test_a_claim_past_its_lease_is_taken_over(clock: list[datetime]) -> None:
+    store = _store()
+    await _claim(store, "dead")
+    clock[0] = _T0 + _LEASE
+    assert await _claim(store, "r2") is False
+
+    clock[0] += timedelta(microseconds=1)
+
+    assert await _claim(store, "r2") is True
+    assert await _claim(store, "r3") is False
+    assert await store.release_approval(**_asked("dead")) is False
+    assert await store.settle_approval(**_asked("dead")) is False
+
+
+async def test_a_renewed_claim_lasts_a_lease_from_then(clock: list[datetime]) -> None:
+    store = _store()
+    await _claim(store, "r1")
+    clock[0] = _T0 + _LEASE
+    await _claim(store, "r1")
+
+    clock[0] = _T0 + 2 * _LEASE
+
+    assert await _claim(store, "r2") is False
+
+
+async def test_a_settled_approval_never_lapses_and_is_not_given_back(
+    clock: list[datetime],
+) -> None:
+    store = _store()
+    await _claim(store, "r1")
+    assert await store.settle_approval(**_asked("r2")) is False
+    assert await store.settle_approval(**_asked("r1")) is True
+    assert await store.settle_approval(**_asked("r1")) is True
+
+    clock[0] = _T0 + 100 * _LEASE
+
+    assert await store.release_approval(**_asked("r1")) is False
+    assert [await _claim(store, run_id) for run_id in ("r1", "r2")] == [False, False]
+
+
+async def test_a_run_past_its_lease_that_no_one_replaced_settles(clock: list[datetime]) -> None:
+    store = _store()
+    await _claim(store, "r1")
+    clock[0] = _T0 + 2 * _LEASE
+
+    assert await store.settle_approval(**_asked("r1")) is True
+    assert await _claim(store, "r2") is False
+
+
+async def test_settling_or_releasing_what_no_run_claimed_does_nothing() -> None:
+    store = _store()
+
+    assert await store.settle_approval(**_asked("r1")) is False
+    assert await store.release_approval(**_asked("r1")) is False
+    assert await _claim(store, "r1") is True
+
+
+async def test_a_call_that_asks_again_is_claimed_apart_from_the_first() -> None:
+    store = _store()
+    for run_id in ("asked", "asked-again"):
+        # A call that asks from inside its tool leaves an effect in the run that asked.
+        await store.record_tool_effect(
+            ToolEffectRecord(tool_call_id="c1", tool_name="x", run_id=run_id, status="started")
+        )
+    assert await _claim(store, "asked-again") is True
+    assert await store.settle_approval(**_asked("asked-again")) is True
+
+    assert await _claim(store, "r3", run_id="asked-again") is True
+    assert await store.release_approval(**_asked("r3")) is False
+    assert await _claim(store, "r4", run_id="asked-again") is False
+    assert await _claim(store, "r4", call="c2") is True
+
+
+async def test_a_claim_is_not_read_as_a_tool_effect() -> None:
+    store = _store()
+    await _claim(store, "r1")
+    assert await store.get_tool_effect(run_id="asked", tool_call_id="c1") is None
+    assert await store.list_unresolved_tool_effects(run_id="asked") == []
+
+    effect = ToolEffectRecord(
+        tool_call_id="c1", tool_name="x", run_id="asked", status="started", started_at=_T0
+    )
+    await store.record_tool_effect(effect)
+
+    assert await store.get_tool_effect(run_id="asked", tool_call_id="c1") == effect
+    assert await store.list_unresolved_tool_effects(run_id="asked") == [effect]
+    assert await _claim(store, "r2") is False
+
+
+async def test_a_claim_is_owner_scoped() -> None:
+    assert await _claim(_store("7"), "r1") is True
+    assert await _claim(_store("8"), "r2") is True
+    assert await _store("8").release_approval(**_asked("r1")) is False
+    assert await _store("8").settle_approval(**_asked("r1")) is False
+
+
+async def test_an_anonymous_approval_the_store_records_nothing_for_still_runs() -> None:
+    store = DefaultStepStore(anonymous_request())
+
+    assert [await _claim(store, run_id) for run_id in ("r1", "r2")] == [True, True]
+    assert await store.settle_approval(**_asked("r1")) is True
+    assert await store.release_approval(**_asked("r2")) is True
+    assert await StoredToolEffect.objects.acount() == 0
+
+
+@override_settings(SESSION_ENGINE="django.contrib.sessions.backends.cache")
+async def test_an_anonymous_approval_kept_under_a_session_is_claimed_once() -> None:
+    request = anonymous_request()
+    request.session = SessionStore()  # type: ignore[attr-defined]
+    store = DefaultStepStore(request, allow_anonymous=True)
+
+    assert [await _claim(store, run_id) for run_id in ("r1", "r2")] == [True, False]
+
+
+async def test_a_claim_takes_ids_as_wide_as_their_columns_and_refuses_longer_ones() -> None:
+    run, call = at_limit(StoredToolEffect, "run_id"), at_limit(StoredToolEffect, "tool_call_id")
+    assert await _claim(_store(), run, run_id=run, call=call) is True
+
+    for ids in (
+        {"run_id": too_long(StoredToolEffect, "run_id")},
+        {"call": too_long(StoredToolEffect, "tool_call_id")},
+    ):
+        with pytest.raises(IdentifierTooLongError):
+            await _claim(_store(), "r1", **ids)
+    with pytest.raises(IdentifierTooLongError):
+        await _claim(_store(too_long(StoredToolEffect, "owner_id")), "r1")
+    assert await StoredToolEffect.objects.acount() == 1
 
 
 # -- Identifier widths ---------------------------------------------------------

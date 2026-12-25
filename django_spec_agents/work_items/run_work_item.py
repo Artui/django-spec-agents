@@ -2,7 +2,8 @@ from __future__ import annotations
 
 import asyncio
 import logging
-from collections.abc import Mapping
+from collections.abc import Awaitable, Mapping
+from contextlib import suppress
 from dataclasses import KW_ONLY, dataclass
 from typing import Any
 
@@ -22,6 +23,7 @@ from pydantic_ai.tools import RunContext
 
 from django_spec_agents.child_sessions.acting_chain import ActingChain
 from django_spec_agents.child_sessions.child_report import ChildReport
+from django_spec_agents.child_sessions.first_run import FIRST_RUN
 from django_spec_agents.child_sessions.report_refusal import report_refusal
 from django_spec_agents.child_sessions.types.inbound_queue import InboundQueue
 from django_spec_agents.headless.types.headless_runner import HeadlessRunner
@@ -58,6 +60,7 @@ _IN_PART = "Part of it may have been done."
 _RUN_FAILED = f"This work's run failed. {_IN_PART}"
 _TIMED_OUT = f"This work ran out of time. {_IN_PART}"
 _CANCELLED = (WorkState.CANCELLED, "")
+_LAST_WRITE_SECONDS = 5.0
 
 
 class _IsRequester(PermissionCheck):
@@ -83,14 +86,17 @@ class _WorkEnded(Exception): ...
 
 @dataclass
 class _ItemRun(AbstractCapability[Any]):
-    """The item's own run. It stops one whose item was cancelled or settled before it claimed the
-    thread, unseen by the runner, and records how the run stopped before its parent is told: the
-    runner may wait on the runs that report starts. What the runner then says replaces it."""
+    """The item's own run, stopped when its item was cancelled or settled before it claimed the
+    thread. How it stopped, or was refused, is recorded before its parent is told: the runner may
+    wait on the runs that report starts. What the runner then says replaces it."""
 
     mine: Any
     stopped: bool = False
     recorded: WorkState = WorkState.RUNNING
-    writing: asyncio.Future[None] | None = None
+    tried: bool = False
+    refused: bool = False
+    writing: asyncio.Future[bool | None] | None = None
+    ending: asyncio.Future[Any] | None = None
     _: KW_ONLY
     id: str | None = "work_item_ended"
 
@@ -103,6 +109,7 @@ class _ItemRun(AbstractCapability[Any]):
         return CapabilityOrdering(wrapped_by=[ChildReport])
 
     async def for_run(self, ctx: RunContext[Any]) -> AbstractCapability[Any]:
+        self.tried, self.refused = True, False
         self.stopped = not await self.unsettled.filter(cancel_requested_at__isnull=True).aexists()
         if self.stopped:
             raise _WorkEnded("This work was cancelled or settled before its run began.")
@@ -125,19 +132,41 @@ class _ItemRun(AbstractCapability[Any]):
         await self._stops(WorkState.WAITING if parked else WorkState.DONE, "")
         return result
 
-    async def _stops(self, state: WorkState, reason: str) -> None:
-        self.writing = asyncio.ensure_future(self._write(state, reason))
-        await asyncio.shield(self.writing)
+    async def refuse(self, error: Exception) -> bool:
+        """Whether to tell the parent: unless someone but this job, which tells no one, ended it."""
+        if self.tried:
+            return True
+        self.tried = True
+        if self.ending is None:
+            written = await self._stops(WorkState.FAILED, _reason_for(error), refused=True)
+            return written is not False
+        ended = None
+        with suppress(Exception):
+            ended = await asyncio.wait_for(asyncio.shield(self.ending), _LAST_WRITE_SECONDS)
+        if ended is None:
+            await self._stops(WorkState.FAILED, _reason_for(error), refused=True)
+        return ended != 0
+
+    async def ends(self, write: Awaitable[Any]) -> Any:
+        """The job's own last write, which a run it left behind may have to wait for."""
+        self.ending = asyncio.ensure_future(write)
+        return await asyncio.shield(self.ending)
+
+    async def _stops(self, state: WorkState, reason: str, refused: bool = False) -> bool | None:
+        self.writing = asyncio.ensure_future(self._write(state, reason, refused))
+        return await asyncio.shield(self.writing)
 
     async def left(self) -> Any:
         """`unsettled`, once a write that a cancel or a deadline cut the run off from is done."""
         if self.writing is not None:
-            await self.writing
+            await asyncio.shield(self.writing)
         return self.unsettled
 
-    async def _write(self, state: WorkState, reason: str) -> None:
-        if await _record(self.unsettled, state, reason):
-            self.recorded = state
+    async def _write(self, state: WorkState, reason: str, refused: bool) -> bool | None:
+        written = await _record(self.unsettled, state, reason)
+        if written:
+            self.recorded, self.refused = state, refused
+        return written
 
 
 def run_work_item(
@@ -167,7 +196,8 @@ def run_work_item(
     With `queue`, the child sessions' inbound queue, the item's parent thread is told of a refusal
     and of either failure. An item cancelled before its run's first step presents `cancelled`.
 
-    The item's end is recorded when its own run stops, before its parent thread is told. A
+    The item's end is recorded when its own run stops, or is refused by `act_as_stored_chain`
+    before it began, and its parent thread is told after that. A
     `runner` may return later, once the runs started inside this one have ended too: the item no
     longer counts as `running` meanwhile. What the runner then returns or raises has the last word,
     unless the item was changed since.
@@ -223,6 +253,7 @@ def run_work_item(
             return _ending(await mine.aget())
         acting = ActingChain(chain_pairs(item.chain), id="work_item_chain")
         ended = _ItemRun(mine)
+        token = FIRST_RUN.set((item.thread, ended.refuse))
         try:
             stop = await runner.run_to_first_stop(
                 item.agent_id,
@@ -238,18 +269,26 @@ def run_work_item(
             )
         except BaseException as error:
             if not ended.stopped:
-                await _record(await ended.left(), WorkState.FAILED, _reason_for(error))
+                rows = await ended.left()
+                if not ended.refused:
+                    await ended.ends(_record(rows, WorkState.FAILED, _reason_for(error)))
                 raise
             await _record(running, WorkState.CANCELLED, "")
             if not isinstance(error, Exception):
                 raise
             return _ending(await mine.aget())
+        finally:
+            FIRST_RUN.reset(token)
         state, reason = _STATES.get(stop.outcome, WorkState.FAILED), ""
         if state == WorkState.FAILED:
             reason = _TIMED_OUT if stop.outcome == RunOutcome.TIMED_OUT else _RUN_FAILED
         if ended.stopped:
             state, reason = WorkState.CANCELLED, ""
-        settled = await (await ended.left()).aupdate(state=state, reason=reason)
+        rows = await ended.left()
+        if ended.refused and state == WorkState.FAILED:
+            settled = await rows.aexists()
+        else:
+            settled = await ended.ends(rows.aupdate(state=state, reason=reason))
         if ended.stopped or not settled:
             return _ending(await mine.aget())
         return stop
@@ -265,13 +304,13 @@ def run_work_item(
     )
 
 
-async def _record(running: Any, state: WorkState, reason: str) -> bool:
-    """Write how the item ended, for a caller raising an error that a failure here may not mask."""
+async def _record(running: Any, state: WorkState, reason: str) -> bool | None:
+    """`False`: the item had changed. `None`: the write failed, which may not mask an error."""
     try:
         return bool(await running.aupdate(state=state, reason=reason))
     except Exception:
         logger.exception("Work ended %s, and its item could not be told.", state)
-        return False
+        return None
 
 
 def _reason_for(error: BaseException) -> str:

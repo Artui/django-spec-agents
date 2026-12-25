@@ -1,10 +1,14 @@
 from __future__ import annotations
 
+import hashlib
+from datetime import timedelta
 from typing import cast
 
 from asgiref.sync import sync_to_async
 from django.db import router, transaction
+from django.db.models import QuerySet
 from django.http import HttpRequest
+from django.utils import timezone
 from pydantic_ai.messages import ModelMessagesTypeAdapter
 from pydantic_ai_harness.step_persistence import (
     ContinuableSnapshot,
@@ -24,6 +28,10 @@ from django_spec_agents.contrib.store.models import (
 )
 from django_spec_agents.contrib.store.superseded_snapshots import superseded_snapshots
 from django_spec_agents.contrib.store.utils import check_column_widths, owner_or_none
+
+# A claim's ``StoredToolEffect.status``; an effect's own is one of ``ToolEffectStatus``.
+_CLAIMED = "approval_claimed"
+_SETTLED = "approval_settled"
 
 
 class DefaultStepStore:
@@ -53,6 +61,12 @@ class DefaultStepStore:
     rows and keeps the newest complete one, so no ``latest_snapshot`` read changes. The
     table holds a run's resume point, not its history, and each save is still written in
     full: this saves disk, not write volume.
+
+    **It hands an approval to one run**, as an
+    [`ApprovalClaiming`][django_spec_agents.ApprovalClaiming] store. The claim is a
+    ``StoredToolEffect`` row under a key of its own, which no read of effects returns. An
+    anonymous request that records nothing is answered ``True`` by all three methods, so its
+    approval still runs, and two sent at the same moment both do.
 
     Add ``"django_spec_agents.contrib.store"`` to ``INSTALLED_APPS`` and run
     ``migrate`` for the backing tables. Requires the
@@ -135,6 +149,19 @@ class DefaultStepStore:
 
     async def list_unresolved_tool_effects(self, *, run_id: str) -> list[ToolEffectRecord]:
         return await sync_to_async(self._list_unresolved_tool_effects)(run_id)
+
+    # -- Approval claims ------------------------------------------------------
+
+    async def claim_approval(
+        self, *, run_id: str, tool_call_id: str, claimed_by: str, lease: timedelta
+    ) -> bool:
+        return await sync_to_async(self._claim_approval)(run_id, tool_call_id, claimed_by, lease)
+
+    async def release_approval(self, *, run_id: str, tool_call_id: str, claimed_by: str) -> bool:
+        return await sync_to_async(self._release_approval)(run_id, tool_call_id, claimed_by)
+
+    async def settle_approval(self, *, run_id: str, tool_call_id: str, claimed_by: str) -> bool:
+        return await sync_to_async(self._settle_approval)(run_id, tool_call_id, claimed_by)
 
     def _owner(self) -> str | None:
         """The resolved owner id, or ``None`` when an anonymous request is refused."""
@@ -308,6 +335,43 @@ class DefaultStepStore:
         ).order_by("id")
         return [self._tool_effect_from_row(row) for row in rows]
 
+    def _claim_approval(
+        self, run_id: str, tool_call_id: str, claimed_by: str, lease: timedelta
+    ) -> bool:
+        owner = self._owner()
+        if owner is None:
+            return True
+        check_column_widths(
+            StoredToolEffect, owner_id=owner, run_id=run_id, tool_call_id=tool_call_id
+        )
+        now = timezone.now()
+        held = {"idempotency_key": claimed_by, "started_at": now, "ended_at": now + lease}
+        StoredToolEffect.objects.get_or_create(
+            owner_id=owner,
+            run_id=run_id,
+            tool_call_id=_claim_key(tool_call_id),
+            defaults={**held, "status": _CLAIMED},
+        )
+        claims = _claims(owner, run_id, tool_call_id).filter(status=_CLAIMED)
+        if claims.filter(idempotency_key=claimed_by).update(ended_at=now + lease):
+            return True
+        return bool(claims.filter(ended_at__lt=now).update(**held))
+
+    def _release_approval(self, run_id: str, tool_call_id: str, claimed_by: str) -> bool:
+        owner = self._owner()
+        if owner is None:
+            return True
+        claims = _claims(owner, run_id, tool_call_id).filter(status=_CLAIMED)
+        released, _ = claims.filter(idempotency_key=claimed_by).delete()
+        return bool(released)
+
+    def _settle_approval(self, run_id: str, tool_call_id: str, claimed_by: str) -> bool:
+        owner = self._owner()
+        if owner is None:
+            return True
+        claims = _claims(owner, run_id, tool_call_id).filter(idempotency_key=claimed_by)
+        return bool(claims.update(status=_SETTLED, ended_at=timezone.now()))
+
     @staticmethod
     def _run_from_row(row: StoredRun) -> RunRecord:
         return RunRecord(
@@ -348,6 +412,17 @@ class DefaultStepStore:
             idempotency_key=row.idempotency_key,
             effect_summary=row.effect_summary,
         )
+
+
+def _claim_key(tool_call_id: str) -> str:
+    """A claim's ``tool_call_id``: apart from the call's own row, and hashed to fit the column."""
+    return f"approval:{hashlib.sha256(tool_call_id.encode()).hexdigest()}"
+
+
+def _claims(owner: str, run_id: str, tool_call_id: str) -> QuerySet[StoredToolEffect]:
+    return StoredToolEffect.objects.filter(
+        owner_id=owner, run_id=run_id, tool_call_id=_claim_key(tool_call_id)
+    )
 
 
 __all__ = ["DefaultStepStore"]

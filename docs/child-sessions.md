@@ -235,7 +235,9 @@ child's first run unbounded.
 
 A named agent's thread also stores a chain, and a runner passes its deps through
 `act_as_stored_chain` before each run, as
-[Work items](work-items.md#every-run-of-the-thread) shows.
+[Work items](work-items.md#every-run-of-the-thread) shows. A run refused there never starts, so
+`ChildReport` sends nothing for it: `act_as_stored_chain` itself sends the parent one `failed`
+report when a link may no longer act.
 
 The runner is also told which run started the child: `start_session` passes the parent
 run's id as `parent_run_id`, and a runner reports it as the child's first

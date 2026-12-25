@@ -755,6 +755,49 @@ python manage.py agent_store_prune_snapshots --dry-run
 python manage.py agent_store_prune_snapshots
 ```
 
+### One run answers an approval
+
+Two requests that approve the same waiting call at the same moment would each run it.
+`DefaultStepStore` is an `ApprovalClaiming` store, so a transport can give the approval to one
+of them. An approval is named by the run that asked and the call:
+
+```python
+from datetime import timedelta
+
+approval = {"run_id": asking_run_id, "tool_call_id": tool_call_id, "claimed_by": run_id}
+
+if not await step_store.claim_approval(**approval, lease=timedelta(minutes=10)):
+    ...  # another run has it, or it was answered: refuse this request
+```
+
+| Method | When the run calls it | What follows |
+| --- | --- | --- |
+| `claim_approval` | before it answers the call | no other run gets the approval while the lease lasts |
+| `settle_approval` | just before the call runs, or when it is denied | no run can claim it again |
+| `release_approval` | when it ends before the call starts | any run can claim it again |
+
+- **Make the lease at least the run's timeout.** A worker that is killed releases nothing, and
+  the person can approve again only once the lease has passed. The run that holds the claim can
+  call `claim_approval` again to renew it.
+- **Do not run the call when `settle_approval` answers `False`.** The lease passed and another run
+  took the approval, so that run answers the call.
+- **Give each request its own run id.** `claimed_by` is how the store tells two runs apart, so
+  two requests with the same id both get `True`. `RunStore.claim` refuses an id that was used.
+- **Settle a denial too.** A denied call leaves no tool effect, so an unsettled denial could
+  be approved when its claim lapses.
+- **A call that asks again is another approval**, because the run that asks is another one.
+- **An anonymous request the store records nothing for is answered `True` by all three.** Its
+  approval still runs, and two sent at the same moment both run the call. With
+  `allow_anonymous=True` the claim is kept under the session, as the rest of the store is.
+
+The claim is a row of the tool effects table under a key of its own, so it needs no migration.
+`get_tool_effect` and `list_unresolved_tool_effects` never return it. A query of your own on
+`StoredToolEffect` does: its `status` is `approval_claimed` or `approval_settled`.
+
+A step store of your own may leave the three methods out. A transport checks
+`callable(getattr(store, "claim_approval", None))` first, and a store that wraps another one
+has to forward them.
+
 ### `list_runs` answers oldest first
 
 Ascending `started_at` is upstream's documented protocol order — `StepStore`
