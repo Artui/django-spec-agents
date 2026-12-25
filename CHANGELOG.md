@@ -21,6 +21,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
+- **A refused skill write no longer names the skill.** `SkillWriteRefusedError` reads "This skill may
+  not be written by this caller.", because the row read under the lock can have a new name that the
+  caller may not see.
 - **Breaking: `update_skill`, `disable_skill` and `enable_skill` no longer change the instance you
   pass.** They read its row again under a lock, write that, and return it. Use the returned skill, or
   call `refresh_from_db()` on yours. A deleted row now raises the model's `DoesNotExist`.

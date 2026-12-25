@@ -153,18 +153,23 @@ def test_a_write_locks_the_row_in_a_transaction(
 class _Router:
     """Names `first` for the first write it is asked about and an unset database afterwards."""
 
-    def __init__(self, first: str) -> None:
+    def __init__(self, first: str, reads: str = "default") -> None:
         self.answers = [first]
+        self.reads = reads
 
     def db_for_read(self, model: type[models.Model], **hints: Any) -> str:
-        return "default"
+        return self.reads
 
     def db_for_write(self, model: type[models.Model], **hints: Any) -> str:
         return self.answers.pop() if self.answers else "asked-again"
 
+    def allow_relation(self, *related: models.Model, **hints: Any) -> bool:
+        return True
+
 
 ROUTED: list[Any] = [
     *WRITES,
+    pytest.param(lambda *asked: update_skill(*asked, DRAFT), id="update-same-name"),
     pytest.param(lambda *asked: change_skill_scope(*asked, "shared"), id="move"),
 ]
 
@@ -191,3 +196,23 @@ def test_a_write_goes_nowhere_but_the_database_the_router_names(
 
     with pytest.raises(ConnectionDoesNotExist, match="primary"):
         write(SharingPolicy(), request_as(admin), skill)
+
+
+def test_the_row_is_not_read_from_the_read_database(
+    policy: PersonalFirstPolicy, member: AbstractBaseUser, settings: Any
+) -> None:
+    skill = create_skill(policy, request_as(member), DRAFT)
+    settings.DATABASE_ROUTERS = [_Router("default", reads="replica")]
+
+    assert disable_skill(policy, request_as(member), skill).enabled is False
+
+
+def test_a_create_goes_to_the_database_the_router_names(
+    policy: PersonalFirstPolicy, member: AbstractBaseUser, settings: Any
+) -> None:
+    router = _Router("primary")
+    router.answers *= 9  # assigning a relation asks too
+    settings.DATABASE_ROUTERS = [router]
+
+    with pytest.raises(ConnectionDoesNotExist, match="primary"):
+        create_skill(policy, request_as(member), DRAFT)

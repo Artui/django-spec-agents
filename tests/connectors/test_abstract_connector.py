@@ -8,6 +8,7 @@ import pytest
 from django.core.exceptions import ValidationError
 from django.db import router
 from django.db.models import Manager
+from django.utils.connection import ConnectionDoesNotExist
 
 from django_spec_agents.connectors import (
     AbstractConnector,
@@ -171,23 +172,34 @@ def test_a_save_compares_with_the_row_in_the_database_it_writes(
 
 
 @pytest.mark.parametrize(
+    ("named", "error", "message"),
+    [
+        ("default", ValidationError, "URL cannot change"),
+        ("primary", ConnectionDoesNotExist, "primary"),
+    ],
+)
+@pytest.mark.parametrize(
     "write", [TenantConnector.save, TenantConnector.clean], ids=["save", "clean"]
 )
 @pytest.mark.django_db
 def test_the_stored_row_is_read_where_the_router_writes_not_where_it_was_loaded(
-    write: Callable[[TenantConnector], None], settings: Any
+    write: Callable[[TenantConnector], None],
+    named: str,
+    error: type[Exception],
+    message: str,
+    settings: Any,
 ) -> None:
     connector = TenantConnector.objects.create(name="remote", url=URL)
     connector._state.db = "replica"
     connector.url = MOVED
 
-    class ToDefault:
+    class Router:
         def db_for_write(self, model: Any, **hints: Any) -> str:
-            return "default"
+            return named
 
-    settings.DATABASE_ROUTERS = [ToDefault()]
+    settings.DATABASE_ROUTERS = [Router()]
 
-    with pytest.raises(ValidationError, match="URL cannot change"):
+    with pytest.raises(error, match=message):
         write(connector)
 
 

@@ -137,8 +137,9 @@ A policy without the attribute, or with `scanner = None`, scans nothing.
 ### Labelling a skill personal or shared
 
 A transport that lists skills for an editor can show whose each one is. To tell it, give
-the policy a `scope(request, skill)` method returning `"personal"` for a skill in the
-caller's own scope and `"shared"` for one another scope holds, such as a company skill. A
+the policy a `scope(request, skill)` method returning `"personal"` for a skill one person
+holds, which for most callers is their own, and `"shared"` for one a wider scope holds, such as
+a company skill. A
 policy that has it satisfies `SkillScoping`, and the values are the `SkillScope` literal:
 
 ```python
