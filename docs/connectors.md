@@ -13,10 +13,11 @@ Install the extra, which brings pydantic-ai's `MCPToolset` and the MCP client:
 pip install "django-spec-agents[connectors]"
 ```
 
-This release stores the connector and connects it for a run. It does not gate the
-connector's tools yet: the allow-list, the approved snapshot and "always allow" are
-stored, and nothing reads them. Until the trust wrapping lands, offer a connector's
-tools only behind your own approval.
+A run is offered only server tools that the connector allows and the user approved, and
+a tool that changed since its approval is left out: see
+[What a run is offered](#what-a-run-is-offered). A run asks the person before each call,
+unless the tool is always allowed and your policy admits that for the request: see
+[Approval on every call](#approval-on-every-call).
 
 ## The model
 
@@ -134,8 +135,8 @@ job, inside `get`.
 ### A token pair refreshes itself
 
 A store that holds an OAuth token pair returns a `TokenPair`, and the library refreshes
-it. Subclass it with what the refresh grant needs and implement `refresh(client)`. A
-store like the gallery's, which adopts this shape next, keeps one such as:
+it. Subclass it with what the refresh grant needs and implement `refresh(client)`. For
+an OAuth grant on an MCP server, such a subclass is:
 
 ```python
 from dataclasses import dataclass
@@ -256,8 +257,9 @@ every member connects with it. `credential_user(connector, user)` is the one pla
 rule lives, returning `None` for a shared connector and `user` otherwise; the resolver
 calls it, and so should every store call a host makes (authorize, sign out, an editor's
 test). Who may set the flag is your policy's `can_write`, which sees the unsaved
-connector with the flag already set. Approval is unchanged: every call still asks the
-member running it. The field is new in 0.33.0, so a concrete model needs a migration.
+connector with the flag already set. The flag does not change
+[when a call asks for approval](#approval-on-every-call). The field is new in 0.33.0, so a
+concrete model needs a migration.
 
 ### Whose credential
 
@@ -390,11 +392,11 @@ into the instructions. A new server tool nobody approved is left out without a w
 
 ## Approval on every call
 
-Every connector tool asks for approval on every call, whatever `ToolGuardConfig` says:
-the tool guard is off by default and honours a server's `readOnlyHint`, and a remote
-server's hints are its own claim. The toolset offers each tool as `unapproved`, and
-refuses again at call time a call that was not approved, so a capability that rewrites
-the tool's kind cannot un-gate it.
+Every connector tool asks for approval on every call unless it is always allowed
+(below), whatever `ToolGuardConfig` says: the tool guard is off by default and honours a
+server's `readOnlyHint`, and a remote server's hints are its own claim. The toolset
+offers a tool that must ask as `unapproved`, and refuses again at call time a call that
+was not approved, so a capability that rewrites the tool's kind cannot un-gate it.
 
 **"Always allow" is the policy's to permit, and only for writers.** A name in
 `always_allowed_tools` runs without asking only when both `policy.can_write(request,
@@ -417,8 +419,8 @@ pressed it, but nobody saw the arguments first. It holds even where the viewer n
 tool.
 
 **Children.** `start_session` gives a child none of the parent's connector tools unless
-its `connectors` argument names the connector, by its prefix; a passed connector's
-tools ask for approval in the child too.
+its `connectors` argument names the connector, by its prefix. A passed connector's
+tools ask for approval in the child, an always-allowed one included.
 
 ## Bounds
 
