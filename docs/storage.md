@@ -774,19 +774,28 @@ if not await step_store.claim_approval(**approval, lease=timedelta(minutes=10)):
 | --- | --- | --- |
 | `claim_approval` | before it answers the call | no other run gets the approval while the lease lasts |
 | `settle_approval` | just before the call runs, or when it is denied | no run can claim it again |
-| `release_approval` | when it ends before the call starts | any run can claim it again |
+| `release_approval` | when it ends before the call starts | any run can claim it again, unless it is settled |
+| `reopen_approval` | when it settled the approval, or was stopped while settling it, and the call never started | any run can claim it again, settled or not |
 
 - **Make the lease at least the run's timeout.** A worker that is killed releases nothing, and
   the person can approve again only once the lease has passed. The run that holds the claim can
   call `claim_approval` again to renew it.
 - **Do not run the call when `settle_approval` answers `False`.** The lease passed and another run
   took the approval, so that run answers the call.
+- **Reopen only when you know the call never started.** A run stopped while `settle_approval` is
+  being written leaves a call that never ran under an approval no one can give again.
+  `reopen_approval` gives it back. Called after the call has started, it lets the call run a second
+  time. In a `finally` that cannot tell, call `release_approval`: it answers `False` on a settled
+  approval.
+- **Do not wait for that write before you reopen.** A cancelled `settle_approval` can still be
+  writing. If it lands after `reopen_approval`, it changes nothing, whether the approval is free or
+  another run has claimed it.
 - **Give each request its own run id.** `claimed_by` is how the store tells two runs apart, so
   two requests with the same id both get `True`. `RunStore.claim` refuses an id that was used.
 - **Settle a denial too.** A denied call leaves no tool effect, so an unsettled denial could
   be approved when its claim lapses.
 - **A call that asks again is another approval**, because the run that asks is another one.
-- **An anonymous request the store records nothing for is answered `True` by all three.** Its
+- **An anonymous request the store records nothing for is answered `True` by every method.** Its
   approval still runs, and two sent at the same moment both run the call. With
   `allow_anonymous=True` the claim is kept under the session, as the rest of the store is.
 
@@ -794,9 +803,10 @@ The claim is a row of the tool effects table under a key of its own, so it needs
 `get_tool_effect` and `list_unresolved_tool_effects` never return it. A query of your own on
 `StoredToolEffect` does: its `status` is `approval_claimed` or `approval_settled`.
 
-A step store of your own may leave the three methods out. A transport checks
-`callable(getattr(store, "claim_approval", None))` first, and a store that wraps another one
-has to forward them.
+A step store of your own may leave these methods out. A transport checks
+`callable(getattr(store, "claim_approval", None))` first, and checks `reopen_approval` the same way
+on its own, because a store may have only the other three. A store that wraps another one has to
+forward all four.
 
 ### `list_runs` answers oldest first
 
