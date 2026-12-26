@@ -9,12 +9,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
-- **A run can give back an approval it settled, if the call never started.** `DefaultStepStore` and
+- **A run can give back an approval it settled, if the approved call never started.** `DefaultStepStore` and
   the `ApprovalClaiming` protocol have `reopen_approval`. A run that is stopped while it settles an
   approval never runs the call, and until now no run could claim that approval again. Only the run
   that holds the approval can reopen it, and it need not wait for the settling write to end. Call it
-  only when the call never started, or the call can run twice; `release_approval` still answers
-  `False` on a settled approval. A step store of your own with only the three methods of 0.69.0 works
+  only for an approved call that never started, or the call can run twice, and never for a denial,
+  or the denied call can be approved. `release_approval` still answers `False` on a settled
+  approval. A step store of your own with only the three methods of 0.69.0 works
   as before, but it no longer passes `isinstance(store, ApprovalClaiming)`, and a type checker
   refuses it as one. So check `callable(getattr(store, "reopen_approval", None))` before you call
   it. See

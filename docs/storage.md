@@ -775,21 +775,27 @@ if not await step_store.claim_approval(**approval, lease=timedelta(minutes=10)):
 | `claim_approval` | before it answers the call | no other run gets the approval while the lease lasts |
 | `settle_approval` | just before the call runs, or when it is denied | no run can claim it again |
 | `release_approval` | when it ends before the call starts | any run can claim it again, unless it is settled |
-| `reopen_approval` | when it settled the approval, or was stopped while settling it, and the call never started | any run can claim it again, settled or not |
+| `reopen_approval` | when it settled an approved call, or was stopped while settling it, and the call never started | any run can claim it again, settled or not |
 
 - **Make the lease at least the run's timeout.** A worker that is killed releases nothing, and
   the person can approve again only once the lease has passed. The run that holds the claim can
   call `claim_approval` again to renew it.
 - **Do not run the call when `settle_approval` answers `False`.** The lease passed and another run
   took the approval, so that run answers the call.
-- **Reopen only when you know the call never started.** A run stopped while `settle_approval` is
+- **Reopen only an approved call that you know never started.** A run stopped while `settle_approval` is
   being written leaves a call that never ran under an approval no one can give again.
   `reopen_approval` gives it back. Called after the call has started, it lets the call run a second
   time. In a `finally` that cannot tell, call `release_approval`: it answers `False` on a settled
   approval.
-- **Do not wait for that write before you reopen.** A cancelled `settle_approval` can still be
+- **Never reopen a denial.** A denied call never starts either, and the store cannot tell the two
+  apart, so reopening one lets the denied call be approved.
+- **You need not wait for that write before you reopen.** A cancelled `settle_approval` can still be
   writing. If it lands after `reopen_approval`, it changes nothing, whether the approval is free or
-  another run has claimed it.
+  another run has claimed it. A run that reopened must not claim again under the same `claimed_by`,
+  because the late write would settle that claim.
+- **Reopen again if it raises.** `reopen_approval` can itself wait for the settling write, and the
+  database can refuse it, as SQLite does when its lock timeout passes. The approval may then still
+  be settled.
 - **Give each request its own run id.** `claimed_by` is how the store tells two runs apart, so
   two requests with the same id both get `True`. `RunStore.claim` refuses an id that was used.
 - **Settle a denial too.** A denied call leaves no tool effect, so an unsettled denial could

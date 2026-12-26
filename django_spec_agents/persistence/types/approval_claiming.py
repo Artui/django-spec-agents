@@ -58,13 +58,15 @@ class ApprovalClaiming(Protocol):
     async def reopen_approval(self, *, run_id: str, tool_call_id: str, claimed_by: str) -> bool:
         """Give the approval back even if it is settled, so that any run can claim it again.
 
-        Only for a run that knows the call never started, as when it is stopped while it
-        settles: after the call has started, this lets the call run a second time.
-        ``False``, with nothing changed, if ``claimed_by`` does not hold the approval.
+        Only for a call that was approved and that the run knows never started, as when the
+        run is stopped while it settles. After the call has started, this lets it run a second
+        time; after a denial, it lets the denied call be approved. ``False``, with nothing
+        changed, if ``claimed_by`` does not hold the approval.
 
-        It frees a claim that is not settled too, so the caller need not wait for a
-        ``settle_approval`` that is still being written: one that lands later must find that
-        ``claimed_by`` holds nothing, and change nothing.
+        It frees a claim that is not settled too, so a ``settle_approval`` that lands later
+        must find that ``claimed_by`` holds nothing, and change nothing. So a run that reopened
+        does not claim again under the same ``claimed_by``. If this raises, the approval may
+        still be settled, and the caller calls it again.
         """
         ...
 
