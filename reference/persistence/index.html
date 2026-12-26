@@ -2796,6 +2796,17 @@
   
 </li>
         
+          <li class="md-nav__item">
+  <a href="#django_spec_agents.ApprovalClaiming.reopen_approval" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        reopen_approval
+      
+    </span>
+  </a>
+  
+</li>
+        
       </ul>
     </nav>
   
@@ -5439,6 +5450,17 @@
     <span class="md-ellipsis">
       
         settle_approval
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#django_spec_agents.ApprovalClaiming.reopen_approval" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        reopen_approval
       
     </span>
   </a>
@@ -9240,12 +9262,13 @@ against its own model, and <strong>must</strong> filter each by the resolved <co
 <p>An approval is named by the run that asked for it and the call it is about. A call that
 asks again asks in another run, so it is another approval.</p>
 <p>Optional: a <code>StepStore</code> without these methods stays one, and a transport checks
-<code>callable(getattr(store, "claim_approval", None))</code> before it calls any of them. It reads
-the method itself, since a proxy that forwards with <code>__getattr__</code> fails <code>isinstance</code>
-on Python 3.12 and later.
+<code>callable(getattr(store, "claim_approval", None))</code> before it claims. It checks
+<code>reopen_approval</code> in the same way on its own, since a store may have only the other
+three. It reads the method itself, since a proxy that forwards with <code>__getattr__</code> fails
+<code>isinstance</code> on Python 3.12 and later.
 <a class="autorefs autorefs-internal" title="DefaultStepStore" href="#django_spec_agents.contrib.store.default_step_store.DefaultStepStore"><code>DefaultStepStore</code></a>
 is one.</p>
-<p>A store that records nothing for its caller answers <code>True</code> from all three, so the
+<p>A store that records nothing for its caller answers <code>True</code> from every method, so the
 approval runs as it does on a store without them.</p>
 
 
@@ -9349,6 +9372,38 @@ same approval could then be given a second answer. <code>False</code>, with noth
 if <code>claimed_by</code> does not hold it: another run took it, so the caller must not run
 the call. Settling again is <code>True</code>, and a run whose lease
 has passed still holds the approval until another run claims it.</p>
+
+
+    </div>
+
+</div>
+
+<div class="doc doc-object doc-function">
+
+
+<h3 id="django_spec_agents.ApprovalClaiming.reopen_approval" class="doc doc-heading">
+            <span class="doc doc-object-name doc-function-name">reopen_approval</span>
+
+
+  <span class="doc doc-labels">
+      <small class="doc doc-label doc-label-async"><code>async</code></small>
+  </span>
+
+<a href="#django_spec_agents.ApprovalClaiming.reopen_approval" class="headerlink" title="Permanent link">&para;</a></h3>
+<div class="language-python doc-signature highlight"><pre><span></span><code><span id="__span-0-1"><a id="__codelineno-0-1" name="__codelineno-0-1" href="#__codelineno-0-1"></a><span class="nf">reopen_approval</span><span class="p">(</span><span class="o">*</span><span class="p">,</span> <span class="n">run_id</span><span class="p">:</span> <span class="nb">str</span><span class="p">,</span> <span class="n">tool_call_id</span><span class="p">:</span> <span class="nb">str</span><span class="p">,</span> <span class="n">claimed_by</span><span class="p">:</span> <span class="nb">str</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">bool</span>
+</span></code></pre></div>
+
+    <div class="doc doc-contents ">
+
+        <p>Give the approval back even if it is settled, so that any run can claim it again.</p>
+<p>Only for a call that was approved and that the run knows never started, as when the
+run is stopped while it settles. After the call has started, this lets it run a second
+time; after a denial, it lets the denied call be approved. <code>False</code>, with nothing
+changed, if <code>claimed_by</code> does not hold the approval.</p>
+<p>It frees a claim that is not settled too, so a <code>settle_approval</code> that lands later
+must find that <code>claimed_by</code> holds nothing, and change nothing. So a run that reopened
+does not claim again under the same <code>claimed_by</code>. If this raises, the approval may
+still be settled, and the caller calls it again.</p>
 
 
     </div>
@@ -9626,8 +9681,8 @@ full: this saves disk, not write volume.</p>
 <p><strong>It hands an approval to one run</strong>, as an
 <a class="autorefs autorefs-internal" title="ApprovalClaiming" href="#django_spec_agents.ApprovalClaiming"><code>ApprovalClaiming</code></a> store. The claim is a
 <code>StoredToolEffect</code> row under a key of its own, which no read of effects returns. An
-anonymous request that records nothing is answered <code>True</code> by all three methods, so its
-approval still runs, and two sent at the same moment both do.</p>
+anonymous request that records nothing is answered <code>True</code> by each of its methods, so
+its approval still runs, and two sent at the same moment both do.</p>
 <p>Add <code>"django_spec_agents.contrib.store"</code> to <code>INSTALLED_APPS</code> and run
 <code>migrate</code> for the backing tables. Requires the
 <code>django-spec-agents[harness]</code> extra.</p>

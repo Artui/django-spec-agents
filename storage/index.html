@@ -3273,7 +3273,12 @@ of them. An approval is named by the run that asked and the call:</p>
 <tr>
 <td><code>release_approval</code></td>
 <td>when it ends before the call starts</td>
-<td>any run can claim it again</td>
+<td>any run can claim it again, unless it is settled</td>
+</tr>
+<tr>
+<td><code>reopen_approval</code></td>
+<td>when it settled an approved call, or was stopped while settling it, and the call never started</td>
+<td>any run can claim it again, settled or not</td>
 </tr>
 </tbody>
 </table>
@@ -3283,21 +3288,36 @@ of them. An approval is named by the run that asked and the call:</p>
   call <code>claim_approval</code> again to renew it.</li>
 <li><strong>Do not run the call when <code>settle_approval</code> answers <code>False</code>.</strong> The lease passed and another run
   took the approval, so that run answers the call.</li>
+<li><strong>Reopen only an approved call that you know never started.</strong> A run stopped while <code>settle_approval</code> is
+  being written leaves a call that never ran under an approval no one can give again.
+  <code>reopen_approval</code> gives it back. Called after the call has started, it lets the call run a second
+  time. In a <code>finally</code> that cannot tell, call <code>release_approval</code>: it answers <code>False</code> on a settled
+  approval.</li>
+<li><strong>Never reopen a denial.</strong> A denied call never starts either, and the store cannot tell the two
+  apart, so reopening one lets the denied call be approved.</li>
+<li><strong>You need not wait for that write before you reopen.</strong> A cancelled <code>settle_approval</code> can still be
+  writing. If it lands after <code>reopen_approval</code>, it changes nothing, whether the approval is free or
+  another run has claimed it. A run that reopened must not claim again under the same <code>claimed_by</code>,
+  because the late write would settle that claim.</li>
+<li><strong>Reopen again if it raises.</strong> <code>reopen_approval</code> can itself wait for the settling write, and the
+  database can refuse it, as SQLite does when its lock timeout passes. The approval may then still
+  be settled.</li>
 <li><strong>Give each request its own run id.</strong> <code>claimed_by</code> is how the store tells two runs apart, so
   two requests with the same id both get <code>True</code>. <code>RunStore.claim</code> refuses an id that was used.</li>
 <li><strong>Settle a denial too.</strong> A denied call leaves no tool effect, so an unsettled denial could
   be approved when its claim lapses.</li>
 <li><strong>A call that asks again is another approval</strong>, because the run that asks is another one.</li>
-<li><strong>An anonymous request the store records nothing for is answered <code>True</code> by all three.</strong> Its
+<li><strong>An anonymous request the store records nothing for is answered <code>True</code> by every method.</strong> Its
   approval still runs, and two sent at the same moment both run the call. With
   <code>allow_anonymous=True</code> the claim is kept under the session, as the rest of the store is.</li>
 </ul>
 <p>The claim is a row of the tool effects table under a key of its own, so it needs no migration.
 <code>get_tool_effect</code> and <code>list_unresolved_tool_effects</code> never return it. A query of your own on
 <code>StoredToolEffect</code> does: its <code>status</code> is <code>approval_claimed</code> or <code>approval_settled</code>.</p>
-<p>A step store of your own may leave the three methods out. A transport checks
-<code>callable(getattr(store, "claim_approval", None))</code> first, and a store that wraps another one
-has to forward them.</p>
+<p>A step store of your own may leave these methods out. A transport checks
+<code>callable(getattr(store, "claim_approval", None))</code> first, and checks <code>reopen_approval</code> the same way
+on its own, because a store may have only the other three. A store that wraps another one has to
+forward all four.</p>
 <h3 id="list_runs-answers-oldest-first"><code>list_runs</code> answers oldest first<a class="headerlink" href="#list_runs-answers-oldest-first" title="Permanent link">&para;</a></h3>
 <p>Ascending <code>started_at</code> is upstream's documented protocol order — <code>StepStore</code>
 invites callers to take the most recent run with <code>[-1]</code> — so the store keeps it
