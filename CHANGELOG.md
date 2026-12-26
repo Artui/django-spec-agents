@@ -7,19 +7,21 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.70.0] — 2026-12-26
+
 ### Added
 
-- **A run can give back an approval it settled, if the approved call never started.** `DefaultStepStore` and
-  the `ApprovalClaiming` protocol have `reopen_approval`. A run that is stopped while it settles an
-  approval never runs the call, and until now no run could claim that approval again. Only the run
-  that holds the approval can reopen it, and it need not wait for the settling write to end. Call it
-  only for an approved call that never started, or the call can run twice, and never for a denial,
-  or the denied call can be approved. `release_approval` still answers `False` on a settled
-  approval. A step store of your own with only the three methods of 0.69.0 works
-  as before, but it no longer passes `isinstance(store, ApprovalClaiming)`, and a type checker
-  refuses it as one. So check `callable(getattr(store, "reopen_approval", None))` before you call
-  it. See
-  [One run answers an approval](https://artui.github.io/django-spec-agents/storage/#one-run-answers-an-approval).
+- **A run can give back an approval it settled, if the approved call never started.**
+  `DefaultStepStore` and the `ApprovalClaiming` protocol have `reopen_approval`. A run that is
+  stopped while it settles an approval never runs the call, and until now no run could claim that
+  approval again. Only the run that holds the approval can reopen it, and it need not wait for the
+  settling write to end. Call it only for an approved call that never started, or the call can run
+  twice, and never for a denial, or the denied call can be approved. `release_approval` still
+  answers `False` on a settled approval. A step store of your own with only the three methods of
+  0.69.0 works as before, but it no longer passes `isinstance(store, ApprovalClaiming)`, and a type
+  checker refuses it as one. So check `callable(getattr(store, "reopen_approval", None))` before you
+  call it. See [One run answers an
+  approval](https://artui.github.io/django-spec-agents/storage/#one-run-answers-an-approval).
 
 ## [0.69.0] — 2026-12-25
 
@@ -3240,7 +3242,8 @@ starts at [Moving from the old packages](https://artui.github.io/django-spec-age
   and `UrlKwarg` from `rest_framework_services`; the `spec_tools.types` modules for
   them are gone.
 
-[Unreleased]: https://github.com/Artui/django-spec-agents/compare/v0.69.0...HEAD
+[Unreleased]: https://github.com/Artui/django-spec-agents/compare/v0.70.0...HEAD
+[0.70.0]: https://github.com/Artui/django-spec-agents/compare/v0.69.0...v0.70.0
 [0.69.0]: https://github.com/Artui/django-spec-agents/compare/v0.68.0...v0.69.0
 [0.68.0]: https://github.com/Artui/django-spec-agents/compare/v0.67.0...v0.68.0
 [0.67.0]: https://github.com/Artui/django-spec-agents/compare/v0.66.0...v0.67.0
