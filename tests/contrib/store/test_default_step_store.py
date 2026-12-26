@@ -1,6 +1,8 @@
 from __future__ import annotations
 
+import contextlib
 import threading
+import time
 from datetime import UTC, datetime, timedelta
 from typing import Any
 
@@ -489,6 +491,11 @@ async def _claim(store: DefaultStepStore, claimed_by: str, **approval: str) -> b
     return await store.claim_approval(**_asked(claimed_by, **approval), lease=_LEASE)
 
 
+async def _settled(store: DefaultStepStore, claimed_by: str) -> None:
+    assert await _claim(store, claimed_by) is True
+    assert await store.settle_approval(**_asked(claimed_by)) is True
+
+
 def _race(*claimed_by: str) -> list[bool]:
     """What each run is answered when all claim one approval on connections of their own."""
     start = threading.Barrier(len(claimed_by))
@@ -527,13 +534,16 @@ async def test_an_approval_is_claimed_by_one_run() -> None:
 
 
 @pytest.mark.skipif(connection.vendor != "postgresql", reason="SQLite serialises its writers")
-@pytest.mark.parametrize("left", ["free", "lapsed"])
+@pytest.mark.parametrize("left", ["free", "lapsed", "reopened"])
 def test_of_runs_claiming_at_the_same_moment_one_wins(left: str) -> None:
     for _ in range(20):
         StoredToolEffect.objects.all().delete()
         if left == "lapsed":
             assert async_to_sync(_claim)(_store(), "dead") is True
             StoredToolEffect.objects.update(ended_at=_T0)
+        if left == "reopened":
+            async_to_sync(_settled)(_store(), "stopped")
+            assert async_to_sync(_store().reopen_approval)(**_asked("stopped")) is True
 
         assert _race("r1", "r2", "r3") == [False, False, True]
 
@@ -601,6 +611,81 @@ async def test_a_settled_approval_never_lapses_and_is_not_given_back(
     assert [await _claim(store, run_id) for run_id in ("r1", "r2")] == [False, False]
 
 
+async def test_a_settled_approval_is_reopened_by_its_run_and_claimed_by_one_other() -> None:
+    store = _store()
+    await _settled(store, "r1")
+
+    assert await store.reopen_approval(**_asked("r1")) is True
+
+    assert [await _claim(store, run_id) for run_id in ("r2", "r3")] == [True, False]
+    assert await store.settle_approval(**_asked("r2")) is True
+
+
+async def test_an_approval_is_not_reopened_by_a_run_that_does_not_hold_it() -> None:
+    store = _store()
+    assert await store.reopen_approval(**_asked("r1")) is False
+    await _settled(store, "r1")
+
+    assert await store.reopen_approval(**_asked("r2")) is False
+
+    assert await _claim(store, "r2") is False
+    assert await store.reopen_approval(**_asked("r1")) is True
+    assert await store.reopen_approval(**_asked("r1")) is False
+
+
+async def test_reopening_frees_only_the_approval_it_names() -> None:
+    store = _store()
+    others = ({"call": "c2"}, {"run_id": "asked-again"})
+    for ids in ({}, *others):
+        assert await _claim(store, "r1", **ids) is True
+
+    assert await store.reopen_approval(**_asked("r1")) is True
+
+    assert [await _claim(store, "r2", **ids) for ids in others] == [False, False]
+
+
+@pytest.mark.parametrize("taken", [False, True], ids=["free", "taken"])
+async def test_a_settle_that_lands_after_the_reopen_changes_nothing(taken: bool) -> None:
+    store = _store()
+    await _claim(store, "r1")
+    assert await store.reopen_approval(**_asked("r1")) is True
+    if taken:
+        assert await _claim(store, "r2") is True
+    before = [row async for row in StoredToolEffect.objects.values()]
+
+    assert await store.settle_approval(**_asked("r1")) is False
+
+    assert [row async for row in StoredToolEffect.objects.values()] == before
+    assert await _claim(store, "r2") is True
+
+
+@pytest.mark.skipif(connection.vendor != "postgresql", reason="SQLite serialises its writers")
+@pytest.mark.parametrize("first", ["settle_approval", "reopen_approval"])
+def test_a_settle_and_a_reopen_under_way_together_leave_the_approval_free(first: str) -> None:
+    (second,) = {"settle_approval", "reopen_approval"} - {first}
+    async_to_sync(_claim)(_store(), "r1")
+    written, waited = threading.Event(), []
+
+    def write_and_hold() -> None:
+        with contextlib.closing(connection), transaction.atomic(), connection.cursor() as cursor:
+            async_to_sync(getattr(_store(), first))(**_asked("r1"))
+            written.set()
+            give_up = time.monotonic() + 10
+            while not waited and time.monotonic() < give_up:
+                cursor.execute("SELECT 1 FROM pg_locks WHERE NOT granted")
+                waited.extend(cursor.fetchall())
+
+    holder = threading.Thread(target=write_and_hold)
+    holder.start()
+    assert written.wait(timeout=30)
+    answer = async_to_sync(getattr(_store(), second))(**_asked("r1"))
+    holder.join()
+
+    assert waited, "the second write did not wait for the first"
+    assert answer is (second == "reopen_approval")
+    assert async_to_sync(_claim)(_store(), "r2") is True
+
+
 async def test_a_run_past_its_lease_that_no_one_replaced_settles(clock: list[datetime]) -> None:
     store = _store()
     await _claim(store, "r1")
@@ -655,6 +740,9 @@ async def test_a_claim_is_owner_scoped() -> None:
     assert await _claim(_store("8"), "r2") is True
     assert await _store("8").release_approval(**_asked("r1")) is False
     assert await _store("8").settle_approval(**_asked("r1")) is False
+    assert await _store("8").reopen_approval(**_asked("r1")) is False
+    assert await _store("7").settle_approval(**_asked("r1")) is True
+    assert await _store("8").reopen_approval(**_asked("r1")) is False
 
 
 async def test_an_anonymous_approval_the_store_records_nothing_for_still_runs() -> None:
@@ -663,6 +751,7 @@ async def test_an_anonymous_approval_the_store_records_nothing_for_still_runs() 
     assert [await _claim(store, run_id) for run_id in ("r1", "r2")] == [True, True]
     assert await store.settle_approval(**_asked("r1")) is True
     assert await store.release_approval(**_asked("r2")) is True
+    assert await store.reopen_approval(**_asked("r1")) is True
     assert await StoredToolEffect.objects.acount() == 0
 
 

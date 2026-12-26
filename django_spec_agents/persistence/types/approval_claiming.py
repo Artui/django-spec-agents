@@ -12,13 +12,14 @@ class ApprovalClaiming(Protocol):
     asks again asks in another run, so it is another approval.
 
     Optional: a ``StepStore`` without these methods stays one, and a transport checks
-    ``callable(getattr(store, "claim_approval", None))`` before it calls any of them. It reads
-    the method itself, since a proxy that forwards with ``__getattr__`` fails ``isinstance``
-    on Python 3.12 and later.
+    ``callable(getattr(store, "claim_approval", None))`` before it claims. It checks
+    ``reopen_approval`` in the same way on its own, since a store may have only the other
+    three. It reads the method itself, since a proxy that forwards with ``__getattr__`` fails
+    ``isinstance`` on Python 3.12 and later.
     [`DefaultStepStore`][django_spec_agents.contrib.store.default_step_store.DefaultStepStore]
     is one.
 
-    A store that records nothing for its caller answers ``True`` from all three, so the
+    A store that records nothing for its caller answers ``True`` from every method, so the
     approval runs as it does on a store without them.
     """
 
@@ -51,6 +52,21 @@ class ApprovalClaiming(Protocol):
         if ``claimed_by`` does not hold it: another run took it, so the caller must not run
         the call. Settling again is ``True``, and a run whose lease
         has passed still holds the approval until another run claims it.
+        """
+        ...
+
+    async def reopen_approval(self, *, run_id: str, tool_call_id: str, claimed_by: str) -> bool:
+        """Give the approval back even if it is settled, so that any run can claim it again.
+
+        Only for a call that was approved and that the run knows never started, as when the
+        run is stopped while it settles. After the call has started, this lets it run a second
+        time; after a denial, it lets the denied call be approved. ``False``, with nothing
+        changed, if ``claimed_by`` does not hold the approval.
+
+        It frees a claim that is not settled too, so a ``settle_approval`` that lands later
+        must find that ``claimed_by`` holds nothing, and change nothing. So a run that reopened
+        does not claim again under the same ``claimed_by``. If this raises, the approval may
+        still be settled, and the caller calls it again.
         """
         ...
 

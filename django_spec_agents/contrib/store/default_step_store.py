@@ -65,8 +65,8 @@ class DefaultStepStore:
     **It hands an approval to one run**, as an
     [`ApprovalClaiming`][django_spec_agents.ApprovalClaiming] store. The claim is a
     ``StoredToolEffect`` row under a key of its own, which no read of effects returns. An
-    anonymous request that records nothing is answered ``True`` by all three methods, so its
-    approval still runs, and two sent at the same moment both do.
+    anonymous request that records nothing is answered ``True`` by each of its methods, so
+    its approval still runs, and two sent at the same moment both do.
 
     Add ``"django_spec_agents.contrib.store"`` to ``INSTALLED_APPS`` and run
     ``migrate`` for the backing tables. Requires the
@@ -162,6 +162,9 @@ class DefaultStepStore:
 
     async def settle_approval(self, *, run_id: str, tool_call_id: str, claimed_by: str) -> bool:
         return await sync_to_async(self._settle_approval)(run_id, tool_call_id, claimed_by)
+
+    async def reopen_approval(self, *, run_id: str, tool_call_id: str, claimed_by: str) -> bool:
+        return await sync_to_async(self._reopen_approval)(run_id, tool_call_id, claimed_by)
 
     def _owner(self) -> str | None:
         """The resolved owner id, or ``None`` when an anonymous request is refused."""
@@ -371,6 +374,15 @@ class DefaultStepStore:
             return True
         claims = _claims(owner, run_id, tool_call_id).filter(idempotency_key=claimed_by)
         return bool(claims.update(status=_SETTLED, ended_at=timezone.now()))
+
+    def _reopen_approval(self, run_id: str, tool_call_id: str, claimed_by: str) -> bool:
+        owner = self._owner()
+        if owner is None:
+            return True
+        # Any status: a settle still being written finds no row of this run's to change.
+        claims = _claims(owner, run_id, tool_call_id).filter(idempotency_key=claimed_by)
+        reopened, _ = claims.delete()
+        return bool(reopened)
 
     @staticmethod
     def _run_from_row(row: StoredRun) -> RunRecord:
