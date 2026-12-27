@@ -162,6 +162,11 @@ jobs:
           print("BASE IMPORT OK", django.get_version(), django_spec_agents.__version__)
           PY
 
+      # The import above runs nothing, and the full suite installs extras that can hold a
+      # shared dependency above its floor. So build, run and store on the install just made.
+      - name: Run turns on the package installed alone, at its floors
+        run: .venv-floor/bin/python scripts/run_turns_at_floors.py
+
       # ``[mcp]`` alone: the catalog reads the kernel for an MCP server's tools, and the
       # all-extras step above lets ``[specs]`` mask ``[mcp]``'s own kernel line.
       # lowest-direct floats a transitive kernel to its newest, so a missing ``[mcp]``
