@@ -127,8 +127,10 @@ class ConnectorToolset(WrapperToolset[Any]):
         mark = answered_by_mark(ctx)
         if mark is not None:
             raise ToolFailed(f"Only the user can approve {name}, not {mark}.")
-        if not ctx.tool_call_approved and server_name not in self.always_allowed:
-            raise ApprovalRequired
+        if not ctx.tool_call_approved:
+            listed = (await self._listed(ctx)).get(server_name)
+            if not self._runs_unasked(server_name, listed.tool_def if listed else None):
+                raise ApprovalRequired
         try:
             async with asyncio.timeout(self.limits.call_timeout):
                 result = await self.wrapped.call_tool(server_name, tool_args, ctx, tool)
@@ -352,8 +354,16 @@ class ConnectorToolset(WrapperToolset[Any]):
         """An approved model tool the run lacks; `test_connector_view_calls` tests app-only."""
         return self._fits(entry.name) and not entry.app_only and entry not in current
 
+    def _runs_unasked(self, server_name: str, live: ToolDefinition | None) -> bool:
+        """`live` is as the server listed it, so a capability's rewrite of the tool is not read."""
+        if server_name not in self.always_allowed:
+            return False
+        if not any(e.name == server_name and e.read_only for e in self.approved):
+            return True
+        return live is not None and snapshot_tool(live).read_only is True
+
     def _offered(self, tool_def: ToolDefinition) -> ToolDefinition:
-        asks = tool_def.kind == "function" and tool_def.name not in self.always_allowed
+        asks = tool_def.kind == "function" and not self._runs_unasked(tool_def.name, tool_def)
         marker = {"id": self.connector_id, "prefix": self.prefix, "host": self.host}
         return replace(
             tool_def,

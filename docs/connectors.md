@@ -66,7 +66,7 @@ class PersonalAndTeamPolicy:
 | `enabled` | Off means no run connects it |
 | `shared_credential` | On means one credential for everyone, kept under `user=None`; off (the default) means each member's own |
 | `allowed_tools` | The tool names a run may offer; `null` allows none, not all |
-| `approved_tools` | The snapshot the user approved: each tool's name and `tool_schema_hash` |
+| `approved_tools` | The snapshot the user approved: each tool's name, `tool_schema_hash` and whether its server said it only reads |
 | `always_allowed_tools` | The tool names the user chose to always allow, empty by default |
 | `created_by`, `created_at`, `updated_at` | Who connected it, and when |
 
@@ -448,6 +448,21 @@ was not approved, so a capability that rewrites the tool's kind cannot un-gate i
 connector)` and `policy.can_always_allow(request, connector, name)` admit the request that
 builds the run; the default is to ask. A member who may use a team connector but not edit
 it is asked on every call, whatever an editor chose.
+
+**An always-allow stops applying when a tool approved as read-only is no longer said to be.**
+`snapshot_tool` records the server's `readOnlyHint` as `ApprovedTool.read_only`, and a hint the
+server did not send as `False`. When the approval says `True` and the server's listing in a run
+no longer does, because the hint is now false or gone, the tool stays offered and asks on every
+call. It runs unasked again if the server says again that it only reads, or once an editor
+approves the tool as it is now and it is still always allowed. The hint only ever adds this
+question. One that appears after the approval removes none, and a tool approved as not
+read-only keeps its always-allow.
+
+`read_only` is not part of the match, so a changed hint never takes a tool out of a run.
+`None` means only that the approval is older than the field: its always-allow stands,
+whatever the server says now, and `set_approved_tools` stores the entry without the field, as
+it was. Approve the tool again to record the hint. Code that builds an `ApprovedTool` from
+a stored one must copy `read_only`, or the approval reads as an older one.
 
 **Who may answer.** Only a person, on the approval card (owner decision). An approval
 that carries an `answered_by` mark is refused at call time and the call fails, whoever

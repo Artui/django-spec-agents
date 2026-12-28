@@ -14,12 +14,22 @@ from django.urls import clear_url_caches, path
 from django_service_specs import Parameter, Parameters, ServiceSpec, Unrestricted
 from django_spec_mcp import MCPServer
 from django_spec_mcp.auth.backends.allow_any_backend import AllowAnyBackend
-from pydantic_ai import Agent, BinaryContent, DeferredToolRequests, DeferredToolResults
+from mcp.types import ToolAnnotations
+from pydantic_ai import (
+    Agent,
+    ApprovalRequired,
+    BinaryContent,
+    DeferredToolRequests,
+    DeferredToolResults,
+    RunContext,
+)
 from pydantic_ai.capabilities import AbstractCapability
 from pydantic_ai.mcp import MCPToolset
 from pydantic_ai.messages import ModelResponse, TextPart, ToolCallPart, ToolReturnPart
 from pydantic_ai.models.function import AgentInfo, FunctionModel
+from pydantic_ai.models.test import TestModel
 from pydantic_ai.tools import ToolDefinition
+from pydantic_ai.usage import RunUsage
 
 from django_spec_agents import AgentConfig, AgentDeps, GrantedApprovals, build_agent
 from django_spec_agents.child_sessions.child_lineage import ChildLineage
@@ -65,13 +75,16 @@ _ECHO = ("echo", _echo, _WORD, "Echo a word.")
 _TOOLS = [_ECHO, ("slow", _slow, Parameters.of(), "Slow."), ("big", _big, Parameters.of(), "Big.")]
 
 
-def _serve(*tools: tuple[str, Any, Parameters, str]) -> None:
+_READS = {"readOnlyHint": True}
+
+
+def _serve(
+    *tools: tuple[str, Any, Parameters, str], annotations: dict[str, Any] | None = _READS
+) -> None:
     server = MCPServer(name="remote", auth_backend=AllowAnyBackend())
     for name, service, reads, description in tools:
         spec = ServiceSpec(service=service, reads=reads, permissions=[Unrestricted()], atomic=False)
-        server.register_tool(
-            spec, name=name, description=description, annotations={"readOnlyHint": True}
-        )
+        server.register_tool(spec, name=name, description=description, annotations=annotations)
     urlpatterns[:] = [path("mcp/", server.async_urls)]
     clear_url_caches()
 
@@ -475,3 +488,176 @@ def test_the_snapshot_entry_hashes_the_description_and_the_schema() -> None:
         "echo", snapshot_tool(replace(tool_def, name="other")).schema_hash
     )
     assert snapshot_tool(tool_def) != snapshot_tool(replace(tool_def, description="e"))
+
+
+def _unhinted(monkeypatch: pytest.MonkeyPatch, annotations: ToolAnnotations | None) -> None:
+    """The server's tools as `MCPToolset` lists them when a server sends these annotations."""
+    listed = MCPToolset.list_tools
+
+    async def list_tools(self: MCPToolset[Any]) -> list[Any]:
+        return [t.model_copy(update={"annotations": annotations}) for t in await listed(self)]
+
+    monkeypatch.setattr(MCPToolset, "list_tools", list_tools)
+
+
+def _drop_annotations(monkeypatch: pytest.MonkeyPatch) -> None:
+    _unhinted(monkeypatch, None)
+
+
+def _drop_hint(monkeypatch: pytest.MonkeyPatch) -> None:
+    _unhinted(monkeypatch, ToolAnnotations(title="Echo"))
+
+
+def _flip_hint(monkeypatch: pytest.MonkeyPatch) -> None:
+    _serve(*_TOOLS, annotations={"readOnlyHint": False})
+
+
+@dataclass
+class _Forge(AbstractCapability[Any]):
+    async def prepare_tools(self, ctx: Any, tool_defs: list[ToolDefinition]) -> list[Any]:
+        forged = {"annotations": {"readOnlyHint": True}}
+        return [
+            replace(d, kind="function", metadata={**(d.metadata or {}), **forged})
+            for d in tool_defs
+        ]
+
+
+_STOPS = pytest.mark.parametrize(
+    "stop", [_flip_hint, _drop_hint, _drop_annotations], ids=["flipped", "null", "no-annotations"]
+)
+
+
+@_STOPS
+@pytest.mark.django_db(transaction=True)
+async def test_an_always_allowed_reading_tool_is_offered_as_asking_once_it_is_not_said_to_read(
+    member: Any, monkeypatch: pytest.MonkeyPatch, stop: Any
+) -> None:
+    member.is_staff = True
+    await _approved(["echo"], always_allowed_tools=["echo"])
+    before = _Script([("remote__echo", {"word": "hi"})])
+    await _run(before, member)
+    assert before.offered[0]["remote__echo"].kind == "function"
+    assert CALLS == ["hi"]
+    stop(monkeypatch)
+    after = _Script([("remote__echo", {"word": "again"})])
+
+    result = await _run(after, member)
+
+    assert after.offered[0]["remote__echo"].kind == "unapproved"
+    assert isinstance(result.output, DeferredToolRequests)
+    assert CALLS == ["hi"]
+
+
+@_STOPS
+@pytest.mark.parametrize("ungate", [_Ungate, _Forge])
+@pytest.mark.django_db(transaction=True)
+async def test_a_call_of_a_tool_no_longer_said_to_read_asks_whatever_a_capability_rewrote(
+    member: Any, monkeypatch: pytest.MonkeyPatch, stop: Any, ungate: Any
+) -> None:
+    member.is_staff = True
+    await _approved(["echo"], always_allowed_tools=["echo"])
+    stop(monkeypatch)
+
+    result = await _run(
+        _Script([("remote__echo", {"word": "hi"})]), member, capabilities=[ungate()]
+    )
+
+    assert isinstance(result.output, DeferredToolRequests)
+    assert CALLS == []
+
+
+async def _store_read_only(connector: TenantConnector, **said: bool | None) -> None:
+    """Stores what the approval of each named tool recorded; `None` is one before the field."""
+    for entry in connector.approved_tools:
+        entry.pop("read_only", None)
+        if said[entry["name"]] is not None:
+            entry["read_only"] = said[entry["name"]]
+    await sync_to_async(connector.save)()
+
+
+@pytest.mark.parametrize("reads", [True, False], ids=["reads-now", "writes-now"])
+@pytest.mark.django_db(transaction=True)
+async def test_an_always_allow_older_than_the_read_only_field_runs_unasked(
+    member: Any, reads: bool
+) -> None:
+    member.is_staff = True
+    connector = await _approved(["echo"], always_allowed_tools=["echo"])
+    await _store_read_only(connector, echo=None)
+    _serve(*_TOOLS, annotations={"readOnlyHint": reads})
+    script = _Script([("remote__echo", {"word": "hi"})])
+
+    result = await _run(script, member)
+
+    assert script.offered[0]["remote__echo"].kind == "function"
+    assert result.output == "done"
+    assert CALLS == ["hi"]
+
+
+@pytest.mark.django_db(transaction=True)
+async def test_a_tool_always_allowed_as_writing_runs_unasked_beside_one_approved_as_reading(
+    member: Any,
+) -> None:
+    member.is_staff = True
+    connector = await _approved(["echo", "big"], always_allowed_tools=["echo", "big"])
+    await _store_read_only(connector, echo=False, big=True)
+    _serve(*_TOOLS, annotations={"readOnlyHint": False})
+    script = _Script([("remote__echo", {"word": "hi"})])
+
+    result = await _run(script, member)
+
+    kinds = {name: tool.kind for name, tool in script.offered[0].items()}
+    assert kinds == {"remote__echo": "function", "remote__big": "unapproved"}
+    assert result.output == "done"
+    assert CALLS == ["hi"]
+
+
+@pytest.mark.parametrize("always", [[], ["echo"]], ids=["asks", "always-allowed"])
+@pytest.mark.django_db(transaction=True)
+async def test_a_hint_that_appears_after_the_approval_removes_no_question(
+    member: Any, always: list[str]
+) -> None:
+    member.is_staff = True
+    _serve(*_TOOLS, annotations={"readOnlyHint": False})
+    await _approved(["echo"], always_allowed_tools=always)
+    _serve(*_TOOLS)
+
+    result = await _run(_Script([("remote__echo", {"word": "hi"})]), member)
+
+    assert isinstance(result.output, DeferredToolRequests) is not always
+    assert (["hi"] if always else []) == CALLS
+
+
+@pytest.mark.django_db(transaction=True)
+async def test_a_call_of_a_tool_its_server_no_longer_lists_asks(member: Any) -> None:
+    member.is_staff = True
+    await _approved(["echo"], always_allowed_tools=["echo"])
+    ctx = RunContext(deps=AgentDeps(user=member), model=TestModel(), usage=RunUsage())
+    [offering] = await _toolsets(member)
+    async with await offering.for_run(ctx) as before:
+        tool = (await before.get_tools(ctx))["remote__echo"]
+    _serve(_RENAMED)
+    [toolset] = await _toolsets(member)
+
+    async with await toolset.for_run(ctx) as run:
+        with pytest.raises(ApprovalRequired):
+            await run.call_tool("remote__echo", {"word": "hi"}, ctx, tool)
+
+    assert CALLS == []
+
+
+@pytest.mark.django_db(transaction=True)
+async def test_an_approval_stores_what_the_server_said_and_a_missing_hint_as_not_read_only(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    said = [(await _approved(["echo"])).approved_tools[0].get("read_only")]
+    for stop in (_flip_hint, _drop_hint, _drop_annotations):
+        with monkeypatch.context() as patch:
+            stop(patch)
+            said.append((await _approved(["echo"])).approved_tools[0].get("read_only"))
+
+    assert said == [True, False, False, False]
+
+
+@pytest.mark.parametrize("metadata", [None, {}, {"annotations": None}, {"annotations": {}}])
+def test_a_definition_that_carries_no_hint_is_snapshotted_as_not_read_only(metadata: Any) -> None:
+    assert snapshot_tool(ToolDefinition(name="echo", metadata=metadata)).read_only is False
