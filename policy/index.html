@@ -2093,7 +2093,10 @@ user, and <code>&lt;unprintable&gt;</code> when reading the user raised, which n
 <p>To count what people approved, test both fields: <code>approved</code> alone includes grants and the reviewer.
 An answerer of your own that does not set <code>ANSWERED_BY_KEY</code> is recorded as a person. <code>clearance</code> is
 <code>None</code> on a record that is no tool call, such as <code>agent.run</code> or <code>widget.compile</code>, and on a widget's
-call that was refused before anything let it run.</p>
+call that was refused before anything let it run. On a refused call, <code>clearance</code> says how the call
+was presented, not that it ran: a connector call <a href="../connectors/#what-is-checked-again-before-each-call">refused right before it
+runs</a> can read <code>always_allowed</code> after the
+always-allow was taken back.</p>
 <p><strong>There is one record per tool execution, and it describes the tool's own
 execution</strong>, whatever other capabilities sort ahead of audit, which is
 every capability that is not innermost, and on every supported pydantic-ai release:</p>

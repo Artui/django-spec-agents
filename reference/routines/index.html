@@ -2171,6 +2171,28 @@
 </li>
       
         <li class="md-nav__item">
+  <a href="#routinefiringskippederror" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        RoutineFiringSkippedError
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#django_spec_agents.routines.RoutineFiringSkippedError" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        RoutineFiringSkippedError
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
   <a href="#routinewriterefusederror" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -3730,6 +3752,28 @@
 </li>
       
         <li class="md-nav__item">
+  <a href="#routinefiringskippederror" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        RoutineFiringSkippedError
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#django_spec_agents.routines.RoutineFiringSkippedError" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        RoutineFiringSkippedError
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
   <a href="#routinewriterefusederror" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -4240,6 +4284,9 @@ methods answer.</p>
 <p>The named agent's principal comes first and the requester last. A routine with no <code>actor</code>
 has its requester alone, and one with no requester the agent's principal alone, which is
 whatever the host's identities return and need not be a user.</p>
+<p><code>False</code> turns the routine off until a person turns it on again. For a temporary no, such as
+a spent budget or a maintenance window, raise <code>RoutineFiringSkippedError(reason)</code>: this
+firing is skipped and the routine keeps its schedule.</p>
 
 
     </div>
@@ -5262,8 +5309,11 @@ sends what was enqueued when that transaction commits. Run it on a database that
   skipped, logged and counted as missed, so downtime runs a missed firing at most once;</li>
 <li>its last firing is still <code>pending</code>, or the model's <code>thread_waits</code> says its thread still
   waits on a person: it is skipped;</li>
-<li><code>authorize_firing</code> refuses it, because a link of its chain may not act or the policy's
-  <code>can_run</code> says no: it is paused with the reason, and never fires as the rest of its chain;</li>
+<li>the policy's <code>can_run</code> raises <code>RoutineFiringSkippedError</code>, here or when the queue asks it at
+  the enqueue: it is skipped, stays enabled, and the reason is logged;</li>
+<li><code>authorize_firing</code> refuses it otherwise, because a link of its chain may not act or the
+  policy's <code>can_run</code> says no: it is paused with the reason, and never fires as the rest of
+  its chain;</li>
 <li>otherwise the spec <code>sweep.spec_name</code> is enqueued as the requester, or as the sponsor for a
   standing duty, with <code>{"routine_id": pk, "thread_id": &lt;a fresh uuid hex&gt;}</code>; the firing spec
   runs into that thread, which becomes <code>last_thread_id</code>, and the run id the queue returns
@@ -5342,6 +5392,8 @@ agent or the requester may not act now, when the agent runs another configuratio
 charter permits no tool. A missing or refused agent is never left out of the chain. Raises
 <code>ImproperlyConfigured</code> for an <code>actor</code> on a model with no <code>named_agent_model()</code>. A routine
 with an <code>actor</code> needs the <code>[specs]</code> extra.</p>
+<p>A <code>RoutineFiringSkippedError</code> that <code>can_run</code> raises passes through. It is a
+<code>RoutineFiringRefusedError</code> too, so catch it first where a refusal turns the routine off.</p>
 
 
     </div>
@@ -5432,7 +5484,8 @@ late a missed firing may still run; <code>None</code> is one schedule period, re
         <p>What one sweep did with each routine it claimed, by primary key.</p>
 <p><code>fired</code> were enqueued; <code>missed</code> were past their grace and skipped; <code>busy</code> were skipped because
 the last firing is still queued or running, or its thread still waits; <code>paused</code> were turned off;
-<code>failed</code> raised, were left as they were for the next sweep, and were logged.</p>
+<code>failed</code> raised, were left as they were for the next sweep, and were logged; <code>skipped</code> were told
+not this time by the policy, stay enabled for their next firing, and had the reason logged.</p>
 
 
 
@@ -5630,7 +5683,10 @@ the thread, <code>cancelled</code>, <code>timed_out</code> or <code>error</code>
 <p>Its permission check refuses a routine that does not exist, one
 <a class="autorefs autorefs-internal" title="authorize_firing" href="#django_spec_agents.routines.authorize_firing"><code>authorize_firing</code></a> refuses, and a caller who
 is not its <code>thread_owner()</code>, at enqueue and again on the worker, so a routine or an agent
-disabled in between lapses its firing.</p>
+disabled in between lapses its firing. When the policy's <code>can_run</code> raises
+<a class="autorefs autorefs-internal" title="RoutineFiringSkippedError" href="#django_spec_agents.routines.RoutineFiringSkippedError"><code>RoutineFiringSkippedError</code></a> instead,
+the check raises it as a kernel <code>ServiceError</code> too: the enqueue raises it, and on the worker
+the firing ends <code>finished</code>, refused with the reason, so the routine stays on.</p>
 <p>A routine with an <code>actor</code> runs as its chain: the named agent and the requester, or the agent
 alone within its charter. The runner gets the chain in <code>lineage</code>, saves it on the thread and
 gives it to
@@ -5805,6 +5861,57 @@ the mark its pre-approved calls carry and its pre-approved tools as granted.</p>
 
 
 
+
+    </div>
+
+</div><h2 id="routinefiringskippederror"><code>RoutineFiringSkippedError</code><a class="headerlink" href="#routinefiringskippederror" title="Permanent link">&para;</a></h2>
+
+
+<div class="doc doc-object doc-class">
+
+
+
+<h2 id="django_spec_agents.routines.RoutineFiringSkippedError" class="doc doc-heading">
+            <span class="doc doc-object-name doc-class-name">RoutineFiringSkippedError</span>
+
+
+<a href="#django_spec_agents.routines.RoutineFiringSkippedError" class="headerlink" title="Permanent link">&para;</a></h2>
+
+
+    <div class="doc doc-contents first">
+            <p class="doc doc-class-bases">
+              Bases: <code><a class="autorefs autorefs-internal" title="RoutineFiringRefusedError (django_spec_agents.routines.routine_firing_refused_error.RoutineFiringRefusedError)" href="#django_spec_agents.routines.RoutineFiringRefusedError">RoutineFiringRefusedError</a></code></p>
+
+
+
+        <p>A routine may not fire this time, and stays on: a policy's <code>can_run</code> raises it.</p>
+<p><code>reason</code> says why, in words a person who asked for the firing may read. The sweep moves the
+routine to its next firing, where any other <code>RoutineFiringRefusedError</code> pauses it.</p>
+
+
+
+
+
+
+
+
+
+
+
+<div class="doc doc-children">
+
+
+
+
+
+
+
+
+
+
+
+
+  </div>
 
     </div>
 

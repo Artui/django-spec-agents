@@ -1417,6 +1417,67 @@
 </li>
       
         <li class="md-nav__item">
+  <a href="#connectorcallanswer" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        ConnectorCallAnswer
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#django_spec_agents.connectors.ConnectorCallAnswer" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        ConnectorCallAnswer
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="ConnectorCallAnswer">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#django_spec_agents.connectors.ConnectorCallAnswer.GO" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        GO
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#django_spec_agents.connectors.ConnectorCallAnswer.ASK" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        ASK
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#django_spec_agents.connectors.ConnectorCallAnswer.REFUSE" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        REFUSE
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+      
+        <li class="md-nav__item">
   <a href="#credentialstore" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -3077,6 +3138,67 @@
 </li>
       
         <li class="md-nav__item">
+  <a href="#connectorcallanswer" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        ConnectorCallAnswer
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#django_spec_agents.connectors.ConnectorCallAnswer" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        ConnectorCallAnswer
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="ConnectorCallAnswer">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#django_spec_agents.connectors.ConnectorCallAnswer.GO" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        GO
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#django_spec_agents.connectors.ConnectorCallAnswer.ASK" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        ASK
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#django_spec_agents.connectors.ConnectorCallAnswer.REFUSE" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        REFUSE
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+      
+        <li class="md-nav__item">
   <a href="#credentialstore" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -4422,6 +4544,12 @@ allows no tool, not every tool; <code>approved_tools</code> is the snapshot the 
 
 
         <p>Who sees which connectors, who may write where, and who may always allow a tool.</p>
+<p>Before each call a run asks <code>visible</code> again, then <code>can_write</code> and <code>can_always_allow</code> where
+the tool is always allowed. A policy may define one more method, which is then asked in place
+of those three: <code>recheck_call(request, connector, tool_name)</code>, returning a
+<a class="autorefs autorefs-internal" title="ConnectorCallAnswer" href="#django_spec_agents.connectors.ConnectorCallAnswer"><code>ConnectorCallAnswer</code></a>. <code>connector</code> is
+the row as stored now, and <code>tool_name</code> the server's own name for the tool. It is sync and may
+query. One that raises, or answers anything else, refuses the call.</p>
 
 
 
@@ -4523,6 +4651,130 @@ allows no tool, not every tool; <code>approved_tools</code> is the snapshot the 
     </div>
 
 </div>
+
+
+
+  </div>
+
+    </div>
+
+</div><h2 id="connectorcallanswer"><code>ConnectorCallAnswer</code><a class="headerlink" href="#connectorcallanswer" title="Permanent link">&para;</a></h2>
+
+
+<div class="doc doc-object doc-class">
+
+
+
+<h2 id="django_spec_agents.connectors.ConnectorCallAnswer" class="doc doc-heading">
+            <span class="doc doc-object-name doc-class-name">ConnectorCallAnswer</span>
+
+
+<a href="#django_spec_agents.connectors.ConnectorCallAnswer" class="headerlink" title="Permanent link">&para;</a></h2>
+
+
+    <div class="doc doc-contents first">
+            <p class="doc doc-class-bases">
+              Bases: <code><span title="enum.StrEnum">StrEnum</span></code></p>
+
+
+
+        <p>What a policy's optional <code>recheck_call</code> says of one connector call, just before it.</p>
+
+
+
+
+
+
+
+
+
+
+
+<div class="doc doc-children">
+
+
+
+
+
+
+
+<div class="doc doc-object doc-attribute">
+
+
+
+<h3 id="django_spec_agents.connectors.ConnectorCallAnswer.GO" class="doc doc-heading">
+            <span class="doc doc-object-name doc-attribute-name">GO</span>
+
+
+  <span class="doc doc-labels">
+      <small class="doc doc-label doc-label-class-attribute"><code>class-attribute</code></small>
+      <small class="doc doc-label doc-label-instance-attribute"><code>instance-attribute</code></small>
+  </span>
+
+<a href="#django_spec_agents.connectors.ConnectorCallAnswer.GO" class="headerlink" title="Permanent link">&para;</a></h3>
+<div class="language-python doc-signature highlight"><pre><span></span><code><span id="__span-0-1"><a id="__codelineno-0-1" name="__codelineno-0-1" href="#__codelineno-0-1"></a><span class="n">GO</span> <span class="o">=</span> <span class="s1">'go'</span>
+</span></code></pre></div>
+
+    <div class="doc doc-contents ">
+
+        <p>The caller may use the connector, and a stored always-allow for the tool stands.</p>
+
+    </div>
+
+</div>
+
+<div class="doc doc-object doc-attribute">
+
+
+
+<h3 id="django_spec_agents.connectors.ConnectorCallAnswer.ASK" class="doc doc-heading">
+            <span class="doc doc-object-name doc-attribute-name">ASK</span>
+
+
+  <span class="doc doc-labels">
+      <small class="doc doc-label doc-label-class-attribute"><code>class-attribute</code></small>
+      <small class="doc doc-label doc-label-instance-attribute"><code>instance-attribute</code></small>
+  </span>
+
+<a href="#django_spec_agents.connectors.ConnectorCallAnswer.ASK" class="headerlink" title="Permanent link">&para;</a></h3>
+<div class="language-python doc-signature highlight"><pre><span></span><code><span id="__span-0-1"><a id="__codelineno-0-1" name="__codelineno-0-1" href="#__codelineno-0-1"></a><span class="n">ASK</span> <span class="o">=</span> <span class="s1">'ask'</span>
+</span></code></pre></div>
+
+    <div class="doc doc-contents ">
+
+        <p>The caller may use the connector, and a person approves the call. An approved call goes.</p>
+
+    </div>
+
+</div>
+
+<div class="doc doc-object doc-attribute">
+
+
+
+<h3 id="django_spec_agents.connectors.ConnectorCallAnswer.REFUSE" class="doc doc-heading">
+            <span class="doc doc-object-name doc-attribute-name">REFUSE</span>
+
+
+  <span class="doc doc-labels">
+      <small class="doc doc-label doc-label-class-attribute"><code>class-attribute</code></small>
+      <small class="doc doc-label doc-label-instance-attribute"><code>instance-attribute</code></small>
+  </span>
+
+<a href="#django_spec_agents.connectors.ConnectorCallAnswer.REFUSE" class="headerlink" title="Permanent link">&para;</a></h3>
+<div class="language-python doc-signature highlight"><pre><span></span><code><span id="__span-0-1"><a id="__codelineno-0-1" name="__codelineno-0-1" href="#__codelineno-0-1"></a><span class="n">REFUSE</span> <span class="o">=</span> <span class="s1">'refuse'</span>
+</span></code></pre></div>
+
+    <div class="doc doc-contents ">
+
+        <p>The caller may no longer use the connector: an approved call is refused too.</p>
+
+    </div>
+
+</div>
+
+
+
 
 
 
@@ -5013,7 +5265,11 @@ characters an underscore, at most 24 characters (<code>connector</code> when not
 <code>_&lt;pk&gt;</code> added while an earlier-saved connector of this call holds it, so the order
 <code>policy.visible</code> lists them in never changes a prefix. Every offered tool asks for
 approval on every call, unless its name is in the connector's always-allowed tools and both
-<code>policy.can_write</code> and <code>policy.can_always_allow</code> admit it for this request. Needs the
+<code>policy.can_write</code> and <code>policy.can_always_allow</code> admit it for this request. Before each
+call the row is read again, and the policy and <code>store</code> are asked again: a connector turned
+off, removed, hidden from the caller or signed out of refuses the call, and an always-allow
+that no longer stands asks. A policy may answer its part in one method, <code>recheck_call</code>, see
+<a class="autorefs autorefs-internal" title="ConnectorPolicy" href="#django_spec_agents.connectors.ConnectorPolicy"><code>ConnectorPolicy</code></a>. Needs the
 <code>[connectors]</code> extra; call it per request.</p>
 
 
