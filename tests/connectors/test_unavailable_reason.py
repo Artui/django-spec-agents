@@ -80,6 +80,18 @@ def test_without_a_reason_a_run_keeps_every_connector(member: Any, policy: _Rows
     assert [t.id for t in toolsets] == [f"connector-{first.pk}", f"connector-{second.pk}"]
 
 
+class _Broken(_Rows):
+    def unavailable_reason(self, request: Any, connector: Any) -> str | None:
+        raise LookupError("no company")
+
+
+def test_a_reason_that_cannot_be_read_fails_the_build_of_the_run(member: Any) -> None:
+    _saved("remote")
+
+    with pytest.raises(LookupError, match="no company"):
+        connector_toolsets(_Broken(), request_as(member), _Store(), claimed=())
+
+
 @pytest.mark.parametrize("policy_type", [_Reasons, _ReasonsReadOnce, _ReasonsAndRecheck])
 @pytest.mark.django_db(transaction=True)
 async def test_a_reason_given_during_a_run_refuses_the_next_call_and_is_not_told(

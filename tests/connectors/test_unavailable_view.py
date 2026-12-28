@@ -48,6 +48,21 @@ async def test_a_view_loads_when_the_policy_gives_no_reason(
     assert result["contents"][0]["text"] == HTML
 
 
+class _Queries(PersonalAndTeamPolicy):
+    def unavailable_reason(self, request: Any, connector: Any) -> str | None:
+        return NOT_APPROVED if TenantConnector.objects.exists() else None
+
+
+@pytest.mark.django_db(transaction=True)
+async def test_a_reason_a_view_asks_for_may_query(wire: None, member: Any) -> None:
+    connector = await _connector()
+
+    with pytest.raises(ConnectorViewRefusedError):
+        await connector_view_toolset(
+            connector, _Store(), member, policy=_Queries(), request=request_as(member)
+        )
+
+
 @pytest.mark.parametrize("given", ["policy", "request"])
 @pytest.mark.django_db(transaction=True)
 async def test_a_view_given_only_one_of_policy_and_request_is_an_error(

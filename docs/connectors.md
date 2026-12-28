@@ -613,6 +613,10 @@ complete. The ceiling measures what the model receives: for a tool with a view, 
 `ToolReturn`'s value and content, never the MCP App record beside them.
 `max_view_bytes=1_048_576` and `view_timeout=15.0` bound a view read, below.
 
+A deadline over 300 seconds does not lengthen the wait. The MCP client stops waiting for an answer
+after five minutes whatever you set. The model is then told that the request timed out and may
+retry, and the call has no `ConnectorLimitError`, below.
+
 A call the server refuses, a result with `isError` set, fails too: the model reads the
 server's message and may call again, and the call's outcome is `failed`, so a chat draws it
 as failed. It spends none of the tool's retry budget, so nothing here stops a model that keeps
