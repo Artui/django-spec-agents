@@ -26,6 +26,7 @@ from pydantic_ai.toolsets import (
 )
 
 from django_spec_agents import AgentDeps, ToolGuard, ToolGuardConfig, ToolRegistry
+from django_spec_agents.types.connector_metadata_key import CONNECTOR_METADATA_KEY
 from django_spec_agents.types.self_gated_metadata_key import SELF_GATED_METADATA_KEY
 from django_spec_agents.types.x_destructive_key import X_DESTRUCTIVE_KEY
 from django_spec_agents.widgets.actions.run_widget_action import run_widget_action
@@ -463,6 +464,24 @@ async def test_the_audit_line_says_how_a_replay_was_cleared(
     await _replay(_Tools(answer).toolset, audit=audit, **options)
 
     assert [event.clearance for event in audit.events] == [clearance]
+
+
+async def test_a_tool_with_its_own_value_under_the_connector_key_replays_and_is_audited() -> None:
+    audit = CapturingAuditLogger()
+    tools = _Tools(metadata={**READ, CONNECTOR_METADATA_KEY: "crm"})
+
+    result = await _replay(tools.toolset, audit=audit)
+
+    assert result == ReplayResult(ReplayStatus.OK, "answer")
+    [event] = audit.events
+    assert (event.connector_id, event.connector_host) == (None, None)
+    assert (event.success, event.clearance) == (True, "not_needed")
+
+
+async def test_a_tool_with_its_own_value_under_the_connector_key_is_no_renamed_connectors() -> None:
+    tools = _Tools(metadata={**READ, CONNECTOR_METADATA_KEY: "crm"})
+
+    assert (await _replay(tools.toolset, name="old__read")).status == ReplayStatus.UNAVAILABLE
 
 
 async def test_a_write_no_one_agreed_to_is_recorded_as_cleared_by_nobody() -> None:

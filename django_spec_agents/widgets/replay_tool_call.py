@@ -259,10 +259,16 @@ def _named(tools: dict[str, ToolsetTool[Any]], name: str) -> ToolsetTool[Any] | 
         return tools[name]
     _, _, server_name = name.partition("__")
     for offered, tool in tools.items():
-        connector = (tool.tool_def.metadata or {}).get(CONNECTOR_METADATA_KEY)
+        connector = _connector(tool.tool_def)
         if connector and offered == f"{connector['prefix']}__{server_name}":
             return tool
     return None
+
+
+def _connector(tool_def: ToolDefinition) -> dict[str, Any]:
+    """`ConnectorToolset`'s marker; empty where a tool keeps a value of its own under the key."""
+    marker = (tool_def.metadata or {}).get(CONNECTOR_METADATA_KEY)
+    return marker if isinstance(marker, dict) else {}
 
 
 def _absent(toolset: AbstractToolset[Any] | None) -> _Outcome:
@@ -326,8 +332,7 @@ def _audit_event(
     organization_id: str | None,
 ) -> AuditEvent:
     tool_def = outcome.tool_def
-    metadata = {} if tool_def is None else tool_def.metadata or {}
-    connector = metadata.get(CONNECTOR_METADATA_KEY) or {}
+    connector = {} if tool_def is None else _connector(tool_def)
     arguments = call.arguments if outcome.received is None else outcome.received
     ok, approved = outcome.status == ReplayStatus.OK, outcome.approved
     connector_id = connector.get("id")
