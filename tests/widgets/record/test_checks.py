@@ -12,7 +12,7 @@ from django_spec_agents.checks import check_configured_models
 WITH_UNGUARDED = [*settings.INSTALLED_APPS, "tests.widgets.record.unguarded"]
 
 
-@pytest.mark.django_db
+@pytest.mark.django_db(databases=["default", "routed"])
 def test_installed_widget_models_pass_every_check() -> None:
     assert apps.get_model("widgets_testapp", "TeamWidget").widget_policy() is not None
     assert checks.run_checks(app_configs=[apps.get_app_config("widgets_testapp")]) == []
