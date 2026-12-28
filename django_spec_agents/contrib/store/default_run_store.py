@@ -2,7 +2,7 @@ from __future__ import annotations
 
 from asyncio import sleep
 from collections.abc import Callable, Sequence
-from dataclasses import asdict
+from dataclasses import asdict, fields
 from datetime import datetime, timedelta
 from time import monotonic
 from typing import Any, NoReturn, cast
@@ -26,6 +26,7 @@ from django_spec_agents.persistence.types.run_outcome import RunOutcome
 from django_spec_agents.persistence.types.run_waiting import RunWaiting
 from django_spec_agents.persistence.types.thread_run_state import ThreadRunState
 from django_spec_agents.persistence.types.thread_run_status import ThreadRunStatus
+from django_spec_agents.persistence.types.waiting_connector import WaitingConnector
 from django_spec_agents.persistence.utils import resolve_owner_id
 
 _ENDINGS: dict[RunOutcome, tuple[ThreadRunStatus, RunEndReason | None]] = {
@@ -260,7 +261,7 @@ class DefaultRunStore:
             finished = _held(owner_id, thread_id, run_id, now).update(
                 status=status,
                 reason=reason,
-                waiting=[asdict(call) for call in waiting] or None,
+                waiting=[_stored_call(call) for call in waiting] or None,
                 active_run_id=None,
                 lease_expires_at=None,
                 cancel_requested_at=None,
@@ -394,6 +395,29 @@ def _log(owner_id: str, run_id: str) -> QuerySet[StoredRunLog]:
     return StoredRunLog.objects.filter(owner_id=owner_id, run_id=run_id)
 
 
+def _stored_call(call: RunWaiting) -> dict[str, Any]:
+    """Leaves out an absent ``connector``: 0.70.0 and older cannot load a row that has the key."""
+    stored = asdict(call)
+    if call.connector is None:
+        del stored["connector"]
+    return stored
+
+
+def _loaded_call(stored: dict[str, Any]) -> RunWaiting:
+    known = _known(RunWaiting, stored)
+    if known.get("connector") is not None:
+        known["connector"] = WaitingConnector(**_known(WaitingConnector, known["connector"]))
+    return RunWaiting(**known)
+
+
+def _known(
+    cls: type[RunWaiting] | type[WaitingConnector], stored: dict[str, Any]
+) -> dict[str, Any]:
+    """``stored`` less the keys ``cls`` has no field for, which a newer version wrote."""
+    names = {field.name for field in fields(cls)}
+    return {key: value for key, value in stored.items() if key in names}
+
+
 def _state(row: StoredThreadRun, now: datetime) -> ThreadRunState:
     status = ThreadRunStatus(row.status)
     reason = None if row.reason is None else RunEndReason(row.reason)
@@ -404,7 +428,7 @@ def _state(row: StoredThreadRun, now: datetime) -> ThreadRunState:
         thread_id=row.thread_id,
         status=status,
         reason=reason,
-        waiting=tuple(RunWaiting(**call) for call in row.waiting or ()),
+        waiting=tuple(_loaded_call(call) for call in row.waiting or ()),
         active_run_id=active_run_id,
         last_run_id=row.last_run_id,
         lease_expires_at=row.lease_expires_at,

@@ -4,6 +4,8 @@ from dataclasses import dataclass
 
 from pydantic_ai.tools import DeferredToolKind
 
+from django_spec_agents.persistence.types.waiting_connector import WaitingConnector
+
 
 @dataclass(frozen=True)
 class RunWaiting:
@@ -17,12 +19,15 @@ class RunWaiting:
     the tool's name otherwise. ``destructive`` is
     [`ToolGuard.requires_approval`][django_spec_agents.ToolGuard.requires_approval]'s
     answer for the call's tool.
+
+    ``connector`` is the connector whose tool the call is for, and ``None`` for any other call.
     """
 
     kind: DeferredToolKind
     summary: str
     tool_call_id: str
     destructive: bool
+    connector: WaitingConnector | None = None
 
 
 __all__ = ["RunWaiting"]

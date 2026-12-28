@@ -1,7 +1,7 @@
 from __future__ import annotations
 
 import threading
-from dataclasses import asdict
+from dataclasses import replace
 from datetime import UTC, datetime, timedelta
 
 import pytest
@@ -22,6 +22,7 @@ from django_spec_agents.persistence.types.run_outcome import RunOutcome
 from django_spec_agents.persistence.types.run_store import RunStore
 from django_spec_agents.persistence.types.run_waiting import RunWaiting
 from django_spec_agents.persistence.types.thread_run_status import ThreadRunStatus
+from django_spec_agents.persistence.types.waiting_connector import WaitingConnector
 from tests.contrib.store.rows import too_long
 from tests.request_helpers import anonymous_request, authed_request
 
@@ -31,6 +32,28 @@ _T0 = datetime(2026, 1, 1, tzinfo=UTC)
 _LEASE = timedelta(seconds=30)
 _CALL = RunWaiting(kind="approval", summary="delete_thing", tool_call_id="c1", destructive=True)
 _WAITING = (_CALL,)
+_CONNECTOR = WaitingConnector(
+    id="5",
+    name="Linear",
+    host="mcp.linear.app",
+    editable=True,
+    shared_credential=False,
+    can_always_allow=True,
+)
+_STORED_CONNECTOR = {
+    "id": "5",
+    "name": "Linear",
+    "host": "mcp.linear.app",
+    "editable": True,
+    "shared_credential": False,
+    "can_always_allow": True,
+}
+_STORED_BY_0_70 = {
+    "kind": "approval",
+    "summary": "delete_thing",
+    "tool_call_id": "c1",
+    "destructive": True,
+}
 
 
 class _Clock:
@@ -219,6 +242,72 @@ async def test_a_waiting_row_written_before_kind_was_typed_still_loads(
 
     assert state is not None
     assert state.waiting == (RunWaiting(**raw),)
+
+
+async def _stored_waiting() -> object:
+    return await StoredThreadRun.objects.values_list("waiting", flat=True).aget(thread_id="t1")
+
+
+async def test_a_parked_connector_call_keeps_its_connector(store: DefaultRunStore) -> None:
+    waiting = (replace(_CALL, connector=_CONNECTOR), _CALL)
+    await _claim(store)
+
+    await store.finish("t1", "r1", RunOutcome.WAITING, request=authed_request(), waiting=waiting)
+
+    assert await _stored_waiting() == [
+        {**_STORED_BY_0_70, "connector": _STORED_CONNECTOR},
+        _STORED_BY_0_70,
+    ]
+    state = await store.get("t1", request=authed_request())
+    assert state is not None
+    assert state.waiting == waiting
+
+
+async def test_a_call_on_no_connector_is_stored_as_an_older_version_reads_it(
+    store: DefaultRunStore,
+) -> None:
+    await _claim(store)
+
+    await store.finish("t1", "r1", RunOutcome.WAITING, request=authed_request(), waiting=_WAITING)
+
+    assert await _stored_waiting() == [_STORED_BY_0_70]
+
+
+async def test_a_call_stored_before_the_connector_was_loads_with_none(
+    store: DefaultRunStore,
+) -> None:
+    await _claim(store)
+    await store.finish("t1", "r1", RunOutcome.WAITING, request=authed_request(), waiting=_WAITING)
+    await StoredThreadRun.objects.filter(thread_id="t1").aupdate(waiting=[_STORED_BY_0_70])
+
+    state = await store.get("t1", request=authed_request())
+
+    assert state is not None
+    [call] = state.waiting
+    assert call.connector is None
+
+
+@pytest.mark.parametrize(
+    ("nested", "connector"),
+    [
+        ({}, None),
+        ({"connector": None}, None),
+        ({"connector": {**_STORED_CONNECTOR, "added_later": 1}}, _CONNECTOR),
+    ],
+    ids=["no-connector", "null-connector", "in-the-connector-too"],
+)
+async def test_a_key_a_newer_version_stored_is_ignored(
+    store: DefaultRunStore, nested: dict[str, object], connector: WaitingConnector | None
+) -> None:
+    await _claim(store)
+    await store.finish("t1", "r1", RunOutcome.WAITING, request=authed_request(), waiting=_WAITING)
+    newer = {**_STORED_BY_0_70, "added_later": {"n": 1}, **nested}
+    await StoredThreadRun.objects.filter(thread_id="t1").aupdate(waiting=[newer])
+
+    state = await store.get("t1", request=authed_request())
+
+    assert state is not None
+    assert state.waiting == (replace(_CALL, connector=connector),)
 
 
 async def test_the_next_claim_clears_the_park(store: DefaultRunStore) -> None:
@@ -779,9 +868,14 @@ async def test_a_thread_parked_on_two_calls_reads_back_both(store: DefaultRunSto
     state = await store.get("t1", request=authed_request())
     assert state is not None
     assert (state.status, state.waiting) == (ThreadRunStatus.WAITING, both)
-    assert (await StoredThreadRun.objects.aget(thread_id="t1")).waiting == [
-        asdict(_CALL),
-        asdict(_QUESTION),
+    assert await _stored_waiting() == [
+        _STORED_BY_0_70,
+        {
+            "kind": "question",
+            "summary": "ask_parent",
+            "tool_call_id": "c2",
+            "destructive": False,
+        },
     ]
 
 
