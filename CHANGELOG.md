@@ -7,6 +7,20 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- **A connector policy can say why a connector a person sees may not be used. Opt in: add
+  `unavailable_reason` to your policy.** `unavailable_reason(request, connector)` returns your own
+  text, such as "This service hasn't been approved", or `None`. A connector with a reason is left
+  out of runs, and a call to it in a run already going is refused. The text is for your list of
+  connectors, read with the new `connector_unavailable_reason(policy, request, connector)`: neither
+  the model nor a view is told it. `connector_view_toolset` takes `policy=` and `request=`, both
+  optional, and with them refuses such a connector's views. `ConnectorPolicy` does not require the
+  method, so a policy without it works unchanged. django-ag-ui wraps your policy and, as of 0.134.0,
+  does not pass the method on, so it has no effect there until a django-ag-ui release does. See [A
+  connector that may not be
+  used](https://artui.github.io/django-spec-agents/connectors/#a-connector-that-may-not-be-used).
+
 ## [0.72.0] — 2026-12-28
 
 ### Added

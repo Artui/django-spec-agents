@@ -6,6 +6,9 @@ from django_spec_agents.connectors.connector_not_connected_error import Connecto
 from django_spec_agents.connectors.connector_server_toolset import connector_server_toolset
 from django_spec_agents.connectors.connector_toolset import ConnectorToolset
 from django_spec_agents.connectors.connector_toolsets import connector_toolsets
+from django_spec_agents.connectors.connector_unavailable_reason import (
+    connector_unavailable_reason,
+)
 from django_spec_agents.connectors.connector_url_refused_error import ConnectorUrlRefusedError
 from django_spec_agents.connectors.connector_view_refused_error import ConnectorViewRefusedError
 from django_spec_agents.connectors.connector_view_toolset import connector_view_toolset
@@ -58,6 +61,7 @@ __all__ = [
     "connector_http_client",
     "connector_server_toolset",
     "connector_toolsets",
+    "connector_unavailable_reason",
     "connector_view_toolset",
     "credential_user",
     "delete_connector",

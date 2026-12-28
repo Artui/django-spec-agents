@@ -3,6 +3,7 @@ from __future__ import annotations
 import ast
 import re
 from pathlib import Path
+from types import SimpleNamespace
 from typing import Any
 
 import pytest
@@ -19,8 +20,8 @@ GO, ASK, REFUSE = ConnectorCallAnswer
 REFUSED = (REFUSE, "the user may no longer use it")
 
 
-def _documented_policy() -> Any:
-    """The page's model policy, with the `recheck_call` it shows further down added to it."""
+def _documented_policy(method: str = "recheck_call") -> Any:
+    """The page's model policy, with the optional `method` it shows further down added to it."""
     classes: list[type] = []
     for block in re.findall(r"^```python\n(.*?)^```", PAGE, re.M | re.S):
         if "class PersonalAndTeamPolicy" not in block:
@@ -35,8 +36,8 @@ def _documented_policy() -> Any:
         found: dict[str, Any] = {"Connector": TenantConnector, "Q": Q}
         exec(compile(tree, "connectors.md", "exec"), found)  # noqa: S102
         classes.append(found["PersonalAndTeamPolicy"])
-    methods, recheck = classes
-    return type("PersonalAndTeamPolicy", (recheck, methods), {})()
+    [optional] = [found for found in classes if hasattr(found, method)]
+    return type("PersonalAndTeamPolicy", (optional, classes[0]), {})()
 
 
 def _connector(owner: Any) -> TenantConnector:
@@ -69,3 +70,23 @@ def test_the_pages_recheck_call_goes_on_only_where_the_policy_permits_always_all
     assert recheck_call(policy, request, _connector(member), "echo") == (GO, "")
     team = GO if staff else ASK
     assert recheck_call(policy, request, _connector(None), "echo") == (team, "")
+
+
+@pytest.mark.parametrize(
+    ("turned_on", "approved", "reason"),
+    [
+        (False, True, "Your company has turned connectors off"),
+        (True, False, "This service hasn't been approved"),
+        (True, True, None),
+    ],
+)
+def test_the_pages_unavailable_reason_gives_the_two_reasons_it_names(
+    turned_on: bool, approved: bool, reason: str | None
+) -> None:
+    services = SimpleNamespace(filter=lambda url: SimpleNamespace(exists=lambda: approved))
+    company = SimpleNamespace(connectors_enabled=turned_on, approved_services=services)
+    request = SimpleNamespace(user=SimpleNamespace(company=company))
+
+    policy = _documented_policy("unavailable_reason")
+
+    assert policy.unavailable_reason(request, TenantConnector(name="remote")) == reason
