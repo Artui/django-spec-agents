@@ -63,6 +63,7 @@ from django_spec_agents import (
     # policy
     AuditLogger,
     AuditEvent,
+    CallClearance,
     AuditCapability,
     NullAuditLogger,
     LoggingAuditLogger,

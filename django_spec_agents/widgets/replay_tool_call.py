@@ -24,7 +24,13 @@ from pydantic_ai.toolsets import (
 
 from django_spec_agents.policy.audit.types.audit_event import AuditEvent
 from django_spec_agents.policy.audit.types.audit_logger import AuditLogger
-from django_spec_agents.policy.audit.utils import agent_chain, arguments_repr, impersonated_subject
+from django_spec_agents.policy.audit.utils import (
+    acting_user_id,
+    agent_chain,
+    arguments_repr,
+    clearance,
+    impersonated_subject,
+)
 from django_spec_agents.policy.guard.tool_guard import ToolGuard
 from django_spec_agents.policy.guard.types.tool_guard_config import ToolGuardConfig
 from django_spec_agents.registry.tool_registry import ToolRegistry
@@ -64,13 +70,13 @@ async def replay_tool_call(
         read_only_tools=frozenset(read_only_tools),
         guard=guard,
     )
-    impersonated = impersonated_subject(deps)
+    impersonated, user_id = impersonated_subject(deps), acting_user_id(deps)
     started = time.perf_counter()
     outcome = await _replay(list(toolsets), list(capabilities), call, deps, rules)
     if outcome.status != ReplayStatus.CLIENT:
         duration_ms = (time.perf_counter() - started) * 1000
         event = _audit_event(call, outcome, deps, duration_ms, organization_id)
-        _record(audit_logger, replace(event, impersonated=impersonated))
+        _record(audit_logger, replace(event, impersonated=impersonated, user_id=user_id))
     return ReplayResult(outcome.status, outcome.value)
 
 
@@ -110,7 +116,8 @@ Definitions = tuple[ToolDefinition, ...]
 
 @dataclass(frozen=True)
 class _Outcome:
-    """A replay's end, with what the audit line says. A tool the hooks offer has `definitions`."""
+    """A replay's end, with what the audit line says. A tool the hooks offer has `definitions`.
+    `approved` is whether consent let the call run, and `None` where nothing let it."""
 
     status: ReplayStatus
     value: Any = None
@@ -118,6 +125,7 @@ class _Outcome:
     tool_def: ToolDefinition | None = None
     received: Mapping[str, Any] | None = None
     definitions: Definitions | None = None
+    approved: bool | None = None
 
 
 class _Nothing(_Rules):
@@ -204,6 +212,7 @@ async def _replay_in(
     """Never raises, so an open session closes on an ordinary exit."""
     tool_def: ToolDefinition | None = None
     received: dict[str, Any] | None = None
+    approved: bool | None = None
     try:
         call = replace(call, arguments=deepcopy(dict(call.arguments)))
         own = _named(await toolset.listed(), call.tool_name)
@@ -221,6 +230,7 @@ async def _replay_in(
             return _Outcome(
                 ReplayStatus.REFUSED, detail=detail, tool_def=tool_def, definitions=definitions
             )
+        approved = rules.consented
         tool = toolset.offered(tool_def.name)
         ctx = replace(
             ctx,
@@ -231,9 +241,16 @@ async def _replay_in(
         received = await _validated(tool, call.arguments, ctx)
         received = await hooks.arguments(tool.tool_def, call.arguments, received, ctx)
         value = _as_json(await toolset.call(tool_def.name, received, ctx))
-        return _Outcome(ReplayStatus.OK, value=value, tool_def=tool_def, received=received)
+        return _Outcome(
+            ReplayStatus.OK, value=value, tool_def=tool_def, received=received, approved=approved
+        )
     except Exception as error:
-        return replace(_failure(call.tool_name, error), tool_def=tool_def, received=received)
+        return replace(
+            _failure(call.tool_name, error),
+            tool_def=tool_def,
+            received=received,
+            approved=None if isinstance(error, ApprovalRequired) else approved,
+        )
 
 
 def _named(tools: dict[str, ToolsetTool[Any]], name: str) -> ToolsetTool[Any] | None:
@@ -312,7 +329,8 @@ def _audit_event(
     metadata = {} if tool_def is None else tool_def.metadata or {}
     connector = metadata.get(CONNECTOR_METADATA_KEY) or {}
     arguments = call.arguments if outcome.received is None else outcome.received
-    ok = outcome.status == ReplayStatus.OK
+    ok, approved = outcome.status == ReplayStatus.OK, outcome.approved
+    connector_id = connector.get("id")
     return AuditEvent(
         tool_name=call.tool_name if tool_def is None else tool_def.name,
         arguments_repr=arguments_repr(dict(arguments)),
@@ -322,11 +340,15 @@ def _audit_event(
         result_size=len(str(outcome.value)) if ok else None,
         organization_id=organization_id,
         ip_address=getattr(deps, "ip_address", None),
-        connector_id=connector.get("id"),
+        connector_id=connector_id,
         connector_host=connector.get("host"),
         started_by=_STARTED_BY,
         chain=agent_chain(deps),
         impersonated=impersonated_subject(deps),
+        user_id=acting_user_id(deps),
+        clearance=(
+            None if approved is None else clearance(approved=approved, connector_id=connector_id)
+        ),
     )
 
 

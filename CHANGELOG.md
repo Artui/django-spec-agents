@@ -15,6 +15,16 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   `outcome(run_id) -> RunOutcome | None`, which tells them apart. `FiringQueue` does not change, so
   a queue without the method works as before. Copy the method from [Queuing a headless
   run](https://artui.github.io/django-spec-agents/spec-tools/background-runs/#queuing-a-headless-run).
+- **The audit says who the user was, and whether a person approved the call.** `AuditEvent` has two
+  new fields, and an `AuditLogger` you wrote for an earlier release works as before. `user_id` is the
+  primary key of the run's user as text, `None` for an anonymous one. An impersonated run has the
+  actor there and the subject in `impersonated`. `clearance` is a `CallClearance`: `approved`,
+  `always_allowed` for a connector's tool the person always allows, or `not_needed`. A person gave
+  the approval when `answered_by` is `None`, and a grant, the reviewer or your code gave it when
+  `answered_by` names one. `LoggingAuditLogger` writes both, as `user=` and `clearance=` before
+  `answered_by=`, so check any code that parses its lines. `ConnectorToolset.call_tool_for_view`
+  takes the `user` to record. See [What lands in a
+  record](https://artui.github.io/django-spec-agents/policy/#what-lands-in-a-record).
 
 ### Changed
 
