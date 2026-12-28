@@ -116,7 +116,7 @@ jobs:
       - name: Name the versions that produced
         run: uv pip list
       - name: Test
-        run: uv run --no-sync pytest
+        run: uv run --no-sync pytest -n 4 --no-cov
 
       # The step above installs every extra, and an extra can hold a shared
       # dependency *above* the floor being claimed -- masking the lie rather
@@ -364,13 +364,16 @@ jobs:
         run: uv sync --all-groups --python ${{ matrix.python-version }}
       - name: Pin Django ${{ matrix.django-version }}
         run: uv pip install --reinstall-package django "django~=${{ matrix.django-version }}.0"
+      # The 100% gate is held on one leg, 3.14 / Django 6.1: measuring costs time on
+      # every other one. The badge job reads that leg's artifact by name.
       - name: pytest
-        run: |
-          uv run --no-sync pytest \
-            --cov-report=xml:coverage.xml \
-            --cov-report=html:htmlcov
+        env:
+          COVERAGE_ARGS: >-
+            ${{ matrix.python-version == '3.14' && matrix.django-version == '6.1'
+            && '--cov-report=xml:coverage.xml --cov-report=html:htmlcov' || '--no-cov' }}
+        run: uv run --no-sync pytest -n 4 $COVERAGE_ARGS
       - name: Upload coverage artifact
-        if: always()
+        if: always() && matrix.python-version == '3.14' && matrix.django-version == '6.1'
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: coverage-py${{ matrix.python-version }}-django${{ matrix.django-version }}
@@ -439,9 +442,8 @@ jobs:
         if: steps.gate.outputs.skip != 'true'
         uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
-          # Pin to one cell of the matrix — coverage is the same shape across
-          # all cells and we only need one number.
-          name: coverage-py3.13-django5.2
+          # The one leg of the matrix that measures coverage.
+          name: coverage-py3.14-django6.1
           path: coverage-artifact/
       - name: Render coverage.json
         if: steps.gate.outputs.skip != 'true'

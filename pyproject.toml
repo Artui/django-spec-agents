@@ -192,6 +192,8 @@ dev = [
     # 7.0 starts no coverage in a child process, which the release script's test runs.
     "pytest-cov>=7.0.0",
     "pytest-asyncio>=0.24",
+    # CI and the release script run the suite with ``-n 4``.
+    "pytest-xdist>=3.8.0",
     "flake8-tidy-imports>=4.12.0",
     "import-linter>=2.18",
     "django-stubs>=5.0",
