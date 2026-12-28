@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 from collections.abc import Collection
+from functools import partial
 from typing import Any
 
 from django.db import router, transaction
@@ -77,6 +78,10 @@ class DefaultConversationStore(ModelConversationStore):
     ``unlink_parent`` writes NULL to the thread's parent columns and its lineage,
     and leaves its place in the list alone, as a rename does. A thread that acts through a
     chain keeps its lineage, or its next run would act as the person alone.
+
+    Override ``conversation_deleted`` and ``conversation_unlinked`` to change rows of your
+    own in the same transaction. A deleted thread's attachments go when the outermost
+    transaction commits, so a delete that is rolled back keeps them.
 
     It is a [`SearchableConversationStore`][django_spec_agents.SearchableConversationStore]
     too: ``list_by_ids`` and ``list_by_title`` are one query each, however many threads the
@@ -180,17 +185,30 @@ class DefaultConversationStore(ModelConversationStore):
             reconcile_conversation_attachments(row, messages)
 
     def _remove(self, thread_id: str, owner_id: str | None) -> None:
+        database = router.db_for_write(StoredConversation)
         rows = self._thread_rows(thread_id, owner_id)
-        with transaction.atomic(using=router.db_for_write(StoredConversation)):
+        with transaction.atomic(using=database):
             # Waits for a save in progress, whose new message rows the delete would not see.
-            rows.update(updated_at=F("updated_at"))
+            if not rows.update(updated_at=F("updated_at")):
+                return
             referenced = list(
-                StoredAttachment.objects.filter(conversations__in=rows)
+                StoredAttachment.objects.using(database)
+                .filter(conversations__in=rows)
                 .distinct()
                 .values_list("pk", flat=True)
             )
             rows.delete()
-        delete_unreferenced(referenced)
+            self.conversation_deleted(thread_id, owner_id)
+            transaction.on_commit(partial(delete_unreferenced, referenced), using=database)
+
+    def conversation_deleted(self, thread_id: str, owner_id: str | None) -> None:
+        """Override to change your own rows with a deleted thread; does nothing by default.
+
+        Called once for each thread this store deletes, in the transaction of the delete and
+        after the thread's row is gone, and never for a thread that does not exist. If it
+        raises, the thread and its attachments stay. ``owner_id`` is the user's id as a
+        string, or ``anon:<session key>``.
+        """
 
     def _list(self, owner_id: str | None, limit: int | None) -> ConversationMetaList:
         rows = self._newest_rows(owner_id)
@@ -222,11 +240,29 @@ class DefaultConversationStore(ModelConversationStore):
         database = router.db_for_write(StoredConversation)
         rows = self._thread_rows(thread_id, owner_id).using(database)
         with transaction.atomic(using=database):
-            # A write comes first, as in a save; the lineage is then read where it is written.
-            rows.update(parent_thread_id=None, parent_scope=None)
-            lineage = rows.select_for_update().values_list("lineage", flat=True).first()
-            if not (lineage or {}).get("chain"):
-                rows.update(lineage=None)
+            # A write comes first, as in a save: it takes the lock the read below relies on.
+            rows.update(updated_at=F("updated_at"))
+            held = rows.select_for_update().values("parent_thread_id", "parent_scope", "lineage")
+            links = held.first() or {}
+            if (links.get("lineage") or {}).get("chain"):
+                del links["lineage"]
+            cleared = [name for name, value in links.items() if value is not None]
+            if not cleared:
+                return
+            rows.update(**dict.fromkeys(cleared))
+            parent = _parent(links["parent_thread_id"], links["parent_scope"])
+            self.conversation_unlinked(thread_id, owner_id, parent)
+
+    def conversation_unlinked(
+        self, thread_id: str, owner_id: str | None, parent: ThreadRef | None
+    ) -> None:
+        """Override to change your own rows with an unlinked thread; does nothing by default.
+
+        Called once for each thread ``unlink_parent`` changes, in its transaction and after
+        the link is cleared, and never for a missing thread or one with nothing to clear. If
+        it raises, the link stays. ``parent`` is the thread it was linked to, which the row no
+        longer names, or ``None`` when it had only a lineage.
+        """
 
     def _newest_rows(self, owner_id: str | None) -> QuerySet[StoredConversation]:
         """The owner's rows in this scope, the newest first."""

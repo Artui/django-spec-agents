@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import dataclasses
+from collections.abc import Callable
 from typing import Any
 
 import pytest
@@ -207,36 +208,45 @@ def test_resave_reconciles_references_from_the_new_messages() -> None:
     assert set(row.attachments.values_list("attachment_id", flat=True)) == {"a2"}
 
 
-def test_remove_deletes_attachments_nothing_else_references() -> None:
+def test_remove_deletes_attachments_nothing_else_references(
+    django_capture_on_commit_callbacks: Callable[..., Any],
+) -> None:
     store = DefaultConversationStore()
     attachment = stored_attachment("a1")
     stored_name = attachment.file.name
     store._store(_conv_with("a1"), "7")
 
-    store._remove("t1", "7")
+    with django_capture_on_commit_callbacks(execute=True):
+        store._remove("t1", "7")
 
     assert not StoredAttachment.objects.filter(attachment_id="a1").exists()
     assert not default_storage.exists(stored_name)
 
 
-def test_remove_keeps_an_attachment_another_thread_references() -> None:
+def test_remove_keeps_an_attachment_another_thread_references(
+    django_capture_on_commit_callbacks: Callable[..., Any],
+) -> None:
     store = DefaultConversationStore()
     attachment = stored_attachment("a1")
     store._store(_conv_with("a1", thread_id="t1"), "7")
     store._store(_conv_with("a1", thread_id="t2"), "7")
 
-    store._remove("t1", "7")
+    with django_capture_on_commit_callbacks(execute=True):
+        store._remove("t1", "7")
 
     assert StoredAttachment.objects.filter(attachment_id="a1").exists()
     assert default_storage.exists(attachment.file.name)
 
 
-def test_remove_leaves_another_owners_attachments_alone() -> None:
+def test_remove_leaves_another_owners_attachments_alone(
+    django_capture_on_commit_callbacks: Callable[..., Any],
+) -> None:
     store = DefaultConversationStore()
     stored_attachment("a1", owner_id="99")
     store._store(_conv_with("a1", owner_id="7"), "7")
 
-    store._remove("t1", "7")
+    with django_capture_on_commit_callbacks(execute=True):
+        store._remove("t1", "7")
 
     # The id was never resolvable across owners, so it was never referenced.
     assert StoredAttachment.objects.filter(attachment_id="a1").exists()
@@ -557,13 +567,16 @@ def test_an_unscoped_store_writes_a_null_scope() -> None:
     assert StoredConversation.objects.get().scope is None
 
 
-def test_deleting_one_scopes_thread_keeps_an_attachment_the_other_quotes() -> None:
+def test_deleting_one_scopes_thread_keeps_an_attachment_the_other_quotes(
+    django_capture_on_commit_callbacks: Callable[..., Any],
+) -> None:
     stored_attachment("shared")
     alpha, beta = DefaultConversationStore(scope="alpha"), DefaultConversationStore(scope="beta")
     alpha._store(_conv_with("shared"), "7")
     beta._store(_conv_with("shared"), "7")
 
-    alpha._remove("t1", "7")
+    with django_capture_on_commit_callbacks(execute=True):
+        alpha._remove("t1", "7")
 
     assert StoredAttachment.objects.filter(attachment_id="shared").exists()
     assert beta._fetch("t1", "7") is not None
