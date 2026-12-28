@@ -2913,6 +2913,28 @@
   
 </li>
         
+          <li class="md-nav__item">
+  <a href="#django_spec_agents.contrib.store.default_conversation_store.DefaultConversationStore.conversation_deleted" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        conversation_deleted
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#django_spec_agents.contrib.store.default_conversation_store.DefaultConversationStore.conversation_unlinked" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        conversation_unlinked
+      
+    </span>
+  </a>
+  
+</li>
+        
       </ul>
     </nav>
   
@@ -5640,6 +5662,28 @@
   
 </li>
         
+          <li class="md-nav__item">
+  <a href="#django_spec_agents.contrib.store.default_conversation_store.DefaultConversationStore.conversation_deleted" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        conversation_deleted
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#django_spec_agents.contrib.store.default_conversation_store.DefaultConversationStore.conversation_unlinked" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        conversation_unlinked
+      
+    </span>
+  </a>
+  
+</li>
+        
       </ul>
     </nav>
   
@@ -7569,7 +7613,7 @@ written.</p>
 
     <div class="doc doc-contents ">
 
-        <p>Delete the logs of runs that ended longer ago than the store's window; how many.</p>
+        <p>Delete the logs of runs that ended a window ago, bar a waiting thread's; how many.</p>
 
 
     </div>
@@ -9741,6 +9785,12 @@ those instead.</p>
 <code>unlink_parent</code> writes NULL to the thread's parent columns and its lineage,
 and leaves its place in the list alone, as a rename does. A thread that acts through a
 chain keeps its lineage, or its next run would act as the person alone.</p>
+<p>Override <code>conversation_deleted</code> and <code>conversation_unlinked</code> to change rows of your
+own in the same transaction. A deleted thread's attachments go when the outermost
+transaction commits, so a delete that is rolled back keeps them.</p>
+<p>Deleting the owner's last thread with an id, in any scope, also ends the wait a
+<a class="autorefs autorefs-internal" title="DefaultRunStore" href="#django_spec_agents.contrib.store.default_run_store.DefaultRunStore"><code>DefaultRunStore</code></a>
+holds for that id: its run can no longer be resumed, and its logs are pruned by age.</p>
 <p>It is a <a class="autorefs autorefs-internal" title="SearchableConversationStore" href="#django_spec_agents.SearchableConversationStore"><code>SearchableConversationStore</code></a>
 too: <code>list_by_ids</code> and <code>list_by_title</code> are one query each, however many threads the
 owner has. A title is matched ignoring case as the database folds it, which on SQLite
@@ -9790,6 +9840,56 @@ opens each thread to its owner alone.</p>
         <p>Raise <code>IdentifierTooLongError</code> for a <code>thread_id</code> its column cannot hold.</p>
 <p>It reads the column width and writes nothing, so a transport can refuse the
 id before it starts a run; <code>preflight_identifiers</code> calls it.</p>
+
+
+    </div>
+
+</div>
+
+<div class="doc doc-object doc-function">
+
+
+<h3 id="django_spec_agents.contrib.store.default_conversation_store.DefaultConversationStore.conversation_deleted" class="doc doc-heading">
+            <span class="doc doc-object-name doc-function-name">conversation_deleted</span>
+
+
+<a href="#django_spec_agents.contrib.store.default_conversation_store.DefaultConversationStore.conversation_deleted" class="headerlink" title="Permanent link">&para;</a></h3>
+<div class="language-python doc-signature highlight"><pre><span></span><code><span id="__span-0-1"><a id="__codelineno-0-1" name="__codelineno-0-1" href="#__codelineno-0-1"></a><span class="nf">conversation_deleted</span><span class="p">(</span><span class="n">thread_id</span><span class="p">:</span> <span class="nb">str</span><span class="p">,</span> <span class="n">owner_id</span><span class="p">:</span> <span class="nb">str</span> <span class="o">|</span> <span class="kc">None</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="kc">None</span>
+</span></code></pre></div>
+
+    <div class="doc doc-contents ">
+
+        <p>Override to change your own rows with a deleted thread; does nothing by default.</p>
+<p>Called once for each thread this store deletes, in the transaction of the delete and
+after the thread's row is gone, and never for a thread that does not exist. If it
+raises, the thread and its attachments stay. <code>owner_id</code> is the user's id as a
+string, or <code>anon:&lt;session key&gt;</code>.</p>
+
+
+    </div>
+
+</div>
+
+<div class="doc doc-object doc-function">
+
+
+<h3 id="django_spec_agents.contrib.store.default_conversation_store.DefaultConversationStore.conversation_unlinked" class="doc doc-heading">
+            <span class="doc doc-object-name doc-function-name">conversation_unlinked</span>
+
+
+<a href="#django_spec_agents.contrib.store.default_conversation_store.DefaultConversationStore.conversation_unlinked" class="headerlink" title="Permanent link">&para;</a></h3>
+<div class="language-python doc-signature highlight"><pre><span></span><code><span id="__span-0-1"><a id="__codelineno-0-1" name="__codelineno-0-1" href="#__codelineno-0-1"></a><span class="nf">conversation_unlinked</span><span class="p">(</span>
+</span><span id="__span-0-2"><a id="__codelineno-0-2" name="__codelineno-0-2" href="#__codelineno-0-2"></a>    <span class="n">thread_id</span><span class="p">:</span> <span class="nb">str</span><span class="p">,</span> <span class="n">owner_id</span><span class="p">:</span> <span class="nb">str</span> <span class="o">|</span> <span class="kc">None</span><span class="p">,</span> <span class="n">parent</span><span class="p">:</span> <span class="n">ThreadRef</span> <span class="o">|</span> <span class="kc">None</span>
+</span><span id="__span-0-3"><a id="__codelineno-0-3" name="__codelineno-0-3" href="#__codelineno-0-3"></a><span class="p">)</span> <span class="o">-&gt;</span> <span class="kc">None</span>
+</span></code></pre></div>
+
+    <div class="doc doc-contents ">
+
+        <p>Override to change your own rows with an unlinked thread; does nothing by default.</p>
+<p>Called once for each thread <code>unlink_parent</code> changes, in its transaction and after
+the link is cleared, and never for a missing thread or one with nothing to clear. If
+it raises, the link stays. <code>parent</code> is the thread it was linked to, which the row no
+longer names, or <code>None</code> when it had only a lineage.</p>
 
 
     </div>
@@ -10218,7 +10318,7 @@ each method resolves the owner from its request inside the
 <p><code>log_retention</code> is how long a run's log outlives the run, a day by
 default; <code>prune</code> deletes the logs past it. A run that never finished
 (its owner died) counts from its last write, and a run under a live lease
-is never pruned; the host schedules <code>agent_store_prune_run_logs</code> to
+or of a waiting thread is never pruned; the host schedules <code>agent_store_prune_run_logs</code> to
 run it.</p>
 <p><code>wait</code> polls the log with one indexed query per tick, pausing
 <code>poll_interval[0]</code> seconds after the first and doubling up to

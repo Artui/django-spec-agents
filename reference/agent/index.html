@@ -1447,6 +1447,28 @@
 </li>
       
         <li class="md-nav__item">
+  <a href="#build_toolset_catalog" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        build_toolset_catalog
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#django_spec_agents.build_toolset_catalog" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        build_toolset_catalog
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
   <a href="#agentfactoryfn" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -2568,6 +2590,28 @@
     <span class="md-ellipsis">
       
         build_tool_catalog
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#build_toolset_catalog" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        build_toolset_catalog
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#django_spec_agents.build_toolset_catalog" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        build_toolset_catalog
       
     </span>
   </a>
@@ -3786,6 +3830,8 @@ registry binding's <code>input_schema</code>, the <code>inputSchema</code> an MC
 for its tool, or the kernel's <code>spec_caller_input_schema</code> for a service spec
 under the stamp the agent lists it with, so a FilterSet's <code>filters_for_call</code>
 keeps here what each route's listing keeps.
+A union of objects is read as one object holding the fields of each: a field its
+branches describe differently is left out, and one that a single branch has is kept.
 A <code>$ref</code> and a nullable union are read through, and neither they nor
 <code>$defs</code>, <code>type</code> or <code>required</code> are ever sent. A field's title is its own,
 never the one of the model it refers to. A title that only
@@ -3819,7 +3865,8 @@ falls back to a prettified name — a degraded label, not a broken call.
 Enumerating those is not possible here: pydantic-ai exposes tool names only
 through <code>AbstractToolset.get_tools</code>, which is async and needs a
 <code>RunContext</code>, while this runs in a view with no run in sight.
-Route spec tools through a transport's <code>service_specs=</code> to keep labels.</p>
+Route spec tools through a transport's <code>service_specs=</code> to keep labels.
+<code>build_toolset_catalog</code> gives the entries of a <code>FunctionToolset</code> you hold.</p>
 
 
 <p><span class="doc-section-title">Parameters:</span></p>
@@ -3976,6 +4023,35 @@ that <code>SERVICE_SPECS_IMPERSONATION_POLICY</code> does not allow.</p>
           </tr>
       </tbody>
     </table>
+
+
+    </div>
+
+</div><h2 id="build_toolset_catalog"><code>build_toolset_catalog</code><a class="headerlink" href="#build_toolset_catalog" title="Permanent link">&para;</a></h2>
+
+
+<div class="doc doc-object doc-function">
+
+
+<h2 id="django_spec_agents.build_toolset_catalog" class="doc doc-heading">
+            <span class="doc doc-object-name doc-function-name">build_toolset_catalog</span>
+
+
+<a href="#django_spec_agents.build_toolset_catalog" class="headerlink" title="Permanent link">&para;</a></h2>
+<div class="language-python doc-signature highlight"><pre><span></span><code><span id="__span-0-1"><a id="__codelineno-0-1" name="__codelineno-0-1" href="#__codelineno-0-1"></a><span class="nf">build_toolset_catalog</span><span class="p">(</span><span class="n">toolset</span><span class="p">:</span> <span class="n">FunctionToolset</span><span class="p">[</span><span class="n">Any</span><span class="p">])</span> <span class="o">-&gt;</span> <span class="nb">list</span><span class="p">[</span><span class="nb">dict</span><span class="p">[</span><span class="nb">str</span><span class="p">,</span> <span class="n">Any</span><span class="p">]]</span>
+</span></code></pre></div>
+
+    <div class="doc doc-contents first">
+
+        <p>The entries <code>build_tool_catalog</code> would give the tools of one <code>FunctionToolset</code>.</p>
+<p>For a toolset a project attaches to the run itself, such as the one <code>authoring_toolset</code>
+returns. Each entry has <code>name</code>, <code>summary</code> (the prettified name), <code>description</code> and
+<code>arguments</code> as described there, in the toolset's own order. It needs no run and calls no
+tool. pydantic-ai drops an argument's own <code>Field(title=...)</code> from a tool's schema, so such a
+title is not in the entry.</p>
+<p>Pass only a toolset the caller's run is offered: every tool in it is listed, whatever its
+<code>prepare</code> function would hide in a run. When you add the entries to a catalog, keep the entry
+a name already has.</p>
 
 
     </div>

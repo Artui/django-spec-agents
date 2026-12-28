@@ -2771,6 +2771,11 @@ as failed. It spends none of the tool's retry budget, so nothing here stops a mo
 calling; bound that with run-level <code>UsageLimits</code>. Many servers also answer wrong arguments
 this way. A call the server rejects at the protocol level instead, such as one to a tool it
 no longer has, is a <code>ModelRetry</code>, which does spend the budget.</p>
+<p>The ceiling covers the message of a refused call too, a result with <code>isError</code> set, measured as
+JSON. A message over <code>max_result_bytes</code> is left out: the model reads that the server refused
+the call and that its message was over the ceiling, and the outcome is still <code>failed</code>. The
+audit record holds those words in place of the server's. The message of a protocol-level
+rejection is held to the same ceiling, and is still a <code>ModelRetry</code>.</p>
 <p>To say in your own words that a limit of yours ended a model's call, look for
 <code>ConnectorLimitError</code>, the <code>ToolFailed</code> that both bounds raise. Its <code>limit</code> names the
 <code>ConnectorLimits</code> field the call went past, <code>call_timeout</code> or <code>max_result_bytes</code>. Read it in a

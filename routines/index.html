@@ -753,6 +753,23 @@
     </span>
   </a>
   
+    <nav class="md-nav" aria-label="Writing">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#wording-a-refusal-yourself" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Wording a refusal yourself
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
 </li>
       
         <li class="md-nav__item">
@@ -1900,6 +1917,23 @@
     </span>
   </a>
   
+    <nav class="md-nav" aria-label="Writing">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#wording-a-refusal-yourself" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Wording a refusal yourself
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
 </li>
       
         <li class="md-nav__item">
@@ -2331,6 +2365,127 @@ than the clock, or every late sweep pushes the cadence later.</p>
   refusal leaves the instance it was given as it was. A blank name, agent or prompt, an
   oversized one, and a timezone <code>zoneinfo</code> cannot load raise <code>InvalidRoutineError</code>.</li>
 </ul>
+<h3 id="wording-a-refusal-yourself">Wording a refusal yourself<a class="headerlink" href="#wording-a-refusal-yourself" title="Permanent link">&para;</a></h3>
+<p><code>InvalidRoutineError</code> says in English what is wrong, and says it again as data, so a form can
+mark the field and show its own words. <code>field</code> names the <code>RoutineDraft</code> field at fault, or is
+<code>None</code> for a rule about no single field. <code>code</code> is one of <code>ROUTINE_REFUSAL_CODES</code>, and <code>params</code>
+holds the JSON values its text needs.</p>
+<table>
+<thead>
+<tr>
+<th><code>code</code></th>
+<th><code>field</code></th>
+<th><code>params</code></th>
+<th>The rule</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>name_required</code></td>
+<td><code>name</code></td>
+<td><code>limit</code></td>
+<td>The name is blank.</td>
+</tr>
+<tr>
+<td><code>name_too_long</code></td>
+<td><code>name</code></td>
+<td><code>limit</code></td>
+<td>The name is over <code>limit</code> characters.</td>
+</tr>
+<tr>
+<td><code>agent_required</code></td>
+<td><code>agent_id</code></td>
+<td><code>limit</code></td>
+<td>The agent id is blank.</td>
+</tr>
+<tr>
+<td><code>agent_too_long</code></td>
+<td><code>agent_id</code></td>
+<td><code>limit</code></td>
+<td>The agent id is over <code>limit</code> characters.</td>
+</tr>
+<tr>
+<td><code>prompt_required</code></td>
+<td><code>prompt</code></td>
+<td><code>limit</code></td>
+<td>The prompt is blank.</td>
+</tr>
+<tr>
+<td><code>prompt_too_long</code></td>
+<td><code>prompt</code></td>
+<td><code>limit</code></td>
+<td>The prompt is over <code>limit</code> characters.</td>
+</tr>
+<tr>
+<td><code>timezone_unknown</code></td>
+<td><code>timezone</code></td>
+<td><code>timezone</code></td>
+<td><code>zoneinfo</code> cannot load the timezone.</td>
+</tr>
+<tr>
+<td><code>schedule_malformed</code></td>
+<td><code>schedule</code></td>
+<td>none</td>
+<td>It is neither of the two schedules <code>parse_schedule</code> reads.</td>
+</tr>
+<tr>
+<td><code>weekdays_malformed</code></td>
+<td><code>schedule</code></td>
+<td>none</td>
+<td>The weekdays are not a list of integers, or one repeats.</td>
+</tr>
+<tr>
+<td><code>weekday_required</code></td>
+<td><code>schedule</code></td>
+<td>none</td>
+<td>A weekly schedule names no weekday.</td>
+</tr>
+<tr>
+<td><code>weekday_out_of_range</code></td>
+<td><code>schedule</code></td>
+<td>none</td>
+<td>A weekday is not from 0 (Monday) to 6 (Sunday).</td>
+</tr>
+<tr>
+<td><code>time_malformed</code></td>
+<td><code>schedule</code></td>
+<td>none</td>
+<td>The time is not an <code>HH:MM</code> string.</td>
+</tr>
+<tr>
+<td><code>time_not_local_minute</code></td>
+<td><code>schedule</code></td>
+<td>none</td>
+<td>A <code>WeeklySchedule</code> got a time with seconds or a timezone.</td>
+</tr>
+<tr>
+<td><code>interval_out_of_range</code></td>
+<td><code>schedule</code></td>
+<td><code>min_hours</code>, <code>max_hours</code></td>
+<td>The interval is not whole hours between the two.</td>
+</tr>
+<tr>
+<td><code>tool_unknown</code></td>
+<td><code>preapproved_tools</code></td>
+<td><code>tools</code></td>
+<td>The agent offers no tool with these names.</td>
+</tr>
+<tr>
+<td><code>tool_not_grantable</code></td>
+<td><code>preapproved_tools</code></td>
+<td><code>tools</code></td>
+<td>These are a connector's tools, which only a person approves.</td>
+</tr>
+<tr>
+<td><code>too_many_routines</code></td>
+<td><code>None</code></td>
+<td><code>limit</code></td>
+<td>The caller already holds <code>limit</code> routines.</td>
+</tr>
+</tbody>
+</table>
+<p>A later release may add a code, so fall back to <code>str(error)</code> for one you do not know. Your own
+code can raise the error with a <code>field</code>, a <code>code</code> and <code>params</code> of its own, or with none of them.</p>
 <h2 id="letting-the-agent-write-routines">Letting the agent write routines<a class="headerlink" href="#letting-the-agent-write-routines" title="Permanent link">&para;</a></h2>
 <p><code>authoring_toolset(policy, request, *, agent_id, guard)</code> gives a conversation's agent four
 tools over the caller's own routines. Build it per request, with the mount's agent id and
@@ -2375,6 +2530,10 @@ but keeps the write: keep it cheap, and catch inside it what may fail.</p>
 <p>Compose it into browser runs only. A routine's firing hides all four
 (<code>ROUTINE_AUTHORING_TOOLS</code>), whatever its mount offers, and a headless run has nobody to
 answer the card.</p>
+<p>The tools' schemas name the weekdays, so a tool-call card can show Monday where the model sent <code>0</code>.
+The names are Django's own, in the language active when <code>authoring_toolset</code> is called. To put them
+on a card, add the toolset to your catalog with
+<a href="../tools/#what-the-catalog-does-not-cover"><code>build_toolset_catalog</code></a>.</p>
 <h3 id="wording-the-card">Wording the card<a class="headerlink" href="#wording-the-card" title="Permanent link">&para;</a></h3>
 <p>The card is in English and names ids. To word it yourself, pass <code>card_text=</code>, a function that is
 given a <a href="../reference/routines/#routinecard"><code>RoutineCard</code></a> and returns the card's text:</p>

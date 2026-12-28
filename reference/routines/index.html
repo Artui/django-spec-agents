@@ -2149,6 +2149,28 @@
 </li>
       
         <li class="md-nav__item">
+  <a href="#routine_refusal_codes" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        ROUTINE_REFUSAL_CODES
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#django_spec_agents.routines.ROUTINE_REFUSAL_CODES" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        ROUTINE_REFUSAL_CODES
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
   <a href="#routinefiringrefusederror" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -3723,6 +3745,28 @@
     <span class="md-ellipsis">
       
         InvalidRoutineError
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#routine_refusal_codes" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        ROUTINE_REFUSAL_CODES
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#django_spec_agents.routines.ROUTINE_REFUSAL_CODES" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        ROUTINE_REFUSAL_CODES
       
     </span>
   </a>
@@ -5821,6 +5865,9 @@ the mark its pre-approved calls carry and its pre-approved tools as granted.</p>
 
 
         <p>A routine, a schedule or a grant that breaks a name, size, count or vocabulary rule.</p>
+<p><code>field</code> names the <code>RoutineDraft</code> field at fault, <code>None</code> for a rule about no single field.
+<code>code</code> is one of <code>ROUTINE_REFUSAL_CODES</code>, and <code>params</code> holds the JSON values a reworded
+message needs, such as <code>limit</code>. An error raised without them has <code>None</code> and an empty <code>params</code>.</p>
 
 
 
@@ -5829,6 +5876,68 @@ the mark its pre-approved calls carry and its pre-approved tools as granted.</p>
 
 
 
+
+
+
+<div class="doc doc-children">
+
+
+
+
+
+
+
+
+
+
+
+
+  </div>
+
+    </div>
+
+</div><h2 id="routine_refusal_codes"><code>ROUTINE_REFUSAL_CODES</code><a class="headerlink" href="#routine_refusal_codes" title="Permanent link">&para;</a></h2>
+
+
+<div class="doc doc-object doc-attribute">
+
+
+
+<h2 id="django_spec_agents.routines.ROUTINE_REFUSAL_CODES" class="doc doc-heading">
+            <span class="doc doc-object-name doc-attribute-name">ROUTINE_REFUSAL_CODES</span>
+
+
+  <span class="doc doc-labels">
+      <small class="doc doc-label doc-label-module-attribute"><code>module-attribute</code></small>
+  </span>
+
+<a href="#django_spec_agents.routines.ROUTINE_REFUSAL_CODES" class="headerlink" title="Permanent link">&para;</a></h2>
+<div class="language-python doc-signature highlight"><pre><span></span><code><span id="__span-0-1"><a id="__codelineno-0-1" name="__codelineno-0-1" href="#__codelineno-0-1"></a><span class="n">ROUTINE_REFUSAL_CODES</span><span class="p">:</span> <span class="nb">frozenset</span><span class="p">[</span><span class="nb">str</span><span class="p">]</span> <span class="o">=</span> <span class="nb">frozenset</span><span class="p">(</span>
+</span><span id="__span-0-2"><a id="__codelineno-0-2" name="__codelineno-0-2" href="#__codelineno-0-2"></a>    <span class="p">{</span>
+</span><span id="__span-0-3"><a id="__codelineno-0-3" name="__codelineno-0-3" href="#__codelineno-0-3"></a>        <span class="s2">"agent_required"</span><span class="p">,</span>
+</span><span id="__span-0-4"><a id="__codelineno-0-4" name="__codelineno-0-4" href="#__codelineno-0-4"></a>        <span class="s2">"agent_too_long"</span><span class="p">,</span>
+</span><span id="__span-0-5"><a id="__codelineno-0-5" name="__codelineno-0-5" href="#__codelineno-0-5"></a>        <span class="s2">"interval_out_of_range"</span><span class="p">,</span>
+</span><span id="__span-0-6"><a id="__codelineno-0-6" name="__codelineno-0-6" href="#__codelineno-0-6"></a>        <span class="s2">"name_required"</span><span class="p">,</span>
+</span><span id="__span-0-7"><a id="__codelineno-0-7" name="__codelineno-0-7" href="#__codelineno-0-7"></a>        <span class="s2">"name_too_long"</span><span class="p">,</span>
+</span><span id="__span-0-8"><a id="__codelineno-0-8" name="__codelineno-0-8" href="#__codelineno-0-8"></a>        <span class="s2">"prompt_required"</span><span class="p">,</span>
+</span><span id="__span-0-9"><a id="__codelineno-0-9" name="__codelineno-0-9" href="#__codelineno-0-9"></a>        <span class="s2">"prompt_too_long"</span><span class="p">,</span>
+</span><span id="__span-0-10"><a id="__codelineno-0-10" name="__codelineno-0-10" href="#__codelineno-0-10"></a>        <span class="s2">"schedule_malformed"</span><span class="p">,</span>
+</span><span id="__span-0-11"><a id="__codelineno-0-11" name="__codelineno-0-11" href="#__codelineno-0-11"></a>        <span class="s2">"time_malformed"</span><span class="p">,</span>
+</span><span id="__span-0-12"><a id="__codelineno-0-12" name="__codelineno-0-12" href="#__codelineno-0-12"></a>        <span class="s2">"time_not_local_minute"</span><span class="p">,</span>
+</span><span id="__span-0-13"><a id="__codelineno-0-13" name="__codelineno-0-13" href="#__codelineno-0-13"></a>        <span class="s2">"timezone_unknown"</span><span class="p">,</span>
+</span><span id="__span-0-14"><a id="__codelineno-0-14" name="__codelineno-0-14" href="#__codelineno-0-14"></a>        <span class="s2">"too_many_routines"</span><span class="p">,</span>
+</span><span id="__span-0-15"><a id="__codelineno-0-15" name="__codelineno-0-15" href="#__codelineno-0-15"></a>        <span class="s2">"tool_not_grantable"</span><span class="p">,</span>
+</span><span id="__span-0-16"><a id="__codelineno-0-16" name="__codelineno-0-16" href="#__codelineno-0-16"></a>        <span class="s2">"tool_unknown"</span><span class="p">,</span>
+</span><span id="__span-0-17"><a id="__codelineno-0-17" name="__codelineno-0-17" href="#__codelineno-0-17"></a>        <span class="s2">"weekday_out_of_range"</span><span class="p">,</span>
+</span><span id="__span-0-18"><a id="__codelineno-0-18" name="__codelineno-0-18" href="#__codelineno-0-18"></a>        <span class="s2">"weekday_required"</span><span class="p">,</span>
+</span><span id="__span-0-19"><a id="__codelineno-0-19" name="__codelineno-0-19" href="#__codelineno-0-19"></a>        <span class="s2">"weekdays_malformed"</span><span class="p">,</span>
+</span><span id="__span-0-20"><a id="__codelineno-0-20" name="__codelineno-0-20" href="#__codelineno-0-20"></a>    <span class="p">}</span>
+</span><span id="__span-0-21"><a id="__codelineno-0-21" name="__codelineno-0-21" href="#__codelineno-0-21"></a><span class="p">)</span>
+</span></code></pre></div>
+
+    <div class="doc doc-contents first">
+
+        <p>Every <code>code</code> this package gives an <code>InvalidRoutineError</code>. A later release may add one.</p>
 
     </div>
 

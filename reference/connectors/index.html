@@ -6288,7 +6288,7 @@ always <code>user</code>'s own view: a credential a named agent holds is never u
 
 
 
-        <p>A model's connector call ended on a limit of this host's, not on the server's answer.</p>
+        <p>A model's connector call ended on a limit of this host's, which replaces the server's words.</p>
 <p><code>limit</code> names the <code>ConnectorLimits</code> field the call went past. In a run, pydantic-ai raises
 its own <code>ToolFailedError</code> from this one, so a capability's <code>wrap_tool_execute</code> reads it as
 that error's <code>__cause__</code>. The tool return and the audit record keep only the message.</p>

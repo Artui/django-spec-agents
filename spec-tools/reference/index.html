@@ -1648,6 +1648,17 @@
 </li>
         
           <li class="md-nav__item">
+  <a href="#django_spec_agents.spec_tools.SpecToolset.call_arguments" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        call_arguments
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
   <a href="#django_spec_agents.spec_tools.SpecToolset.raw_values_requested" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -1663,6 +1674,17 @@
     <span class="md-ellipsis">
       
         call_seeds
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#django_spec_agents.spec_tools.SpecToolset.around_call" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        around_call
       
     </span>
   </a>
@@ -1906,6 +1928,17 @@
     <span class="md-ellipsis">
       
         raw_values
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#django_spec_agents.spec_tools.AgentConventions.opening" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        opening
       
     </span>
   </a>
@@ -2121,6 +2154,17 @@
 </li>
         
           <li class="md-nav__item">
+  <a href="#django_spec_agents.spec_tools.SpecToolset.call_arguments" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        call_arguments
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
   <a href="#django_spec_agents.spec_tools.SpecToolset.raw_values_requested" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -2136,6 +2180,17 @@
     <span class="md-ellipsis">
       
         call_seeds
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#django_spec_agents.spec_tools.SpecToolset.around_call" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        around_call
       
     </span>
   </a>
@@ -2379,6 +2434,17 @@
     <span class="md-ellipsis">
       
         raw_values
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#django_spec_agents.spec_tools.AgentConventions.opening" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        opening
       
     </span>
   </a>
@@ -3145,7 +3211,9 @@ with no description gets an <code>UndescribedToolWarning</code>.</p>
                 <p>Maps an exception type to a handler returning the tool's
 result (or raising <code>ModelRetry</code>). Matched along
 the MRO, most specific first, and consulted <strong>before</strong> the built-in
-arms, so a project can override those too.</p>
+arms, so a project can override those too. A handler reads what the
+call was sent from
+<a class="autorefs autorefs-internal" title="call_arguments" href="#django_spec_agents.spec_tools.SpecToolset.call_arguments"><code>call_arguments</code></a>.</p>
               </div>
             </td>
             <td>
@@ -3541,6 +3609,40 @@ line says and never whether it appears.</p>
 <div class="doc doc-object doc-function">
 
 
+<h3 id="django_spec_agents.spec_tools.SpecToolset.call_arguments" class="doc doc-heading">
+            <span class="doc doc-object-name doc-function-name">call_arguments</span>
+
+
+<a href="#django_spec_agents.spec_tools.SpecToolset.call_arguments" class="headerlink" title="Permanent link">&para;</a></h3>
+<div class="language-python doc-signature highlight"><pre><span></span><code><span id="__span-0-1"><a id="__codelineno-0-1" name="__codelineno-0-1" href="#__codelineno-0-1"></a><span class="nf">call_arguments</span><span class="p">()</span> <span class="o">-&gt;</span> <span class="n">Mapping</span><span class="p">[</span><span class="nb">str</span><span class="p">,</span> <span class="n">Any</span><span class="p">]</span> <span class="o">|</span> <span class="kc">None</span>
+</span></code></pre></div>
+
+    <div class="doc doc-contents ">
+
+        <p>The arguments of the call in progress, as the caller sent them.</p>
+<p>What the caller sent and nothing else, by name, in a read-only mapping. A
+value the server binds is never in it, and neither is a default or a
+seed. An argument the call goes on to drop or refuse still is, so a name
+the server binds holds the caller's own value when it sent one: never
+read who the caller is, or what it may reach, from here
+(<code>test_the_arguments_are_what_the_caller_sent</code>).</p>
+<p><code>None</code> outside a call, and while the tools are being listed, so an
+override that runs for both handles <code>None</code>
+(<code>test_there_are_no_arguments_while_the_catalog_is_listed</code>).</p>
+<p>Answers for the call being made where it is asked, so two calls at the
+same time each read their own
+(<code>test_parallel_calls_of_one_step_each_read_their_own_arguments</code>), from
+every method a call goes through and from an <code>exception_map</code> handler
+(<code>test_an_exception_map_handler_reads_the_arguments</code>).</p>
+
+
+    </div>
+
+</div>
+
+<div class="doc doc-object doc-function">
+
+
 <h3 id="django_spec_agents.spec_tools.SpecToolset.raw_values_requested" class="doc doc-heading">
             <span class="doc doc-object-name doc-function-name">raw_values_requested</span>
 
@@ -3631,6 +3733,56 @@ sends it anyway is handed back as an unexpected argument
 the marker, and
 <code>test_a_name_a_call_seeds_override_fills_is_declared_to_the_toolset</code>
 a seed the mount registers instead.</p>
+
+
+    </div>
+
+</div>
+
+<div class="doc doc-object doc-function">
+
+
+<h3 id="django_spec_agents.spec_tools.SpecToolset.around_call" class="doc doc-heading">
+            <span class="doc doc-object-name doc-function-name">around_call</span>
+
+
+<a href="#django_spec_agents.spec_tools.SpecToolset.around_call" class="headerlink" title="Permanent link">&para;</a></h3>
+<div class="language-python doc-signature highlight"><pre><span></span><code><span id="__span-0-1"><a id="__codelineno-0-1" name="__codelineno-0-1" href="#__codelineno-0-1"></a><span class="nf">around_call</span><span class="p">(</span><span class="o">*</span><span class="p">,</span> <span class="n">ctx</span><span class="p">:</span> <span class="n">RunContext</span><span class="p">[</span><span class="n">Any</span><span class="p">],</span> <span class="n">tool_name</span><span class="p">:</span> <span class="nb">str</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="n">AbstractContextManager</span><span class="p">[</span><span class="kc">None</span><span class="p">]</span>
+</span></code></pre></div>
+
+    <div class="doc doc-contents ">
+
+        <p>A context manager the whole call runs inside, in the dispatch's thread.</p>
+<p>The default holds nothing. Override it for what belongs to a thread and
+its database connection, which <code>call_tool</code> and a capability's hooks,
+on the event loop, cannot hold: a transaction, a <code>SET LOCAL</code>, a tenant
+schema.</p>
+<p><strong>Everything from <code>call_seeds</code> to <code>enforce_result_bytes</code> runs
+inside it</strong>, the permission checks and the rendering of a lazy queryset
+included (<code>test_every_step_of_a_call_runs_inside_around_call</code>). It is
+entered once per call, and the connections the call opened are closed
+after it ends. It is not entered while the tools are listed, so a condition asked
+there is asked outside it
+(<code>test_a_listing_does_not_enter_around_call</code>), nor for a call refused
+because its spec does not allow impersonation.</p>
+<p><strong>It sees the exception as it was raised</strong>, before
+<a class="autorefs autorefs-internal" title="translate_exception" href="#django_spec_agents.spec_tools.SpecToolset.translate_exception"><code>translate_exception</code></a>
+is asked, so a transaction rolls back even where a handler turns the
+error into an answer
+(<code>test_a_transaction_rolls_back_when_the_service_raises</code>). Every
+failure of the call passes through it, a refused argument and a result
+over <code>max_result_bytes</code> included: a write whose result is refused
+for its size is rolled back too
+(<code>test_a_write_whose_result_is_too_large_is_rolled_back</code>).</p>
+<p>An exception of its own, raised on the way in or on the way out as a
+deferred constraint is at the commit, is answered as one the service
+raised (<code>test_an_exception_of_its_own_is_translated</code>). It must not
+swallow the call's: there would be no result to return, so that is
+refused with <code>ImproperlyConfigured</code>. Answer an exception from
+<code>translate_exception</code>.</p>
+<p>A call past <code>dispatch_timeout</code> goes on in its thread, so what is held
+here is held, and a transaction committed, after the model was told
+the call was abandoned.</p>
 
 
     </div>
@@ -3856,14 +4008,17 @@ public.</p>
 <li><strong><code>specs</code> and <code>id</code></strong>, read-only properties that answer at configuration time,
   with no run: <code>specs</code> is every tool the toolset was built with, whatever a
   <code>get_tools</code> override offers a given run.</li>
-<li><strong>The five seams</strong>, each receiving the live <code>RunContext</code>:
-  <a class="autorefs autorefs-internal" title="call_seeds" href="#django_spec_agents.spec_tools.SpecToolset.call_seeds"><code>call_seeds</code></a> and
+<li><strong>The six seams</strong>, each receiving the live <code>RunContext</code>:
+  <a class="autorefs autorefs-internal" title="call_seeds" href="#django_spec_agents.spec_tools.SpecToolset.call_seeds"><code>call_seeds</code></a>,
+  <a class="autorefs autorefs-internal" title="around_call" href="#django_spec_agents.spec_tools.SpecToolset.around_call"><code>around_call</code></a> and
   <a class="autorefs autorefs-internal" title="translate_exception" href="#django_spec_agents.spec_tools.SpecToolset.translate_exception"><code>translate_exception</code></a>
   cover the front half of a call,
   <a class="autorefs autorefs-internal" title="shape_page" href="#django_spec_agents.spec_tools.SpecToolset.shape_page"><code>shape_page</code></a>,
   <a class="autorefs autorefs-internal" title="render_output" href="#django_spec_agents.spec_tools.SpecToolset.render_output"><code>render_output</code></a> and
   <a class="autorefs autorefs-internal" title="enforce_result_bytes" href="#django_spec_agents.spec_tools.SpecToolset.enforce_result_bytes"><code>enforce_result_bytes</code></a>
   the back half.</li>
+<li><strong><a class="autorefs autorefs-internal" title="call_arguments" href="#django_spec_agents.spec_tools.SpecToolset.call_arguments"><code>call_arguments()</code></a></strong>,
+  for a seam or an <code>exception_map</code> handler: what the caller sent the call in progress.</li>
 <li><strong><a class="autorefs autorefs-internal" title="raw_values_requested" href="#django_spec_agents.spec_tools.SpecToolset.raw_values_requested"><code>raw_values_requested()</code></a></strong>,
   for a seam that writes a figure of its own: whether the call in progress asked for
   <a href="../quickstart/#raw-values-to-compute-from">raw values</a>.</li>
@@ -4235,7 +4390,7 @@ string.</p>
 
 <a href="#django_spec_agents.spec_tools.AgentConventions.base" class="headerlink" title="Permanent link">&para;</a></h3>
 <div class="language-python doc-signature highlight"><pre><span></span><code><span id="__span-0-1"><a id="__codelineno-0-1" name="__codelineno-0-1" href="#__codelineno-0-1"></a><span class="n">base</span><span class="p">:</span> <span class="nb">str</span> <span class="o">|</span> <span class="kc">None</span> <span class="o">=</span> <span class="p">(</span>
-</span><span id="__span-0-2"><a id="__codelineno-0-2" name="__codelineno-0-2" href="#__codelineno-0-2"></a>    <span class="s2">"The following tools call this application's services and selectors.</span><span class="se">\n</span><span class="s2">- A successful call returns the tool's data. A business-rule failure comes back as a failed call whose content is a sentence explaining why — that is a final answer, not a reason to retry; read it and report it, do not call the same tool the same way again. The sentence may end with `(code: &lt;name&gt;)`, naming the rule that refused; it is the same code an item's `affordances` answer carries when a tool advertised one.</span><span class="se">\n</span><span class="s2">- An invalid or missing argument comes back as a retry request naming the problem; correct the argument and call again.</span><span class="se">\n</span><span class="s2">- A permission error is final: the current user may not perform that call — do not retry it.</span><span class="se">\n</span><span class="s2">- Only pass documented parameters; unknown arguments are rejected."</span>
+</span><span id="__span-0-2"><a id="__codelineno-0-2" name="__codelineno-0-2" href="#__codelineno-0-2"></a>    <span class="s2">"</span><span class="si">{opening}</span><span class="se">\n</span><span class="s2">- A successful call returns the tool's data. A business-rule failure comes back as a failed call whose content is a sentence explaining why — that is a final answer, not a reason to retry; read it and report it, do not call the same tool the same way again. The sentence may end with `(code: &lt;name&gt;)`, naming the rule that refused; it is the same code an item's `affordances` answer carries when a tool advertised one.</span><span class="se">\n</span><span class="s2">- An invalid or missing argument comes back as a retry request naming the problem; correct the argument and call again.</span><span class="se">\n</span><span class="s2">- A permission error is final: the current user may not perform that call — do not retry it.</span><span class="se">\n</span><span class="s2">- Only pass documented parameters; unknown arguments are rejected."</span>
 </span><span id="__span-0-3"><a id="__codelineno-0-3" name="__codelineno-0-3" href="#__codelineno-0-3"></a><span class="p">)</span>
 </span></code></pre></div>
 
@@ -4245,9 +4400,10 @@ string.</p>
 <p>Unconditional because the failure contract it states holds for every tool, and
 because no spec can answer whether a refusal will carry a <code>(code: &lt;name&gt;)</code>:
 a declared <code>Affordance</code> produces one, and so does a service raising
-<code>ActionUnavailable</code> by hand, which nothing declares. No placeholders.</p>
-<p>It names no framework: which library declared a tool is nothing a model can
-act on, and the line is read on every step.</p>
+<code>ActionUnavailable</code> by hand, which nothing declares.</p>
+<p><code>{opening}</code> is the <code>opening</code> field, the default's first line. To change
+only that line, override <code>opening</code> and keep these. Text without the
+placeholder is said as written, whatever <code>opening</code> is.</p>
 
     </div>
 
@@ -4565,6 +4721,39 @@ text.</p>
 argument's own description says the same beside the fields it changes and
 their units; that one is the kernel's and is not a field here. No
 placeholders.</p>
+
+    </div>
+
+</div>
+
+<div class="doc doc-object doc-attribute">
+
+
+
+<h3 id="django_spec_agents.spec_tools.AgentConventions.opening" class="doc doc-heading">
+            <span class="doc doc-object-name doc-attribute-name">opening</span>
+
+
+  <span class="doc doc-labels">
+      <small class="doc doc-label doc-label-class-attribute"><code>class-attribute</code></small>
+      <small class="doc doc-label doc-label-instance-attribute"><code>instance-attribute</code></small>
+  </span>
+
+<a href="#django_spec_agents.spec_tools.AgentConventions.opening" class="headerlink" title="Permanent link">&para;</a></h3>
+<div class="language-python doc-signature highlight"><pre><span></span><code><span id="__span-0-1"><a id="__codelineno-0-1" name="__codelineno-0-1" href="#__codelineno-0-1"></a><span class="n">opening</span><span class="p">:</span> <span class="nb">str</span> <span class="o">|</span> <span class="kc">None</span> <span class="o">=</span> <span class="p">(</span>
+</span><span id="__span-0-2"><a id="__codelineno-0-2" name="__codelineno-0-2" href="#__codelineno-0-2"></a>    <span class="s2">"The following tools call this application's services and selectors."</span>
+</span><span id="__span-0-3"><a id="__codelineno-0-3" name="__codelineno-0-3" href="#__codelineno-0-3"></a><span class="p">)</span>
+</span></code></pre></div>
+
+    <div class="doc doc-contents ">
+
+        <p>The line <code>base</code> opens with, said where <code>base</code> writes <code>{opening}</code>.</p>
+<p>The place to say what these tools are for in your project's words, while the
+contract under it stays the toolset's and follows later releases. <code>None</code>
+drops the line that is only the placeholder, and says nothing where it shares
+a line with other text. No placeholders.</p>
+<p>The default names no framework: which library declared a tool is nothing a
+model can act on, and the line is read on every step.</p>
 
     </div>
 
