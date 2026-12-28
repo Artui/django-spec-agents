@@ -239,6 +239,60 @@ scope cannot crowd rows out, as it can in the wrapper's `list(limit=)`. In a sto
 compare that prefix exactly: `startswith` ignores case on SQLite, and `Admin` and `admin` are two
 scopes.
 
+## Changing your own rows with a thread
+
+A project often keeps rows of its own beside a thread, such as tags or a link to a ticket. Two
+methods of `DefaultConversationStore` do nothing until a subclass overrides them, and run in the
+same transaction as the store's own change:
+
+```python
+from django_spec_agents import ThreadRef
+from django_spec_agents.contrib.store.default_conversation_store import (
+    DefaultConversationStore,
+)
+
+
+class ProjectConversationStore(DefaultConversationStore):
+    def conversation_deleted(self, thread_id: str, owner_id: str | None) -> None:
+        ThreadTag.objects.filter(owner_id=owner_id, thread_id=thread_id).delete()
+
+    def conversation_unlinked(
+        self, thread_id: str, owner_id: str | None, parent: ThreadRef | None
+    ) -> None:
+        Subtask.objects.filter(owner_id=owner_id, thread_id=thread_id).update(detached=True)
+```
+
+| Method | Called once for each | `parent` |
+| --- | --- | --- |
+| `conversation_deleted` | thread that `delete` removed, after its row is gone | |
+| `conversation_unlinked` | thread whose parent link or lineage `unlink_parent` cleared, after it is cleared | the `ThreadRef` the thread was linked to, or `None` if it had only a lineage |
+
+- **Neither is called when nothing changed**: for a thread that does not exist, one that is
+  another owner's or another scope's, or one with nothing to unlink.
+- **An exception undoes the store's change** and reaches the caller of `delete` or
+  `unlink_parent`. The thread is still there, with its attachments and their files.
+- **`owner_id` is the string the store files the thread under**: the user's id, or
+  `anon:<session key>` for an anonymous visitor.
+- **`thread_id` is the store's own.** Under `ScopedConversationStore` it starts with the scope
+  prefix. A store built with `scope=` does not pass the scope, and two scopes can hold the same
+  `thread_id`, so give each mount's subclass what it needs to tell them apart.
+- **Write them as plain methods, not `async def`.** The store calls them from synchronous code
+  and does not await them. Work that cannot be rolled back, such as a request to another service,
+  belongs in `transaction.on_commit`.
+
+If your rows only have to go with the thread, you need no hook. Point a foreign key at it with
+`on_delete=CASCADE`:
+
+```python
+class ThreadNote(models.Model):
+    conversation = models.ForeignKey(
+        "django_spec_agents_store.StoredConversation", on_delete=models.CASCADE
+    )
+```
+
+That also covers a thread deleted without the store, such as through a queryset, where the hooks
+are not called.
+
 ## What ships
 
 | Implementation | Use it when |
@@ -566,6 +620,8 @@ Two consequences:
 
 - **Deleting a conversation deletes the attachments nothing else refers to**, and
   their bytes. One quoted by a second thread, or shown by a saved widget, survives untouched.
+  They go when the transaction commits, so a delete inside a transaction of your own that is
+  rolled back keeps the thread and its files.
 - **An upload that was never sent belongs to no conversation**, so no cascade
   will ever reach it. `agent_store_prune_attachments` is what collects those.
 

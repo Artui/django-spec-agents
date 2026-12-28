@@ -7,6 +7,27 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- **A project can change its own rows in the transaction that deletes or unlinks a thread.**
+  Override `conversation_deleted(thread_id, owner_id)` and `conversation_unlinked(thread_id,
+  owner_id, parent)` on a subclass of `DefaultConversationStore`. Each does nothing by default,
+  and is called once for each thread the store changed, never for a missing thread or one with
+  nothing to unlink. `parent` is the thread it was linked to, or `None` if it had only a lineage.
+  An exception undoes the change, and the thread keeps its attachment files. For rows that only
+  have to go with the thread, a foreign key with `on_delete=CASCADE` is enough. See [Changing your
+  own rows with a
+  thread](https://artui.github.io/django-spec-agents/storage/#changing-your-own-rows-with-a-thread).
+
+### Fixed
+
+- **Deleting a thread inside your own transaction no longer loses its files when that transaction
+  is rolled back.** `DefaultConversationStore` removed the attachments nothing else refers to at
+  once, so a rollback brought the thread back without its files. They now go when the outermost
+  transaction commits, and a delete outside any transaction still removes them before it returns.
+  A test that runs in a transaction, as Django's `TestCase` does, sees them go only under
+  `captureOnCommitCallbacks(execute=True)`.
+
 ## [0.73.0] — 2026-12-28
 
 ### Added
