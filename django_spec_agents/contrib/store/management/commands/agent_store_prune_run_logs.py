@@ -16,7 +16,11 @@ _DEFAULT_AGE = "24h"
 class Command(BaseCommand):
     """Delete the event logs of runs that ended longer ago than the retention window."""
 
-    help = "Delete run logs whose run ended over a window ago (default 24h); never a live run's."
+    help = (
+        "Delete run logs whose run ended over a window ago (default 24h); never a live run's, "
+        "nor any of a thread waiting on an answer, which keeps them until it stops waiting: "
+        "for ever if nobody answers."
+    )
 
     def add_arguments(self, parser: ArgumentParser) -> None:
         parser.add_argument(

@@ -38,6 +38,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   words a limit for the person words this one too. A shorter refusal reads as before, and a
   protocol-level rejection is not measured. See
   [Bounds](https://artui.github.io/django-spec-agents/connectors/#bounds).
+- **Pruning run logs no longer strands a thread that is waiting on an answer.** `prune()` and
+  `agent_store_prune_run_logs`, `--dry-run` included, deleted the logs of a waiting thread once they
+  passed the window, so a transport that proves an approval from the log could no longer accept one.
+  Every run log of a waiting thread is now kept, and of a thread whose live claim replaced a wait.
+  The cost: a thread nobody answers keeps its logs for ever, even after its conversation is deleted.
+  See [Run status and event
+  logs](https://artui.github.io/django-spec-agents/storage/#run-status-and-event-logs).
 
 ## [0.73.0] — 2026-12-28
 

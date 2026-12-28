@@ -10,7 +10,7 @@ from django.apps import apps
 from django.core.files.base import File
 from django.core.management.base import CommandError
 from django.db import router, transaction
-from django.db.models import Exists, Field, Model, OuterRef, QuerySet
+from django.db.models import Exists, Field, Model, OuterRef, Q, QuerySet
 from django.http import HttpRequest
 
 from django_spec_agents.contrib.store.models import (
@@ -22,6 +22,7 @@ from django_spec_agents.contrib.store.models import (
 from django_spec_agents.contrib.store.types.attachment_deletion import AttachmentDeletion
 from django_spec_agents.persistence.anonymous_operation_error import AnonymousOperationError
 from django_spec_agents.persistence.identifier_too_long_error import IdentifierTooLongError
+from django_spec_agents.persistence.types.thread_run_status import ThreadRunStatus
 from django_spec_agents.persistence.utils import resolve_owner_id
 
 # 64 KiB: Django's own default read size for a ``File``.
@@ -168,13 +169,20 @@ def parse_age(value: str) -> timedelta:
 
 
 def stale_run_logs(now: datetime, retention: timedelta) -> QuerySet[StoredRunLog]:
-    """Run logs last written over ``retention`` ago (their end, if they ended), bar a live run's."""
+    """Logs idle past ``retention``, bar a live run's, or of a thread that waits or may again."""
     live = StoredThreadRun.objects.filter(
         owner_id=OuterRef("owner_id"),
         active_run_id=OuterRef("run_id"),
         lease_expires_at__gte=now,
     )
-    return StoredRunLog.objects.filter(updated_at__lt=now - retention).exclude(Exists(live))
+    waiting = StoredThreadRun.objects.filter(
+        Q(status=ThreadRunStatus.WAITING)
+        | Q(prior_status=ThreadRunStatus.WAITING, lease_expires_at__gte=now),
+        owner_id=OuterRef("owner_id"),
+        thread_id=OuterRef("thread_id"),
+    )
+    stale = StoredRunLog.objects.filter(updated_at__lt=now - retention)
+    return stale.exclude(Exists(live)).exclude(Exists(waiting))
 
 
 __all__ = [
