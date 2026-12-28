@@ -75,9 +75,18 @@ member their own connectors and the team's, and only staff write team ones.
 `can_always_allow` answers whether a caller who can write the connector may store "always
 allow" for a tool and have it honoured. The default answer to every call is to ask.
 
-Add `"django_spec_agents"` to `INSTALLED_APPS` and its system check refuses an
-installed connector model whose `connector_policy()` returns `None`
-(`django_spec_agents.E003`), as it does for skills and routines.
+Add `"django_spec_agents"` to `INSTALLED_APPS` and its system checks refuse an installed
+connector model:
+
+| Id | When |
+| --- | --- |
+| `django_spec_agents.E003` | An installed `AbstractConnector` subclass's `connector_policy()` returns `None`, which is `AbstractConnector`'s default |
+| `django_spec_agents.E010` | An `AbstractConnector` subclass is installed and the `[connectors]` extra cannot be imported |
+
+The second one matters because `django_spec_agents.connectors` itself imports without the
+extra. A process that skips system checks, as an ASGI or WSGI server does, starts without it
+and then fails with an `ImportError` in the run of everyone who sees an enabled connector. Run
+`manage.py check` when you deploy.
 
 ## Where a connector may point
 

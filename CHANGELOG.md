@@ -7,6 +7,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- **A system check, `django_spec_agents.E010`**, fails for an installed connector model when the
+  `[connectors]` extra cannot be imported, and its hint is the pip command. Without the extra
+  every run for someone who sees an enabled connector failed with an `ImportError`, and nothing
+  said so before. It runs with `"django_spec_agents"` in `INSTALLED_APPS`, and imports nothing
+  of the extra in a project with no connector model. A server that skips system checks still
+  fails in the run, so run `manage.py check` when you deploy.
+
 ### Changed
 
 - **A connector call its server refuses is now a failed call, not a retry.** When a server

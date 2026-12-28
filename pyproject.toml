@@ -334,7 +334,7 @@ containers = ["django_spec_agents"]
 layers = [
     "apps",
     "checks",
-    "check_configured_models",
+    "check_configured_models | check_connectors_extra",
     "contrib | guides | management | testing",
     "connectors | routines | skills | widgets | work_items",
     "child_sessions | named_agents",
