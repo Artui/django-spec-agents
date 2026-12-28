@@ -99,3 +99,32 @@ def test_the_default_check_reads_the_visible_rows_then_the_row_again(
 
     with django_assert_num_queries(2):
         recheck_call(PersonalAndTeamPolicy(), request, connector, "echo")
+
+
+def test_a_connector_the_user_cannot_see_is_refused_beside_one_they_can(
+    member: Any, other: Any
+) -> None:
+    _connector(owner=member)
+    theirs = _connector(owner=other)
+
+    answer = recheck_call(PersonalAndTeamPolicy(), request_as(member), theirs, "echo")
+
+    assert answer == (REFUSE, "the user can no longer see it")
+
+
+def test_the_row_is_read_again_where_the_router_writes_not_where_it_was_loaded(
+    member: Any, settings: Any
+) -> None:
+    connector = _connector()
+    TenantConnector.objects.update(enabled=False)
+    connector._state.db = "replica"
+
+    class Router:
+        def db_for_write(self, model: Any, **hints: Any) -> str:
+            return "default"
+
+    settings.DATABASE_ROUTERS = [Router()]
+
+    answer = recheck_call(_Own(GO), request_as(member), connector, "echo")
+
+    assert answer == (REFUSE, "it was turned off")
