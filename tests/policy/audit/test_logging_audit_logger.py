@@ -93,3 +93,13 @@ def test_an_impersonated_call_names_the_subject_on_the_log_line_and_no_other_doe
     assert done == "tool=ping duration_ms=1.00 result_size=None args={} impersonated=user:42"
     assert failed == "tool=ping duration_ms=1.00 error=E: no args={} impersonated=user:42"
     assert plain == "tool=ping duration_ms=1.00 result_size=None args={}"
+
+
+def test_the_user_and_how_the_call_was_cleared_ride_the_log_line_when_set(caplog) -> None:  # noqa: ANN001
+    logger = LoggingAuditLogger("test_logger.cleared")
+    caplog.set_level(logging.INFO, logger="test_logger.cleared")
+    logger.record(_event(user_id="7", clearance="approved", answered_by="routine:3"))
+    logger.record(_event(success=False, error="E: no", user_id="7"))
+    done, failed = (record.message for record in caplog.records)
+    assert done.endswith(" args={} user=7 clearance=approved answered_by=routine:3")
+    assert failed.endswith(" error=E: no args={} user=7")

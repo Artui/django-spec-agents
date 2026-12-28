@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import asyncio
 import json
+from types import SimpleNamespace
 from typing import Any
 
 import pytest
@@ -215,11 +216,13 @@ async def test_the_audit_line_names_the_tenant_and_the_address() -> None:
 
 async def test_the_audit_line_names_whom_an_impersonated_save_was_for() -> None:
     audit = CapturingAuditLogger()
-    deps = AgentDeps(user="staff", principal=Impersonating("staff", "ana"))
+    staff = SimpleNamespace(pk=1)
+    deps = AgentDeps(user=staff, principal=Impersonating(staff, "ana"))
 
     await _bind(_Binder([]), audit=audit, deps=deps)
 
     assert (audit.events[0].impersonated, audit.events[0].chain) == (("user", "ana"), None)
+    assert (audit.events[0].user_id, audit.events[0].clearance) == ("1", None)
 
 
 async def test_toolsets_given_once_are_enough() -> None:

@@ -661,3 +661,79 @@ async def test_an_approval_stores_what_the_server_said_and_a_missing_hint_as_not
 @pytest.mark.parametrize("metadata", [None, {}, {"annotations": None}, {"annotations": {}}])
 def test_a_definition_that_carries_no_hint_is_snapshotted_as_not_read_only(metadata: Any) -> None:
     assert snapshot_tool(ToolDefinition(name="echo", metadata=metadata)).read_only is False
+
+
+async def _approve(asked: Any, member: Any, audit: CapturingAuditLogger) -> None:
+    """Runs the calls `asked` waits for, as the person who answered yes to each."""
+    approvals: dict[str, Any] = {call.tool_call_id: True for call in asked.output.approvals}
+    await _run(
+        _Script(), member, audit=audit, message_history=asked.all_messages(),
+        deferred_tool_results=DeferredToolResults(approvals=approvals),
+    )  # fmt: skip
+
+
+@pytest.mark.django_db(transaction=True)
+async def test_an_always_allowed_call_is_recorded_once_as_that(member: Any) -> None:
+    member.is_staff = True
+    connector = await _approved(["echo"], always_allowed_tools=["echo"])
+    audit = CapturingAuditLogger()
+
+    await _run(_Script([("remote__echo", {"word": "hi"})]), member, audit=audit)
+
+    assert CALLS == ["hi"]
+    [event] = audit.events
+    assert (event.clearance, event.answered_by) == ("always_allowed", None)
+    assert (event.user_id, event.connector_id) == (str(member.pk), str(connector.pk))
+
+
+@pytest.mark.django_db(transaction=True)
+async def test_a_connector_call_the_person_approved_is_recorded_once_as_approved(
+    member: Any,
+) -> None:
+    await _approved(["echo"])
+    audit = CapturingAuditLogger()
+
+    asked = await _run(_Script([("remote__echo", {"word": "hi"})]), member, audit=audit)
+    assert audit.events == []
+    await _approve(asked, member, audit)
+
+    assert CALLS == ["hi"]
+    [event] = audit.events
+    assert (event.clearance, event.answered_by) == ("approved", None)
+
+
+@_STOPS
+@pytest.mark.django_db(transaction=True)
+async def test_an_always_allow_that_stopped_applying_is_recorded_as_the_persons_approval(
+    member: Any, monkeypatch: pytest.MonkeyPatch, stop: Any
+) -> None:
+    member.is_staff = True
+    await _approved(["echo"], always_allowed_tools=["echo"])
+    stop(monkeypatch)
+    audit = CapturingAuditLogger()
+
+    asked = await _run(_Script([("remote__echo", {"word": "hi"})]), member, audit=audit)
+    assert audit.events == []
+    await _approve(asked, member, audit)
+
+    assert CALLS == ["hi"]
+    [event] = audit.events
+    assert (event.success, event.clearance) == (True, "approved")
+
+
+@pytest.mark.django_db(transaction=True)
+async def test_a_grants_answer_to_a_connector_call_is_recorded_under_its_own_name(
+    member: Any,
+) -> None:
+    await _approved(["echo"])
+    audit = CapturingAuditLogger()
+    grant = GrantedApprovals({"remote__echo"}, "routine:1")
+
+    await _run(
+        _Script([("remote__echo", {"word": "hi"})]), member, audit=audit, capabilities=[grant]
+    )
+
+    assert CALLS == []
+    [event] = audit.events
+    assert (event.success, event.clearance) == (False, "approved")
+    assert event.answered_by == "routine:1"

@@ -93,6 +93,7 @@ from django_spec_agents.policy.audit.logging_audit_logger import LoggingAuditLog
 from django_spec_agents.policy.audit.null_audit_logger import NullAuditLogger
 from django_spec_agents.policy.audit.types.audit_event import AuditEvent
 from django_spec_agents.policy.audit.types.audit_logger import AuditLogger
+from django_spec_agents.policy.audit.types.call_clearance import CallClearance
 from django_spec_agents.policy.failure.tool_failure_policy import ToolFailurePolicy
 from django_spec_agents.policy.failure.types.tool_failure_config import ToolFailureConfig
 from django_spec_agents.policy.guard.tool_guard import ToolGuard
@@ -141,6 +142,7 @@ __all__ = [
     "AuditCapability",
     "AuditEvent",
     "AuditLogger",
+    "CallClearance",
     "ChildLineage",
     "ChildLineageRecord",
     "ChildReport",

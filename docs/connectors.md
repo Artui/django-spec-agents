@@ -584,6 +584,7 @@ try:
             answered_by=answered_by,
             organization_id=organization_id,  # what the run's audit carries, if any
             ip_address=ip_address,
+            user=request.user,  # whose primary key the audit records
         )  # an MCP CallToolResult, camelCase keys, for the view as it is
 except ConnectorViewRefusedError as refused:
     ...  # the message names the rule or the limit
@@ -613,7 +614,11 @@ of its URL when the run was built); `LoggingAuditLogger` writes them as `connect
 and `connector_host=`. A call a view started through `call_tool_for_view` is recorded
 on the `audit_logger` it is passed, refused or not, with the same two fields and
 `AuditEvent.started_by="view"`; a model's call leaves it `None`. Such an event also carries
-the `organization_id`, `ip_address` and `answered_by` the route passed, and its arguments
-and result size are measured as a run's are. A logger that raises is logged and its event
+the `organization_id`, `ip_address` and `answered_by` the route passed, and the primary key of
+the `user` it passed as `user_id`. Its arguments and result size are measured as a run's are. A logger that raises is logged and its event
 dropped, as on a run, so the call's result or refusal still reaches the route. With no
 audit logger, or the `NullAuditLogger`, nothing is recorded, as for every other tool.
+
+`AuditEvent.clearance` says why the call could run: `always_allowed` when the person's
+always-allow let it, and `approved` when the call was approved, as a view's call always is. See
+[What lands in a record](policy.md#what-lands-in-a-record).

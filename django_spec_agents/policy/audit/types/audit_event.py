@@ -2,6 +2,8 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 
+from django_spec_agents.policy.audit.types.call_clearance import CallClearance
+
 
 @dataclass(frozen=True)
 class AuditEvent:
@@ -26,7 +28,7 @@ class AuditEvent:
     organization_id: str | None = None
     """Multi-tenant scope of the acting user. ``None`` at this layer; a custom
     [`AuditLogger`][django_spec_agents.AuditLogger] fills it from its own
-    tenancy model."""
+    tenancy model, by ``user_id``."""
 
     target_type: str | None = None
     """Kind of domain object the call acted on. ``None`` at this layer, where
@@ -63,9 +65,19 @@ class AuditEvent:
 
     impersonated: tuple[str, str] | None = None
     """The person an impersonated run is logged in as, as a ``(kind, identifier)`` pair such as
-    ``("user", "42")``: the ``subject`` of the run's ``deps.principal``. The run's user is the
+    ``("user", "42")``: the ``subject`` of the run's ``deps.principal``. ``user_id`` is the
     actor. Set on every tool's call, though only a spec tool answers as the subject. ``None``
     for any other run. Never a link of ``chain``, which means delegation."""
+
+    user_id: str | None = None
+    """The primary key of the run's ``deps.user`` as text, read before the tool runs. ``None``
+    for no user, an anonymous one or one with no key, and ``<unprintable>`` for one that raised
+    when it was read. A view's call has the user its route passed."""
+
+    clearance: CallClearance | None = None
+    """What let the call run: an approval, an always-allow or no need for either. An approval is
+    a person's only when ``answered_by`` is ``None``. ``None`` for a record that is no tool call,
+    and for a widget's call that was refused before anything cleared it."""
 
 
 __all__ = ["AuditEvent"]

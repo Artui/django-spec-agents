@@ -44,6 +44,8 @@ def _context_suffix(event: AuditEvent) -> str:
             ("org", event.organization_id),
             ("target", _target(event)),
             ("ip", event.ip_address),
+            ("user", event.user_id),
+            ("clearance", event.clearance),
             ("answered_by", event.answered_by),
             ("connector", event.connector_id),
             ("connector_host", event.connector_host),

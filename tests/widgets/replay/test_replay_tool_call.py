@@ -423,3 +423,85 @@ async def test_a_tool_taking_date_keys_runs_once_and_is_audited_once() -> None:
     [event] = audit.events
     assert (event.tool_name, event.success) == ("tally", True)
     assert event.arguments_repr == '{"m": {"2024-12-31": 2, "2025-01-02": 1}}'
+
+
+def _raise(error: Exception) -> Callable[[Any], Any]:
+    def answer(ctx: Any) -> Any:
+        raise error
+
+    return answer
+
+
+@pytest.mark.parametrize(
+    ("answer", "options", "clearance"),
+    [
+        (lambda ctx: "answer", {}, "not_needed"),
+        (lambda ctx: "answer", _CONSENTED, "approved"),
+        (_raise(RuntimeError("no")), {}, "not_needed"),
+        (_raise(RuntimeError("no")), _CONSENTED, "approved"),
+        (_raise(ApprovalRequired()), {}, None),
+        (lambda ctx: "answer", {"mode": ReplayMode.ACTION}, "not_needed"),
+        (lambda ctx: "answer", {"name": "gone"}, None),
+        (lambda ctx: "answer", {"call": ReplayCall("elsewhere", "read")}, None),
+    ],
+    ids=[
+        "a-read",
+        "an-agreed-call",
+        "a-read-that-fails",
+        "an-agreed-call-that-fails",
+        "a-tool-that-asks-for-itself",
+        "a-read-no-one-agreed-to",
+        "no-such-tool",
+        "no-such-toolset",
+    ],
+)
+async def test_the_audit_line_says_how_a_replay_was_cleared(
+    answer: Any, options: dict[str, Any], clearance: str | None
+) -> None:
+    audit = CapturingAuditLogger()
+
+    await _replay(_Tools(answer).toolset, audit=audit, **options)
+
+    assert [event.clearance for event in audit.events] == [clearance]
+
+
+async def test_a_write_no_one_agreed_to_is_recorded_as_cleared_by_nobody() -> None:
+    audit = CapturingAuditLogger()
+
+    result = await _replay(_Tools(metadata=None).toolset, audit=audit)
+
+    assert result.status == ReplayStatus.REFUSED
+    assert [event.clearance for event in audit.events] == [None]
+
+
+async def test_the_audit_line_names_the_viewer_the_tool_was_about_to_delete() -> None:
+    audit, viewer = CapturingAuditLogger(), SimpleNamespace(pk=7)
+    tools = _Tools(answer=lambda ctx: setattr(viewer, "pk", None))
+
+    await replay_tool_call(
+        [tools.toolset],
+        ReplayCall("tools", "read"),
+        AgentDeps(user=viewer),
+        mode=ReplayMode.REFRESH,
+        audit_logger=audit,
+    )
+
+    assert viewer.pk is None
+    assert [event.user_id for event in audit.events] == ["7"]
+
+
+async def test_a_click_run_with_nobody_asked_names_the_host_beside_its_approval() -> None:
+    audit = CapturingAuditLogger()
+
+    await run_widget_action(
+        widget(PAY),
+        "mark_paid",
+        CLICK,
+        toolsets=[Ledger().toolset],
+        deps=AgentDeps(user=SimpleNamespace(pk=7)),
+        audit_logger=audit,
+        one_click=True,
+    )
+
+    [event] = audit.events
+    assert (event.clearance, event.answered_by, event.user_id) == ("approved", "host", "7")

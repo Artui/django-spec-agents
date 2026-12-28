@@ -14,6 +14,10 @@ See [Policy](../policy.md) for the narrative.
 
 ::: django_spec_agents.AuditEvent
 
+### `CallClearance`
+
+::: django_spec_agents.CallClearance
+
 ### `AuditCapability`
 
 ::: django_spec_agents.AuditCapability

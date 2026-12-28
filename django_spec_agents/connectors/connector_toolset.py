@@ -23,7 +23,8 @@ from django_spec_agents.connectors.types.connector_limits import ConnectorLimits
 from django_spec_agents.policy.approvals.utils import answered_by_mark
 from django_spec_agents.policy.audit.types.audit_event import AuditEvent
 from django_spec_agents.policy.audit.types.audit_logger import AuditLogger
-from django_spec_agents.policy.audit.utils import arguments_repr
+from django_spec_agents.policy.audit.types.call_clearance import CallClearance
+from django_spec_agents.policy.audit.utils import arguments_repr, user_id
 from django_spec_agents.types.connector_metadata_key import CONNECTOR_METADATA_KEY
 from django_spec_agents.types.unavailable_instruction import UNAVAILABLE_INSTRUCTION
 
@@ -189,6 +190,7 @@ class ConnectorToolset(WrapperToolset[Any]):
         answered_by: str | None = None,
         organization_id: str | None = None,
         ip_address: str | None = None,
+        user: Any = None,
     ) -> dict[str, Any]:
         """Call the server's tool `name` for this connector's view: the MCP `CallToolResult`.
 
@@ -197,11 +199,12 @@ class ConnectorToolset(WrapperToolset[Any]):
         an `answered_by` mark (a person answers a view's consent card), then a server slower
         than `call_timeout` or a result over `max_result_bytes`, never truncated. An
         always-allow never applies: the person's consent card is the approval. Each call,
-        refused or not, is audited as `started_by="view"` with `organization_id`, `ip_address`
-        and `answered_by`; a result whose `isError` is set is audited as a failure. A logger
-        that raises is logged and its event dropped, as on a run.
+        refused or not, is audited as `started_by="view"` with `organization_id`, `ip_address`,
+        `answered_by`, the primary key of `user` as `user_id`, and that approval as `clearance`;
+        a result whose `isError` is set is audited as a failure. A logger that raises is logged
+        and its event dropped, as on a run.
         """
-        audit = _ViewAudit(audit_logger, answered_by, organization_id, ip_address)
+        audit = _ViewAudit(audit_logger, answered_by, organization_id, ip_address, user_id(user))
         started = time.perf_counter()
         try:
             result = await self._call_for_view(name, arguments, answered_by)
@@ -269,6 +272,8 @@ class ConnectorToolset(WrapperToolset[Any]):
             connector_id=self.connector_id,
             connector_host=self.host,
             started_by="view",
+            user_id=audit.user_id,
+            clearance=CallClearance.APPROVED,
         )
         try:
             audit.logger.record(event)
@@ -422,6 +427,7 @@ class _ViewAudit:
     answered_by: str | None
     organization_id: str | None
     ip_address: str | None
+    user_id: str | None
 
 
 __all__ = ["ConnectorToolset"]

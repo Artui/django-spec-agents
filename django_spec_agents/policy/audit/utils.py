@@ -5,6 +5,7 @@ from collections.abc import Callable, Iterator
 from itertools import count
 from typing import Any
 
+from django_spec_agents.policy.audit.types.call_clearance import CallClearance
 from django_spec_agents.types.agent_principal_kind import AGENT_PRINCIPAL_KIND
 from django_spec_agents.types.user_principal_kind import USER_PRINCIPAL_KIND
 from django_spec_agents.utils import is_impersonation
@@ -39,6 +40,23 @@ def impersonated_subject(deps: Any) -> tuple[str, str] | None:
     if not is_impersonation(principal):
         return None
     return USER_PRINCIPAL_KIND, _guarded(lambda: _identifier(principal.subject))
+
+
+def acting_user_id(deps: Any) -> str | None:
+    """The run's user as `user_id` names them, whatever its deps are."""
+    return _guarded(lambda: user_id(getattr(deps, "user", None)))
+
+
+def user_id(user: Any) -> str | None:
+    """The primary key as text, ``None`` where there is none, a marker where reading it raises."""
+    return _guarded(lambda: None if (key := getattr(user, "pk", None)) is None else str(key))
+
+
+def clearance(*, approved: bool, connector_id: str | None) -> CallClearance:
+    """What let a call run. A connector's runs without an approval only when always allowed."""
+    if approved:
+        return CallClearance.APPROVED
+    return CallClearance.NOT_NEEDED if connector_id is None else CallClearance.ALWAYS_ALLOWED
 
 
 def _identifier(person: Any) -> str:

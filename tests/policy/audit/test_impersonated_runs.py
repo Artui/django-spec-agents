@@ -61,7 +61,7 @@ async def test_a_spec_tools_record_names_the_subject_on_the_log_line(
 
     [line] = [r.message for r in caplog.records if r.name == "test_logger.impersonated"]
     assert line.startswith("tool=orders ")
-    assert line.endswith(" impersonated=user:42")
+    assert line.endswith(" user=1 clearance=not_needed impersonated=user:42")
 
 
 @pytest.mark.parametrize("allowed", [True, False], ids=["runs", "is-refused"])
@@ -75,7 +75,7 @@ async def test_a_spec_tools_event_names_the_subject_and_no_chain(allowed: bool) 
 
     [event] = audit.events
     assert (event.tool_name, event.success) == ("orders", allowed)
-    assert (event.impersonated, event.chain) == (("user", "42"), None)
+    assert (event.user_id, event.impersonated, event.chain) == ("1", ("user", "42"), None)
 
 
 async def test_a_function_tools_event_names_the_subject_though_it_acts_as_the_actor() -> None:
@@ -93,7 +93,9 @@ async def test_a_function_tools_event_names_the_subject_though_it_acts_as_the_ac
     await agent.run("go", deps=deps)
 
     assert acted == [STAFF]
-    assert [(e.tool_name, e.impersonated) for e in audit.events] == [("ping", ("user", "42"))]
+    [event] = audit.events
+    assert (event.tool_name, event.user_id) == ("ping", "1")
+    assert event.impersonated == ("user", "42")
 
 
 async def test_the_subject_is_read_before_a_tool_that_deletes_them() -> None:
