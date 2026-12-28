@@ -5,6 +5,7 @@ from dataclasses import dataclass, replace
 from typing import Any
 from urllib.parse import urlsplit
 
+from asgiref.sync import sync_to_async
 from django.http import HttpRequest
 from pydantic_ai import RunContext
 from pydantic_ai.toolsets import AbstractToolset
@@ -16,6 +17,9 @@ from django_spec_agents.connectors.connector_not_connected_error import Connecto
 from django_spec_agents.connectors.connector_prefix import connector_prefix
 from django_spec_agents.connectors.connector_server_toolset import connector_server_toolset
 from django_spec_agents.connectors.connector_toolset import ConnectorToolset
+from django_spec_agents.connectors.credential_user import credential_user
+from django_spec_agents.connectors.recheck_call import recheck_call
+from django_spec_agents.connectors.types.connector_call_answer import ConnectorCallAnswer
 from django_spec_agents.connectors.types.connector_policy import ConnectorPolicy
 from django_spec_agents.connectors.types.credential_holder import CredentialHolder
 from django_spec_agents.connectors.types.credential_store import CredentialStore
@@ -25,6 +29,7 @@ from django_spec_agents.utils import acting_agent, is_impersonation
 _NOT_CONNECTED = "the user has not connected it; they connect it with Connect"
 _NOT_CONNECTED_AGENT = "the agent acting here holds no credential for it"
 _NO_REQUESTER = "it connects as the person who asks, and no one asked for this run"
+_SIGNED_OUT = "it is no longer connected"
 _NOT_CONNECTED_SHARED = "no one has connected this shared connector; an editor connects it"
 
 
@@ -60,7 +65,11 @@ def connector_toolsets(
     `_<pk>` added while an earlier-saved connector of this call holds it, so the order
     `policy.visible` lists them in never changes a prefix. Every offered tool asks for
     approval on every call, unless its name is in the connector's always-allowed tools and both
-    `policy.can_write` and `policy.can_always_allow` admit it for this request. Needs the
+    `policy.can_write` and `policy.can_always_allow` admit it for this request. Before each
+    call the row is read again, and the policy and `store` are asked again: a connector turned
+    off, removed, hidden from the caller or signed out of refuses the call, and an always-allow
+    that no longer stands asks. A policy may answer its part in one method, `recheck_call`, see
+    [`ConnectorPolicy`][django_spec_agents.connectors.ConnectorPolicy]. Needs the
     `[connectors]` extra; call it per request.
     """
     enabled = [connector for connector in policy.visible(request) if connector.enabled]
@@ -90,6 +99,8 @@ def connector_toolsets(
                 limits=type(connector).connector_limits(),
                 connector=connector,
                 store=store,
+                policy=policy,
+                request=request,
             )
         )
     return toolsets
@@ -99,6 +110,9 @@ def connector_toolsets(
 class _RunToolset(ClientOwningToolset):
     connector: AbstractConnector
     store: CredentialStore
+    policy: ConnectorPolicy[Any]
+    request: HttpRequest
+    signed_in: bool = False
 
     async def for_run(self, ctx: RunContext[Any]) -> ConnectorToolset:
         """The run's copy: its credential resolved once, then a client of its own that it closes."""
@@ -126,7 +140,21 @@ class _RunToolset(ClientOwningToolset):
             unconnected._unconnected(_NOT_CONNECTED_AGENT if by_agent else _NOT_CONNECTED)
             return unconnected
         server, client = server_toolset_and_client(self.connector, credential)
-        run = replace(self, wrapped=server, client=client)
+        run = replace(self, wrapped=server, client=client, signed_in=credential is not None)
         if credential is None:
             run._keyless = _NOT_CONNECTED_SHARED
         return run
+
+    async def _recheck(
+        self, server_name: str, ctx: RunContext[Any]
+    ) -> tuple[ConnectorCallAnswer, str]:
+        """The policy's part off the event loop, then the store's, which refreshes no token."""
+        answer, reason = await sync_to_async(recheck_call, thread_sensitive=True)(
+            self.policy, self.request, self.connector, server_name
+        )
+        if answer is not ConnectorCallAnswer.REFUSE and self.signed_in:
+            _, agent = acting_agent(ctx.deps) or (None, None)
+            held = credential_user(self.connector, ctx.deps.user, agent=agent)
+            if await self.store.get(self.connector, held) is None:
+                return ConnectorCallAnswer.REFUSE, _SIGNED_OUT
+        return answer, reason

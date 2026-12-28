@@ -17,6 +17,7 @@ from django_spec_agents.connectors.snapshot_tool import snapshot_tool
 from django_spec_agents.connectors.tool_schema_hash import tool_schema_hash
 from django_spec_agents.connectors.types.approved_tool import ApprovedTool
 from django_spec_agents.connectors.types.authorization_flow import AuthorizationFlow
+from django_spec_agents.connectors.types.connector_call_answer import ConnectorCallAnswer
 from django_spec_agents.connectors.types.connector_limits import ConnectorLimits
 from django_spec_agents.connectors.types.connector_policy import ConnectorPolicy
 from django_spec_agents.connectors.types.credential import Credential
@@ -39,6 +40,7 @@ __all__ = [
     "AbstractConnector",
     "ApprovedTool",
     "AuthorizationFlow",
+    "ConnectorCallAnswer",
     "ConnectorLimits",
     "ConnectorNotConnectedError",
     "ConnectorPolicy",
