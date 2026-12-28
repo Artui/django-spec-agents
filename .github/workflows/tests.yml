@@ -4,9 +4,14 @@ on:
   push:
     branches: [main]
   pull_request:
+  # The weekly run takes every pair, and can also be started by hand.
+  schedule:
+    - cron: "17 12 * * 0"
+  workflow_dispatch:
 
 concurrency:
-  group: tests-${{ github.ref }}
+  # Per event, so a push to main and the weekly run do not cancel each other.
+  group: tests-${{ github.event_name }}-${{ github.ref }}
   cancel-in-progress: true
 
 # Actions are pinned to a commit SHA rather than a tag: a tag is mutable, and an
@@ -116,7 +121,7 @@ jobs:
       - name: Name the versions that produced
         run: uv pip list
       - name: Test
-        run: uv run --no-sync pytest
+        run: uv run --no-sync pytest -n 4 --no-cov
 
       # The step above installs every extra, and an extra can hold a shared
       # dependency *above* the floor being claimed -- masking the lie rather
@@ -330,28 +335,38 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        python-version: ["3.11", "3.12", "3.13", "3.14"]
-        django-version: ["4.2", "5.0", "5.1", "5.2", "6.0", "6.1"]
-        exclude:
-          # Django 4.2 supports Python 3.8–3.12
-          - python-version: "3.13"
-            django-version: "4.2"
-          - python-version: "3.14"
-            django-version: "4.2"
-          # Django 5.0 supports Python 3.10–3.12
-          - python-version: "3.13"
-            django-version: "5.0"
-          - python-version: "3.14"
-            django-version: "5.0"
-          # Django 5.1 supports Python 3.10–3.13
-          - python-version: "3.14"
-            django-version: "5.1"
-          # Django 6.0 requires Python 3.12+
-          - python-version: "3.11"
-            django-version: "6.0"
-          # Django 6.1 requires Python 3.12+
-          - python-version: "3.11"
-            django-version: "6.1"
+        # A pull request runs six pairs, with every supported Python and Django at
+        # least once. A push to main, the weekly run and a manual run take all 17.
+        # The leg that holds the 100% gate is the base of the matrix and the lists add
+        # the other pairs, so trimming them cannot drop the gate.
+        python-version: ["3.14"]
+        django-version: ["6.1"]
+        coverage: [true]
+        include: >-
+          ${{ fromJSON(github.event_name == 'pull_request' && '[
+            {"python-version": "3.11", "django-version": "4.2"},
+            {"python-version": "3.12", "django-version": "5.0"},
+            {"python-version": "3.13", "django-version": "5.1"},
+            {"python-version": "3.13", "django-version": "5.2"},
+            {"python-version": "3.12", "django-version": "6.0"}
+          ]' || '[
+            {"python-version": "3.11", "django-version": "4.2"},
+            {"python-version": "3.11", "django-version": "5.0"},
+            {"python-version": "3.11", "django-version": "5.1"},
+            {"python-version": "3.11", "django-version": "5.2"},
+            {"python-version": "3.12", "django-version": "4.2"},
+            {"python-version": "3.12", "django-version": "5.0"},
+            {"python-version": "3.12", "django-version": "5.1"},
+            {"python-version": "3.12", "django-version": "5.2"},
+            {"python-version": "3.12", "django-version": "6.0"},
+            {"python-version": "3.12", "django-version": "6.1"},
+            {"python-version": "3.13", "django-version": "5.1"},
+            {"python-version": "3.13", "django-version": "5.2"},
+            {"python-version": "3.13", "django-version": "6.0"},
+            {"python-version": "3.13", "django-version": "6.1"},
+            {"python-version": "3.14", "django-version": "5.2"},
+            {"python-version": "3.14", "django-version": "6.0"}
+          ]') }}
 
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -364,13 +379,19 @@ jobs:
         run: uv sync --all-groups --python ${{ matrix.python-version }}
       - name: Pin Django ${{ matrix.django-version }}
         run: uv pip install --reinstall-package django "django~=${{ matrix.django-version }}.0"
-      - name: pytest
+      # The 100% gate is held on one leg, 3.14 / Django 6.1: measuring costs time on
+      # every other one. The badge job reads that leg's artifact by name.
+      - name: pytest, with the coverage gate
+        if: matrix.coverage
         run: |
-          uv run --no-sync pytest \
+          uv run --no-sync pytest -n 4 \
             --cov-report=xml:coverage.xml \
             --cov-report=html:htmlcov
+      - name: pytest
+        if: ${{ !matrix.coverage }}
+        run: uv run --no-sync pytest -n 4 --no-cov
       - name: Upload coverage artifact
-        if: always()
+        if: always() && matrix.coverage
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: coverage-py${{ matrix.python-version }}-django${{ matrix.django-version }}
@@ -439,9 +460,8 @@ jobs:
         if: steps.gate.outputs.skip != 'true'
         uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
-          # Pin to one cell of the matrix — coverage is the same shape across
-          # all cells and we only need one number.
-          name: coverage-py3.13-django5.2
+          # The one leg of the matrix that measures coverage.
+          name: coverage-py3.14-django6.1
           path: coverage-artifact/
       - name: Render coverage.json
         if: steps.gate.outputs.skip != 'true'
