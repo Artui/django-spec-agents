@@ -38,3 +38,13 @@ async def test_a_grant_naming_an_excluded_tool_still_parks_it(name: str) -> None
     )
 
     assert parked(result) == [name]
+
+
+async def test_a_grant_leaves_update_widget_to_the_person() -> None:
+    result = await run_calls(
+        [gated_tool("update_widget")],
+        [GrantedApprovals(["update_widget"], "routine:7"), AnsweredByMetadata()],
+        call=["update_widget"],
+    )
+
+    assert parked(result) == ["update_widget"]
