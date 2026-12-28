@@ -5,7 +5,7 @@ from functools import partial
 from typing import Any
 
 from django.db import router, transaction
-from django.db.models import F, Model, QuerySet
+from django.db.models import F, Model, Q, QuerySet
 from django.db.models.functions import Left
 from django.http import HttpRequest
 from django.utils import timezone
@@ -14,6 +14,7 @@ from django_spec_agents.contrib.store.models import (
     StoredAttachment,
     StoredConversation,
     StoredMessage,
+    StoredThreadRun,
 )
 from django_spec_agents.contrib.store.reconcile_conversation_attachments import (
     reconcile_conversation_attachments,
@@ -22,6 +23,7 @@ from django_spec_agents.contrib.store.utils import (
     check_column_widths,
     delete_unreferenced,
     message_digest,
+    unkey_thread,
 )
 from django_spec_agents.persistence.model_conversation_store import ModelConversationStore
 from django_spec_agents.persistence.types.child_lineage_record import ChildLineageRecord
@@ -31,6 +33,7 @@ from django_spec_agents.persistence.types.conversation_meta import (
     ConversationMetaList,
 )
 from django_spec_agents.persistence.types.thread_ref import ThreadRef
+from django_spec_agents.persistence.types.thread_run_status import ThreadRunStatus
 from django_spec_agents.persistence.utils import (
     DEFAULT_TITLE,
     derive_preview,
@@ -82,6 +85,10 @@ class DefaultConversationStore(ModelConversationStore):
     Override ``conversation_deleted`` and ``conversation_unlinked`` to change rows of your
     own in the same transaction. A deleted thread's attachments go when the outermost
     transaction commits, so a delete that is rolled back keeps them.
+
+    Deleting the owner's last thread with an id, in any scope, also ends the wait a
+    [`DefaultRunStore`][django_spec_agents.contrib.store.default_run_store.DefaultRunStore]
+    holds for that id: its run can no longer be resumed, and its logs are pruned by age.
 
     It is a [`SearchableConversationStore`][django_spec_agents.SearchableConversationStore]
     too: ``list_by_ids`` and ``list_by_title`` are one query each, however many threads the
@@ -199,6 +206,7 @@ class DefaultConversationStore(ModelConversationStore):
             )
             rows.delete()
             self.conversation_deleted(thread_id, owner_id)
+            _end_wait(ThreadRef(thread_id, self._scope), owner_id or "")
             transaction.on_commit(partial(delete_unreferenced, referenced), using=database)
 
     def conversation_deleted(self, thread_id: str, owner_id: str | None) -> None:
@@ -311,6 +319,32 @@ def _metas(rows: QuerySet[StoredConversation]) -> ConversationMetaList:
             "routine_id",
         )
     ]
+
+
+def _end_wait(deleted: ThreadRef, owner_id: str) -> None:
+    """Locks the run row before it counts: two copies deleted at once would see each other."""
+    thread_id = _client_thread_id(deleted.scope, deleted.thread_id)
+    runs = StoredThreadRun.objects.filter(owner_id=owner_id, thread_id=thread_id)
+    parked = Q(status=ThreadRunStatus.WAITING) | Q(prior_status=ThreadRunStatus.WAITING)
+    if not runs.filter(parked).update(updated_at=F("updated_at")):
+        return
+    copies = (
+        StoredConversation.objects.using(router.db_for_write(StoredConversation))
+        .filter(owner_id=owner_id, thread_id__endswith=thread_id)
+        .values_list("scope", "thread_id")
+    )
+    if any(_client_thread_id(scope, key) == thread_id for scope, key in copies):
+        return
+    runs.filter(status=ThreadRunStatus.WAITING).update(
+        status=ThreadRunStatus.IDLE, waiting=None, updated_at=timezone.now()
+    )
+    runs.filter(prior_status=ThreadRunStatus.WAITING).update(
+        prior_status=ThreadRunStatus.IDLE, prior_waiting=None
+    )
+
+
+def _client_thread_id(scope: str | None, key: str) -> str:
+    return key if scope is not None else unkey_thread(key).thread_id
 
 
 def _gains_title(row: StoredConversation, title: str) -> bool:

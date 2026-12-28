@@ -5,6 +5,7 @@ from django.http import HttpRequest
 
 from django_spec_agents.child_sessions.types.child_session import ChildSession
 from django_spec_agents.contrib.store.models import StoredConversation
+from django_spec_agents.contrib.store.utils import unkey_thread
 from django_spec_agents.persistence.types.run_store import RunStore
 from django_spec_agents.persistence.types.thread_ref import ThreadRef
 from django_spec_agents.persistence.types.thread_run_status import ThreadRunStatus
@@ -37,7 +38,9 @@ class DefaultChildSessionIndex:
         else:
             rows = rows.filter(parent_thread_id=parent.thread_id, parent_scope=parent.scope)
         rows = rows.order_by("created_at", "pk").values_list("scope", "thread_id")
-        return [_unkey(key) if scope is None else ThreadRef(key, scope) for scope, key in rows]
+        return [
+            unkey_thread(key) if scope is None else ThreadRef(key, scope) for scope, key in rows
+        ]
 
     async def _sessions(self, threads: list[ThreadRef], request: HttpRequest) -> list[ChildSession]:
         states = await self._run_store.get_many([t.thread_id for t in threads], request=request)
@@ -49,11 +52,6 @@ class DefaultChildSessionIndex:
             else:
                 sessions.append(ChildSession(thread, state.status, state.waiting, state.reason))
         return sessions
-
-
-def _unkey(key: str) -> ThreadRef:
-    scope, separator, thread_id = key.partition(":")
-    return ThreadRef(thread_id, scope) if separator else ThreadRef(key)
 
 
 __all__ = ["DefaultChildSessionIndex"]

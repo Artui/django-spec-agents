@@ -22,6 +22,7 @@ from django_spec_agents.contrib.store.models import (
 from django_spec_agents.contrib.store.types.attachment_deletion import AttachmentDeletion
 from django_spec_agents.persistence.anonymous_operation_error import AnonymousOperationError
 from django_spec_agents.persistence.identifier_too_long_error import IdentifierTooLongError
+from django_spec_agents.persistence.types.thread_ref import ThreadRef
 from django_spec_agents.persistence.types.thread_run_status import ThreadRunStatus
 from django_spec_agents.persistence.utils import resolve_owner_id
 
@@ -168,6 +169,12 @@ def parse_age(value: str) -> timedelta:
     return timedelta(seconds=number * (_UNITS["h"] if unit is None else unit))
 
 
+def unkey_thread(key: str) -> ThreadRef:
+    """The thread a row without a ``scope`` names, its ``ScopedConversationStore`` prefix read."""
+    scope, separator, thread_id = key.partition(":")
+    return ThreadRef(thread_id, scope) if separator else ThreadRef(key)
+
+
 def stale_run_logs(now: datetime, retention: timedelta) -> QuerySet[StoredRunLog]:
     """Logs idle past ``retention``, bar a live run's, or of a thread that waits or may again."""
     live = StoredThreadRun.objects.filter(
@@ -194,6 +201,7 @@ __all__ = [
     "parse_age",
     "preview_attachment_deletion",
     "stale_run_logs",
+    "unkey_thread",
     "unreferenced_attachments",
     "widget_key",
 ]

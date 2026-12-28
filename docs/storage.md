@@ -1071,9 +1071,24 @@ pruned by its own age again, so one already past the window goes at the next
 prune. A claim that replaced a wait and then lapsed leaves the thread `failed`,
 which holds nothing back.
 
-So **a thread nobody answers keeps its logs for ever.** Nothing in this package
-expires a wait, and deleting the conversation does not end one. Allow for those
-rows in the size of the log tables and in how long you hold what runs said.
+So **a thread nobody answers keeps its logs until it is deleted.** Nothing in this
+package expires a wait. Allow for those rows in the size of the log tables and in
+how long you hold what runs said.
+
+**Deleting a conversation ends its thread's wait.** `DefaultConversationStore.delete`
+makes the thread's row `idle` in the same transaction, so the logs are pruned by age
+again, and a call the thread held can no longer be approved: `claim(..., resumes=...)`
+raises `RunNotParkedError`. A run that is live at the time goes on, and its `release`
+does not put the wait back.
+
+- **The last copy ends it.** The run store is keyed by the client's thread id, not its
+  scope, so while the owner has another conversation with that id, in a `scope=` or
+  under a `ScopedConversationStore` prefix, the wait and its logs stay.
+- **A conversation that was never saved here is not counted.** If another scope's thread
+  with the same id waits and has no row in this table, deleting this one ends that wait
+  too.
+- **Only a delete through the store does this**, and only for a `DefaultRunStore`'s rows. A
+  queryset delete, or another conversation store, leaves the wait and its logs.
 
 **Waiting on a log.** A reader that follows a live run, as a reattached
 browser does, asks the store to tell it when there is more rather than

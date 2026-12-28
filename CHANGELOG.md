@@ -51,8 +51,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   `agent_store_prune_run_logs`, `--dry-run` included, deleted the logs of a waiting thread once they
   passed the window, so a transport that proves an approval from the log could no longer accept one.
   Every run log of a waiting thread is now kept, and of a thread whose live claim replaced a wait.
-  The cost: a thread nobody answers keeps its logs for ever, even after its conversation is deleted.
-  See [Run status and event
+  The cost: a thread nobody answers keeps its logs until its conversation is deleted. See
+  [Run status and event logs](https://artui.github.io/django-spec-agents/storage/#run-status-and-event-logs).
+- **Deleting a conversation ends its thread's wait.** `DefaultConversationStore.delete` left a
+  `DefaultRunStore` thread `waiting`, so a call it held could still be approved after the
+  conversation was gone. The thread is now `idle`, its logs are pruned by age, and
+  `claim(..., resumes=...)` for the held run raises `RunNotParkedError`. The wait stays while the
+  owner has another conversation with that thread id in any scope. See [Run status and event
   logs](https://artui.github.io/django-spec-agents/storage/#run-status-and-event-logs).
 - **Deleting a thread inside your own transaction no longer loses its files when that transaction
   is rolled back.** `DefaultConversationStore` removed the attachments nothing else refers to at

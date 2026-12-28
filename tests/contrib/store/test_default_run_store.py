@@ -9,14 +9,12 @@ from asgiref.sync import async_to_sync
 from django.db import connection
 from django.test.utils import CaptureQueriesContext
 
-from django_spec_agents.contrib.store.default_conversation_store import DefaultConversationStore
 from django_spec_agents.contrib.store.default_run_store import DefaultRunStore
 from django_spec_agents.contrib.store.models import StoredRunEvent, StoredRunLog, StoredThreadRun
 from django_spec_agents.persistence.anonymous_operation_error import AnonymousOperationError
 from django_spec_agents.persistence.identifier_too_long_error import IdentifierTooLongError
 from django_spec_agents.persistence.run_id_reused_error import RunIdReusedError
 from django_spec_agents.persistence.run_not_parked_error import RunNotParkedError
-from django_spec_agents.persistence.types.conversation import Conversation
 from django_spec_agents.persistence.types.resumable_run_store import ResumableRunStore
 from django_spec_agents.persistence.types.run_claim import RunClaim
 from django_spec_agents.persistence.types.run_end_reason import RunEndReason
@@ -643,22 +641,6 @@ async def test_prune_spares_only_the_waiting_thread_s_own_logs(
 
     assert await store.prune() == 1
     assert await _logged() == {"r2"}
-
-
-async def test_prune_spares_a_wait_whose_conversation_was_deleted(clock: _Clock) -> None:
-    store = DefaultRunStore(clock=clock, log_retention=timedelta(hours=1))
-    conversations = DefaultConversationStore()
-    await conversations.save(
-        Conversation(thread_id="t1", messages=[{"role": "user", "content": "delete it"}]),
-        request=authed_request(),
-    )
-    await _turn(store, "r1", RunOutcome.WAITING)
-    await conversations.delete("t1", request=authed_request())
-    assert await conversations.load("t1", request=authed_request()) is None
-
-    clock.now = _T0 + timedelta(days=2)
-
-    assert await store.prune() == 0
 
 
 async def test_a_claim_over_a_lapsed_lease_does_not_inherit_its_cancel(
