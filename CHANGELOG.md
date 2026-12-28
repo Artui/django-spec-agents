@@ -7,6 +7,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- **A queue can say how a finished firing ended. Opt in: add `outcome` to your queue.** `FiringState`
+  says only `finished` for a routine's firing that completed, failed, was cancelled, timed out or
+  waits for an answer. The new `OutcomeFiringQueue` protocol is `FiringQueue` with
+  `outcome(run_id) -> RunOutcome | None`, which tells them apart. `FiringQueue` does not change, so
+  a queue without the method works as before. Copy the method from [Queuing a headless
+  run](https://artui.github.io/django-spec-agents/spec-tools/background-runs/#queuing-a-headless-run).
+
 ## [0.70.0] — 2026-12-26
 
 ### Added

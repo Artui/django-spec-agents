@@ -18,6 +18,7 @@ from django_service_specs import (
 )
 
 from django_spec_agents.headless.types.firing_state import FiringState
+from django_spec_agents.persistence.types.run_outcome import RunOutcome
 
 _LIVE = {"PENDING", "RUNNING"}
 _LAPSED = {"ABANDONED", "AUTHORIZATION_LAPSED", "SPEC_UNAVAILABLE"}
@@ -60,6 +61,14 @@ class TaskWorker:
         if row.state in _LIVE:
             return FiringState.PENDING
         return FiringState.LAPSED if row.state in _LAPSED else FiringState.FINISHED
+
+    def outcome(self, run_id: str) -> RunOutcome | None:
+        if self.state(run_id) is not FiringState.FINISHED:
+            return None
+        run = self.rows.get(run_id)
+        if run is None:  # pragma: no cover
+            return None
+        return RunOutcome(run.output["outcome"]) if run.state == "SUCCEEDED" else RunOutcome.ERROR
 
     def run(self, run_id: str) -> None:
         row = self.rows[run_id]

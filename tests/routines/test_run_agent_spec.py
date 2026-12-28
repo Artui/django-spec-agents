@@ -16,9 +16,12 @@ from pydantic_ai.messages import (
 )
 from pydantic_ai.models.function import AgentInfo, FunctionModel
 
-from django_spec_agents.headless.types.firing_queue import FiringQueue
 from django_spec_agents.headless.types.firing_state import FiringState
 from django_spec_agents.headless.types.headless_runner import HeadlessRunner
+from django_spec_agents.headless.types.outcome_firing_queue import OutcomeFiringQueue
+from django_spec_agents.headless.types.run_stop import RunStop
+from django_spec_agents.persistence.types.run_outcome import RunOutcome
+from django_spec_agents.persistence.types.run_waiting import RunWaiting
 from django_spec_agents.policy.guard.tool_guard import ToolGuard
 from django_spec_agents.policy.guard.types.tool_guard_config import ToolGuardConfig
 from django_spec_agents.registry.decorator import tool
@@ -86,7 +89,7 @@ def member(db: None) -> AbstractBaseUser:
 
 def test_the_doubles_have_the_shapes_they_stand_in_for() -> None:
     assert isinstance(AgentRunner(model=None), HeadlessRunner)
-    assert isinstance(_worker(AgentRunner(model=None)), FiringQueue)
+    assert isinstance(_worker(AgentRunner(model=None)), OutcomeFiringQueue)
 
 
 def test_the_spec_declares_no_transaction_and_no_idempotence() -> None:
@@ -220,6 +223,52 @@ def test_a_firing_past_its_timeout_ends_timed_out(member: AbstractBaseUser) -> N
     assert worker.rows[run_id].output["outcome"] == "timed_out"
 
 
+@pytest.mark.parametrize("outcome", list(RunOutcome))
+def test_the_queue_says_how_a_finished_firing_ended(
+    member: AbstractBaseUser, outcome: RunOutcome
+) -> None:
+    class Stops(AgentRunner):
+        async def run_to_first_stop(self, *args: Any, **kwargs: Any) -> RunStop:
+            parked = (RunWaiting("approval", "delete_order", "c1", True),)
+            return RunStop(
+                "t-sweep", "r1", outcome, parked if outcome is RunOutcome.WAITING else ()
+            )
+
+    worker = _worker(Stops(model=None))
+
+    run_id = _fire(worker, routine(member, None))
+
+    assert worker.rows[run_id].state == "SUCCEEDED"
+    assert worker.outcome(run_id) is outcome
+
+
+def test_a_firing_that_raised_before_it_had_a_thread_ended_in_error(
+    member: AbstractBaseUser,
+) -> None:
+    class Raises(AgentRunner):
+        async def run_to_first_stop(self, *args: Any, **kwargs: Any) -> RunStop:
+            raise RuntimeError("model unreachable")
+
+    worker = _worker(Raises(model=None))
+
+    run_id = _fire(worker, routine(member, None))
+
+    assert worker.rows[run_id].state == "FAILED"
+    assert worker.outcome(run_id) is RunOutcome.ERROR
+
+
+def test_the_queue_cannot_say_how_an_unfinished_or_unknown_firing_ended(
+    member: AbstractBaseUser,
+) -> None:
+    worker = _worker(AgentRunner(model=None))
+    firing = routine(member, None)
+    run_id = worker.enqueue(FIRE, {"routine_id": firing.pk, "thread_id": "t"}, actor=member)
+
+    assert worker.state(run_id) is FiringState.PENDING
+    assert worker.outcome(run_id) is None
+    assert worker.outcome("unknown") is None
+
+
 def test_the_firing_offers_no_routine_authoring_tools(member: AbstractBaseUser) -> None:
     offered: list[str] = []
     registry = ToolRegistry()
@@ -282,6 +331,7 @@ def test_a_routine_disabled_before_the_worker_lapses_the_firing(member: Abstract
     worker.run(run_id)
 
     assert worker.state(run_id) is FiringState.LAPSED
+    assert worker.outcome(run_id) is None
     assert runner.calls == []
 
 

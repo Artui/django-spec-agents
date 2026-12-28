@@ -34,6 +34,7 @@ from django_spec_agents.headless.types.firing_state import FiringState
 from django_spec_agents.headless.types.headless_firing import HeadlessFiring
 from django_spec_agents.headless.types.headless_runner import HeadlessRunner
 from django_spec_agents.headless.types.headless_start import HeadlessStart
+from django_spec_agents.headless.types.outcome_firing_queue import OutcomeFiringQueue
 from django_spec_agents.headless.types.run_stop import RunStop
 from django_spec_agents.persistence.build_run_waiting import build_run_waiting
 from django_spec_agents.persistence.types.child_lineage_record import ChildLineageRecord
@@ -147,7 +148,19 @@ def _worker(runner: HeadlessRunner, clock: _Clock, permissions: Any = None) -> T
 
 def test_the_doubles_have_the_shapes_they_stand_in_for(store: DefaultRunStore) -> None:
     assert isinstance(_Runner(store), HeadlessRunner)
-    assert isinstance(_worker(_Runner(store), _Clock()), FiringQueue)
+    assert isinstance(_worker(_Runner(store), _Clock()), OutcomeFiringQueue)
+
+
+def test_a_queue_with_no_outcome_is_still_a_firing_queue() -> None:
+    class Queue:
+        def enqueue(self, spec_name: str, params: Mapping[str, Any], *, actor: Any) -> str:
+            raise NotImplementedError
+
+        def state(self, run_id: str) -> FiringState | None:
+            raise NotImplementedError
+
+    assert isinstance(Queue(), FiringQueue)
+    assert not isinstance(Queue(), OutcomeFiringQueue)
 
 
 def test_the_spec_declares_no_transaction_and_no_idempotence(store: DefaultRunStore) -> None:

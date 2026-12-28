@@ -374,7 +374,11 @@ class Routine(AbstractRoutine):
 ```
 
 - `queue` is your [`FiringQueue`](reference/persistence.md#firingqueue), the same seam a queued headless
-  run goes through, filled from django-spec-tasks or another task queue.
+  run goes through, filled from django-spec-tasks or another task queue. Give it the optional
+  [`outcome`](reference/persistence.md#outcomefiringqueue) method, as in
+  [Queuing a headless run](spec-tools/background-runs.md#queuing-a-headless-run), and a routines
+  list can tell a firing that failed, was cancelled, timed out or waits for an answer from one
+  that completed. A queue without it works as before.
 - `spec_name` is the name your queue's registry holds the firing spec under. The sweep
   enqueues it as the routine's requester, or as the sponsor for a standing duty, with
   `{"routine_id": <pk>, "thread_id": <id>}`,

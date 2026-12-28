@@ -280,6 +280,7 @@ LEAF_PATHS_OF_SUBPACKAGES = [
     ("django_spec_agents.headless.types.headless_firing", ["HeadlessFiring"]),
     ("django_spec_agents.headless.types.headless_runner", ["HeadlessRunner"]),
     ("django_spec_agents.headless.types.headless_start", ["HeadlessStart"]),
+    ("django_spec_agents.headless.types.outcome_firing_queue", ["OutcomeFiringQueue"]),
     ("django_spec_agents.headless.types.run_stop", ["RunStop"]),
     ("django_spec_agents.persistence.run_id_reused_error", ["RunIdReusedError"]),
     ("django_spec_agents.persistence.scoped_conversation_store", ["ScopedConversationStore"]),

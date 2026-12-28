@@ -289,7 +289,9 @@ from datetime import timedelta
 from django_service_specs import SpecRegistry
 from django_spec_agents.headless.run_headless import run_headless
 from django_spec_agents.headless.types.firing_state import FiringState
+from django_spec_agents.persistence.types.run_outcome import RunOutcome
 from django_spec_tasks import TaskBinding, enqueue, state_of
+from django_spec_tasks.models import SpecRun
 
 registry = SpecRegistry()
 registry.register("run_headless", run_headless(runner, permissions=[IsMember()]))
@@ -311,7 +313,24 @@ class SpecTasksQueue:
         if state in {"PENDING", "RUNNING"}:
             return FiringState.PENDING
         return FiringState.LAPSED if state in _LAPSED else FiringState.FINISHED
+
+    def outcome(self, run_id):
+        if self.state(run_id) is not FiringState.FINISHED:
+            return None
+        run = SpecRun.objects.filter(pk=run_id).first()
+        if run is None:
+            return None
+        return RunOutcome(run.output["outcome"]) if run.state == "SUCCEEDED" else RunOutcome.ERROR
 ```
+
+`outcome` is optional. It makes the queue an
+[`OutcomeFiringQueue`](../reference/persistence.md#outcomefiringqueue), which can say how a
+finished run ended: `state` answers `finished` for a run that completed, failed, timed out, was
+cancelled or waits for an answer. It asks `state` first, which answers `None` for a malformed id
+and for another binding's run. The specs this package ships for a queue (`run_headless`,
+`run_agent_spec` and `run_work_item`) all present a
+[`RunStop`](../reference/persistence.md#runstop), whose `outcome` it reads. If your binding also
+runs other specs, return `None` for them, by `run.spec_name`, since their output has no outcome.
 
 `runner` is the transport's `HeadlessRunner`, `IsMember` your own
 `PermissionCheck` (the worker checks it again before the run), and `backend` is
