@@ -36,5 +36,5 @@ class Command(BaseCommand):
             self.stdout.write(
                 f"{model._meta.label}: {len(result.fired)} fired, {len(result.missed)} missed, "
                 f"{len(result.busy)} busy, {len(result.paused)} paused, "
-                f"{len(result.failed)} failed"
+                f"{len(result.failed)} failed, {len(result.skipped)} skipped"
             )

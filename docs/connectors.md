@@ -75,9 +75,18 @@ member their own connectors and the team's, and only staff write team ones.
 `can_always_allow` answers whether a caller who can write the connector may store "always
 allow" for a tool and have it honoured. The default answer to every call is to ask.
 
-Add `"django_spec_agents"` to `INSTALLED_APPS` and its system check refuses an
-installed connector model whose `connector_policy()` returns `None`
-(`django_spec_agents.E003`), as it does for skills and routines.
+Add `"django_spec_agents"` to `INSTALLED_APPS` and its system checks refuse an installed
+connector model:
+
+| Id | When |
+| --- | --- |
+| `django_spec_agents.E003` | An installed `AbstractConnector` subclass's `connector_policy()` returns `None`, which is `AbstractConnector`'s default |
+| `django_spec_agents.E010` | An `AbstractConnector` subclass is installed and the `[connectors]` extra cannot be imported |
+
+The second one matters because `django_spec_agents.connectors` itself imports without the
+extra. A process that skips system checks, as an ASGI or WSGI server does, starts without it
+and then fails with an `ImportError` in the run of everyone who sees an enabled connector. Run
+`manage.py check` when you deploy.
 
 ## Where a connector may point
 
@@ -499,6 +508,13 @@ complete. The ceiling measures what the model receives: for a tool with a view, 
 `ToolReturn`'s value and content, never the MCP App record beside them.
 `max_view_bytes=1_048_576` and `view_timeout=15.0` bound a view read, below.
 
+A call the server refuses, a result with `isError` set, fails too: the model reads the
+server's message and may call again, and the call's outcome is `failed`, so a chat draws it
+as failed. It spends none of the tool's retry budget, so nothing here stops a model that keeps
+calling; bound that with run-level `UsageLimits`. Many servers also answer wrong arguments
+this way. A call the server rejects at the protocol level instead, such as one to a tool it
+no longer has, is a `ModelRetry`, which does spend the budget.
+
 ## Marking what the server wrote
 
 The snapshot decides which tools a run offers, the [ceiling](#bounds) how much one call
@@ -535,9 +551,10 @@ config = AgentConfig(model=model, toolsets=toolsets, capabilities=[MarkServerTex
   still reaches the model as one, and a `ToolReturn` keeps its metadata, so an MCP App view
   stays and is given the result as the server sent it. The history holds the marked result,
   so anything that shows a tool's result shows the note.
-- **What stays unmarked.** The message of a call that failed, which the server writes too: it
-  goes back to the model as a retry, which no result hook sees. A tool's name and its input
-  schema, the descriptions of its arguments included, stay as the server sent them.
+- **What stays unmarked.** The message of a call that failed, which the server writes too: no
+  result hook sees it, whether the server [refused the call](#bounds) or rejected it at the
+  protocol level. A tool's name and its input schema, the descriptions of its arguments
+  included, stay as the server sent them.
 - **Widgets.** A widget's saved call [runs no result hook](widgets.md#the-hooks-of-a-capability),
   so it reads the result unmarked, while compiling a widget reads the chat, which holds it
   marked. A recipe compiled from a marked result reads a shape its refresh does not return.

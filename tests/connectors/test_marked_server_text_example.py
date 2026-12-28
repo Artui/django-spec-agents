@@ -60,16 +60,13 @@ def _refuse(*, word: str) -> dict[str, Any]:
     raise ServiceError(REFUSAL)
 
 
-def _serve() -> None:
+def _serve(*, dropped: str = "") -> None:
     server = MCPServer(name="remote", auth_backend=AllowAnyBackend())
     server.register_ui_resource(
         name="board", uri=VIEW, html="<!doctype html>", ui=UIResourceMeta(prefers_border=True)
     )
-    for name, service, view in (
-        ("echo", _echo, None),
-        ("board", _echo, VIEW),
-        ("no", _refuse, None),
-    ):
+    tools = [("echo", _echo, None), ("board", _echo, VIEW), ("no", _refuse, None)]
+    for name, service, view in (tool for tool in tools if tool[0] != dropped):
         spec = ServiceSpec(
             service=service,
             reads=Parameters.of(Parameter("word", "string", required=True)),
@@ -200,20 +197,42 @@ async def test_a_result_with_a_view_keeps_its_view(member: Any) -> None:
     assert FROM_THE_SERVER not in repr(view)
 
 
+class _DroppingScript(_Script):
+    """Takes `dropped` off the server once the run has listed it, before the call."""
+
+    def __init__(self, dropped: str, *steps: list[tuple[str, dict[str, Any]]]) -> None:
+        super().__init__(*steps)
+        self.dropped = dropped
+
+    def __call__(self, messages: Any, info: Any) -> ModelResponse:
+        _serve(dropped=self.dropped)
+        return super().__call__(messages, info)
+
+
+@pytest.mark.parametrize(
+    ("tool", "dropped", "outcome", "message"),
+    [("no", "", "failed", REFUSAL), ("echo", "echo", "retried", "echo")],
+    ids=["refused", "rejected_by_the_protocol"],
+)
 @pytest.mark.django_db(transaction=True)
-async def test_a_failed_calls_error_message_is_not_marked(member: Any) -> None:
+async def test_a_failed_calls_error_message_is_not_marked(
+    member: Any, tool: str, dropped: str, outcome: str, message: str
+) -> None:
     await _connector()
+    script = _DroppingScript(dropped, [(f"remote__{tool}", {"word": "hi"})])
 
-    result = await _marked_run(member, _Script([("remote__no", {"word": "hi"})]))
+    result = await _marked_run(member, script)
 
-    [refused] = [
+    [answer] = [
         part
-        for message in result.all_messages()
-        for part in message.parts
-        if isinstance(part, ToolReturnPart | RetryPromptPart) and part.tool_name == "remote__no"
+        for sent in result.all_messages()
+        for part in sent.parts
+        if isinstance(part, ToolReturnPart | RetryPromptPart)
+        and part.tool_name == f"remote__{tool}"
     ]
-    assert REFUSAL in str(refused.content)
-    assert FROM_THE_SERVER not in str(refused.content)
+    assert getattr(answer, "outcome", "retried") == outcome
+    assert message in str(answer.content)
+    assert FROM_THE_SERVER not in str(answer.content)
 
 
 @pytest.mark.django_db(transaction=True)

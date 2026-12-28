@@ -9,6 +9,21 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- **A system check, `django_spec_agents.E010`**, fails for an installed connector model when the
+  `[connectors]` extra cannot be imported, and its hint is the pip command. Without the extra
+  every run for someone who sees an enabled connector failed with an `ImportError`, and nothing
+  said so before. It runs with `"django_spec_agents"` in `INSTALLED_APPS`, and imports nothing
+  of the extra in a project with no connector model. A server that skips system checks still
+  fails in the run, so run `manage.py check` when you deploy.
+- **A policy can skip one firing of a routine without turning it off.** `can_run` returning `False`
+  pauses the routine until a person turns it on again. For a temporary no, such as a spent budget or
+  a maintenance window, raise the new `RoutineFiringSkippedError(reason)` from `can_run` instead:
+  the routine stays enabled, `next_fire_at` moves to the next firing, and the reason is logged. A
+  skip the worker meets, after the sweep enqueued the firing, does not pause the routine either.
+  The error is a `RoutineFiringRefusedError`, so django-ag-ui's "run now" already answers with the
+  reason. `SweepResult` has a new list, `skipped`, and `run_due_routines` ends each line with its
+  count, so check any code that parses that line. `False` still pauses. See [A temporary
+  no](https://artui.github.io/django-spec-agents/routines/#a-temporary-no).
 - **The Connectors page shows how to mark what a connector's server wrote.** A capability of your
   own puts a note on each connector tool's description and result, so the model can tell the
   server's text from yours. It is a recipe to copy, not an option of the package, and it is not a
@@ -16,6 +31,21 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   `CONNECTOR_METADATA_KEY`, from `django_spec_agents.types.connector_metadata_key`. See [Marking
   what the server
   wrote](https://artui.github.io/django-spec-agents/connectors/#marking-what-the-server-wrote).
+
+### Changed
+
+- **A connector call its server refuses is now a failed call, not a retry.** When a server
+  answers a call with `isError`, the model is told that the call failed, with the server's
+  message, rather than asked to retry. It may still call again. The tool result's outcome is
+  `failed` where it was `retried`, so a chat that draws outcomes shows the call as failed, not
+  as done. The refusal no longer spends the tool's retry budget, so a server that refuses again
+  and again does not end the run; bound a model that keeps calling with run-level `UsageLimits`.
+  The audit records a failure as before, but `AuditEvent.error` now starts with
+  `ToolFailedError:` instead of `ToolRetryError:`, so change any query that matches on it. A
+  server that reports wrong arguments with `isError` is covered too. A call rejected at the
+  protocol level, such as one to a tool the server no longer has, is still a retry, and
+  `call_tool_for_view` still returns the `isError` result. See
+  [Bounds](https://artui.github.io/django-spec-agents/connectors/#bounds).
 
 ## [0.71.0] — 2026-12-28
 

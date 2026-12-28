@@ -22,7 +22,7 @@ ServerAuth: TypeAlias = (
 def mcp_server_toolset(
     connector: AbstractConnector, auth: ServerAuth, client: httpx2.AsyncClient
 ) -> AbstractToolset[Any]:
-    """The connector's `MCPToolset` on `client`, which it borrows; late import: fastmcp's extra."""
+    """The connector's `MCPToolset`; it borrows `client`, and a server's refusal spends no retry."""
     from pydantic_ai.mcp import MCPToolset  # noqa: PLC0415 - the [connectors] extra
 
     return MCPToolset(
@@ -31,6 +31,7 @@ def mcp_server_toolset(
         auth=auth,
         http_client=client,
         include_instructions=False,
+        tool_error_behavior="failed",
     )
 
 
