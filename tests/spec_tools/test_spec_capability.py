@@ -299,4 +299,4 @@ async def test_capability_instructions_reach_the_model_exactly_once():
     assert instr is not None
     assert _pagination_line(DEFAULT_PAGE_SIZE) in instr
     # The conventions come from the toolset only — not doubled by the capability.
-    assert instr.count(_DEFAULTS.base) == 1
+    assert instr.count(_DEFAULTS.base.format(opening=_DEFAULTS.opening)) == 1

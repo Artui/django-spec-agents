@@ -9,7 +9,7 @@ import time
 import warnings
 from collections.abc import Callable, Collection, Generator, Iterator, Mapping, Sequence
 from concurrent.futures import ThreadPoolExecutor
-from contextlib import contextmanager
+from contextlib import AbstractContextManager, contextmanager, nullcontext
 from contextvars import ContextVar
 from dataclasses import dataclass, replace
 from functools import cached_property, lru_cache
@@ -114,7 +114,6 @@ SpecSource = Mapping[str, Spec] | SpecRegistry
 UserExtractor = Callable[[RunContext[Any]], Any]
 ProgressExtractor = Callable[[RunContext[Any]], ProgressReporter | None]
 
-_ExceptionTranslator = Callable[[BaseException], "ExceptionHandler | None"]
 # The three result-shaping seams. ``Callable[..., X]`` rather than a written-out
 # signature because each is bound through a forwarding lambda that injects
 # ``ctx``, and a precise type would have to describe the *unbound* shape while
@@ -568,7 +567,9 @@ class SpecToolset(AbstractToolset[Any]):
         exception_map: Maps an exception type to a handler returning the tool's
             result (or raising ``ModelRetry``). Matched along
             the MRO, most specific first, and consulted **before** the built-in
-            arms, so a project can override those too.
+            arms, so a project can override those too. A handler reads what the
+            call was sent from
+            [`call_arguments`][django_spec_agents.spec_tools.SpecToolset.call_arguments].
         pool_seeds: The project's own always-available pool seeds -- a
             [`PoolSeeds`][django_service_specs.PoolSeeds]
             registry of names such as a tenant, a locale or a clock, which over
@@ -712,6 +713,9 @@ class SpecToolset(AbstractToolset[Any]):
         self._raw_values_asked: ContextVar[bool] = ContextVar(
             "django_spec_agents.spec_tools.raw_values", default=False
         )
+        self._arguments_sent: ContextVar[Mapping[str, Any] | None] = ContextVar(
+            "django_spec_agents.spec_tools.call_arguments", default=None
+        )
         self._tool_defs: dict[str, ToolDefinition] = {}
         self._offered: dict[str, frozenset[str]] = {}
         for name, spec in self._specs.items():
@@ -826,17 +830,18 @@ class SpecToolset(AbstractToolset[Any]):
         Override [`is_tool_listed`][django_spec_agents.spec_tools.SpecToolset.is_tool_listed]
         when a deployment does want a narrower catalog.
         """
-        unavailable = await self._unavailable_operations(ctx)
-        return {
-            name: ToolsetTool(
-                toolset=self,
-                tool_def=tool_def,
-                max_retries=self._max_retries,
-                args_validator=_TOOL_ARGS_VALIDATOR,
-            )
-            for name, tool_def in self._tool_defs.items()
-            if name not in unavailable and await self.is_tool_listed(name, ctx)
-        }
+        with self._holding_arguments(None):
+            unavailable = await self._unavailable_operations(ctx)
+            return {
+                name: ToolsetTool(
+                    toolset=self,
+                    tool_def=tool_def,
+                    max_retries=self._max_retries,
+                    args_validator=_TOOL_ARGS_VALIDATOR,
+                )
+                for name, tool_def in self._tool_defs.items()
+                if name not in unavailable and await self.is_tool_listed(name, ctx)
+            }
 
     async def is_tool_listed(self, name: str, ctx: RunContext[Any]) -> bool:
         """Whether ``name`` belongs in this run's catalog. ``True`` by default.
@@ -900,7 +905,8 @@ class SpecToolset(AbstractToolset[Any]):
             ``None``. ``None`` when ``conventions`` dropped
             every line that would have been said and nothing is unavailable.
         """
-        unavailable = await self._unavailable_operations(ctx)
+        with self._holding_arguments(None):
+            unavailable = await self._unavailable_operations(ctx)
         block: str | None
         if self._instructions_override is not None:
             block = self._instructions_override
@@ -995,6 +1001,10 @@ class SpecToolset(AbstractToolset[Any]):
         ctx: RunContext[Any],
         tool: ToolsetTool[Any],
     ) -> Any:
+        with self._holding_arguments(MappingProxyType(dict(tool_args))):
+            return await self._run_tool(name, tool_args, ctx)
+
+    async def _run_tool(self, name: str, tool_args: dict[str, Any], ctx: RunContext[Any]) -> Any:
         spec = self._specs[name]
         user = self._acting_user(ctx)
         started: float = time.perf_counter()
@@ -1049,7 +1059,38 @@ class SpecToolset(AbstractToolset[Any]):
         )
         return result
 
-    # The front half of a call: what it carries beside its arguments.
+    @contextmanager
+    def _holding_arguments(self, arguments: Mapping[str, Any] | None) -> Generator[None]:
+        """What ``call_arguments`` answers inside the block, ``None`` for a listing."""
+        token = self._arguments_sent.set(arguments)
+        try:
+            yield
+        finally:
+            self._arguments_sent.reset(token)
+
+    # The front half of a call: what it carries beside its arguments, and what is held around it.
+
+    def call_arguments(self) -> Mapping[str, Any] | None:
+        """The arguments of the call in progress, as the caller sent them.
+
+        What the caller sent and nothing else, by name, in a read-only mapping. A
+        value the server binds is never in it, and neither is a default or a
+        seed. An argument the call goes on to drop or refuse still is, so a name
+        the server binds holds the caller's own value when it sent one: never
+        read who the caller is, or what it may reach, from here
+        (``test_the_arguments_are_what_the_caller_sent``).
+
+        ``None`` outside a call, and while the tools are being listed, so an
+        override that runs for both handles ``None``
+        (``test_there_are_no_arguments_while_the_catalog_is_listed``).
+
+        Answers for the call being made where it is asked, so two calls at the
+        same time each read their own
+        (``test_parallel_calls_of_one_step_each_read_their_own_arguments``), from
+        every method a call goes through and from an ``exception_map`` handler
+        (``test_an_exception_map_handler_reads_the_arguments``).
+        """
+        return self._arguments_sent.get()
 
     def raw_values_requested(self) -> bool:
         """Whether the call in progress asked for raw values.
@@ -1129,6 +1170,47 @@ class SpecToolset(AbstractToolset[Any]):
         """
         del ctx, tool_name
         return {}
+
+    def around_call(self, *, ctx: RunContext[Any], tool_name: str) -> AbstractContextManager[None]:
+        """A context manager the whole call runs inside, in the dispatch's thread.
+
+        The default holds nothing. Override it for what belongs to a thread and
+        its database connection, which ``call_tool`` and a capability's hooks,
+        on the event loop, cannot hold: a transaction, a ``SET LOCAL``, a tenant
+        schema.
+
+        **Everything from ``call_seeds`` to ``enforce_result_bytes`` runs
+        inside it**, the permission checks and the rendering of a lazy queryset
+        included (``test_every_step_of_a_call_runs_inside_around_call``). It is
+        entered once per call, and the connections the call opened are closed
+        after it ends. It is not entered while the tools are listed, so a condition asked
+        there is asked outside it
+        (``test_a_listing_does_not_enter_around_call``), nor for a call refused
+        because its spec does not allow impersonation.
+
+        **It sees the exception as it was raised**, before
+        [`translate_exception`][django_spec_agents.spec_tools.SpecToolset.translate_exception]
+        is asked, so a transaction rolls back even where a handler turns the
+        error into an answer
+        (``test_a_transaction_rolls_back_when_the_service_raises``). Every
+        failure of the call passes through it, a refused argument and a result
+        over ``max_result_bytes`` included: a write whose result is refused
+        for its size is rolled back too
+        (``test_a_write_whose_result_is_too_large_is_rolled_back``).
+
+        An exception of its own, raised on the way in or on the way out as a
+        deferred constraint is at the commit, is answered as one the service
+        raised (``test_an_exception_of_its_own_is_translated``). It must not
+        swallow the call's: there would be no result to return, so that is
+        refused with ``ImproperlyConfigured``. Answer an exception from
+        ``translate_exception``.
+
+        A call past ``dispatch_timeout`` goes on in its thread, so what is held
+        here is held, and a transaction committed, after the model was told
+        the call was abandoned.
+        """
+        del ctx, tool_name
+        return nullcontext()
 
     def translate_exception(
         self, exc: BaseException, *, ctx: RunContext[Any]
@@ -1361,7 +1443,7 @@ class SpecToolset(AbstractToolset[Any]):
         label: str,
         **kw: Any,
     ) -> Any:
-        """Build the call's context and seeds, bind the seams to this run, then run the pipeline."""
+        """Run the call inside ``around_call``, and answer the exception it ends with."""
         refused = _refused_impersonation(spec, user)
         if refused is not None:
             handler = self.translate_exception(refused, ctx=ctx)
@@ -1369,15 +1451,53 @@ class SpecToolset(AbstractToolset[Any]):
                 return handler(refused)
             vouch_for_the_caller(refused)
             raise refused
-        call_context = _call_context(ctx, label, user)
-        hook_seeds = self.call_seeds(ctx=ctx, tool_name=label)
-        pool_seeds = _with_call_seeds(self._pool_seeds, hook_seeds)
-        server = kw.get("server_arguments")
-        if server is not None and hook_seeds:
-            with _refusals_name_the_tool(label):
-                check_server_arguments(
-                    spec, server, pool_seeds=self._pool_seeds.extend(**hook_seeds)
+        failure = _CallFailure()
+        try:
+            with self.around_call(ctx=ctx, tool_name=label), failure.noted():
+                return self._call_spec_inside(
+                    spec, user, args, ctx=ctx, label=label, failure=failure, **kw
                 )
+            with failure.not_translated():
+                raise ImproperlyConfigured(
+                    f"SpecToolset tool {label!r}: around_call swallowed the call's exception, so "
+                    "there is no result to return. Let it through, and answer it from "
+                    "translate_exception."
+                ) from failure.raised
+        except BaseException as exc:
+            if exc is failure.untranslated:
+                raise
+            handler = self.translate_exception(exc, ctx=ctx)
+            if handler is not None:
+                return handler(exc)
+            told = failure.rejection if exc is failure.rejected else _told_the_model(exc)
+            if told is None:
+                raise
+            raise told from exc
+        finally:
+            failure.forget()
+
+    def _call_spec_inside(
+        self,
+        spec: Spec,
+        user: Any,
+        args: dict[str, Any],
+        *,
+        ctx: RunContext[Any],
+        label: str,
+        failure: _CallFailure,
+        **kw: Any,
+    ) -> Any:
+        """The part of a call ``around_call`` holds: its context, its seeds, then the pipeline."""
+        with failure.not_translated():
+            call_context = _call_context(ctx, label, user)
+            hook_seeds = self.call_seeds(ctx=ctx, tool_name=label)
+            pool_seeds = _with_call_seeds(self._pool_seeds, hook_seeds)
+            server = kw.get("server_arguments")
+            if server is not None and hook_seeds:
+                with _refusals_name_the_tool(label):
+                    check_server_arguments(
+                        spec, server, pool_seeds=self._pool_seeds.extend(**hook_seeds)
+                    )
         return _call_spec(
             spec,
             user,
@@ -1385,7 +1505,7 @@ class SpecToolset(AbstractToolset[Any]):
             label=label,
             pool_seeds=pool_seeds,
             call_context=call_context,
-            translate_exception=lambda exc: self.translate_exception(exc, ctx=ctx),
+            failure=failure,
             shape_page=lambda *a, **kwargs: self.shape_page(*a, ctx=ctx, **kwargs),
             render_output=lambda *a, **kwargs: self.render_output(*a, ctx=ctx, **kwargs),
             enforce_result_bytes=lambda *a, **kwargs: self.enforce_result_bytes(
@@ -1722,6 +1842,7 @@ _BLOCK_CONVENTIONS = (
     "read_shaping",
     "read_shaping_on_pages",
     "raw_values",
+    "opening",
 )
 """The fields only the derived block says, so ``instructions=`` would ignore them.
 
@@ -1797,6 +1918,16 @@ def _render(template: str | None, **values: Any) -> str | None:
     return None if template is None else template.format(**values)
 
 
+def _render_base(conventions: AgentConventions) -> str | None:
+    """``base`` around its ``opening``, whose own line goes when the opening is dropped."""
+    base = conventions.base
+    opening = _render(conventions.opening)
+    if base is not None and opening is None:
+        kept = [line for line in base.split("\n") if line != "{opening}"]
+        base = "\n".join(kept) if kept else None
+    return _render(base, opening=opening or "")
+
+
 def _listed(names: Sequence[str]) -> str:
     """Names as a ``{names}`` placeholder receives them: each in backticks, comma-joined."""
     return ", ".join(f"`{name}`" for name in names)
@@ -1825,7 +1956,7 @@ def _derive_instructions(
     conventions: AgentConventions = _DEFAULT_CONVENTIONS,
 ) -> str | None:
     """Build the conventions block from the specs / shapes / ordering."""
-    lines: list[str | None] = [_render(conventions.base)]
+    lines: list[str | None] = [_render_base(conventions)]
     if any(_is_list_selector(spec) for spec in specs.values()):
         lines.append(
             _render(
@@ -2100,6 +2231,44 @@ def _spec_ordering_argument(
     return "ordering" if "ordering" in properties else None
 
 
+class _CallFailure:
+    """The exception a call ends with, told by identity from one ``around_call`` raises."""
+
+    def __init__(self) -> None:
+        self.forget()
+
+    def forget(self) -> None:
+        """Drop the exceptions, whose tracebacks hold the frame that holds this."""
+        self.raised: BaseException | None = None
+        self.untranslated: BaseException | None = None
+        self.rejected: BaseException | None = None
+        self.rejection: ModelRetry | None = None
+
+    @contextmanager
+    def noted(self) -> Generator[None]:
+        """Keep what the block raises."""
+        try:
+            yield
+        except BaseException as exc:
+            self.raised = exc
+            raise
+
+    @contextmanager
+    def not_translated(self) -> Generator[None]:
+        """Leave what the block raises as it is, unless it is a value the presenter rejected."""
+        try:
+            yield
+        except BaseException as exc:
+            if exc is not self.rejected:
+                self.untranslated = exc
+            raise
+
+    def reject(self, exc: BaseException, rejection: ModelRetry | None) -> None:
+        """Record a value the presenter rejected, and the retry unless a handler answers it."""
+        self.rejected = exc
+        self.rejection = rejection
+
+
 def _call_spec(
     spec: Spec,
     user: Any,
@@ -2115,7 +2284,7 @@ def _call_spec(
     progress: ProgressReporter | None = None,
     pool_seeds: PoolSeeds = DEFAULT_POOL_SEEDS,
     call_context: dict[str, Any] | None = None,
-    translate_exception: _ExceptionTranslator,
+    failure: _CallFailure,
     shape_page: _PageShaper,
     render_output: _OutputRenderer,
     enforce_result_bytes: _ResultBounder,
@@ -2124,100 +2293,95 @@ def _call_spec(
 ) -> Any:
     """Dispatch ``spec`` through the kernel and render the result for the model."""
     server_names: frozenset[str] = frozenset()
-    if server_arguments is not None:
-        server_names = server_arguments.names()
-        with _refusals_name_the_tool(label):
-            args = _apply_server_arguments(
-                spec, args, server_arguments, label=label, call_context=call_context
-            )
-    missing = [
-        name for name in _required_arguments(spec, pool_seeds=pool_seeds) if name not in args
-    ]
-    if missing:
-        raise _missing_arguments(missing, conventions)
-    page_args = _pop_pagination(spec, args, pool_seeds=pool_seeds)
-    try:
-        if projection is not None:
-            own, projection = split_raw_values(args, projection)
-            args = dict(own)
-        compiled = kernel_spec(spec)
-        shaped = [
-            parameter.name
-            for parameter in compiled.shapes
-            if args.get(parameter.name) is not None and parameter.name not in server_names
+    with failure.not_translated():
+        if server_arguments is not None:
+            server_names = server_arguments.names()
+            with _refusals_name_the_tool(label):
+                args = _apply_server_arguments(
+                    spec, args, server_arguments, label=label, call_context=call_context
+                )
+        missing = [
+            name for name in _required_arguments(spec, pool_seeds=pool_seeds) if name not in args
         ]
-        _fill_reads(compiled, args)
-        declared = (
-            compiled.parameters().names()
-            | offered
-            | compiled.parameters(call_context=call_context).names()
-        )
-        arguments = _call_arguments(
-            args,
-            declared,
-            owned=kernel_server_owned_keys(
-                compiled, pool_seeds=pool_seeds, call_context=call_context
-            ),
-        )
-        result = dispatch(
-            compiled,
-            principal=user,
-            arguments=arguments,
-            grant=Grant(compiled, user) if compiled.permissions is None else None,
-            pool_seeds=pool_seeds,
-            unknown_arguments=unknown_arguments,
-            progress=progress,
-            call_context=call_context,
-        )
-    except BaseException as exc:
-        handler = translate_exception(exc)
-        if handler is not None:
-            return handler(exc)
-        if isinstance(exc, InvalidArguments | ServiceValidationError):
-            raise ModelRetry(_format_validation_detail(exc.detail)) from exc
-        if isinstance(exc, AdditionalInputRequired):
-            raise ModelRetry(_missing_input_prompt(exc)) from exc
-        if isinstance(exc, ServiceError):
-            if isinstance(exc, ActionUnavailable):
-                raise ToolFailed(_refusal_message(exc)) from exc
-            raise ToolFailed(str(exc)) from exc
-        raise
+        if missing:
+            raise _missing_arguments(missing, conventions)
+        page_args = _pop_pagination(spec, args, pool_seeds=pool_seeds)
+    if projection is not None:
+        own, projection = split_raw_values(args, projection)
+        args = dict(own)
+    compiled = kernel_spec(spec)
+    shaped = [
+        parameter.name
+        for parameter in compiled.shapes
+        if args.get(parameter.name) is not None and parameter.name not in server_names
+    ]
+    _fill_reads(compiled, args)
+    declared = (
+        compiled.parameters().names()
+        | offered
+        | compiled.parameters(call_context=call_context).names()
+    )
+    arguments = _call_arguments(
+        args,
+        declared,
+        owned=kernel_server_owned_keys(compiled, pool_seeds=pool_seeds, call_context=call_context),
+    )
+    result = dispatch(
+        compiled,
+        principal=user,
+        arguments=arguments,
+        grant=Grant(compiled, user) if compiled.permissions is None else None,
+        pool_seeds=pool_seeds,
+        unknown_arguments=unknown_arguments,
+        progress=progress,
+        call_context=call_context,
+    )
 
-    if result.kind == "not_found":
-        raise ToolFailed("not found")
+    with failure.not_translated():
+        if result.kind == "not_found":
+            raise ToolFailed("not found")
 
-    page: OutputPage | None = None
-    if page_args is not None:
-        page = shape_page(
-            result.value,
-            page=page_args.page,
-            limit=page_args.limit,
-            max_page_size=max_page_size,
-        )
-        result = replace(result, value=page.items)
-    try:
-        rendered = render_output(spec, result, projection=projection, max_bytes=max_result_bytes)
-    except (InvalidArguments, ServiceValidationError) as exc:
-        handler = translate_exception(exc)
-        if handler is not None:
-            return handler(exc)
-        if not shaped:
-            raise
-        raise ModelRetry(
-            _render_rejection_message(
-                shaped,
-                exc.detail,
-                scope=(
-                    _render(
-                        conventions.query_param_on_pages, envelope=_envelope_listed(include_total)
-                    )
-                    if page is not None
-                    else None
-                ),
+        page: OutputPage | None = None
+        if page_args is not None:
+            page = shape_page(
+                result.value,
+                page=page_args.page,
+                limit=page_args.limit,
+                max_page_size=max_page_size,
             )
-        ) from exc
-    rendered = page.envelope(rendered) if page is not None else _unpaged_rows(spec, rendered)
-    return enforce_result_bytes(rendered, max_bytes=max_result_bytes, label=label)
+            result = replace(result, value=page.items)
+        try:
+            rendered = render_output(
+                spec, result, projection=projection, max_bytes=max_result_bytes
+            )
+        except (InvalidArguments, ServiceValidationError) as exc:
+            scope = (
+                _render(conventions.query_param_on_pages, envelope=_envelope_listed(include_total))
+                if page is not None
+                else None
+            )
+            failure.reject(
+                exc,
+                ModelRetry(_render_rejection_message(shaped, exc.detail, scope=scope))
+                if shaped
+                else None,
+            )
+            raise
+        rendered = page.envelope(rendered) if page is not None else _unpaged_rows(spec, rendered)
+        return enforce_result_bytes(rendered, max_bytes=max_result_bytes, label=label)
+
+
+def _told_the_model(exc: BaseException) -> ModelRetry | ToolFailed | None:
+    """What the model is told of an exception no handler answered, ``None`` to let it through."""
+    if isinstance(exc, InvalidArguments | ServiceValidationError):
+        return ModelRetry(_format_validation_detail(exc.detail))
+    if isinstance(exc, AdditionalInputRequired):
+        return ModelRetry(_missing_input_prompt(exc))
+    if isinstance(exc, ActionUnavailable):
+        return ToolFailed(_refusal_message(exc))
+    if isinstance(exc, ServiceError):
+        return ToolFailed(str(exc))
+    return None
 
 
 def _apply_server_arguments(

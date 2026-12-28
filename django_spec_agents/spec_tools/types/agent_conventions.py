@@ -70,7 +70,7 @@ class AgentConventions:
     """
 
     base: str | None = (
-        "The following tools call this application's services and selectors.\n"
+        "{opening}\n"
         "- A successful call returns the tool's data. A business-rule failure comes back as a "
         "failed call whose content is a sentence explaining why — that is a final answer, not a "
         "reason to retry; read it and report it, do not call the same tool the same way again. "
@@ -87,10 +87,11 @@ class AgentConventions:
     Unconditional because the failure contract it states holds for every tool, and
     because no spec can answer whether a refusal will carry a ``(code: <name>)``:
     a declared ``Affordance`` produces one, and so does a service raising
-    ``ActionUnavailable`` by hand, which nothing declares. No placeholders.
+    ``ActionUnavailable`` by hand, which nothing declares.
 
-    It names no framework: which library declared a tool is nothing a model can
-    act on, and the line is read on every step.
+    ``{opening}`` is the ``opening`` field, the default's first line. To change
+    only that line, override ``opening`` and keep these. Text without the
+    placeholder is said as written, whatever ``opening`` is.
     """
 
     pagination: str | None = (
@@ -231,6 +232,18 @@ class AgentConventions:
     placeholders.
     """
 
+    opening: str | None = "The following tools call this application's services and selectors."
+    """The line ``base`` opens with, said where ``base`` writes ``{opening}``.
+
+    The place to say what these tools are for in your project's words, while the
+    contract under it stays the toolset's and follows later releases. ``None``
+    drops the line that is only the placeholder, and says nothing where it shares
+    a line with other text. No placeholders.
+
+    The default names no framework: which library declared a tool is nothing a
+    model can act on, and the line is read on every step.
+    """
+
     def __post_init__(self) -> None:
         for field in fields(self):
             _validate(field.name, getattr(self, field.name))
@@ -238,7 +251,7 @@ class AgentConventions:
 
 _PLACEHOLDERS: Mapping[str, frozenset[str]] = MappingProxyType(
     {
-        "base": frozenset(),
+        "base": frozenset({"opening"}),
         "pagination": frozenset({"envelope", "page_size"}),
         "ordering": frozenset({"names"}),
         "handles": frozenset(),
@@ -249,6 +262,7 @@ _PLACEHOLDERS: Mapping[str, frozenset[str]] = MappingProxyType(
         "query_param_on_pages": frozenset({"envelope"}),
         "missing_arguments": frozenset({"names"}),
         "raw_values": frozenset(),
+        "opening": frozenset(),
     }
 )
 """The placeholders each field accepts.
@@ -258,7 +272,7 @@ Keyed by every field, so a field added without an entry fails every construction
 """
 
 _SAMPLES: Mapping[str, Any] = MappingProxyType(
-    {"page_size": 1, "names": "`name`", "envelope": "`items`"}
+    {"page_size": 1, "names": "`name`", "envelope": "`items`", "opening": "Tools."}
 )
 """A value of the type each placeholder is rendered with, for the trial render."""
 

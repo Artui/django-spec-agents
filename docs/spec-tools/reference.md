@@ -27,14 +27,17 @@ public.
 - **`specs` and `id`**, read-only properties that answer at configuration time,
   with no run: `specs` is every tool the toolset was built with, whatever a
   `get_tools` override offers a given run.
-- **The five seams**, each receiving the live `RunContext`:
-  [`call_seeds`][django_spec_agents.spec_tools.SpecToolset.call_seeds] and
+- **The six seams**, each receiving the live `RunContext`:
+  [`call_seeds`][django_spec_agents.spec_tools.SpecToolset.call_seeds],
+  [`around_call`][django_spec_agents.spec_tools.SpecToolset.around_call] and
   [`translate_exception`][django_spec_agents.spec_tools.SpecToolset.translate_exception]
   cover the front half of a call,
   [`shape_page`][django_spec_agents.spec_tools.SpecToolset.shape_page],
   [`render_output`][django_spec_agents.spec_tools.SpecToolset.render_output] and
   [`enforce_result_bytes`][django_spec_agents.spec_tools.SpecToolset.enforce_result_bytes]
   the back half.
+- **[`call_arguments()`][django_spec_agents.spec_tools.SpecToolset.call_arguments]**,
+  for a seam or an `exception_map` handler: what the caller sent the call in progress.
 - **[`raw_values_requested()`][django_spec_agents.spec_tools.SpecToolset.raw_values_requested]**,
   for a seam that writes a figure of its own: whether the call in progress asked for
   [raw values](quickstart.md#raw-values-to-compute-from).
