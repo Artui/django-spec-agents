@@ -1722,6 +1722,45 @@
 </li>
       
         <li class="md-nav__item">
+  <a href="#connector_unavailable_reason" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        connector_unavailable_reason
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#django_spec_agents.connectors.connector_unavailable_reason" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        connector_unavailable_reason
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="connector_unavailable_reason">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#django_spec_agents.connectors.connector_unavailable_reason.connector_unavailable_reason" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        connector_unavailable_reason
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+      
+        <li class="md-nav__item">
   <a href="#connector_auth" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -2104,6 +2143,28 @@
     <span class="md-ellipsis">
       
         ConnectorLimits
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#connectorlimiterror" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        ConnectorLimitError
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#django_spec_agents.connectors.ConnectorLimitError" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        ConnectorLimitError
       
     </span>
   </a>
@@ -3443,6 +3504,45 @@
 </li>
       
         <li class="md-nav__item">
+  <a href="#connector_unavailable_reason" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        connector_unavailable_reason
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#django_spec_agents.connectors.connector_unavailable_reason" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        connector_unavailable_reason
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="connector_unavailable_reason">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#django_spec_agents.connectors.connector_unavailable_reason.connector_unavailable_reason" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        connector_unavailable_reason
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+      
+        <li class="md-nav__item">
   <a href="#connector_auth" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -3825,6 +3925,28 @@
     <span class="md-ellipsis">
       
         ConnectorLimits
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#connectorlimiterror" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        ConnectorLimitError
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#django_spec_agents.connectors.ConnectorLimitError" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        ConnectorLimitError
       
     </span>
   </a>
@@ -4545,11 +4667,16 @@ allows no tool, not every tool; <code>approved_tools</code> is the snapshot the 
 
         <p>Who sees which connectors, who may write where, and who may always allow a tool.</p>
 <p>Before each call a run asks <code>visible</code> again, then <code>can_write</code> and <code>can_always_allow</code> where
-the tool is always allowed. A policy may define one more method, which is then asked in place
+the tool is always allowed. A policy may define <code>recheck_call</code>, which is then asked in place
 of those three: <code>recheck_call(request, connector, tool_name)</code>, returning a
 <a class="autorefs autorefs-internal" title="ConnectorCallAnswer" href="#django_spec_agents.connectors.ConnectorCallAnswer"><code>ConnectorCallAnswer</code></a>. <code>connector</code> is
 the row as stored now, and <code>tool_name</code> the server's own name for the tool. It is sync and may
 query. One that raises, or answers anything else, refuses the call.</p>
+<p>A policy may also define <code>unavailable_reason(request, connector)</code>, returning the text that
+tells the caller why a connector they see may not be used, or <code>None</code> when it may. One with a
+reason, an empty one too, is left out of runs, and its calls and views are refused without the
+text. Read it with
+<a class="autorefs autorefs-internal" title="connector_unavailable_reason" href="#django_spec_agents.connectors.connector_unavailable_reason"><code>connector_unavailable_reason</code></a>.</p>
 
 
 
@@ -5243,7 +5370,8 @@ such as a trusted private one; a metadata address stays refused.</p>
   
       dataclass
   " href="#django_spec_agents.connectors.ConnectorToolset"><code>ConnectorToolset</code></a> per enabled
-connector the caller sees, each run connecting as its user.</p>
+connector the caller sees, each run connecting as its user. One the policy's optional
+<code>unavailable_reason</code> gives a reason for is left out, as a disabled one is.</p>
 <p>Each wraps the <code>MCPToolset</code> that <code>connector_server_toolset</code> builds, as a view route's
 does, whose id is <code>connector-&lt;pk&gt;</code>, never derived from the URL. Each run resolves its
 credential once with <code>connector_credential</code>: what <code>store</code> holds for the run's
@@ -5267,10 +5395,78 @@ characters an underscore, at most 24 characters (<code>connector</code> when not
 approval on every call, unless its name is in the connector's always-allowed tools and both
 <code>policy.can_write</code> and <code>policy.can_always_allow</code> admit it for this request. Before each
 call the row is read again, and the policy and <code>store</code> are asked again: a connector turned
-off, removed, hidden from the caller or signed out of refuses the call, and an always-allow
-that no longer stands asks. A policy may answer its part in one method, <code>recheck_call</code>, see
+off, removed, hidden from the caller, given a reason or signed out of refuses the call, and an
+always-allow that no longer stands asks. A policy may answer its part in one method,
+<code>recheck_call</code>, see
 <a class="autorefs autorefs-internal" title="ConnectorPolicy" href="#django_spec_agents.connectors.ConnectorPolicy"><code>ConnectorPolicy</code></a>. Needs the
 <code>[connectors]</code> extra; call it per request.</p>
+
+
+    </div>
+
+</div>
+
+
+
+  </div>
+
+    </div>
+
+</div><h2 id="connector_unavailable_reason"><code>connector_unavailable_reason</code><a class="headerlink" href="#connector_unavailable_reason" title="Permanent link">&para;</a></h2>
+
+
+<div class="doc doc-object doc-module">
+
+
+
+<h2 id="django_spec_agents.connectors.connector_unavailable_reason" class="doc doc-heading">
+            <span class="doc doc-object-name doc-module-name">connector_unavailable_reason</span>
+
+
+<a href="#django_spec_agents.connectors.connector_unavailable_reason" class="headerlink" title="Permanent link">&para;</a></h2>
+
+    <div class="doc doc-contents first">
+
+
+
+
+
+
+
+
+
+
+<div class="doc doc-children">
+
+
+
+
+
+
+
+
+
+
+<div class="doc doc-object doc-function">
+
+
+<h3 id="django_spec_agents.connectors.connector_unavailable_reason.connector_unavailable_reason" class="doc doc-heading">
+            <span class="doc doc-object-name doc-function-name">connector_unavailable_reason</span>
+
+
+<a href="#django_spec_agents.connectors.connector_unavailable_reason.connector_unavailable_reason" class="headerlink" title="Permanent link">&para;</a></h3>
+<div class="language-python doc-signature highlight"><pre><span></span><code><span id="__span-0-1"><a id="__codelineno-0-1" name="__codelineno-0-1" href="#__codelineno-0-1"></a><span class="nf">connector_unavailable_reason</span><span class="p">(</span>
+</span><span id="__span-0-2"><a id="__codelineno-0-2" name="__codelineno-0-2" href="#__codelineno-0-2"></a>    <span class="n">policy</span><span class="p">:</span> <span class="n">ConnectorPolicy</span><span class="p">[</span><span class="n">Any</span><span class="p">],</span> <span class="n">request</span><span class="p">:</span> <span class="n">HttpRequest</span><span class="p">,</span> <span class="n">connector</span><span class="p">:</span> <span class="n">AbstractConnector</span>
+</span><span id="__span-0-3"><a id="__codelineno-0-3" name="__codelineno-0-3" href="#__codelineno-0-3"></a><span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">str</span> <span class="o">|</span> <span class="kc">None</span>
+</span></code></pre></div>
+
+    <div class="doc doc-contents ">
+
+        <p>Why <code>policy</code> says <code>connector</code> may not be used, or <code>None</code> when it may.</p>
+<p>Asks the policy's optional <code>unavailable_reason</code>; one without it never objects. The text is the
+host's own, for a list of connectors to show as it is. Ask only about a connector
+<code>policy.visible</code> lists, so that no answer tells of one the caller cannot see. It is sync and
+may query.</p>
 
 
     </div>
@@ -5985,8 +6181,13 @@ one the toolset gets a new client that nothing closes. The toolsets of
 
 <a href="#django_spec_agents.connectors.connector_view_toolset.connector_view_toolset" class="headerlink" title="Permanent link">&para;</a></h3>
 <div class="language-python doc-signature highlight"><pre><span></span><code><span id="__span-0-1"><a id="__codelineno-0-1" name="__codelineno-0-1" href="#__codelineno-0-1"></a><span class="nf">connector_view_toolset</span><span class="p">(</span>
-</span><span id="__span-0-2"><a id="__codelineno-0-2" name="__codelineno-0-2" href="#__codelineno-0-2"></a>    <span class="n">connector</span><span class="p">:</span> <span class="n">AbstractConnector</span><span class="p">,</span> <span class="n">store</span><span class="p">:</span> <span class="n">CredentialStore</span><span class="p">,</span> <span class="n">user</span><span class="p">:</span> <span class="n">Any</span>
-</span><span id="__span-0-3"><a id="__codelineno-0-3" name="__codelineno-0-3" href="#__codelineno-0-3"></a><span class="p">)</span> <span class="o">-&gt;</span> <span class="n">ConnectorToolset</span>
+</span><span id="__span-0-2"><a id="__codelineno-0-2" name="__codelineno-0-2" href="#__codelineno-0-2"></a>    <span class="n">connector</span><span class="p">:</span> <span class="n">AbstractConnector</span><span class="p">,</span>
+</span><span id="__span-0-3"><a id="__codelineno-0-3" name="__codelineno-0-3" href="#__codelineno-0-3"></a>    <span class="n">store</span><span class="p">:</span> <span class="n">CredentialStore</span><span class="p">,</span>
+</span><span id="__span-0-4"><a id="__codelineno-0-4" name="__codelineno-0-4" href="#__codelineno-0-4"></a>    <span class="n">user</span><span class="p">:</span> <span class="n">Any</span><span class="p">,</span>
+</span><span id="__span-0-5"><a id="__codelineno-0-5" name="__codelineno-0-5" href="#__codelineno-0-5"></a>    <span class="o">*</span><span class="p">,</span>
+</span><span id="__span-0-6"><a id="__codelineno-0-6" name="__codelineno-0-6" href="#__codelineno-0-6"></a>    <span class="n">policy</span><span class="p">:</span> <span class="n">ConnectorPolicy</span><span class="p">[</span><span class="n">Any</span><span class="p">]</span> <span class="o">|</span> <span class="kc">None</span> <span class="o">=</span> <span class="kc">None</span><span class="p">,</span>
+</span><span id="__span-0-7"><a id="__codelineno-0-7" name="__codelineno-0-7" href="#__codelineno-0-7"></a>    <span class="n">request</span><span class="p">:</span> <span class="n">HttpRequest</span> <span class="o">|</span> <span class="kc">None</span> <span class="o">=</span> <span class="kc">None</span><span class="p">,</span>
+</span><span id="__span-0-8"><a id="__codelineno-0-8" name="__codelineno-0-8" href="#__codelineno-0-8"></a><span class="p">)</span> <span class="o">-&gt;</span> <span class="n">ConnectorToolset</span>
 </span></code></pre></div>
 
     <div class="doc doc-contents ">
@@ -5994,7 +6195,9 @@ one the toolset gets a new client that nothing closes. The toolsets of
         <p>The connector as <code>user</code> reads its views: <code>read_view</code> on it, never on the toolset it wraps.</p>
 <p>It connects with what <code>connector_credential</code> resolves for <code>user</code>, as a run does: a token
 pair is refreshed and saved back first. The caller checks, on every request,
-that the connector is one <code>policy.visible</code> lists and is enabled. The toolset owns its
+that the connector is one <code>policy.visible</code> lists and is enabled. Given <code>policy</code> and <code>request</code>,
+always both, it asks the policy's optional <code>unavailable_reason</code> first, and a connector with a
+reason raises <code>ConnectorViewRefusedError</code>, which never says the reason. The toolset owns its
 connection's client and closes it when its outermost <code>async with</code> exits, so it serves
 one view load: enter it, read, and build a new one for the next load; entering it again
 raises <code>ConnectorViewRefusedError</code>. A connector that is not shared whose store
@@ -6037,6 +6240,58 @@ always <code>user</code>'s own view: a credential a named agent holds is never u
 
         <p>The bounds on one connector call and one view read: past <code>max_result_bytes</code>,
 <code>call_timeout</code>, <code>max_view_bytes</code> (the decoded HTML) or <code>view_timeout</code> seconds, refused.</p>
+
+
+
+
+
+
+
+
+
+
+
+<div class="doc doc-children">
+
+
+
+
+
+
+
+
+
+
+
+
+  </div>
+
+    </div>
+
+</div><h2 id="connectorlimiterror"><code>ConnectorLimitError</code><a class="headerlink" href="#connectorlimiterror" title="Permanent link">&para;</a></h2>
+
+
+<div class="doc doc-object doc-class">
+
+
+
+<h2 id="django_spec_agents.connectors.ConnectorLimitError" class="doc doc-heading">
+            <span class="doc doc-object-name doc-class-name">ConnectorLimitError</span>
+
+
+<a href="#django_spec_agents.connectors.ConnectorLimitError" class="headerlink" title="Permanent link">&para;</a></h2>
+
+
+    <div class="doc doc-contents first">
+            <p class="doc doc-class-bases">
+              Bases: <code><span title="pydantic_ai.ToolFailed">ToolFailed</span></code></p>
+
+
+
+        <p>A model's connector call ended on a limit of this host's, not on the server's answer.</p>
+<p><code>limit</code> names the <code>ConnectorLimits</code> field the call went past. In a run, pydantic-ai raises
+its own <code>ToolFailedError</code> from this one, so a capability's <code>wrap_tool_execute</code> reads it as
+that error's <code>__cause__</code>. The tool return and the audit record keep only the message.</p>
 
 
 

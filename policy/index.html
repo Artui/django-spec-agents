@@ -2171,7 +2171,8 @@ names the limit in the message, while the <code>asyncio</code> timeout it is rai
 has no text at all. Neither an exception's cause nor its context is read into
 the record. A tool's own <code>ToolFailed</code> is recorded as
 <code>"ToolFailedError: &lt;message&gt;"</code>, or as <code>"ToolFailed: &lt;message&gt;"</code> when it is
-called from a code-mode sandbox.</p>
+called from a code-mode sandbox, where a subclass is recorded under its own
+name, as a connector's <code>ConnectorLimitError</code> is.</p>
 <p><strong>A call that never runs the tool produces no record.</strong> Two things mark one:</p>
 <ul>
 <li><strong>It stopped before audit's <code>before_tool_execute</code></strong>, with any exception: a
