@@ -191,6 +191,7 @@ def test_a_worker_runs_the_spec_to_its_first_stop(
                 "summary": "delete_thing",
                 "tool_call_id": "c1",
                 "destructive": True,
+                "connector": None,
             }
         ],
     }

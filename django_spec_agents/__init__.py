@@ -78,6 +78,7 @@ from django_spec_agents.persistence.types.thread_run_status import ThreadRunStat
 from django_spec_agents.persistence.types.unlinkable_conversation_store import (
     UnlinkableConversationStore,
 )
+from django_spec_agents.persistence.types.waiting_connector import WaitingConnector
 from django_spec_agents.persistence.types.watchable_run_store import WatchableRunStore
 from django_spec_agents.policy.approvals.answered_by_metadata import AnsweredByMetadata
 from django_spec_agents.policy.approvals.granted_approvals import GrantedApprovals
@@ -205,6 +206,7 @@ __all__ = [
     "ToolRegistry",
     "ToolSpec",
     "UnlinkableConversationStore",
+    "WaitingConnector",
     "WakingInboundQueue",
     "WatchableRunStore",
     "__version__",

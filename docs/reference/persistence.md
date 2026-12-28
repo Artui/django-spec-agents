@@ -133,6 +133,10 @@ runs on the server. See [Storage](../storage.md#run-status-and-event-logs).
 
 ::: django_spec_agents.RunWaiting
 
+### `WaitingConnector`
+
+::: django_spec_agents.WaitingConnector
+
 ### `build_run_waiting`
 
 ::: django_spec_agents.build_run_waiting

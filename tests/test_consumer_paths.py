@@ -301,6 +301,7 @@ LEAF_PATHS_OF_SUBPACKAGES = [
         "django_spec_agents.persistence.types.unlinkable_conversation_store",
         ["UnlinkableConversationStore"],
     ),
+    ("django_spec_agents.persistence.types.waiting_connector", ["WaitingConnector"]),
     ("django_spec_agents.persistence.types.watchable_run_store", ["WatchableRunStore"]),
     ("django_spec_agents.skills.types.create_skill_name", ["CREATE_SKILL_NAME"]),
     ("django_spec_agents.spec_tools.spec_toolset", ["UndescribedToolWarning"]),

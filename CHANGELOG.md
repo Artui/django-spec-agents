@@ -15,6 +15,23 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   `outcome(run_id) -> RunOutcome | None`, which tells them apart. `FiringQueue` does not change, so
   a queue without the method works as before. Copy the method from [Queuing a headless
   run](https://artui.github.io/django-spec-agents/spec-tools/background-runs/#queuing-a-headless-run).
+- **A parked call can say which connector it goes to.** `RunWaiting` has an optional `connector`,
+  `None` by default, and `build_run_waiting` takes it as `connector=`: a `WaitingConnector` with the
+  connector's `id`, `name`, `host`, `editable`, `shared_credential` and `can_always_allow`.
+  `DefaultRunStore` keeps it, so an approval shown after a reload, or for a routine or a child
+  session, can name the server. It is as it was when the run stopped, so check a permission in it
+  again before acting on it. It needs no migration, and a call stored by an older version loads with
+  `None`. The calls in `waiting` have the `connector` key too, `null` without one, where
+  `run_headless`, `run_agent_spec` and `run_work_item` present their stop and where the agent's
+  `list_tasks` and `check_task` tools show a child session.
+
+  **Deploy this version to every process that reads the run store before any of them passes
+  `connector=`.** In 0.70.0 and older, `get` and `get_many` raise `TypeError` when they read a
+  thread parked with a connector, and `get_many` then returns none of the threads asked for. The
+  same happens if you go back to 0.70.0 while such a thread is parked. Upgrading this package alone
+  is safe in any order: a call without a connector is stored exactly as before. From this version
+  on, `DefaultRunStore` ignores a key it does not know in a stored call and its connector. See
+  [Run status and event logs](https://artui.github.io/django-spec-agents/storage/#run-status-and-event-logs).
 
 ### Changed
 
