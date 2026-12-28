@@ -125,7 +125,8 @@ names the limit in the message, while the `asyncio` timeout it is raised from
 has no text at all. Neither an exception's cause nor its context is read into
 the record. A tool's own `ToolFailed` is recorded as
 `"ToolFailedError: <message>"`, or as `"ToolFailed: <message>"` when it is
-called from a code-mode sandbox.
+called from a code-mode sandbox, where a subclass is recorded under its own
+name, as a connector's `ConnectorLimitError` is.
 
 **A call that never runs the tool produces no record.** Two things mark one:
 
