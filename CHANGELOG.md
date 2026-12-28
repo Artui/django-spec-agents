@@ -23,6 +23,19 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   answered by a grant, by a name list or by `"all"`, in `GrantedApprovals` or `ReviewedApprovals`:
   a person is asked. To have it answered in the run again, give it another name.
 
+### Security
+
+- **"Always allow" stops applying when a tool approved as read-only is no longer said to be.** The
+  approved snapshot did not record the server's `readOnlyHint`, so a tool that a person always
+  allowed as one that only reads kept running unasked after its server marked it as one that writes.
+  `snapshot_tool` now records the hint as `ApprovedTool.read_only`, and a missing one as `False`. If
+  the approval says `True` and the server's listing no longer does, the tool stays offered and asks
+  on every call. A hint that appears later removes no question. An approval stored before this
+  release has no such record, so its always-allow applies as before: approve the tool again to
+  record the hint. If your code builds an `ApprovedTool` from a stored one, copy `read_only` too. No
+  migration is needed, and `tool_schema_hash` is unchanged, so no approved tool reads as changed. See
+  [Approval on every call](https://artui.github.io/django-spec-agents/connectors/#approval-on-every-call).
+
 ## [0.70.0] — 2026-12-26
 
 ### Added
