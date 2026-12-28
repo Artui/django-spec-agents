@@ -32,6 +32,10 @@ imports from `django_spec_agents.connectors`.
 
 ::: django_spec_agents.connectors.connector_toolsets
 
+## `connector_unavailable_reason`
+
+::: django_spec_agents.connectors.connector_unavailable_reason
+
 ## `connector_auth`
 
 ::: django_spec_agents.connectors.connector_auth
@@ -67,6 +71,10 @@ imports from `django_spec_agents.connectors`.
 ## `ConnectorLimits`
 
 ::: django_spec_agents.connectors.ConnectorLimits
+
+## `ConnectorLimitError`
+
+::: django_spec_agents.connectors.ConnectorLimitError
 
 ## `snapshot_tool`
 

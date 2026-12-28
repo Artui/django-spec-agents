@@ -7,6 +7,9 @@ from django.core.exceptions import ObjectDoesNotExist
 from django.http import HttpRequest
 
 from django_spec_agents.connectors.abstract_connector import AbstractConnector
+from django_spec_agents.connectors.connector_unavailable_reason import (
+    connector_unavailable_reason,
+)
 from django_spec_agents.connectors.types.connector_call_answer import ConnectorCallAnswer
 from django_spec_agents.connectors.types.connector_policy import ConnectorPolicy
 from django_spec_agents.utils import write_database
@@ -30,6 +33,8 @@ def recheck_call(
         return ConnectorCallAnswer.REFUSE, _REMOVED
     if not row.enabled:
         return ConnectorCallAnswer.REFUSE, _OFF
+    if connector_unavailable_reason(policy, request, row) is not None:
+        return ConnectorCallAnswer.REFUSE, _REFUSED
     always = tool_name in row.get_always_allowed_tools()
     if own is not None:
         answer = ConnectorCallAnswer(own(request, row, tool_name))

@@ -17,6 +17,9 @@ from django_spec_agents.connectors.connector_not_connected_error import Connecto
 from django_spec_agents.connectors.connector_prefix import connector_prefix
 from django_spec_agents.connectors.connector_server_toolset import connector_server_toolset
 from django_spec_agents.connectors.connector_toolset import ConnectorToolset
+from django_spec_agents.connectors.connector_unavailable_reason import (
+    connector_unavailable_reason,
+)
 from django_spec_agents.connectors.credential_user import credential_user
 from django_spec_agents.connectors.recheck_call import recheck_call
 from django_spec_agents.connectors.types.connector_call_answer import ConnectorCallAnswer
@@ -41,7 +44,8 @@ def connector_toolsets(
     claimed: Collection[str],
 ) -> list[AbstractToolset[Any]]:
     """One [`ConnectorToolset`][django_spec_agents.connectors.ConnectorToolset] per enabled
-    connector the caller sees, each run connecting as its user.
+    connector the caller sees, each run connecting as its user. One the policy's optional
+    `unavailable_reason` gives a reason for is left out, as a disabled one is.
 
     Each wraps the `MCPToolset` that `connector_server_toolset` builds, as a view route's
     does, whose id is `connector-<pk>`, never derived from the URL. Each run resolves its
@@ -67,14 +71,16 @@ def connector_toolsets(
     approval on every call, unless its name is in the connector's always-allowed tools and both
     `policy.can_write` and `policy.can_always_allow` admit it for this request. Before each
     call the row is read again, and the policy and `store` are asked again: a connector turned
-    off, removed, hidden from the caller or signed out of refuses the call, and an always-allow
-    that no longer stands asks. A policy may answer its part in one method, `recheck_call`, see
+    off, removed, hidden from the caller, given a reason or signed out of refuses the call, and an
+    always-allow that no longer stands asks. A policy may answer its part in one method,
+    `recheck_call`, see
     [`ConnectorPolicy`][django_spec_agents.connectors.ConnectorPolicy]. Needs the
     `[connectors]` extra; call it per request.
     """
     enabled = [connector for connector in policy.visible(request) if connector.enabled]
     if any(connector.pk is None for connector in enabled):
         raise ValueError("A connector is saved before it reaches a run.")
+    enabled = [c for c in enabled if connector_unavailable_reason(policy, request, c) is None]
     prefixes: dict[int, str] = {}
     for connector in sorted(enabled, key=lambda c: c.pk):
         prefixes[connector.pk] = connector_prefix(connector, set(prefixes.values()))

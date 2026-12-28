@@ -359,7 +359,7 @@ used under the other, but it stays in the store until you revoke it.
 ## Connecting a run
 
 `connector_toolsets(policy, request, store, claimed=...)` returns one `ConnectorToolset`
-per enabled connector the caller sees, each wrapping an `MCPToolset`. Call it per
+per enabled connector the caller sees and [may use](#a-connector-that-may-not-be-used), each wrapping an `MCPToolset`. Call it per
 request, where you build the run's toolsets, and pass as `claimed` every tool name the
 run already offers (the registry, the `[mcp]` bridge, specs, attachments):
 
@@ -417,6 +417,42 @@ one it builds: a run's when the run's toolset exits, a view load's when its tool
 A toolset you build yourself with `connector_server_toolset` takes `http_client=`: pass
 one from `connector_http_client(type(connector).url_policy())` and close it when you are
 done, as `async with` does. Without one it gets a client that nothing closes.
+
+### A connector that may not be used
+
+Your company may not have approved a service, or may have turned connectors off, and a person who
+sees the connector should be told so. Add one optional method to your policy, `unavailable_reason`,
+which returns your own text, or `None` when the connector may be used:
+
+```python
+class PersonalAndTeamPolicy:
+    ...
+
+    def unavailable_reason(self, request, connector):
+        company = request.user.company
+        if not company.connectors_enabled:
+            return "Your company has turned connectors off"
+        if not company.approved_services.filter(url=connector.url).exists():
+            return "This service hasn't been approved"
+        return None
+```
+
+A connector with a reason is left out of every run, as one that is turned off is. A call to it in a
+run already going is refused, and so are its [views](#views). Any text counts, an empty one too, and
+only `None` lets the connector be used. Without the method nothing changes.
+
+**The text is for the list of connectors only.** `connector_unavailable_reason(policy, request,
+connector)` returns it, or `None`, for a policy with or without the method. Ask it about the rows
+`policy.visible` lists and show the text as it is. Never answer with it for a connector the person
+cannot see, or they could find out about other people's. The model and the views are told only that
+the connector may not be used.
+
+The method is sync, may query, and is asked once per connector when a run is built, then before each
+call and each view. If it raises, building the run fails, as it does when `visible` raises.
+
+If your policy wraps another one, pass the method on: return
+`connector_unavailable_reason(self.wrapped, request, connector)`. django-ag-ui, as of 0.134.0, wraps
+your policy and does not, so there the method has no effect yet.
 
 ## What a run is offered
 
@@ -503,6 +539,7 @@ right before each connector call the run asks again, and it goes on, asks or ref
 | --- | --- |
 | Is the connector still stored, and `enabled`? | The call is refused |
 | Does `policy.visible` still list it for the request? | The call is refused |
+| Does `policy.unavailable_reason`, if there is one, still return `None`? | The call is refused |
 | Does the store still hold the credential it connects with? | The call is refused |
 | Is the tool still in `always_allowed_tools`, and do `can_write` and `can_always_allow` still admit it? | The call asks |
 
@@ -529,9 +566,10 @@ always-allow does not stop it: it makes it ask.
 A run that resumes after an approval is built again, so it reads all of this afresh.
 
 The checks run off the event loop, once per call: by default one query for `visible`, one that reads
-the row again, and what `can_write` and `can_always_allow` query, then one `store.get`. **A policy
+the row again, and what `unavailable_reason`, `can_write` and `can_always_allow` query, then one `store.get`. **A policy
 can answer for itself in one method**, `recheck_call`, which is asked in place of `visible`,
-`can_write` and `can_always_allow`. Leave it out and the policy works as it is:
+`can_write` and `can_always_allow`. `unavailable_reason` is still asked, before it. Leave
+`recheck_call` out and the policy works as it is:
 
 ```python
 from django_spec_agents.connectors import ConnectorCallAnswer
@@ -552,7 +590,7 @@ class PersonalAndTeamPolicy:
 
 `connector` is the row as it is stored now, and `tool_name` is the server's own name for the tool.
 `GO` cannot bring back what a person took away: a connector that is off or signed out of is refused
-whatever the method answers, and a tool no longer in `always_allowed_tools` asks.
+whatever the method answers, as is one with a reason, and a tool no longer in `always_allowed_tools` asks.
 
 If your policy wraps another one, pass `recheck_call` on when the wrapped policy has it. If the
 wrapper answers `visible` from rows it read once, the run still sees a connector turned off, removed
@@ -575,12 +613,35 @@ complete. The ceiling measures what the model receives: for a tool with a view, 
 `ToolReturn`'s value and content, never the MCP App record beside them.
 `max_view_bytes=1_048_576` and `view_timeout=15.0` bound a view read, below.
 
+A deadline over 300 seconds does not lengthen the wait. The MCP client stops waiting for an answer
+after five minutes whatever you set. The model is then told that the request timed out and may
+retry, and the call has no `ConnectorLimitError`, below.
+
 A call the server refuses, a result with `isError` set, fails too: the model reads the
 server's message and may call again, and the call's outcome is `failed`, so a chat draws it
 as failed. It spends none of the tool's retry budget, so nothing here stops a model that keeps
 calling; bound that with run-level `UsageLimits`. Many servers also answer wrong arguments
 this way. A call the server rejects at the protocol level instead, such as one to a tool it
 no longer has, is a `ModelRetry`, which does spend the budget.
+
+To say in your own words that a limit of yours ended a model's call, look for
+`ConnectorLimitError`, the `ToolFailed` that both bounds raise. Its `limit` names the
+`ConnectorLimits` field the call went past, `call_timeout` or `max_result_bytes`. Read it in a
+capability's `wrap_tool_execute`, as the `__cause__` of the `ToolFailedError` that pydantic-ai
+raises there:
+
+<!-- fmt: off -->
+```python
+--8<-- "docs/examples/connector_limit_words.py:recipe"
+```
+<!-- fmt: on -->
+
+`say` is given the id of the call, which is also the id of its tool return. A call from a code-mode
+sandbox raises the `ConnectorLimitError` itself, so the recipe catches `ToolFailed` too. Two places
+do not have the mark. The tool return keeps only the message, which is written for the model, and
+`on_tool_execute_error` is never handed a `ToolFailed`. A `ToolFailed` without the mark is not
+always the server's answer: a call [checked again](#what-is-checked-again-before-each-call) and
+refused before it is sent is one too.
 
 ## Marking what the server wrote
 
@@ -654,15 +715,24 @@ from django_spec_agents.connectors import (
 
 connector = ...  # one `policy.visible(request)` lists and is enabled, checked per request
 try:
-    toolset = await connector_view_toolset(connector, store, request.user)
+    toolset = await connector_view_toolset(
+        connector, store, request.user, policy=policy, request=request
+    )
 except ConnectorNotConnectedError:
     ...  # ask the member to connect; nothing was connected
+except ConnectorViewRefusedError as refused:
+    ...  # it may not be used; the message is plain and never the policy's reason
 try:
     async with toolset:  # one MCP session; its client is closed on the way out
         result = await toolset.read_view(uri)  # an MCP ReadResourceResult, camelCase keys
 except ConnectorViewRefusedError as refused:
     ...  # the message names the rule or the limit
 ```
+
+**Pass `policy` and `request`, always both.** With them `connector_view_toolset` asks the policy's
+[`unavailable_reason`](#a-connector-that-may-not-be-used), off the event loop, and refuses before it
+reads the store or connects. Without them it cannot ask, so a view of a connector that may not be
+used still loads.
 
 `connector_view_toolset` connects with what `connector_credential` resolves for the user,
 as a run does, through the same guarded, cookieless `connector_server_toolset`. When the
@@ -756,3 +826,8 @@ audit logger, or the `NullAuditLogger`, nothing is recorded, as for every other 
 always-allow let it, and `approved` when the call was approved, as a view's call always is. On a
 refused call `clearance` says how the call was presented, not that it ran. See
 [What lands in a record](policy.md#what-lands-in-a-record).
+
+A model's call past `call_timeout` or `max_result_bytes` is recorded as a failure, with the message
+the model reads. `AuditEvent.error` starts with `ToolFailedError:` for it, as for a call the server
+refuses, so a record does not say which it was. From a code-mode sandbox it starts with
+`ConnectorLimitError:`. To tell them apart, read the exception as [Bounds](#bounds) shows.
