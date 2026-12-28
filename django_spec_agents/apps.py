@@ -5,7 +5,7 @@ from django.core import checks
 
 
 class SpecAgentsConfig(AppConfig):
-    """Opt-in app for the stored models; its checks refuse a concrete one with no policy."""
+    """Opt-in app for the stored models; its checks refuse one missing what it needs."""
 
     name = "django_spec_agents"
     label = "django_spec_agents"
@@ -15,5 +15,9 @@ class SpecAgentsConfig(AppConfig):
         from django_spec_agents.check_configured_models import (  # noqa: PLC0415 - needs the app registry
             check_configured_models,
         )
+        from django_spec_agents.check_connectors_extra import (  # noqa: PLC0415 - needs the app registry
+            check_connectors_extra,
+        )
 
         checks.register(check_configured_models)
+        checks.register(check_connectors_extra)

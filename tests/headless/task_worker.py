@@ -10,6 +10,7 @@ from django.core.serializers.json import DjangoJSONEncoder
 from django_service_specs import (
     NotPermitted,
     PrincipalUnavailable,
+    ServiceError,
     build_call_context,
     check_call,
     dispatch,
@@ -33,6 +34,7 @@ class TaskRow:
     attempts: int = 0
     lease_expires_at: datetime | None = None
     output: Any = None
+    refusal: str | None = None
 
 
 @dataclass
@@ -88,6 +90,9 @@ class TaskWorker:
             output = present(spec, result)
         except (NotPermitted, PrincipalUnavailable):
             row.state = "AUTHORIZATION_LAPSED"
+            return
+        except ServiceError as error:
+            row.state, row.refusal = "REFUSED", str(error)
             return
         except Exception:
             row.state = "FAILED"

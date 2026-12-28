@@ -75,9 +75,18 @@ member their own connectors and the team's, and only staff write team ones.
 `can_always_allow` answers whether a caller who can write the connector may store "always
 allow" for a tool and have it honoured. The default answer to every call is to ask.
 
-Add `"django_spec_agents"` to `INSTALLED_APPS` and its system check refuses an
-installed connector model whose `connector_policy()` returns `None`
-(`django_spec_agents.E003`), as it does for skills and routines.
+Add `"django_spec_agents"` to `INSTALLED_APPS` and its system checks refuse an installed
+connector model:
+
+| Id | When |
+| --- | --- |
+| `django_spec_agents.E003` | An installed `AbstractConnector` subclass's `connector_policy()` returns `None`, which is `AbstractConnector`'s default |
+| `django_spec_agents.E010` | An `AbstractConnector` subclass is installed and the `[connectors]` extra cannot be imported |
+
+The second one matters because `django_spec_agents.connectors` itself imports without the
+extra. A process that skips system checks, as an ASGI or WSGI server does, starts without it
+and then fails with an `ImportError` in the run of everyone who sees an enabled connector. Run
+`manage.py check` when you deploy.
 
 ## Where a connector may point
 
@@ -446,7 +455,8 @@ was not approved, so a capability that rewrites the tool's kind cannot un-gate i
 **"Always allow" is the policy's to permit, and only for writers.** A name in
 `always_allowed_tools` runs without asking only when both `policy.can_write(request,
 connector)` and `policy.can_always_allow(request, connector, name)` admit the request that
-builds the run; the default is to ask. A member who may use a team connector but not edit
+builds the run, and still do [at the call](#what-is-checked-again-before-each-call); the default
+is to ask. A member who may use a team connector but not edit
 it is asked on every call, whatever an editor chose.
 
 **An always-allow stops applying when a tool approved as read-only is no longer said to be.**
@@ -484,6 +494,72 @@ pressed it, but nobody saw the arguments first. It holds even where the viewer n
 "always allow". The viewer must still have connected the connector and be allowed to call the
 tool.
 
+### What is checked again before each call
+
+A person can take back "always allow", sign out or turn a connector off while a run is going. So
+right before each connector call the run asks again, and it goes on, asks or refuses:
+
+| Asked again before each call | When the answer is no |
+| --- | --- |
+| Is the connector still stored, and `enabled`? | The call is refused |
+| Does `policy.visible` still list it for the request? | The call is refused |
+| Does the store still hold the credential it connects with? | The call is refused |
+| Is the tool still in `always_allowed_tools`, and do `can_write` and `can_always_allow` still admit it? | The call asks |
+
+A refused call sends the server nothing. It fails with a message that tells the model why and never
+names a credential, and the run goes on. A call the person has already approved is not asked about
+again, but it is refused like any other. A check that raises, in the policy or in the store, refuses
+the call too, and is logged as a warning on `django_spec_agents.connectors.connector_toolset`.
+
+The rest is read once, when the run is built or connects, and holds until it ends:
+
+- the connector's `allowed_tools`, `approved_tools`, name, URL and `connector_limits()`, and the
+  server's list of tools;
+- the credential the session was opened with. The check asks `store.get` only whether there still is
+  one, and refreshes nothing, so one that replaces it is used from the next run on. A shared
+  connector that connected with no credential, as to a public server, is not asked about one;
+- "always allow" for a tool that was not always allowed when the run was built: it asks until the
+  next run;
+- `request.user`, as your policy finds it on the request.
+
+So a tool you remove from `allowed_tools` or `approved_tools` during a run stays callable until the run
+ends. To stop one tool now, turn the connector off, which stops all of its tools. Taking back its
+always-allow does not stop it: it makes it ask.
+
+A run that resumes after an approval is built again, so it reads all of this afresh.
+
+The checks run off the event loop, once per call: by default one query for `visible`, one that reads
+the row again, and what `can_write` and `can_always_allow` query, then one `store.get`. **A policy
+can answer for itself in one method**, `recheck_call`, which is asked in place of `visible`,
+`can_write` and `can_always_allow`. Leave it out and the policy works as it is:
+
+```python
+from django_spec_agents.connectors import ConnectorCallAnswer
+
+
+class PersonalAndTeamPolicy:
+    ...
+
+    def recheck_call(self, request, connector, tool_name):
+        if connector.owner_id not in (None, request.user.pk):
+            return ConnectorCallAnswer.REFUSE
+        if self.can_write(request, connector) and self.can_always_allow(
+            request, connector, tool_name
+        ):
+            return ConnectorCallAnswer.GO
+        return ConnectorCallAnswer.ASK
+```
+
+`connector` is the row as it is stored now, and `tool_name` is the server's own name for the tool.
+`GO` cannot bring back what a person took away: a connector that is off or signed out of is refused
+whatever the method answers, and a tool no longer in `always_allowed_tools` asks.
+
+If your policy wraps another one, pass `recheck_call` on when the wrapped policy has it. If the
+wrapper answers `visible` from rows it read once, the run still sees a connector turned off, removed
+or signed out of and an always-allow taken back, but not one that the wrapped policy now hides.
+django-ag-ui, as of 0.134.0, wraps your policy that way and does not pass `recheck_call` on. So under
+it a newly hidden connector is still called until the run ends, and your `recheck_call` is not asked.
+
 **Children.** `start_session` gives a child none of the parent's connector tools unless
 its `connectors` argument names the connector, by its prefix. A passed connector's
 tools ask for approval in the child, an always-allowed one included.
@@ -498,6 +574,57 @@ to narrow the request. The result is never truncated: a partial payload would lo
 complete. The ceiling measures what the model receives: for a tool with a view, the
 `ToolReturn`'s value and content, never the MCP App record beside them.
 `max_view_bytes=1_048_576` and `view_timeout=15.0` bound a view read, below.
+
+A call the server refuses, a result with `isError` set, fails too: the model reads the
+server's message and may call again, and the call's outcome is `failed`, so a chat draws it
+as failed. It spends none of the tool's retry budget, so nothing here stops a model that keeps
+calling; bound that with run-level `UsageLimits`. Many servers also answer wrong arguments
+this way. A call the server rejects at the protocol level instead, such as one to a tool it
+no longer has, is a `ModelRetry`, which does spend the budget.
+
+## Marking what the server wrote
+
+The snapshot decides which tools a run offers, the [ceiling](#bounds) how much one call
+returns, and the server's instructions are left out. None of them changes how the model reads
+the words that do arrive: an approved description and every result are the server's text,
+beside yours. A capability of your own can say whose they are. The package ships no option
+for it.
+
+!!! warning "Marking is not a security boundary"
+    A note lowers the authority of the text and stops nothing. A model can still follow what
+    it reads, and a server can write text that claims the marked part has ended. The boundary
+    is the [approval on every call](#approval-on-every-call): a person sees a connector's call
+    before it reaches the server, unless the tool is always allowed. It does not cover your
+    own tools, which the same text can steer the model to call.
+
+<!-- fmt: off -->
+```python
+--8<-- "docs/examples/marked_server_text.py:recipe"
+```
+<!-- fmt: on -->
+
+Pass it in the `capabilities` of every `AgentConfig` that takes connector toolsets:
+
+```python
+config = AgentConfig(model=model, toolsets=toolsets, capabilities=[MarkServerText()])
+```
+
+- **Which tools.** Every tool a `ConnectorToolset` offers carries `CONNECTOR_METADATA_KEY`,
+  from `django_spec_agents.types.connector_metadata_key`, in its `ToolDefinition.metadata`.
+  Test for the key, not for a prefix in the name.
+- **Descriptions.** Rewriting one does not make the tool read as changed: the approval is
+  compared with the server's own listing, beneath the capability.
+- **Results.** A result becomes a list that starts with the note. A file or an image in it
+  still reaches the model as one, and a `ToolReturn` keeps its metadata, so an MCP App view
+  stays and is given the result as the server sent it. The history holds the marked result,
+  so anything that shows a tool's result shows the note.
+- **What stays unmarked.** The message of a call that failed, which the server writes too: no
+  result hook sees it, whether the server [refused the call](#bounds) or rejected it at the
+  protocol level. A tool's name and its input schema, the descriptions of its arguments
+  included, stay as the server sent them.
+- **Widgets.** A widget's saved call [runs no result hook](widgets.md#the-hooks-of-a-capability),
+  so it reads the result unmarked, while compiling a widget reads the chat, which holds it
+  marked. A recipe compiled from a marked result reads a shape its refresh does not return.
 
 ## Views
 
@@ -626,5 +753,6 @@ dropped, as on a run, so the call's result or refusal still reaches the route. W
 audit logger, or the `NullAuditLogger`, nothing is recorded, as for every other tool.
 
 `AuditEvent.clearance` says why the call could run: `always_allowed` when the person's
-always-allow let it, and `approved` when the call was approved, as a view's call always is. See
+always-allow let it, and `approved` when the call was approved, as a view's call always is. On a
+refused call `clearance` says how the call was presented, not that it ran. See
 [What lands in a record](policy.md#what-lands-in-a-record).

@@ -12,6 +12,10 @@ imports from `django_spec_agents.connectors`.
 
 ::: django_spec_agents.connectors.ConnectorPolicy
 
+## `ConnectorCallAnswer`
+
+::: django_spec_agents.connectors.ConnectorCallAnswer
+
 ## `CredentialStore`
 
 ::: django_spec_agents.connectors.CredentialStore

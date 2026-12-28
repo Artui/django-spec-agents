@@ -12,6 +12,7 @@ from django_spec_agents.routines.pause_routine import pause_routine
 from django_spec_agents.routines.pin_preapproved_tools import pin_preapproved_tools
 from django_spec_agents.routines.preapproved_exempt import preapproved_exempt
 from django_spec_agents.routines.routine_firing_refused_error import RoutineFiringRefusedError
+from django_spec_agents.routines.routine_firing_skipped_error import RoutineFiringSkippedError
 from django_spec_agents.routines.routine_write_refused_error import RoutineWriteRefusedError
 from django_spec_agents.routines.schedule_to_json import schedule_to_json
 from django_spec_agents.routines.types.interval_schedule import IntervalSchedule
@@ -55,6 +56,7 @@ __all__ = [
     "RoutineDraft",
     "RoutineFiring",
     "RoutineFiringRefusedError",
+    "RoutineFiringSkippedError",
     "RoutinePolicy",
     "RoutineSweep",
     "RoutineWriteRefusedError",

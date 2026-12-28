@@ -7,6 +7,74 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.72.0] — 2026-12-28
+
+### Added
+
+- **A system check, `django_spec_agents.E010`**, fails for an installed connector model when the
+  `[connectors]` extra cannot be imported, and its hint is the pip command. Without the extra
+  every run for someone who sees an enabled connector failed with an `ImportError`, and nothing
+  said so before. It runs with `"django_spec_agents"` in `INSTALLED_APPS`, and imports nothing
+  of the extra in a project with no connector model. A server that skips system checks still
+  fails in the run, so run `manage.py check` when you deploy.
+- **A policy can skip one firing of a routine without turning it off.** `can_run` returning `False`
+  pauses the routine until a person turns it on again. For a temporary no, such as a spent budget or
+  a maintenance window, raise the new `RoutineFiringSkippedError(reason)` from `can_run` instead:
+  the routine stays enabled, `next_fire_at` moves to the next firing, and the reason is logged. A
+  skip the worker meets, after the sweep enqueued the firing, does not pause the routine either.
+  The error is a `RoutineFiringRefusedError`, so django-ag-ui's "run now" already answers with the
+  reason. `SweepResult` has a new list, `skipped`, and `run_due_routines` ends each line with its
+  count, so check any code that parses that line. `False` still pauses. See [A temporary
+  no](https://artui.github.io/django-spec-agents/routines/#a-temporary-no).
+- **The Connectors page shows how to mark what a connector's server wrote.** A capability of your
+  own puts a note on each connector tool's description and result, so the model can tell the
+  server's text from yours. It is a recipe to copy, not an option of the package, and it is not a
+  security boundary: the approval on every call still is. It tells connector tools apart by
+  `CONNECTOR_METADATA_KEY`, from `django_spec_agents.types.connector_metadata_key`. See [Marking
+  what the server
+  wrote](https://artui.github.io/django-spec-agents/connectors/#marking-what-the-server-wrote).
+- **A connector policy can answer the check before each call itself. Opt in: add `recheck_call` to
+  your policy.** `recheck_call(request, connector, tool_name)` returns a `ConnectorCallAnswer`: `GO`,
+  `ASK` or `REFUSE`. It is asked in place of `visible`, `can_write` and `can_always_allow`, so it can
+  save queries or refuse for a reason of your own. It cannot turn a connector back on, or bring back
+  an always-allow a person took back. `ConnectorPolicy` does not require it, so a policy without the
+  method works as before. See [What is checked again before each
+  call](https://artui.github.io/django-spec-agents/connectors/#what-is-checked-again-before-each-call).
+
+### Changed
+
+- **A connector call its server refuses is now a failed call, not a retry.** When a server
+  answers a call with `isError`, the model is told that the call failed, with the server's
+  message, rather than asked to retry. It may still call again. The tool result's outcome is
+  `failed` where it was `retried`, so a chat that draws outcomes shows the call as failed, not
+  as done. The refusal no longer spends the tool's retry budget, so a server that refuses again
+  and again does not end the run; bound a model that keeps calling with run-level `UsageLimits`.
+  The audit records a failure as before, but `AuditEvent.error` now starts with
+  `ToolFailedError:` instead of `ToolRetryError:`, so change any query that matches on it. A
+  server that reports wrong arguments with `isError` is covered too. A call rejected at the
+  protocol level, such as one to a tool the server no longer has, is still a retry, and
+  `call_tool_for_view` still returns the `isError` result. See
+  [Bounds](https://artui.github.io/django-spec-agents/connectors/#bounds).
+
+### Security
+
+- **Turning a connector off, signing out of it or taking back an always-allow during a run now
+  stops the next call it covers from going through unasked.** A run read the connectors and the
+  always-allowed tools once, when it was built, so it went on calling a server the person had turned
+  off or signed out of, and went on without asking after they took back "always allow". Each call now
+  checks again first. It is refused, and nothing is sent to the server, when the connector was turned
+  off or removed, when `policy.visible` no longer lists it, or when the store no longer holds the
+  credential the run connected with. It asks when the always-allow no longer stands. A call the
+  person has just approved is not asked about again. The check costs each connector call a few
+  queries and one `CredentialStore.get`, and a check that raises refuses the call. The tools you
+  allowed and approved are still read once per run, so one you remove during a run stays callable:
+  turn the connector off to stop it now. There is nothing to change in your code, unless your policy
+  wraps another one: pass `recheck_call` on, and know that a wrapper answering `visible` from rows it
+  read once still calls a connector the wrapped policy now hides until the run ends. django-ag-ui
+  wraps your policy this way today: it answers `visible` from rows read once and does not pass
+  `recheck_call` on. So under django-ag-ui a newly hidden connector is still called until the run
+  ends and your `recheck_call` is not asked, until a django-ag-ui release changes that.
+
 ## [0.71.0] — 2026-12-28
 
 ### Added
@@ -3310,7 +3378,8 @@ starts at [Moving from the old packages](https://artui.github.io/django-spec-age
   and `UrlKwarg` from `rest_framework_services`; the `spec_tools.types` modules for
   them are gone.
 
-[Unreleased]: https://github.com/Artui/django-spec-agents/compare/v0.71.0...HEAD
+[Unreleased]: https://github.com/Artui/django-spec-agents/compare/v0.72.0...HEAD
+[0.72.0]: https://github.com/Artui/django-spec-agents/compare/v0.71.0...v0.72.0
 [0.71.0]: https://github.com/Artui/django-spec-agents/compare/v0.70.0...v0.71.0
 [0.70.0]: https://github.com/Artui/django-spec-agents/compare/v0.69.0...v0.70.0
 [0.69.0]: https://github.com/Artui/django-spec-agents/compare/v0.68.0...v0.69.0

@@ -14,6 +14,7 @@ from django_spec_agents.routines.abstract_routine import AbstractRoutine
 from django_spec_agents.routines.authorize_firing import authorize_firing
 from django_spec_agents.routines.next_fire_at import next_fire_at
 from django_spec_agents.routines.routine_firing_refused_error import RoutineFiringRefusedError
+from django_spec_agents.routines.routine_firing_skipped_error import RoutineFiringSkippedError
 from django_spec_agents.routines.types.routine_policy import RoutinePolicy
 from django_spec_agents.routines.types.routine_sweep import RoutineSweep
 from django_spec_agents.routines.types.routine_t import RoutineT
@@ -85,18 +86,30 @@ def _sweep_one(
         outcome = result.busy
     else:
         try:
-            owner = authorize_firing(policy, routine)
-        except RoutineFiringRefusedError as refused:
-            _pause(routine, str(refused))
-            outcome = result.paused
-        else:
-            thread_id = uuid.uuid4().hex
-            params = {"routine_id": routine.pk, "thread_id": thread_id}
-            routine.last_run_id = sweep.queue.enqueue(sweep.spec_name, params, actor=owner)
-            routine.last_thread_id = thread_id
-            outcome = result.fired
+            outcome = _fire(routine, sweep, policy, result)
+        except RoutineFiringSkippedError as skipped:
+            logger.info("Routine %s skipped its firing at %s: %s", routine.pk, due, skipped)
+            outcome = result.skipped
     routine.save(update_fields=_FIELDS)
     return outcome
+
+
+def _fire(
+    routine: RoutineT, sweep: RoutineSweep, policy: RoutinePolicy[RoutineT], result: SweepResult
+) -> list[Any]:
+    """Enqueue the firing, or pause a routine `authorize_firing` refuses; a skip passes through."""
+    try:
+        owner = authorize_firing(policy, routine)
+    except RoutineFiringSkippedError:
+        raise
+    except RoutineFiringRefusedError as refused:
+        _pause(routine, str(refused))
+        return result.paused
+    thread_id = uuid.uuid4().hex
+    params = {"routine_id": routine.pk, "thread_id": thread_id}
+    routine.last_run_id = sweep.queue.enqueue(sweep.spec_name, params, actor=owner)
+    routine.last_thread_id = thread_id
+    return result.fired
 
 
 def due_routines(
@@ -119,8 +132,11 @@ def due_routines(
       skipped, logged and counted as missed, so downtime runs a missed firing at most once;
     - its last firing is still `pending`, or the model's `thread_waits` says its thread still
       waits on a person: it is skipped;
-    - `authorize_firing` refuses it, because a link of its chain may not act or the policy's
-      `can_run` says no: it is paused with the reason, and never fires as the rest of its chain;
+    - the policy's `can_run` raises `RoutineFiringSkippedError`, here or when the queue asks it at
+      the enqueue: it is skipped, stays enabled, and the reason is logged;
+    - `authorize_firing` refuses it otherwise, because a link of its chain may not act or the
+      policy's `can_run` says no: it is paused with the reason, and never fires as the rest of
+      its chain;
     - otherwise the spec `sweep.spec_name` is enqueued as the requester, or as the sponsor for a
       standing duty, with `{"routine_id": pk, "thread_id": <a fresh uuid hex>}`; the firing spec
       runs into that thread, which becomes `last_thread_id`, and the run id the queue returns
