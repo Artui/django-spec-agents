@@ -459,10 +459,14 @@ question. One that appears after the approval removes none, and a tool approved 
 read-only keeps its always-allow.
 
 `read_only` is not part of the match, so a changed hint never takes a tool out of a run.
-`None` means only that the approval is older than the field: its always-allow stands,
-whatever the server says now, and `set_approved_tools` stores the entry without the field, as
-it was. Approve the tool again to record the hint. Code that builds an `ApprovedTool` from
-a stored one must copy `read_only`, or the approval reads as an older one.
+`None` means that the approval is older than the field, or that the code which stored it did not
+record the hint. Its always-allow stands, whatever the server says now, and `set_approved_tools`
+stores the entry without the field, as it was.
+
+**The hint is recorded only when the host stores what `snapshot_tool` returned.** Code that builds
+an `ApprovedTool` itself, from a stored entry or from posted data, must set `read_only`, or the
+approval reads as an older one. django-ag-ui's connector editor does not set it as of 0.134.0:
+what it saves keeps its always-allow, and saving there removes a hint recorded before.
 
 **Who may answer.** Only a person, on the approval card (owner decision). An approval
 that carries an `answered_by` mark is refused at call time and the call fails, whoever
