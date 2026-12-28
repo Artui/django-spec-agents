@@ -119,7 +119,7 @@ none. `LoggingAuditLogger` writes `impersonated=user:42`. A call the policy or t
 recorded too, as a failure that names the subject. So is a function tool's call, though such a tool
 acts as the actor, and a [widget](widgets.md)'s calls made with the same deps.
 
-The event does not name the actor: as in any run, that is the run's `user`, for your sink to add.
+The actor is in `user_id`, as the user of any run is.
 `chain` stays `None`, since it means a named agent working for someone. In any other run
 `impersonated` is `None`, so a sink that stores its own columns should add one for it, or an
 impersonated call will still read like the actor's own.

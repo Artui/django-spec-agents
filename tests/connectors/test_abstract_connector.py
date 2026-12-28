@@ -345,6 +345,26 @@ def test_a_view_round_trips_and_a_snapshot_stored_before_views_loads_without_one
     assert [tool.view_uri for tool in connector.get_approved_tools()] == ["ui://r/v"]
 
 
+@pytest.mark.django_db
+def test_what_a_server_said_of_reading_round_trips_and_an_older_snapshot_is_kept_as_it_was() -> (
+    None
+):
+    stored = [
+        {"name": "older", "schema_hash": "a" * 64},
+        {"name": "reads", "schema_hash": "b" * 64, "read_only": True},
+        {"name": "writes", "schema_hash": "c" * 64, "read_only": False},
+    ]
+    connector = TenantConnector.objects.create(name="remote", url=URL, approved_tools=stored)
+    connector.refresh_from_db()
+
+    loaded = connector.get_approved_tools()
+    connector.set_approved_tools(loaded)
+
+    assert connector.approved_tools == stored
+    assert [tool.read_only for tool in loaded] == [None, True, False]
+    assert loaded[1] == ApprovedTool("reads", "b" * 64)
+
+
 def test_the_schema_hash_ignores_key_order_and_sees_the_description() -> None:
     schema: dict[str, Any] = {"type": "object", "properties": {"q": {"type": "string"}}}
     reordered = {"properties": {"q": {"type": "string"}}, "type": "object"}

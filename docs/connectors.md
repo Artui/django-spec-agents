@@ -66,7 +66,7 @@ class PersonalAndTeamPolicy:
 | `enabled` | Off means no run connects it |
 | `shared_credential` | On means one credential for everyone, kept under `user=None`; off (the default) means each member's own |
 | `allowed_tools` | The tool names a run may offer; `null` allows none, not all |
-| `approved_tools` | The snapshot the user approved: each tool's name and `tool_schema_hash` |
+| `approved_tools` | The snapshot the user approved: each tool's name, `tool_schema_hash` and whether its server said it only reads |
 | `always_allowed_tools` | The tool names the user chose to always allow, empty by default |
 | `created_by`, `created_at`, `updated_at` | Who connected it, and when |
 
@@ -449,6 +449,27 @@ connector)` and `policy.can_always_allow(request, connector, name)` admit the re
 builds the run; the default is to ask. A member who may use a team connector but not edit
 it is asked on every call, whatever an editor chose.
 
+**An always-allow stops applying when a tool approved as read-only is no longer said to be.**
+`snapshot_tool` records the server's `readOnlyHint` as `ApprovedTool.read_only`, and a hint the
+server did not send as `False`. When the approval says `True` and the server's listing in a run
+no longer does, because the hint is now false or gone, the tool stays offered and asks on every
+call. It runs unasked again if the server says again that it only reads, or once an editor
+approves the tool as it is now and it is still always allowed. The hint only ever adds this
+question. One that appears after the approval removes none, and a tool approved as not
+read-only keeps its always-allow.
+
+`read_only` is not part of the match, so a changed hint never takes a tool out of a run.
+`None` means that the approval is older than the field, or that the code which stored it did not
+record the hint. Its always-allow stands, whatever the server says now, and `set_approved_tools`
+stores the entry without the field, as it was.
+
+**The hint is recorded only when the host stores what `snapshot_tool` returned.** Code that builds
+an `ApprovedTool` itself, from a stored entry or from posted data, must set `read_only`, or the
+approval reads as an older one. django-ag-ui's connector editor, as of 0.134.0,
+records it for a tool saved after a test (with web component 0.23.0 or later). Its **Always allow**
+on an approval card does not: that save drops the hint from every tool of the connector, and their
+always-allow applies as before until the connector is tested and saved again.
+
 **Who may answer.** Only a person, on the approval card (owner decision). An approval
 that carries an `answered_by` mark is refused at call time and the call fails, whoever
 left it: a routine's grant (`pin_preapproved_tools` also refuses a connector tool when
@@ -569,6 +590,7 @@ try:
             answered_by=answered_by,
             organization_id=organization_id,  # what the run's audit carries, if any
             ip_address=ip_address,
+            user=request.user,  # whose primary key the audit records
         )  # an MCP CallToolResult, camelCase keys, for the view as it is
 except ConnectorViewRefusedError as refused:
     ...  # the message names the rule or the limit
@@ -598,7 +620,11 @@ of its URL when the run was built); `LoggingAuditLogger` writes them as `connect
 and `connector_host=`. A call a view started through `call_tool_for_view` is recorded
 on the `audit_logger` it is passed, refused or not, with the same two fields and
 `AuditEvent.started_by="view"`; a model's call leaves it `None`. Such an event also carries
-the `organization_id`, `ip_address` and `answered_by` the route passed, and its arguments
-and result size are measured as a run's are. A logger that raises is logged and its event
+the `organization_id`, `ip_address` and `answered_by` the route passed, and the primary key of
+the `user` it passed as `user_id`. Its arguments and result size are measured as a run's are. A logger that raises is logged and its event
 dropped, as on a run, so the call's result or refusal still reaches the route. With no
 audit logger, or the `NullAuditLogger`, nothing is recorded, as for every other tool.
+
+`AuditEvent.clearance` says why the call could run: `always_allowed` when the person's
+always-allow let it, and `approved` when the call was approved, as a view's call always is. See
+[What lands in a record](policy.md#what-lands-in-a-record).

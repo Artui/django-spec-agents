@@ -88,8 +88,8 @@ def run_agent_spec(
     sweep's `{"routine_id", "thread_id"}` and runs the routine's prompt on its agent, for its
     requester, into that thread, within `timeout` seconds. It presents the
     [`RunStop`][django_spec_agents.RunStop]: `completed`, `waiting` when a gated call parked
-    the thread, `timed_out` or `error`, so a parked firing ends `SUCCEEDED` with `waiting`
-    and the thread's approval card takes it from there.
+    the thread, `cancelled`, `timed_out` or `error`, so a parked firing ends `SUCCEEDED` with
+    `waiting` and the thread's approval card takes it from there.
 
     Its permission check refuses a routine that does not exist, one
     [`authorize_firing`][django_spec_agents.routines.authorize_firing] refuses, and a caller who

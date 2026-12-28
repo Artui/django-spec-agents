@@ -8,7 +8,10 @@ from typing import Any
 
 import pytest
 from asgiref.sync import sync_to_async
+from django.contrib.auth import get_user_model
+from django.contrib.auth.models import AnonymousUser
 from django.urls import clear_url_caches, path
+from django.utils.functional import SimpleLazyObject
 from django_service_specs import Parameter, Parameters, ServiceSpec, Unrestricted
 from django_spec_mcp import MCPServer
 from django_spec_mcp.auth.backends.allow_any_backend import AllowAnyBackend
@@ -214,7 +217,7 @@ async def test_an_approved_app_only_tool_is_called_for_a_view_and_audited() -> N
     assert event.arguments_repr == json.dumps({"word": "hi"})
     assert event.result_size == len(str(result))
     assert (event.organization_id, event.ip_address) == ("org-1", "10.0.0.9")
-    assert event.answered_by is None
+    assert (event.clearance, event.answered_by, event.user_id) == ("approved", None, None)
 
 
 @pytest.mark.django_db(transaction=True)
@@ -313,6 +316,39 @@ async def test_a_call_answered_by_anyone_but_the_user_is_refused() -> None:
 
     [event] = audit.events
     assert (event.success, event.answered_by) == (False, "routine:7")
+    assert event.clearance == "approved"
+
+
+def _no_session() -> Any:
+    raise RuntimeError("no session")
+
+
+@pytest.mark.parametrize(
+    ("user", "user_id"),
+    [
+        (get_user_model()(pk=7), "7"),
+        (AnonymousUser(), None),
+        (SimpleLazyObject(_no_session), "<unprintable>"),
+    ],
+    ids=["a-user", "anonymous", "a-lazy-user-that-raises"],
+)
+@pytest.mark.django_db(transaction=True)
+async def test_a_view_call_names_the_user_the_route_passed(user: Any, user_id: str | None) -> None:
+    result, audit = await _view_call(await _connector(["save"]), "save", user=user)
+
+    assert result["isError"] is False
+    assert [event.user_id for event in audit.events] == [user_id]
+
+
+@pytest.mark.django_db(transaction=True)
+async def test_a_refused_view_call_names_the_user_too() -> None:
+    connector = await _connector([], approved=["save"])
+
+    audit = await _refused(
+        connector, "save", "not one this connector allows", user=get_user_model()(pk=7)
+    )
+
+    assert [event.user_id for event in audit.events] == ["7"]
 
 
 @pytest.mark.django_db(transaction=True)

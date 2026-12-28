@@ -7,6 +7,74 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.71.0] — 2026-12-28
+
+### Added
+
+- **A queue can say how a finished firing ended. Opt in: add `outcome` to your queue.** `FiringState`
+  says only `finished` for a routine's firing that completed, failed, was cancelled, timed out or
+  waits for an answer. The new `OutcomeFiringQueue` protocol is `FiringQueue` with
+  `outcome(run_id) -> RunOutcome | None`, which tells them apart. `FiringQueue` does not change, so
+  a queue without the method works as before. Copy the method from [Queuing a headless
+  run](https://artui.github.io/django-spec-agents/spec-tools/background-runs/#queuing-a-headless-run).
+- **A parked call can say which connector it goes to.** `RunWaiting` has an optional `connector`,
+  `None` by default, and `build_run_waiting` takes it as `connector=`: a `WaitingConnector` with the
+  connector's `id`, `name`, `host`, `editable`, `shared_credential` and `can_always_allow`.
+  `DefaultRunStore` keeps it, so an approval shown after a reload, or for a routine or a child
+  session, can name the server. It is as it was when the run stopped, so check a permission in it
+  again before acting on it. It needs no migration, and a call stored by an older version loads with
+  `None`. The calls in `waiting` have the `connector` key too, `null` without one, where
+  `run_headless`, `run_agent_spec` and `run_work_item` present their stop and where the agent's
+  `list_tasks` and `check_task` tools show a child session.
+
+  **Deploy this version to every process that reads the run store before any of them passes
+  `connector=`.** In 0.70.0 and older, `get` and `get_many` raise `TypeError` when they read a
+  thread parked with a connector, and `get_many` then returns none of the threads asked for. The
+  same happens if you go back to 0.70.0 while such a thread is parked. Upgrading this package alone
+  is safe in any order: a call without a connector is stored exactly as before. From this version
+  on, `DefaultRunStore` ignores a key it does not know in a stored call and its connector. See
+  [Run status and event logs](https://artui.github.io/django-spec-agents/storage/#run-status-and-event-logs).
+- **The audit says who the user was, and whether a person approved the call.** `AuditEvent` has two
+  new fields, and an `AuditLogger` you wrote for an earlier release works as before. `user_id` is the
+  primary key of the run's user as text, `None` for an anonymous one. An impersonated run has the
+  actor there and the subject in `impersonated`. `clearance` is a `CallClearance`: `approved`,
+  `always_allowed` for a connector's tool the person always allows, or `not_needed`. A person gave
+  the approval when `answered_by` is `None`, and a grant, the reviewer or your code gave it when
+  `answered_by` names one. `LoggingAuditLogger` writes both, as `user=` and `clearance=` before
+  `answered_by=`, so check any code that parses its lines. `ConnectorToolset.call_tool_for_view`
+  takes the `user` to record. See [What lands in a
+  record](https://artui.github.io/django-spec-agents/policy/#what-lands-in-a-record).
+
+### Changed
+
+- **`update_widget` is left to the person.** It joins `NEVER_AUTO_APPROVED`, for django-ag-ui's
+  tool that replaces a saved widget for good. A tool of your own called `update_widget` is no longer
+  answered by a grant, by a name list or by `"all"`, in `GrantedApprovals` or `ReviewedApprovals`:
+  a person is asked. To have it answered in the run again, give it another name.
+
+### Fixed
+
+- **A widget replays a tool that keeps a value of its own under the connector metadata key.** If that
+  value was not a dict, `replay_tool_call` raised after the tool had run, with no audit event.
+
+### Security
+
+- **"Always allow" stops applying when a tool approved as read-only is no longer said to be.** The
+  approved snapshot did not record the server's `readOnlyHint`, so a tool that a person always
+  allowed as one that only reads kept running unasked after its server marked it as one that writes.
+  `snapshot_tool` now records the hint as `ApprovedTool.read_only`, and a missing one as `False`. If
+  the approval says `True` and the server's listing no longer does, the tool stays offered and asks
+  on every call. A hint that appears later removes no question. An approval stored before this
+  release has no such record, so its always-allow applies as before. **The host has to store the
+  hint for this to protect anyone**: store what `snapshot_tool` returns, or set `read_only` where
+  your code builds an `ApprovedTool`, then have the tool approved again. django-ag-ui's connector
+  editor, as of 0.134.0, stores it for a tool saved after a test (with web component 0.23.0 or
+  later). Its **Always allow** on an approval card does not: that save drops the hint from every
+  tool of the connector, which is then unprotected until the connector is tested and saved again.
+  No migration is needed, and `tool_schema_hash` is unchanged, so no approved tool reads as
+  changed. See
+  [Approval on every call](https://artui.github.io/django-spec-agents/connectors/#approval-on-every-call).
+
 ## [0.70.0] — 2026-12-26
 
 ### Added
@@ -3242,7 +3310,8 @@ starts at [Moving from the old packages](https://artui.github.io/django-spec-age
   and `UrlKwarg` from `rest_framework_services`; the `spec_tools.types` modules for
   them are gone.
 
-[Unreleased]: https://github.com/Artui/django-spec-agents/compare/v0.70.0...HEAD
+[Unreleased]: https://github.com/Artui/django-spec-agents/compare/v0.71.0...HEAD
+[0.71.0]: https://github.com/Artui/django-spec-agents/compare/v0.70.0...v0.71.0
 [0.70.0]: https://github.com/Artui/django-spec-agents/compare/v0.69.0...v0.70.0
 [0.69.0]: https://github.com/Artui/django-spec-agents/compare/v0.68.0...v0.69.0
 [0.68.0]: https://github.com/Artui/django-spec-agents/compare/v0.67.0...v0.68.0

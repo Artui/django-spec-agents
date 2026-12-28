@@ -5,6 +5,7 @@ import datetime
 import json
 import threading
 from collections.abc import Mapping
+from types import SimpleNamespace
 from typing import Any
 
 import pytest
@@ -531,12 +532,14 @@ async def test_one_audit_line_says_what_the_save_cost_and_counts_the_paths() -> 
 
 async def test_the_audit_line_names_whom_an_impersonated_save_was_for() -> None:
     audit = CapturingAuditLogger()
-    deps = AgentDeps(user="staff", principal=Impersonating("staff", "ana"))
+    staff = SimpleNamespace(pk=1)
+    deps = AgentDeps(user=staff, principal=Impersonating(staff, "ana"))
 
     await _compile(Writer(draft({"/total": TOTAL})), audit_logger=audit, deps=deps)
 
     [event] = audit.events
     assert (event.impersonated, event.chain) == (("user", "ana"), None)
+    assert (event.user_id, event.clearance) == ("1", None)
 
 
 async def test_an_audit_sink_that_raises_loses_its_line_and_nothing_else() -> None:

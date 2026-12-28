@@ -37,6 +37,25 @@ the person the agent worked for.
 An [impersonated run](impersonation.md#what-the-audit-records)'s call carries `impersonated`, the
 person the run is logged in as: `("user", "42")`, or `impersonated=user:42` on the log line.
 
+`user_id` is the primary key of the run's `deps.user` as text, `user=7` on the log line. In an
+impersonated run it is the actor, and `impersonated` is the subject. It is `None` for an anonymous
+user, and `<unprintable>` when reading the user raised, which never fails the call.
+
+`clearance` says what let the call run, as `clearance=` on the log line. Read it with
+[`answered_by`](#answering-a-gated-call-in-the-run):
+
+| `clearance` | `answered_by` | What happened |
+| --- | --- | --- |
+| `approved` | `None` | A person approved this call |
+| `approved` | `routine:7`, `reviewer:...`, `host` | It was approved in the person's place, by what is named |
+| `always_allowed` | `None` | A [connector](connectors.md)'s tool ran unasked, since the person always allows it |
+| `not_needed` | `None` | The tool asks nobody |
+
+To count what people approved, test both fields: `approved` alone includes grants and the reviewer.
+An answerer of your own that does not set `ANSWERED_BY_KEY` is recorded as a person. `clearance` is
+`None` on a record that is no tool call, such as `agent.run` or `widget.compile`, and on a widget's
+call that was refused before anything let it run.
+
 **There is one record per tool execution, and it describes the tool's own
 execution**, whatever other capabilities sort ahead of audit, which is
 every capability that is not innermost, and on every supported pydantic-ai release:
@@ -128,11 +147,25 @@ handed, and a sink that raises is caught and logged to the
 `django_pydantic_agent.audit` logger, costing the record rather than the run.
 
 Arguments are stored **as a string** (typically JSON-encoded), deliberately: it
-keeps records cheap to serialize and discourages retaining raw sensitive values.
+keeps records cheap to serialize and discourages retaining raw sensitive values. They are not
+redacted. A logger of your own can do that:
+
+```python
+from dataclasses import replace
+
+from django_spec_agents import AuditEvent, LoggingAuditLogger
+
+
+class RedactingAuditLogger(LoggingAuditLogger):
+    def record(self, event: AuditEvent) -> None:
+        super().record(replace(event, arguments_repr="[redacted]"))
+```
+
+`error` is the tool's own message, and it can quote an argument too.
 
 `organization_id` and `target_type` exist on the shape but are `None` at this
 layer — tool arguments are domain-opaque here. A custom `AuditLogger` fills them
-from its own tenancy and domain model.
+from its own tenancy, looked up by `user_id`, and its domain model.
 
 ### The run-level record
 
@@ -289,9 +322,10 @@ granted call costs no review; a project's own `HandleDeferredToolCalls` answers 
 both.
 
 **Never answered in the run.** The tools in `NEVER_AUTO_APPROVED`, `create_routine`,
-`update_routine`, `pause_routine` and the skill-authoring tools (`create_skill`, `update_skill`,
-`disable_skill`, `enable_skill`), park for the person under a name list, under `"all"`
-and in a grant: their approval card is the grant itself.
+`update_routine`, `pause_routine`, the skill-authoring tools (`create_skill`, `update_skill`,
+`disable_skill`, `enable_skill`) and django-ag-ui's `update_widget`, park for the person under a
+name list, under `"all"` and in a grant: their approval card is the grant itself, or, for
+`update_widget`, the call replaces a saved widget for good.
 
 **Who answered is recorded.** Each answerer sets `DeferredToolResults.answered_by` and
 `metadata[id]["answered_by"]`. `build_agent` always composes `AnsweredByMetadata`, which

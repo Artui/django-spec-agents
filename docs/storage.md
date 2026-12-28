@@ -955,6 +955,26 @@ tool_call_id, summary=..., destructive=...)`, which reads `kind` from the run's
 `CallDeferred(kind="question")`, or `external`. These are upstream's `DeferredToolKind`
 values, so a row stored before `kind` was typed loads unchanged.
 
+For a call on a [connector](connectors.md)'s tool, the transport can also pass `connector=`, a
+`WaitingConnector` that says which remote server gets the call. It is kept as
+`RunWaiting.connector`, so an approval shown after a reload, or for a routine or a child session,
+can name the server too:
+
+| Field | What it says |
+| --- | --- |
+| `id`, `name`, `host` | The connector's key as a string, its name, and the host of its URL |
+| `editable` | Whether the person may change the connector |
+| `shared_credential` | Whether everyone's calls use one credential |
+| `can_always_allow` | Whether the person may always allow this tool; `None` where the transport could not tell |
+
+- It is as it was when the run stopped. A connector renamed since keeps its old name there, and a
+  permission in it can be out of date, so check the permission again when the person acts on it.
+- It is `None` for every other call, and for a call stored by 0.70.0 or older.
+- `DefaultRunStore` stores the `connector` key only when there is one, and ignores a stored key it
+  does not know, there and in the connector. Version 0.70.0 and older do not ignore it: `get` and
+  `get_many` raise `TypeError` there for a thread parked with a connector. So run 0.71.0 in every
+  process that reads the store before one of them passes `connector=`.
+
 **Run ids are single-use per owner.** The resumed run, like a retried one,
 claims the thread under a fresh id; `claim` refuses an id its owner has claimed
 before with `RunIdReusedError`, writing nothing, so a transport can answer it as

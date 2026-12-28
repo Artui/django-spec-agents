@@ -133,6 +133,10 @@ runs on the server. See [Storage](../storage.md#run-status-and-event-logs).
 
 ::: django_spec_agents.RunWaiting
 
+### `WaitingConnector`
+
+::: django_spec_agents.WaitingConnector
+
 ### `build_run_waiting`
 
 ::: django_spec_agents.build_run_waiting
@@ -172,6 +176,10 @@ runs on the server. See [Storage](../storage.md#run-status-and-event-logs).
 ### `FiringQueue`
 
 ::: django_spec_agents.headless.types.firing_queue.FiringQueue
+
+### `OutcomeFiringQueue`
+
+::: django_spec_agents.headless.types.outcome_firing_queue.OutcomeFiringQueue
 
 ### `FiringState`
 

@@ -152,6 +152,8 @@ async def test_an_always_allowed_read_replays_with_the_viewers_credential() -> N
     assert (event.connector_id, event.connector_host) == (str(connector.pk), "mcp.example.com")
     assert (event.ip_address, event.organization_id) == ("203.0.113.9", "org-1")
     assert (event.chain, event.impersonated) == ((("agent", "triage"),), None)
+    viewer = await get_user_model().objects.aget(username="viewer")
+    assert (event.clearance, event.user_id) == ("always_allowed", str(viewer.pk))
 
 
 @pytest.mark.django_db(transaction=True)
@@ -160,6 +162,16 @@ async def test_a_read_the_user_approves_each_time_is_not_refreshed() -> None:
 
     assert (result.status, CALLS) == (ReplayStatus.REFUSED, [])
     assert audit.events[0].connector_host == "mcp.example.com"
+    assert audit.events[0].clearance is None
+
+
+@pytest.mark.django_db(transaction=True)
+async def test_an_agreed_call_of_a_connector_is_recorded_as_approved() -> None:
+    connector = await _connector(always_allowed_tools=["whose"])
+
+    _, audit = await _replay(connector, **_CONSENTED)
+
+    assert [event.clearance for event in audit.events] == ["approved"]
 
 
 @pytest.mark.parametrize("name", ["whose", "write", "unmarked"])

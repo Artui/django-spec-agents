@@ -29,6 +29,7 @@ from django_spec_agents.headless.types.firing_state import FiringState
 from django_spec_agents.headless.types.headless_firing import HeadlessFiring
 from django_spec_agents.headless.types.headless_runner import HeadlessRunner
 from django_spec_agents.headless.types.headless_start import HeadlessStart
+from django_spec_agents.headless.types.outcome_firing_queue import OutcomeFiringQueue
 from django_spec_agents.headless.types.prompt_metadata_runner import PromptMetadataRunner
 from django_spec_agents.headless.types.run_stop import RunStop
 from django_spec_agents.persistence.anonymous_operation_error import AnonymousOperationError
@@ -77,6 +78,7 @@ from django_spec_agents.persistence.types.thread_run_status import ThreadRunStat
 from django_spec_agents.persistence.types.unlinkable_conversation_store import (
     UnlinkableConversationStore,
 )
+from django_spec_agents.persistence.types.waiting_connector import WaitingConnector
 from django_spec_agents.persistence.types.watchable_run_store import WatchableRunStore
 from django_spec_agents.policy.approvals.answered_by_metadata import AnsweredByMetadata
 from django_spec_agents.policy.approvals.granted_approvals import GrantedApprovals
@@ -91,6 +93,7 @@ from django_spec_agents.policy.audit.logging_audit_logger import LoggingAuditLog
 from django_spec_agents.policy.audit.null_audit_logger import NullAuditLogger
 from django_spec_agents.policy.audit.types.audit_event import AuditEvent
 from django_spec_agents.policy.audit.types.audit_logger import AuditLogger
+from django_spec_agents.policy.audit.types.call_clearance import CallClearance
 from django_spec_agents.policy.failure.tool_failure_policy import ToolFailurePolicy
 from django_spec_agents.policy.failure.types.tool_failure_config import ToolFailureConfig
 from django_spec_agents.policy.guard.tool_guard import ToolGuard
@@ -139,6 +142,7 @@ __all__ = [
     "AuditCapability",
     "AuditEvent",
     "AuditLogger",
+    "CallClearance",
     "ChildLineage",
     "ChildLineageRecord",
     "ChildReport",
@@ -174,6 +178,7 @@ __all__ = [
     "NullAuditLogger",
     "NullConversationStore",
     "OpenedAttachment",
+    "OutcomeFiringQueue",
     "PromptMetadataRunner",
     "ResumableRunStore",
     "ReviewedApprovals",
@@ -203,6 +208,7 @@ __all__ = [
     "ToolRegistry",
     "ToolSpec",
     "UnlinkableConversationStore",
+    "WaitingConnector",
     "WakingInboundQueue",
     "WatchableRunStore",
     "__version__",
