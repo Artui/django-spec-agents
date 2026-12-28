@@ -23,7 +23,7 @@
       
       
       <link rel="icon" href="../assets/images/favicon.png">
-      <meta name="generator" content="mkdocs-1.6.1, mkdocs-material-9.8.2">
+      <meta name="generator" content="mkdocs-1.6.1, mkdocs-material-9.8.3">
     
     
       
@@ -55,7 +55,7 @@
     
       <link rel="stylesheet" href="../assets/_mkdocstrings.css">
     
-    <script>__md_scope=new URL("..",location),__md_hash=e=>[...e].reduce(((e,_)=>(e<<5)-e+_.charCodeAt(0)),0),__md_get=(e,_=localStorage,t=__md_scope)=>JSON.parse(_.getItem(t.pathname+"."+e)),__md_set=(e,_,t=localStorage,a=__md_scope)=>{try{t.setItem(a.pathname+"."+e,JSON.stringify(_))}catch(e){}}</script>
+    <script>__md_scope=new URL("..",location),__md_hash=e=>[...e].reduce((e,_)=>(e<<5)-e+_.charCodeAt(0),0),__md_get=(e,_=localStorage,t=__md_scope)=>JSON.parse(_.getItem(t.pathname+"."+e)),__md_set=(e,_,t=localStorage,a=__md_scope)=>{try{t.setItem(a.pathname+"."+e,JSON.stringify(_))}catch(e){}}</script>
     
       
 
@@ -2427,7 +2427,11 @@ lost, of every named agent model installed.</p>
 </span></code></pre></div>
 <ul>
 <li><code>queue</code> is your <a href="../reference/persistence/#firingqueue"><code>FiringQueue</code></a>, the same seam a queued headless
-  run goes through, filled from django-spec-tasks or another task queue.</li>
+  run goes through, filled from django-spec-tasks or another task queue. Give it the optional
+  <a href="../reference/persistence/#outcomefiringqueue"><code>outcome</code></a> method, as in
+  <a href="../spec-tools/background-runs/#queuing-a-headless-run">Queuing a headless run</a>, and a routines
+  list can tell a firing that failed, was cancelled, timed out or waits for an answer from one
+  that completed. A queue without it works as before.</li>
 <li><code>spec_name</code> is the name your queue's registry holds the firing spec under. The sweep
   enqueues it as the routine's requester, or as the sponsor for a standing duty, with
   <code>{"routine_id": &lt;pk&gt;, "thread_id": &lt;id&gt;}</code>,

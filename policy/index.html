@@ -23,7 +23,7 @@
       
       
       <link rel="icon" href="../assets/images/favicon.png">
-      <meta name="generator" content="mkdocs-1.6.1, mkdocs-material-9.8.2">
+      <meta name="generator" content="mkdocs-1.6.1, mkdocs-material-9.8.3">
     
     
       
@@ -55,7 +55,7 @@
     
       <link rel="stylesheet" href="../assets/_mkdocstrings.css">
     
-    <script>__md_scope=new URL("..",location),__md_hash=e=>[...e].reduce(((e,_)=>(e<<5)-e+_.charCodeAt(0)),0),__md_get=(e,_=localStorage,t=__md_scope)=>JSON.parse(_.getItem(t.pathname+"."+e)),__md_set=(e,_,t=localStorage,a=__md_scope)=>{try{t.setItem(a.pathname+"."+e,JSON.stringify(_))}catch(e){}}</script>
+    <script>__md_scope=new URL("..",location),__md_hash=e=>[...e].reduce((e,_)=>(e<<5)-e+_.charCodeAt(0),0),__md_get=(e,_=localStorage,t=__md_scope)=>JSON.parse(_.getItem(t.pathname+"."+e)),__md_set=(e,_,t=localStorage,a=__md_scope)=>{try{t.setItem(a.pathname+"."+e,JSON.stringify(_))}catch(e){}}</script>
     
       
 
@@ -2054,6 +2054,46 @@ named agent. A sink that records who acted should store it, because the run's us
 the person the agent worked for.</p>
 <p>An <a href="../impersonation/#what-the-audit-records">impersonated run</a>'s call carries <code>impersonated</code>, the
 person the run is logged in as: <code>("user", "42")</code>, or <code>impersonated=user:42</code> on the log line.</p>
+<p><code>user_id</code> is the primary key of the run's <code>deps.user</code> as text, <code>user=7</code> on the log line. In an
+impersonated run it is the actor, and <code>impersonated</code> is the subject. It is <code>None</code> for an anonymous
+user, and <code>&lt;unprintable&gt;</code> when reading the user raised, which never fails the call.</p>
+<p><code>clearance</code> says what let the call run, as <code>clearance=</code> on the log line. Read it with
+<a href="#answering-a-gated-call-in-the-run"><code>answered_by</code></a>:</p>
+<table>
+<thead>
+<tr>
+<th><code>clearance</code></th>
+<th><code>answered_by</code></th>
+<th>What happened</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>approved</code></td>
+<td><code>None</code></td>
+<td>A person approved this call</td>
+</tr>
+<tr>
+<td><code>approved</code></td>
+<td><code>routine:7</code>, <code>reviewer:...</code>, <code>host</code></td>
+<td>It was approved in the person's place, by what is named</td>
+</tr>
+<tr>
+<td><code>always_allowed</code></td>
+<td><code>None</code></td>
+<td>A <a href="../connectors/">connector</a>'s tool ran unasked, since the person always allows it</td>
+</tr>
+<tr>
+<td><code>not_needed</code></td>
+<td><code>None</code></td>
+<td>The tool asks nobody</td>
+</tr>
+</tbody>
+</table>
+<p>To count what people approved, test both fields: <code>approved</code> alone includes grants and the reviewer.
+An answerer of your own that does not set <code>ANSWERED_BY_KEY</code> is recorded as a person. <code>clearance</code> is
+<code>None</code> on a record that is no tool call, such as <code>agent.run</code> or <code>widget.compile</code>, and on a widget's
+call that was refused before anything let it run.</p>
 <p><strong>There is one record per tool execution, and it describes the tool's own
 execution</strong>, whatever other capabilities sort ahead of audit, which is
 every capability that is not innermost, and on every supported pydantic-ai release:</p>
@@ -2150,10 +2190,21 @@ belongs to whatever refused it.</p>
 handed, and a sink that raises is caught and logged to the
 <code>django_pydantic_agent.audit</code> logger, costing the record rather than the run.</p>
 <p>Arguments are stored <strong>as a string</strong> (typically JSON-encoded), deliberately: it
-keeps records cheap to serialize and discourages retaining raw sensitive values.</p>
+keeps records cheap to serialize and discourages retaining raw sensitive values. They are not
+redacted. A logger of your own can do that:</p>
+<div class="language-python highlight"><pre><span></span><code><span id="__span-1-1"><a id="__codelineno-1-1" name="__codelineno-1-1" href="#__codelineno-1-1"></a><span class="kn">from</span><span class="w"> </span><span class="nn">dataclasses</span><span class="w"> </span><span class="kn">import</span> <span class="n">replace</span>
+</span><span id="__span-1-2"><a id="__codelineno-1-2" name="__codelineno-1-2" href="#__codelineno-1-2"></a>
+</span><span id="__span-1-3"><a id="__codelineno-1-3" name="__codelineno-1-3" href="#__codelineno-1-3"></a><span class="kn">from</span><span class="w"> </span><span class="nn">django_spec_agents</span><span class="w"> </span><span class="kn">import</span> <span class="n">AuditEvent</span><span class="p">,</span> <span class="n">LoggingAuditLogger</span>
+</span><span id="__span-1-4"><a id="__codelineno-1-4" name="__codelineno-1-4" href="#__codelineno-1-4"></a>
+</span><span id="__span-1-5"><a id="__codelineno-1-5" name="__codelineno-1-5" href="#__codelineno-1-5"></a>
+</span><span id="__span-1-6"><a id="__codelineno-1-6" name="__codelineno-1-6" href="#__codelineno-1-6"></a><span class="k">class</span><span class="w"> </span><span class="nc">RedactingAuditLogger</span><span class="p">(</span><span class="n">LoggingAuditLogger</span><span class="p">):</span>
+</span><span id="__span-1-7"><a id="__codelineno-1-7" name="__codelineno-1-7" href="#__codelineno-1-7"></a>    <span class="k">def</span><span class="w"> </span><span class="nf">record</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">event</span><span class="p">:</span> <span class="n">AuditEvent</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="kc">None</span><span class="p">:</span>
+</span><span id="__span-1-8"><a id="__codelineno-1-8" name="__codelineno-1-8" href="#__codelineno-1-8"></a>        <span class="nb">super</span><span class="p">()</span><span class="o">.</span><span class="n">record</span><span class="p">(</span><span class="n">replace</span><span class="p">(</span><span class="n">event</span><span class="p">,</span> <span class="n">arguments_repr</span><span class="o">=</span><span class="s2">"[redacted]"</span><span class="p">))</span>
+</span></code></pre></div>
+<p><code>error</code> is the tool's own message, and it can quote an argument too.</p>
 <p><code>organization_id</code> and <code>target_type</code> exist on the shape but are <code>None</code> at this
 layer — tool arguments are domain-opaque here. A custom <code>AuditLogger</code> fills them
-from its own tenancy and domain model.</p>
+from its own tenancy, looked up by <code>user_id</code>, and its domain model.</p>
 <h3 id="the-run-level-record">The run-level record<a class="headerlink" href="#the-run-level-record" title="Permanent link">&para;</a></h3>
 <p>One record isn't a tool call: when a client disconnects mid-run, the transport
 records <code>tool_name="agent.run"</code> with <code>success=False</code> and an <code>error</code> starting
@@ -2168,16 +2219,16 @@ log-shipping pipeline, whatever your compliance story needs.</p>
 <code>function</code> tool to <code>unapproved</code> when the tool is destructive, so <strong>server-side</strong>
 tools get the same confirmation gate a web component already applies to
 client-registered ones.</p>
-<div class="language-python highlight"><pre><span></span><code><span id="__span-1-1"><a id="__codelineno-1-1" name="__codelineno-1-1" href="#__codelineno-1-1"></a><span class="kn">from</span><span class="w"> </span><span class="nn">django_spec_agents</span><span class="w"> </span><span class="kn">import</span> <span class="n">AgentConfig</span><span class="p">,</span> <span class="n">ToolGuardConfig</span>
-</span><span id="__span-1-2"><a id="__codelineno-1-2" name="__codelineno-1-2" href="#__codelineno-1-2"></a>
-</span><span id="__span-1-3"><a id="__codelineno-1-3" name="__codelineno-1-3" href="#__codelineno-1-3"></a><span class="n">config</span> <span class="o">=</span> <span class="n">AgentConfig</span><span class="p">(</span>
-</span><span id="__span-1-4"><a id="__codelineno-1-4" name="__codelineno-1-4" href="#__codelineno-1-4"></a>    <span class="n">model</span><span class="o">=...</span><span class="p">,</span>
-</span><span id="__span-1-5"><a id="__codelineno-1-5" name="__codelineno-1-5" href="#__codelineno-1-5"></a>    <span class="n">tool_guard</span><span class="o">=</span><span class="n">ToolGuardConfig</span><span class="p">(</span>
-</span><span id="__span-1-6"><a id="__codelineno-1-6" name="__codelineno-1-6" href="#__codelineno-1-6"></a>        <span class="n">enabled</span><span class="o">=</span><span class="kc">True</span><span class="p">,</span>
-</span><span id="__span-1-7"><a id="__codelineno-1-7" name="__codelineno-1-7" href="#__codelineno-1-7"></a>        <span class="n">exempt</span><span class="o">=</span><span class="nb">frozenset</span><span class="p">({</span><span class="s2">"send_receipt"</span><span class="p">}),</span>
-</span><span id="__span-1-8"><a id="__codelineno-1-8" name="__codelineno-1-8" href="#__codelineno-1-8"></a>        <span class="n">require_approval</span><span class="o">=</span><span class="nb">frozenset</span><span class="p">({</span><span class="s2">"export_report"</span><span class="p">}),</span>
-</span><span id="__span-1-9"><a id="__codelineno-1-9" name="__codelineno-1-9" href="#__codelineno-1-9"></a>    <span class="p">),</span>
-</span><span id="__span-1-10"><a id="__codelineno-1-10" name="__codelineno-1-10" href="#__codelineno-1-10"></a><span class="p">)</span>
+<div class="language-python highlight"><pre><span></span><code><span id="__span-2-1"><a id="__codelineno-2-1" name="__codelineno-2-1" href="#__codelineno-2-1"></a><span class="kn">from</span><span class="w"> </span><span class="nn">django_spec_agents</span><span class="w"> </span><span class="kn">import</span> <span class="n">AgentConfig</span><span class="p">,</span> <span class="n">ToolGuardConfig</span>
+</span><span id="__span-2-2"><a id="__codelineno-2-2" name="__codelineno-2-2" href="#__codelineno-2-2"></a>
+</span><span id="__span-2-3"><a id="__codelineno-2-3" name="__codelineno-2-3" href="#__codelineno-2-3"></a><span class="n">config</span> <span class="o">=</span> <span class="n">AgentConfig</span><span class="p">(</span>
+</span><span id="__span-2-4"><a id="__codelineno-2-4" name="__codelineno-2-4" href="#__codelineno-2-4"></a>    <span class="n">model</span><span class="o">=...</span><span class="p">,</span>
+</span><span id="__span-2-5"><a id="__codelineno-2-5" name="__codelineno-2-5" href="#__codelineno-2-5"></a>    <span class="n">tool_guard</span><span class="o">=</span><span class="n">ToolGuardConfig</span><span class="p">(</span>
+</span><span id="__span-2-6"><a id="__codelineno-2-6" name="__codelineno-2-6" href="#__codelineno-2-6"></a>        <span class="n">enabled</span><span class="o">=</span><span class="kc">True</span><span class="p">,</span>
+</span><span id="__span-2-7"><a id="__codelineno-2-7" name="__codelineno-2-7" href="#__codelineno-2-7"></a>        <span class="n">exempt</span><span class="o">=</span><span class="nb">frozenset</span><span class="p">({</span><span class="s2">"send_receipt"</span><span class="p">}),</span>
+</span><span id="__span-2-8"><a id="__codelineno-2-8" name="__codelineno-2-8" href="#__codelineno-2-8"></a>        <span class="n">require_approval</span><span class="o">=</span><span class="nb">frozenset</span><span class="p">({</span><span class="s2">"export_report"</span><span class="p">}),</span>
+</span><span id="__span-2-9"><a id="__codelineno-2-9" name="__codelineno-2-9" href="#__codelineno-2-9"></a>    <span class="p">),</span>
+</span><span id="__span-2-10"><a id="__codelineno-2-10" name="__codelineno-2-10" href="#__codelineno-2-10"></a><span class="p">)</span>
 </span></code></pre></div>
 <p><strong>Off by default.</strong> <code>ToolGuardConfig.enabled</code> is <code>False</code>, so the gate never
 surprises a project that hasn't opted in.</p>
@@ -2272,17 +2323,17 @@ still gates the call, and the answerer only answers it:</p>
   yes/no risk question about each call. <code>no</code> approves the call, marked
   <code>reviewer:&lt;model&gt;</code>; <code>yes</code>, <code>unsure</code> and a failed review leave it for the person.</li>
 </ul>
-<div class="language-python highlight"><pre><span></span><code><span id="__span-2-1"><a id="__codelineno-2-1" name="__codelineno-2-1" href="#__codelineno-2-1"></a><span class="kn">from</span><span class="w"> </span><span class="nn">django_spec_agents</span><span class="w"> </span><span class="kn">import</span> <span class="n">AgentConfig</span><span class="p">,</span> <span class="n">ApprovalReviewerConfig</span><span class="p">,</span> <span class="n">ToolGuardConfig</span>
-</span><span id="__span-2-2"><a id="__codelineno-2-2" name="__codelineno-2-2" href="#__codelineno-2-2"></a>
-</span><span id="__span-2-3"><a id="__codelineno-2-3" name="__codelineno-2-3" href="#__codelineno-2-3"></a><span class="n">config</span> <span class="o">=</span> <span class="n">AgentConfig</span><span class="p">(</span>
-</span><span id="__span-2-4"><a id="__codelineno-2-4" name="__codelineno-2-4" href="#__codelineno-2-4"></a>    <span class="n">model</span><span class="o">=...</span><span class="p">,</span>
-</span><span id="__span-2-5"><a id="__codelineno-2-5" name="__codelineno-2-5" href="#__codelineno-2-5"></a>    <span class="n">tool_guard</span><span class="o">=</span><span class="n">ToolGuardConfig</span><span class="p">(</span><span class="n">enabled</span><span class="o">=</span><span class="kc">True</span><span class="p">),</span>
-</span><span id="__span-2-6"><a id="__codelineno-2-6" name="__codelineno-2-6" href="#__codelineno-2-6"></a>    <span class="n">approval_reviewer</span><span class="o">=</span><span class="n">ApprovalReviewerConfig</span><span class="p">(</span>
-</span><span id="__span-2-7"><a id="__codelineno-2-7" name="__codelineno-2-7" href="#__codelineno-2-7"></a>        <span class="n">model</span><span class="o">=</span><span class="s2">"anthropic:claude-haiku-5-5"</span><span class="p">,</span>
-</span><span id="__span-2-8"><a id="__codelineno-2-8" name="__codelineno-2-8" href="#__codelineno-2-8"></a>        <span class="n">question</span><span class="o">=</span><span class="s2">"Could this destroy data, spend money, or leak secrets?"</span><span class="p">,</span>
-</span><span id="__span-2-9"><a id="__codelineno-2-9" name="__codelineno-2-9" href="#__codelineno-2-9"></a>        <span class="n">tools</span><span class="o">=</span><span class="p">[</span><span class="s2">"archive_order"</span><span class="p">,</span> <span class="s2">"send_receipt"</span><span class="p">],</span>
-</span><span id="__span-2-10"><a id="__codelineno-2-10" name="__codelineno-2-10" href="#__codelineno-2-10"></a>    <span class="p">),</span>
-</span><span id="__span-2-11"><a id="__codelineno-2-11" name="__codelineno-2-11" href="#__codelineno-2-11"></a><span class="p">)</span>
+<div class="language-python highlight"><pre><span></span><code><span id="__span-3-1"><a id="__codelineno-3-1" name="__codelineno-3-1" href="#__codelineno-3-1"></a><span class="kn">from</span><span class="w"> </span><span class="nn">django_spec_agents</span><span class="w"> </span><span class="kn">import</span> <span class="n">AgentConfig</span><span class="p">,</span> <span class="n">ApprovalReviewerConfig</span><span class="p">,</span> <span class="n">ToolGuardConfig</span>
+</span><span id="__span-3-2"><a id="__codelineno-3-2" name="__codelineno-3-2" href="#__codelineno-3-2"></a>
+</span><span id="__span-3-3"><a id="__codelineno-3-3" name="__codelineno-3-3" href="#__codelineno-3-3"></a><span class="n">config</span> <span class="o">=</span> <span class="n">AgentConfig</span><span class="p">(</span>
+</span><span id="__span-3-4"><a id="__codelineno-3-4" name="__codelineno-3-4" href="#__codelineno-3-4"></a>    <span class="n">model</span><span class="o">=...</span><span class="p">,</span>
+</span><span id="__span-3-5"><a id="__codelineno-3-5" name="__codelineno-3-5" href="#__codelineno-3-5"></a>    <span class="n">tool_guard</span><span class="o">=</span><span class="n">ToolGuardConfig</span><span class="p">(</span><span class="n">enabled</span><span class="o">=</span><span class="kc">True</span><span class="p">),</span>
+</span><span id="__span-3-6"><a id="__codelineno-3-6" name="__codelineno-3-6" href="#__codelineno-3-6"></a>    <span class="n">approval_reviewer</span><span class="o">=</span><span class="n">ApprovalReviewerConfig</span><span class="p">(</span>
+</span><span id="__span-3-7"><a id="__codelineno-3-7" name="__codelineno-3-7" href="#__codelineno-3-7"></a>        <span class="n">model</span><span class="o">=</span><span class="s2">"anthropic:claude-haiku-5-5"</span><span class="p">,</span>
+</span><span id="__span-3-8"><a id="__codelineno-3-8" name="__codelineno-3-8" href="#__codelineno-3-8"></a>        <span class="n">question</span><span class="o">=</span><span class="s2">"Could this destroy data, spend money, or leak secrets?"</span><span class="p">,</span>
+</span><span id="__span-3-9"><a id="__codelineno-3-9" name="__codelineno-3-9" href="#__codelineno-3-9"></a>        <span class="n">tools</span><span class="o">=</span><span class="p">[</span><span class="s2">"archive_order"</span><span class="p">,</span> <span class="s2">"send_receipt"</span><span class="p">],</span>
+</span><span id="__span-3-10"><a id="__codelineno-3-10" name="__codelineno-3-10" href="#__codelineno-3-10"></a>    <span class="p">),</span>
+</span><span id="__span-3-11"><a id="__codelineno-3-11" name="__codelineno-3-11" href="#__codelineno-3-11"></a><span class="p">)</span>
 </span></code></pre></div>
 <p><code>tools</code> names the tools the reviewer answers for, or is <code>"all"</code>: every approval request,
 including those a <code>ToolGuardrail</code> or <code>ToolCallJudge</code> raises and tools added later, all
@@ -2292,9 +2343,10 @@ string as given, or <code>system:model_name</code> for a <code>Model</code> inst
 granted call costs no review; a project's own <code>HandleDeferredToolCalls</code> answers after
 both.</p>
 <p><strong>Never answered in the run.</strong> The tools in <code>NEVER_AUTO_APPROVED</code>, <code>create_routine</code>,
-<code>update_routine</code>, <code>pause_routine</code> and the skill-authoring tools (<code>create_skill</code>, <code>update_skill</code>,
-<code>disable_skill</code>, <code>enable_skill</code>), park for the person under a name list, under <code>"all"</code>
-and in a grant: their approval card is the grant itself.</p>
+<code>update_routine</code>, <code>pause_routine</code>, the skill-authoring tools (<code>create_skill</code>, <code>update_skill</code>,
+<code>disable_skill</code>, <code>enable_skill</code>) and django-ag-ui's <code>update_widget</code>, park for the person under a
+name list, under <code>"all"</code> and in a grant: their approval card is the grant itself, or, for
+<code>update_widget</code>, the call replaces a saved widget for good.</p>
 <p><strong>Who answered is recorded.</strong> Each answerer sets <code>DeferredToolResults.answered_by</code> and
 <code>metadata[id]["answered_by"]</code>. <code>build_agent</code> always composes <code>AnsweredByMetadata</code>, which
 copies the mark onto the call's <code>ToolReturnPart.metadata</code>, merged into a tool's own dict
@@ -2321,13 +2373,13 @@ with it — along with the results of every other tool in the same round. One
 broken integration costs the whole answer.</p>
 <p><code>ToolFailurePolicy</code> changes what the failure stops, and nothing else. The call
 comes back to the model marked failed, naming the tool, and the run carries on:</p>
-<div class="language-python highlight"><pre><span></span><code><span id="__span-3-1"><a id="__codelineno-3-1" name="__codelineno-3-1" href="#__codelineno-3-1"></a><span class="n">config</span> <span class="o">=</span> <span class="n">AgentConfig</span><span class="p">(</span><span class="n">model</span><span class="o">=</span><span class="s2">"openai:gpt-4o"</span><span class="p">)</span>  <span class="c1"># on by default</span>
+<div class="language-python highlight"><pre><span></span><code><span id="__span-4-1"><a id="__codelineno-4-1" name="__codelineno-4-1" href="#__codelineno-4-1"></a><span class="n">config</span> <span class="o">=</span> <span class="n">AgentConfig</span><span class="p">(</span><span class="n">model</span><span class="o">=</span><span class="s2">"openai:gpt-4o"</span><span class="p">)</span>  <span class="c1"># on by default</span>
 </span></code></pre></div>
 <p>Turn it off so a raising tool ends the run again, or opt into detail:</p>
-<div class="language-python highlight"><pre><span></span><code><span id="__span-4-1"><a id="__codelineno-4-1" name="__codelineno-4-1" href="#__codelineno-4-1"></a><span class="kn">from</span><span class="w"> </span><span class="nn">django_spec_agents</span><span class="w"> </span><span class="kn">import</span> <span class="n">ToolFailureConfig</span>
-</span><span id="__span-4-2"><a id="__codelineno-4-2" name="__codelineno-4-2" href="#__codelineno-4-2"></a>
-</span><span id="__span-4-3"><a id="__codelineno-4-3" name="__codelineno-4-3" href="#__codelineno-4-3"></a><span class="n">AgentConfig</span><span class="p">(</span><span class="n">model</span><span class="o">=...</span><span class="p">,</span> <span class="n">tool_failure</span><span class="o">=</span><span class="n">ToolFailureConfig</span><span class="p">(</span><span class="n">enabled</span><span class="o">=</span><span class="kc">False</span><span class="p">))</span>
-</span><span id="__span-4-4"><a id="__codelineno-4-4" name="__codelineno-4-4" href="#__codelineno-4-4"></a><span class="n">AgentConfig</span><span class="p">(</span><span class="n">model</span><span class="o">=...</span><span class="p">,</span> <span class="n">tool_failure</span><span class="o">=</span><span class="n">ToolFailureConfig</span><span class="p">(</span><span class="n">include_detail</span><span class="o">=</span><span class="kc">True</span><span class="p">))</span>
+<div class="language-python highlight"><pre><span></span><code><span id="__span-5-1"><a id="__codelineno-5-1" name="__codelineno-5-1" href="#__codelineno-5-1"></a><span class="kn">from</span><span class="w"> </span><span class="nn">django_spec_agents</span><span class="w"> </span><span class="kn">import</span> <span class="n">ToolFailureConfig</span>
+</span><span id="__span-5-2"><a id="__codelineno-5-2" name="__codelineno-5-2" href="#__codelineno-5-2"></a>
+</span><span id="__span-5-3"><a id="__codelineno-5-3" name="__codelineno-5-3" href="#__codelineno-5-3"></a><span class="n">AgentConfig</span><span class="p">(</span><span class="n">model</span><span class="o">=...</span><span class="p">,</span> <span class="n">tool_failure</span><span class="o">=</span><span class="n">ToolFailureConfig</span><span class="p">(</span><span class="n">enabled</span><span class="o">=</span><span class="kc">False</span><span class="p">))</span>
+</span><span id="__span-5-4"><a id="__codelineno-5-4" name="__codelineno-5-4" href="#__codelineno-5-4"></a><span class="n">AgentConfig</span><span class="p">(</span><span class="n">model</span><span class="o">=...</span><span class="p">,</span> <span class="n">tool_failure</span><span class="o">=</span><span class="n">ToolFailureConfig</span><span class="p">(</span><span class="n">include_detail</span><span class="o">=</span><span class="kc">True</span><span class="p">))</span>
 </span></code></pre></div>
 <p><strong><code>include_detail</code> is off by default, and the split is deliberate.</strong> Whether the
 run survives is a reliability question; whether the exception's text reaches the
@@ -2393,21 +2445,21 @@ model taking the failed result's "do not retry" at its word (with
 instruction), and pydantic-ai's default request limit, which ends a run that
 keeps calling. Set run-level <code>UsageLimits</code> when a tool's side effects matter.</p>
 <p>To have a spent budget end the run, name the exception in <code>reraise</code>:</p>
-<div class="language-python highlight"><pre><span></span><code><span id="__span-5-1"><a id="__codelineno-5-1" name="__codelineno-5-1" href="#__codelineno-5-1"></a><span class="kn">from</span><span class="w"> </span><span class="nn">django.core.exceptions</span><span class="w"> </span><span class="kn">import</span> <span class="n">PermissionDenied</span> <span class="k">as</span> <span class="n">DjangoPermissionDenied</span>
-</span><span id="__span-5-2"><a id="__codelineno-5-2" name="__codelineno-5-2" href="#__codelineno-5-2"></a><span class="kn">from</span><span class="w"> </span><span class="nn">django_service_specs</span><span class="w"> </span><span class="kn">import</span> <span class="n">NotPermitted</span><span class="p">,</span> <span class="n">PrincipalUnavailable</span>
-</span><span id="__span-5-3"><a id="__codelineno-5-3" name="__codelineno-5-3" href="#__codelineno-5-3"></a><span class="kn">from</span><span class="w"> </span><span class="nn">pydantic_ai.exceptions</span><span class="w"> </span><span class="kn">import</span> <span class="n">UnexpectedModelBehavior</span>
-</span><span id="__span-5-4"><a id="__codelineno-5-4" name="__codelineno-5-4" href="#__codelineno-5-4"></a>
-</span><span id="__span-5-5"><a id="__codelineno-5-5" name="__codelineno-5-5" href="#__codelineno-5-5"></a><span class="n">AgentConfig</span><span class="p">(</span>
-</span><span id="__span-5-6"><a id="__codelineno-5-6" name="__codelineno-5-6" href="#__codelineno-5-6"></a>    <span class="n">model</span><span class="o">=...</span><span class="p">,</span>
-</span><span id="__span-5-7"><a id="__codelineno-5-7" name="__codelineno-5-7" href="#__codelineno-5-7"></a>    <span class="n">tool_failure</span><span class="o">=</span><span class="n">ToolFailureConfig</span><span class="p">(</span>
-</span><span id="__span-5-8"><a id="__codelineno-5-8" name="__codelineno-5-8" href="#__codelineno-5-8"></a>        <span class="n">reraise</span><span class="o">=</span><span class="p">(</span>
-</span><span id="__span-5-9"><a id="__codelineno-5-9" name="__codelineno-5-9" href="#__codelineno-5-9"></a>            <span class="n">UnexpectedModelBehavior</span><span class="p">,</span>
-</span><span id="__span-5-10"><a id="__codelineno-5-10" name="__codelineno-5-10" href="#__codelineno-5-10"></a>            <span class="n">DjangoPermissionDenied</span><span class="p">,</span>
-</span><span id="__span-5-11"><a id="__codelineno-5-11" name="__codelineno-5-11" href="#__codelineno-5-11"></a>            <span class="n">NotPermitted</span><span class="p">,</span>
-</span><span id="__span-5-12"><a id="__codelineno-5-12" name="__codelineno-5-12" href="#__codelineno-5-12"></a>            <span class="n">PrincipalUnavailable</span><span class="p">,</span>
-</span><span id="__span-5-13"><a id="__codelineno-5-13" name="__codelineno-5-13" href="#__codelineno-5-13"></a>        <span class="p">),</span>
-</span><span id="__span-5-14"><a id="__codelineno-5-14" name="__codelineno-5-14" href="#__codelineno-5-14"></a>    <span class="p">),</span>
-</span><span id="__span-5-15"><a id="__codelineno-5-15" name="__codelineno-5-15" href="#__codelineno-5-15"></a><span class="p">)</span>
+<div class="language-python highlight"><pre><span></span><code><span id="__span-6-1"><a id="__codelineno-6-1" name="__codelineno-6-1" href="#__codelineno-6-1"></a><span class="kn">from</span><span class="w"> </span><span class="nn">django.core.exceptions</span><span class="w"> </span><span class="kn">import</span> <span class="n">PermissionDenied</span> <span class="k">as</span> <span class="n">DjangoPermissionDenied</span>
+</span><span id="__span-6-2"><a id="__codelineno-6-2" name="__codelineno-6-2" href="#__codelineno-6-2"></a><span class="kn">from</span><span class="w"> </span><span class="nn">django_service_specs</span><span class="w"> </span><span class="kn">import</span> <span class="n">NotPermitted</span><span class="p">,</span> <span class="n">PrincipalUnavailable</span>
+</span><span id="__span-6-3"><a id="__codelineno-6-3" name="__codelineno-6-3" href="#__codelineno-6-3"></a><span class="kn">from</span><span class="w"> </span><span class="nn">pydantic_ai.exceptions</span><span class="w"> </span><span class="kn">import</span> <span class="n">UnexpectedModelBehavior</span>
+</span><span id="__span-6-4"><a id="__codelineno-6-4" name="__codelineno-6-4" href="#__codelineno-6-4"></a>
+</span><span id="__span-6-5"><a id="__codelineno-6-5" name="__codelineno-6-5" href="#__codelineno-6-5"></a><span class="n">AgentConfig</span><span class="p">(</span>
+</span><span id="__span-6-6"><a id="__codelineno-6-6" name="__codelineno-6-6" href="#__codelineno-6-6"></a>    <span class="n">model</span><span class="o">=...</span><span class="p">,</span>
+</span><span id="__span-6-7"><a id="__codelineno-6-7" name="__codelineno-6-7" href="#__codelineno-6-7"></a>    <span class="n">tool_failure</span><span class="o">=</span><span class="n">ToolFailureConfig</span><span class="p">(</span>
+</span><span id="__span-6-8"><a id="__codelineno-6-8" name="__codelineno-6-8" href="#__codelineno-6-8"></a>        <span class="n">reraise</span><span class="o">=</span><span class="p">(</span>
+</span><span id="__span-6-9"><a id="__codelineno-6-9" name="__codelineno-6-9" href="#__codelineno-6-9"></a>            <span class="n">UnexpectedModelBehavior</span><span class="p">,</span>
+</span><span id="__span-6-10"><a id="__codelineno-6-10" name="__codelineno-6-10" href="#__codelineno-6-10"></a>            <span class="n">DjangoPermissionDenied</span><span class="p">,</span>
+</span><span id="__span-6-11"><a id="__codelineno-6-11" name="__codelineno-6-11" href="#__codelineno-6-11"></a>            <span class="n">NotPermitted</span><span class="p">,</span>
+</span><span id="__span-6-12"><a id="__codelineno-6-12" name="__codelineno-6-12" href="#__codelineno-6-12"></a>            <span class="n">PrincipalUnavailable</span><span class="p">,</span>
+</span><span id="__span-6-13"><a id="__codelineno-6-13" name="__codelineno-6-13" href="#__codelineno-6-13"></a>        <span class="p">),</span>
+</span><span id="__span-6-14"><a id="__codelineno-6-14" name="__codelineno-6-14" href="#__codelineno-6-14"></a>    <span class="p">),</span>
+</span><span id="__span-6-15"><a id="__codelineno-6-15" name="__codelineno-6-15" href="#__codelineno-6-15"></a><span class="p">)</span>
 </span></code></pre></div>
 <p>The example re-lists every denial the default set holds, so it assumes the
 kernel is installed. Leave out the ones your project cannot raise, and add the
@@ -2490,9 +2542,9 @@ classes above, to keep it exempt.</p>
 told apart by its <em>words</em>: one says the row is not there and the other says the
 tool failed. An oracle needs one bit, and a message is a place to find one.</p>
 <p>The set is a project decision:</p>
-<div class="language-python highlight"><pre><span></span><code><span id="__span-6-1"><a id="__codelineno-6-1" name="__codelineno-6-1" href="#__codelineno-6-1"></a><span class="n">ToolFailureConfig</span><span class="p">(</span><span class="n">reraise</span><span class="o">=</span><span class="p">())</span>  <span class="c1"># convert everything, denials included</span>
-</span><span id="__span-6-2"><a id="__codelineno-6-2" name="__codelineno-6-2" href="#__codelineno-6-2"></a><span class="n">ToolFailureConfig</span><span class="p">(</span><span class="n">reraise</span><span class="o">=</span><span class="p">(</span><span class="n">PermissionDenied</span><span class="p">,</span> <span class="ne">LookupError</span><span class="p">))</span>
-</span><span id="__span-6-3"><a id="__codelineno-6-3" name="__codelineno-6-3" href="#__codelineno-6-3"></a><span class="n">ToolFailureConfig</span><span class="p">(</span><span class="n">reraise</span><span class="o">=</span><span class="p">(</span><span class="n">PermissionDenied</span><span class="p">,</span> <span class="n">NotPermitted</span><span class="p">,</span> <span class="n">PermissionCheckDenied</span><span class="p">))</span>
+<div class="language-python highlight"><pre><span></span><code><span id="__span-7-1"><a id="__codelineno-7-1" name="__codelineno-7-1" href="#__codelineno-7-1"></a><span class="n">ToolFailureConfig</span><span class="p">(</span><span class="n">reraise</span><span class="o">=</span><span class="p">())</span>  <span class="c1"># convert everything, denials included</span>
+</span><span id="__span-7-2"><a id="__codelineno-7-2" name="__codelineno-7-2" href="#__codelineno-7-2"></a><span class="n">ToolFailureConfig</span><span class="p">(</span><span class="n">reraise</span><span class="o">=</span><span class="p">(</span><span class="n">PermissionDenied</span><span class="p">,</span> <span class="ne">LookupError</span><span class="p">))</span>
+</span><span id="__span-7-3"><a id="__codelineno-7-3" name="__codelineno-7-3" href="#__codelineno-7-3"></a><span class="n">ToolFailureConfig</span><span class="p">(</span><span class="n">reraise</span><span class="o">=</span><span class="p">(</span><span class="n">PermissionDenied</span><span class="p">,</span> <span class="n">NotPermitted</span><span class="p">,</span> <span class="n">PermissionCheckDenied</span><span class="p">))</span>
 </span></code></pre></div>
 <p>The last also ends the run on a caller's denial. A denial about the caller is
 answered unless <code>reraise</code> names its own class, <code>PermissionCheckDenied</code> or
@@ -2504,9 +2556,9 @@ answer. With the policy off (<code>enabled=False</code>) every denial ends the r
 <code>[harness]</code> extra), which watches the run for the same tool call made again and again,
 the same call returning the same result, two calls in turn, and the same text answered
 over and over, and checks each streamed response for a passage that keeps repeating.</p>
-<div class="language-python highlight"><pre><span></span><code><span id="__span-7-1"><a id="__codelineno-7-1" name="__codelineno-7-1" href="#__codelineno-7-1"></a><span class="kn">from</span><span class="w"> </span><span class="nn">django_spec_agents</span><span class="w"> </span><span class="kn">import</span> <span class="n">AgentConfig</span><span class="p">,</span> <span class="n">LoopDetectionConfig</span>
-</span><span id="__span-7-2"><a id="__codelineno-7-2" name="__codelineno-7-2" href="#__codelineno-7-2"></a>
-</span><span id="__span-7-3"><a id="__codelineno-7-3" name="__codelineno-7-3" href="#__codelineno-7-3"></a><span class="n">config</span> <span class="o">=</span> <span class="n">AgentConfig</span><span class="p">(</span><span class="n">model</span><span class="o">=...</span><span class="p">,</span> <span class="n">loop_detection</span><span class="o">=</span><span class="n">LoopDetectionConfig</span><span class="p">(</span><span class="n">action</span><span class="o">=</span><span class="s2">"error"</span><span class="p">))</span>
+<div class="language-python highlight"><pre><span></span><code><span id="__span-8-1"><a id="__codelineno-8-1" name="__codelineno-8-1" href="#__codelineno-8-1"></a><span class="kn">from</span><span class="w"> </span><span class="nn">django_spec_agents</span><span class="w"> </span><span class="kn">import</span> <span class="n">AgentConfig</span><span class="p">,</span> <span class="n">LoopDetectionConfig</span>
+</span><span id="__span-8-2"><a id="__codelineno-8-2" name="__codelineno-8-2" href="#__codelineno-8-2"></a>
+</span><span id="__span-8-3"><a id="__codelineno-8-3" name="__codelineno-8-3" href="#__codelineno-8-3"></a><span class="n">config</span> <span class="o">=</span> <span class="n">AgentConfig</span><span class="p">(</span><span class="n">model</span><span class="o">=...</span><span class="p">,</span> <span class="n">loop_detection</span><span class="o">=</span><span class="n">LoopDetectionConfig</span><span class="p">(</span><span class="n">action</span><span class="o">=</span><span class="s2">"error"</span><span class="p">))</span>
 </span></code></pre></div>
 <p><code>action</code> decides what a loop costs:</p>
 <ul>
@@ -2531,24 +2583,24 @@ with <code>action="error"</code> and the thresholds you set here, or the default
 <p><code>AgentConfig.spend_limits</code> composes pydantic-ai-harness's <code>SpendLimits</code> (the
 <code>[harness]</code> extra). Each response's price is added to every budget's counter, and once a
 counter is spent the next model request is refused with <code>SpendLimitExceeded</code>.</p>
-<div class="language-python highlight"><pre><span></span><code><span id="__span-8-1"><a id="__codelineno-8-1" name="__codelineno-8-1" href="#__codelineno-8-1"></a><span class="kn">from</span><span class="w"> </span><span class="nn">decimal</span><span class="w"> </span><span class="kn">import</span> <span class="n">Decimal</span>
-</span><span id="__span-8-2"><a id="__codelineno-8-2" name="__codelineno-8-2" href="#__codelineno-8-2"></a>
-</span><span id="__span-8-3"><a id="__codelineno-8-3" name="__codelineno-8-3" href="#__codelineno-8-3"></a><span class="kn">from</span><span class="w"> </span><span class="nn">django_spec_agents</span><span class="w"> </span><span class="kn">import</span> <span class="n">AgentConfig</span><span class="p">,</span> <span class="n">SpendBudget</span><span class="p">,</span> <span class="n">SpendLimitsConfig</span>
-</span><span id="__span-8-4"><a id="__codelineno-8-4" name="__codelineno-8-4" href="#__codelineno-8-4"></a><span class="kn">from</span><span class="w"> </span><span class="nn">django_spec_agents.contrib.store.default_spend_store</span><span class="w"> </span><span class="kn">import</span> <span class="n">DefaultSpendStore</span>
-</span><span id="__span-8-5"><a id="__codelineno-8-5" name="__codelineno-8-5" href="#__codelineno-8-5"></a>
-</span><span id="__span-8-6"><a id="__codelineno-8-6" name="__codelineno-8-6" href="#__codelineno-8-6"></a><span class="n">spend_store</span> <span class="o">=</span> <span class="n">DefaultSpendStore</span><span class="p">()</span>  <span class="c1"># built once, shared by every run</span>
-</span><span id="__span-8-7"><a id="__codelineno-8-7" name="__codelineno-8-7" href="#__codelineno-8-7"></a>
-</span><span id="__span-8-8"><a id="__codelineno-8-8" name="__codelineno-8-8" href="#__codelineno-8-8"></a><span class="n">config</span> <span class="o">=</span> <span class="n">AgentConfig</span><span class="p">(</span>
-</span><span id="__span-8-9"><a id="__codelineno-8-9" name="__codelineno-8-9" href="#__codelineno-8-9"></a>    <span class="n">model</span><span class="o">=...</span><span class="p">,</span>
-</span><span id="__span-8-10"><a id="__codelineno-8-10" name="__codelineno-8-10" href="#__codelineno-8-10"></a>    <span class="n">spend_limits</span><span class="o">=</span><span class="n">SpendLimitsConfig</span><span class="p">(</span>
-</span><span id="__span-8-11"><a id="__codelineno-8-11" name="__codelineno-8-11" href="#__codelineno-8-11"></a>        <span class="n">store</span><span class="o">=</span><span class="n">spend_store</span><span class="p">,</span>
-</span><span id="__span-8-12"><a id="__codelineno-8-12" name="__codelineno-8-12" href="#__codelineno-8-12"></a>        <span class="n">budgets</span><span class="o">=</span><span class="p">[</span>
-</span><span id="__span-8-13"><a id="__codelineno-8-13" name="__codelineno-8-13" href="#__codelineno-8-13"></a>            <span class="n">SpendBudget</span><span class="p">(</span><span class="s2">"run"</span><span class="p">,</span> <span class="n">usd</span><span class="o">=</span><span class="n">Decimal</span><span class="p">(</span><span class="s2">"1"</span><span class="p">),</span> <span class="n">window</span><span class="o">=</span><span class="s2">"run"</span><span class="p">),</span>
-</span><span id="__span-8-14"><a id="__codelineno-8-14" name="__codelineno-8-14" href="#__codelineno-8-14"></a>            <span class="n">SpendBudget</span><span class="p">(</span><span class="s2">"user_day"</span><span class="p">,</span> <span class="n">usd</span><span class="o">=</span><span class="n">Decimal</span><span class="p">(</span><span class="s2">"5"</span><span class="p">),</span> <span class="n">window</span><span class="o">=</span><span class="s2">"day"</span><span class="p">,</span> <span class="n">per_user</span><span class="o">=</span><span class="kc">True</span><span class="p">),</span>
-</span><span id="__span-8-15"><a id="__codelineno-8-15" name="__codelineno-8-15" href="#__codelineno-8-15"></a>            <span class="n">SpendBudget</span><span class="p">(</span><span class="s2">"mount_month"</span><span class="p">,</span> <span class="n">usd</span><span class="o">=</span><span class="n">Decimal</span><span class="p">(</span><span class="s2">"500"</span><span class="p">),</span> <span class="n">window</span><span class="o">=</span><span class="s2">"month"</span><span class="p">,</span> <span class="n">warn_at</span><span class="o">=</span><span class="mf">0.8</span><span class="p">),</span>
-</span><span id="__span-8-16"><a id="__codelineno-8-16" name="__codelineno-8-16" href="#__codelineno-8-16"></a>        <span class="p">],</span>
-</span><span id="__span-8-17"><a id="__codelineno-8-17" name="__codelineno-8-17" href="#__codelineno-8-17"></a>    <span class="p">),</span>
-</span><span id="__span-8-18"><a id="__codelineno-8-18" name="__codelineno-8-18" href="#__codelineno-8-18"></a><span class="p">)</span>
+<div class="language-python highlight"><pre><span></span><code><span id="__span-9-1"><a id="__codelineno-9-1" name="__codelineno-9-1" href="#__codelineno-9-1"></a><span class="kn">from</span><span class="w"> </span><span class="nn">decimal</span><span class="w"> </span><span class="kn">import</span> <span class="n">Decimal</span>
+</span><span id="__span-9-2"><a id="__codelineno-9-2" name="__codelineno-9-2" href="#__codelineno-9-2"></a>
+</span><span id="__span-9-3"><a id="__codelineno-9-3" name="__codelineno-9-3" href="#__codelineno-9-3"></a><span class="kn">from</span><span class="w"> </span><span class="nn">django_spec_agents</span><span class="w"> </span><span class="kn">import</span> <span class="n">AgentConfig</span><span class="p">,</span> <span class="n">SpendBudget</span><span class="p">,</span> <span class="n">SpendLimitsConfig</span>
+</span><span id="__span-9-4"><a id="__codelineno-9-4" name="__codelineno-9-4" href="#__codelineno-9-4"></a><span class="kn">from</span><span class="w"> </span><span class="nn">django_spec_agents.contrib.store.default_spend_store</span><span class="w"> </span><span class="kn">import</span> <span class="n">DefaultSpendStore</span>
+</span><span id="__span-9-5"><a id="__codelineno-9-5" name="__codelineno-9-5" href="#__codelineno-9-5"></a>
+</span><span id="__span-9-6"><a id="__codelineno-9-6" name="__codelineno-9-6" href="#__codelineno-9-6"></a><span class="n">spend_store</span> <span class="o">=</span> <span class="n">DefaultSpendStore</span><span class="p">()</span>  <span class="c1"># built once, shared by every run</span>
+</span><span id="__span-9-7"><a id="__codelineno-9-7" name="__codelineno-9-7" href="#__codelineno-9-7"></a>
+</span><span id="__span-9-8"><a id="__codelineno-9-8" name="__codelineno-9-8" href="#__codelineno-9-8"></a><span class="n">config</span> <span class="o">=</span> <span class="n">AgentConfig</span><span class="p">(</span>
+</span><span id="__span-9-9"><a id="__codelineno-9-9" name="__codelineno-9-9" href="#__codelineno-9-9"></a>    <span class="n">model</span><span class="o">=...</span><span class="p">,</span>
+</span><span id="__span-9-10"><a id="__codelineno-9-10" name="__codelineno-9-10" href="#__codelineno-9-10"></a>    <span class="n">spend_limits</span><span class="o">=</span><span class="n">SpendLimitsConfig</span><span class="p">(</span>
+</span><span id="__span-9-11"><a id="__codelineno-9-11" name="__codelineno-9-11" href="#__codelineno-9-11"></a>        <span class="n">store</span><span class="o">=</span><span class="n">spend_store</span><span class="p">,</span>
+</span><span id="__span-9-12"><a id="__codelineno-9-12" name="__codelineno-9-12" href="#__codelineno-9-12"></a>        <span class="n">budgets</span><span class="o">=</span><span class="p">[</span>
+</span><span id="__span-9-13"><a id="__codelineno-9-13" name="__codelineno-9-13" href="#__codelineno-9-13"></a>            <span class="n">SpendBudget</span><span class="p">(</span><span class="s2">"run"</span><span class="p">,</span> <span class="n">usd</span><span class="o">=</span><span class="n">Decimal</span><span class="p">(</span><span class="s2">"1"</span><span class="p">),</span> <span class="n">window</span><span class="o">=</span><span class="s2">"run"</span><span class="p">),</span>
+</span><span id="__span-9-14"><a id="__codelineno-9-14" name="__codelineno-9-14" href="#__codelineno-9-14"></a>            <span class="n">SpendBudget</span><span class="p">(</span><span class="s2">"user_day"</span><span class="p">,</span> <span class="n">usd</span><span class="o">=</span><span class="n">Decimal</span><span class="p">(</span><span class="s2">"5"</span><span class="p">),</span> <span class="n">window</span><span class="o">=</span><span class="s2">"day"</span><span class="p">,</span> <span class="n">per_user</span><span class="o">=</span><span class="kc">True</span><span class="p">),</span>
+</span><span id="__span-9-15"><a id="__codelineno-9-15" name="__codelineno-9-15" href="#__codelineno-9-15"></a>            <span class="n">SpendBudget</span><span class="p">(</span><span class="s2">"mount_month"</span><span class="p">,</span> <span class="n">usd</span><span class="o">=</span><span class="n">Decimal</span><span class="p">(</span><span class="s2">"500"</span><span class="p">),</span> <span class="n">window</span><span class="o">=</span><span class="s2">"month"</span><span class="p">,</span> <span class="n">warn_at</span><span class="o">=</span><span class="mf">0.8</span><span class="p">),</span>
+</span><span id="__span-9-16"><a id="__codelineno-9-16" name="__codelineno-9-16" href="#__codelineno-9-16"></a>        <span class="p">],</span>
+</span><span id="__span-9-17"><a id="__codelineno-9-17" name="__codelineno-9-17" href="#__codelineno-9-17"></a>    <span class="p">),</span>
+</span><span id="__span-9-18"><a id="__codelineno-9-18" name="__codelineno-9-18" href="#__codelineno-9-18"></a><span class="p">)</span>
 </span></code></pre></div>
 <p>A budget's <code>window</code> is one <code>run</code>, one <code>conversation</code>, a UTC <code>day</code> or <code>month</code>, or the
 <code>total</code>. <code>per_user</code> counts each acting user (<code>AgentDeps.user</code>) apart; every run with no

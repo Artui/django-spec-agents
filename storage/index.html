@@ -23,7 +23,7 @@
       
       
       <link rel="icon" href="../assets/images/favicon.png">
-      <meta name="generator" content="mkdocs-1.6.1, mkdocs-material-9.8.2">
+      <meta name="generator" content="mkdocs-1.6.1, mkdocs-material-9.8.3">
     
     
       
@@ -55,7 +55,7 @@
     
       <link rel="stylesheet" href="../assets/_mkdocstrings.css">
     
-    <script>__md_scope=new URL("..",location),__md_hash=e=>[...e].reduce(((e,_)=>(e<<5)-e+_.charCodeAt(0)),0),__md_get=(e,_=localStorage,t=__md_scope)=>JSON.parse(_.getItem(t.pathname+"."+e)),__md_set=(e,_,t=localStorage,a=__md_scope)=>{try{t.setItem(a.pathname+"."+e,JSON.stringify(_))}catch(e){}}</script>
+    <script>__md_scope=new URL("..",location),__md_hash=e=>[...e].reduce((e,_)=>(e<<5)-e+_.charCodeAt(0),0),__md_get=(e,_=localStorage,t=__md_scope)=>JSON.parse(_.getItem(t.pathname+"."+e)),__md_set=(e,_,t=localStorage,a=__md_scope)=>{try{t.setItem(a.pathname+"."+e,JSON.stringify(_))}catch(e){}}</script>
     
       
 
@@ -3465,6 +3465,45 @@ tool_call_id, summary=..., destructive=...)</code>, which reads <code>kind</code
 <code>DeferredToolRequests</code>: <code>approval</code>, <code>question</code> for a tool that deferred with
 <code>CallDeferred(kind="question")</code>, or <code>external</code>. These are upstream's <code>DeferredToolKind</code>
 values, so a row stored before <code>kind</code> was typed loads unchanged.</p>
+<p>For a call on a <a href="../connectors/">connector</a>'s tool, the transport can also pass <code>connector=</code>, a
+<code>WaitingConnector</code> that says which remote server gets the call. It is kept as
+<code>RunWaiting.connector</code>, so an approval shown after a reload, or for a routine or a child session,
+can name the server too:</p>
+<table>
+<thead>
+<tr>
+<th>Field</th>
+<th>What it says</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>id</code>, <code>name</code>, <code>host</code></td>
+<td>The connector's key as a string, its name, and the host of its URL</td>
+</tr>
+<tr>
+<td><code>editable</code></td>
+<td>Whether the person may change the connector</td>
+</tr>
+<tr>
+<td><code>shared_credential</code></td>
+<td>Whether everyone's calls use one credential</td>
+</tr>
+<tr>
+<td><code>can_always_allow</code></td>
+<td>Whether the person may always allow this tool; <code>None</code> where the transport could not tell</td>
+</tr>
+</tbody>
+</table>
+<ul>
+<li>It is as it was when the run stopped. A connector renamed since keeps its old name there, and a
+  permission in it can be out of date, so check the permission again when the person acts on it.</li>
+<li>It is <code>None</code> for every other call, and for a call stored by 0.70.0 or older.</li>
+<li><code>DefaultRunStore</code> stores the <code>connector</code> key only when there is one, and ignores a stored key it
+  does not know, there and in the connector. Version 0.70.0 and older do not ignore it: <code>get</code> and
+  <code>get_many</code> raise <code>TypeError</code> there for a thread parked with a connector. So run 0.71.0 in every
+  process that reads the store before one of them passes <code>connector=</code>.</li>
+</ul>
 <p><strong>Run ids are single-use per owner.</strong> The resumed run, like a retried one,
 claims the thread under a fresh id; <code>claim</code> refuses an id its owner has claimed
 before with <code>RunIdReusedError</code>, writing nothing, so a transport can answer it as

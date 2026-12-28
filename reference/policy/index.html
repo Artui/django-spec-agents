@@ -23,7 +23,7 @@
       
       
       <link rel="icon" href="../../assets/images/favicon.png">
-      <meta name="generator" content="mkdocs-1.6.1, mkdocs-material-9.8.2">
+      <meta name="generator" content="mkdocs-1.6.1, mkdocs-material-9.8.3">
     
     
       
@@ -55,7 +55,7 @@
     
       <link rel="stylesheet" href="../../assets/_mkdocstrings.css">
     
-    <script>__md_scope=new URL("../..",location),__md_hash=e=>[...e].reduce(((e,_)=>(e<<5)-e+_.charCodeAt(0)),0),__md_get=(e,_=localStorage,t=__md_scope)=>JSON.parse(_.getItem(t.pathname+"."+e)),__md_set=(e,_,t=localStorage,a=__md_scope)=>{try{t.setItem(a.pathname+"."+e,JSON.stringify(_))}catch(e){}}</script>
+    <script>__md_scope=new URL("../..",location),__md_hash=e=>[...e].reduce((e,_)=>(e<<5)-e+_.charCodeAt(0),0),__md_get=(e,_=localStorage,t=__md_scope)=>JSON.parse(_.getItem(t.pathname+"."+e)),__md_set=(e,_,t=localStorage,a=__md_scope)=>{try{t.setItem(a.pathname+"."+e,JSON.stringify(_))}catch(e){}}</script>
     
       
 
@@ -1238,6 +1238,89 @@
     <span class="md-ellipsis">
       
         impersonated
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#django_spec_agents.AuditEvent.user_id" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        user_id
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#django_spec_agents.AuditEvent.clearance" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        clearance
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#callclearance" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        CallClearance
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#django_spec_agents.CallClearance" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        CallClearance
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="CallClearance">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#django_spec_agents.CallClearance.APPROVED" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        APPROVED
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#django_spec_agents.CallClearance.ALWAYS_ALLOWED" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        ALWAYS_ALLOWED
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#django_spec_agents.CallClearance.NOT_NEEDED" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        NOT_NEEDED
       
     </span>
   </a>
@@ -2715,6 +2798,89 @@
 </li>
         
           <li class="md-nav__item">
+  <a href="#django_spec_agents.AuditEvent.user_id" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        user_id
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#django_spec_agents.AuditEvent.clearance" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        clearance
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#callclearance" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        CallClearance
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#django_spec_agents.CallClearance" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        CallClearance
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="CallClearance">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#django_spec_agents.CallClearance.APPROVED" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        APPROVED
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#django_spec_agents.CallClearance.ALWAYS_ALLOWED" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        ALWAYS_ALLOWED
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#django_spec_agents.CallClearance.NOT_NEEDED" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        NOT_NEEDED
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
   <a href="#auditcapability" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -3599,7 +3765,7 @@ widening the <a class="autorefs autorefs-internal" title="AuditLogger" href="#dj
 
         <p>Multi-tenant scope of the acting user. <code>None</code> at this layer; a custom
 <a class="autorefs autorefs-internal" title="AuditLogger" href="#django_spec_agents.AuditLogger"><code>AuditLogger</code></a> fills it from its own
-tenancy model.</p>
+tenancy model, by <code>user_id</code>.</p>
 
     </div>
 
@@ -3834,9 +4000,188 @@ run with no named agent.</p>
     <div class="doc doc-contents ">
 
         <p>The person an impersonated run is logged in as, as a <code>(kind, identifier)</code> pair such as
-<code>("user", "42")</code>: the <code>subject</code> of the run's <code>deps.principal</code>. The run's user is the
+<code>("user", "42")</code>: the <code>subject</code> of the run's <code>deps.principal</code>. <code>user_id</code> is the
 actor. Set on every tool's call, though only a spec tool answers as the subject. <code>None</code>
 for any other run. Never a link of <code>chain</code>, which means delegation.</p>
+
+    </div>
+
+</div>
+
+<div class="doc doc-object doc-attribute">
+
+
+
+<h3 id="django_spec_agents.AuditEvent.user_id" class="doc doc-heading">
+            <span class="doc doc-object-name doc-attribute-name">user_id</span>
+
+
+  <span class="doc doc-labels">
+      <small class="doc doc-label doc-label-class-attribute"><code>class-attribute</code></small>
+      <small class="doc doc-label doc-label-instance-attribute"><code>instance-attribute</code></small>
+  </span>
+
+<a href="#django_spec_agents.AuditEvent.user_id" class="headerlink" title="Permanent link">&para;</a></h3>
+<div class="language-python doc-signature highlight"><pre><span></span><code><span id="__span-0-1"><a id="__codelineno-0-1" name="__codelineno-0-1" href="#__codelineno-0-1"></a><span class="n">user_id</span><span class="p">:</span> <span class="nb">str</span> <span class="o">|</span> <span class="kc">None</span> <span class="o">=</span> <span class="kc">None</span>
+</span></code></pre></div>
+
+    <div class="doc doc-contents ">
+
+        <p>The primary key of the run's <code>deps.user</code> as text, read before the tool runs. <code>None</code>
+for no user, an anonymous one or one with no key, and <code>&lt;unprintable&gt;</code> for one that raised
+when it was read. A view's call has the user its route passed.</p>
+
+    </div>
+
+</div>
+
+<div class="doc doc-object doc-attribute">
+
+
+
+<h3 id="django_spec_agents.AuditEvent.clearance" class="doc doc-heading">
+            <span class="doc doc-object-name doc-attribute-name">clearance</span>
+
+
+  <span class="doc doc-labels">
+      <small class="doc doc-label doc-label-class-attribute"><code>class-attribute</code></small>
+      <small class="doc doc-label doc-label-instance-attribute"><code>instance-attribute</code></small>
+  </span>
+
+<a href="#django_spec_agents.AuditEvent.clearance" class="headerlink" title="Permanent link">&para;</a></h3>
+<div class="language-python doc-signature highlight"><pre><span></span><code><span id="__span-0-1"><a id="__codelineno-0-1" name="__codelineno-0-1" href="#__codelineno-0-1"></a><span class="n">clearance</span><span class="p">:</span> <span class="n">CallClearance</span> <span class="o">|</span> <span class="kc">None</span> <span class="o">=</span> <span class="kc">None</span>
+</span></code></pre></div>
+
+    <div class="doc doc-contents ">
+
+        <p>What let the call run: an approval, an always-allow or no need for either. An approval is
+a person's only when <code>answered_by</code> is <code>None</code>. <code>None</code> for a record that is no tool call,
+and for a widget's call that was refused before anything cleared it.</p>
+
+    </div>
+
+</div>
+
+
+
+
+
+
+  </div>
+
+    </div>
+
+</div><h3 id="callclearance"><code>CallClearance</code><a class="headerlink" href="#callclearance" title="Permanent link">&para;</a></h3>
+
+
+<div class="doc doc-object doc-class">
+
+
+
+<h2 id="django_spec_agents.CallClearance" class="doc doc-heading">
+            <span class="doc doc-object-name doc-class-name">CallClearance</span>
+
+
+<a href="#django_spec_agents.CallClearance" class="headerlink" title="Permanent link">&para;</a></h2>
+
+
+    <div class="doc doc-contents first">
+            <p class="doc doc-class-bases">
+              Bases: <code><span title="enum.StrEnum">StrEnum</span></code></p>
+
+
+
+        <p>What let a tool call run, as <code>AuditEvent.clearance</code> records it.</p>
+
+
+
+
+
+
+
+
+
+
+
+<div class="doc doc-children">
+
+
+
+
+
+
+
+<div class="doc doc-object doc-attribute">
+
+
+
+<h3 id="django_spec_agents.CallClearance.APPROVED" class="doc doc-heading">
+            <span class="doc doc-object-name doc-attribute-name">APPROVED</span>
+
+
+  <span class="doc doc-labels">
+      <small class="doc doc-label doc-label-class-attribute"><code>class-attribute</code></small>
+      <small class="doc doc-label doc-label-instance-attribute"><code>instance-attribute</code></small>
+  </span>
+
+<a href="#django_spec_agents.CallClearance.APPROVED" class="headerlink" title="Permanent link">&para;</a></h3>
+<div class="language-python doc-signature highlight"><pre><span></span><code><span id="__span-0-1"><a id="__codelineno-0-1" name="__codelineno-0-1" href="#__codelineno-0-1"></a><span class="n">APPROVED</span> <span class="o">=</span> <span class="s1">'approved'</span>
+</span></code></pre></div>
+
+    <div class="doc doc-contents ">
+
+        <p>The call was approved: by a person when the event's <code>answered_by</code> is <code>None</code>, else by
+what <code>answered_by</code> names, in the person's place.</p>
+
+    </div>
+
+</div>
+
+<div class="doc doc-object doc-attribute">
+
+
+
+<h3 id="django_spec_agents.CallClearance.ALWAYS_ALLOWED" class="doc doc-heading">
+            <span class="doc doc-object-name doc-attribute-name">ALWAYS_ALLOWED</span>
+
+
+  <span class="doc doc-labels">
+      <small class="doc doc-label doc-label-class-attribute"><code>class-attribute</code></small>
+      <small class="doc doc-label doc-label-instance-attribute"><code>instance-attribute</code></small>
+  </span>
+
+<a href="#django_spec_agents.CallClearance.ALWAYS_ALLOWED" class="headerlink" title="Permanent link">&para;</a></h3>
+<div class="language-python doc-signature highlight"><pre><span></span><code><span id="__span-0-1"><a id="__codelineno-0-1" name="__codelineno-0-1" href="#__codelineno-0-1"></a><span class="n">ALWAYS_ALLOWED</span> <span class="o">=</span> <span class="s1">'always_allowed'</span>
+</span></code></pre></div>
+
+    <div class="doc doc-contents ">
+
+        <p>A connector's tool ran unasked, because the person had chosen to always allow it.</p>
+
+    </div>
+
+</div>
+
+<div class="doc doc-object doc-attribute">
+
+
+
+<h3 id="django_spec_agents.CallClearance.NOT_NEEDED" class="doc doc-heading">
+            <span class="doc doc-object-name doc-attribute-name">NOT_NEEDED</span>
+
+
+  <span class="doc doc-labels">
+      <small class="doc doc-label doc-label-class-attribute"><code>class-attribute</code></small>
+      <small class="doc doc-label doc-label-instance-attribute"><code>instance-attribute</code></small>
+  </span>
+
+<a href="#django_spec_agents.CallClearance.NOT_NEEDED" class="headerlink" title="Permanent link">&para;</a></h3>
+<div class="language-python doc-signature highlight"><pre><span></span><code><span id="__span-0-1"><a id="__codelineno-0-1" name="__codelineno-0-1" href="#__codelineno-0-1"></a><span class="n">NOT_NEEDED</span> <span class="o">=</span> <span class="s1">'not_needed'</span>
+</span></code></pre></div>
+
+    <div class="doc doc-contents ">
+
+        <p>The tool asks nobody.</p>
 
     </div>
 
@@ -5102,14 +5447,16 @@ is left alone. <a class="autorefs autorefs-internal" title="build_agent" href=".
 </span><span id="__span-0-7"><a id="__codelineno-0-7" name="__codelineno-0-7" href="#__codelineno-0-7"></a>        <span class="s2">"update_skill"</span><span class="p">,</span>
 </span><span id="__span-0-8"><a id="__codelineno-0-8" name="__codelineno-0-8" href="#__codelineno-0-8"></a>        <span class="s2">"disable_skill"</span><span class="p">,</span>
 </span><span id="__span-0-9"><a id="__codelineno-0-9" name="__codelineno-0-9" href="#__codelineno-0-9"></a>        <span class="s2">"enable_skill"</span><span class="p">,</span>
-</span><span id="__span-0-10"><a id="__codelineno-0-10" name="__codelineno-0-10" href="#__codelineno-0-10"></a>    <span class="p">}</span>
-</span><span id="__span-0-11"><a id="__codelineno-0-11" name="__codelineno-0-11" href="#__codelineno-0-11"></a><span class="p">)</span>
+</span><span id="__span-0-10"><a id="__codelineno-0-10" name="__codelineno-0-10" href="#__codelineno-0-10"></a>        <span class="s2">"update_widget"</span><span class="p">,</span>
+</span><span id="__span-0-11"><a id="__codelineno-0-11" name="__codelineno-0-11" href="#__codelineno-0-11"></a>    <span class="p">}</span>
+</span><span id="__span-0-12"><a id="__codelineno-0-12" name="__codelineno-0-12" href="#__codelineno-0-12"></a><span class="p">)</span>
 </span></code></pre></div>
 
     <div class="doc doc-contents first">
 
         <p>Tools neither <code>GrantedApprovals</code> nor <code>ReviewedApprovals</code> approves, under a name list,
-<code>'all'</code> or a grant: their approval card is the grant itself, so only a person answers it.</p>
+<code>'all'</code> or a grant, so only a person answers them: their approval card is the grant itself, or,
+for django-ag-ui's <code>update_widget</code>, the call replaces a saved widget for good.</p>
 
     </div>
 

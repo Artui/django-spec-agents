@@ -23,7 +23,7 @@
       
       
       <link rel="icon" href="../../assets/images/favicon.png">
-      <meta name="generator" content="mkdocs-1.6.1, mkdocs-material-9.8.2">
+      <meta name="generator" content="mkdocs-1.6.1, mkdocs-material-9.8.3">
     
     
       
@@ -55,7 +55,7 @@
     
       <link rel="stylesheet" href="../../assets/_mkdocstrings.css">
     
-    <script>__md_scope=new URL("../..",location),__md_hash=e=>[...e].reduce(((e,_)=>(e<<5)-e+_.charCodeAt(0)),0),__md_get=(e,_=localStorage,t=__md_scope)=>JSON.parse(_.getItem(t.pathname+"."+e)),__md_set=(e,_,t=localStorage,a=__md_scope)=>{try{t.setItem(a.pathname+"."+e,JSON.stringify(_))}catch(e){}}</script>
+    <script>__md_scope=new URL("../..",location),__md_hash=e=>[...e].reduce((e,_)=>(e<<5)-e+_.charCodeAt(0),0),__md_get=(e,_=localStorage,t=__md_scope)=>JSON.parse(_.getItem(t.pathname+"."+e)),__md_set=(e,_,t=localStorage,a=__md_scope)=>{try{t.setItem(a.pathname+"."+e,JSON.stringify(_))}catch(e){}}</script>
     
       
 
@@ -4368,7 +4368,7 @@ allows no tool, not every tool; <code>approved_tools</code> is the snapshot the 
 
     <div class="doc doc-contents ">
 
-        <p>Replace the approved snapshot, writing unset <code>view_uri</code>/<code>app_only</code> as 0.35.0 did.</p>
+        <p>Replace the approved snapshot, leaving out each field an entry does not set.</p>
 
 
     </div>
@@ -5580,7 +5580,8 @@ a static credential, as <code>connector_view_toolset</code> builds.</p>
 </span><span id="__span-0-6"><a id="__codelineno-0-6" name="__codelineno-0-6" href="#__codelineno-0-6"></a>    <span class="n">answered_by</span><span class="p">:</span> <span class="nb">str</span> <span class="o">|</span> <span class="kc">None</span> <span class="o">=</span> <span class="kc">None</span><span class="p">,</span>
 </span><span id="__span-0-7"><a id="__codelineno-0-7" name="__codelineno-0-7" href="#__codelineno-0-7"></a>    <span class="n">organization_id</span><span class="p">:</span> <span class="nb">str</span> <span class="o">|</span> <span class="kc">None</span> <span class="o">=</span> <span class="kc">None</span><span class="p">,</span>
 </span><span id="__span-0-8"><a id="__codelineno-0-8" name="__codelineno-0-8" href="#__codelineno-0-8"></a>    <span class="n">ip_address</span><span class="p">:</span> <span class="nb">str</span> <span class="o">|</span> <span class="kc">None</span> <span class="o">=</span> <span class="kc">None</span><span class="p">,</span>
-</span><span id="__span-0-9"><a id="__codelineno-0-9" name="__codelineno-0-9" href="#__codelineno-0-9"></a><span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">dict</span><span class="p">[</span><span class="nb">str</span><span class="p">,</span> <span class="n">Any</span><span class="p">]</span>
+</span><span id="__span-0-9"><a id="__codelineno-0-9" name="__codelineno-0-9" href="#__codelineno-0-9"></a>    <span class="n">user</span><span class="p">:</span> <span class="n">Any</span> <span class="o">=</span> <span class="kc">None</span><span class="p">,</span>
+</span><span id="__span-0-10"><a id="__codelineno-0-10" name="__codelineno-0-10" href="#__codelineno-0-10"></a><span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">dict</span><span class="p">[</span><span class="nb">str</span><span class="p">,</span> <span class="n">Any</span><span class="p">]</span>
 </span></code></pre></div>
 
     <div class="doc doc-contents ">
@@ -5591,9 +5592,10 @@ allow, one the user has not approved or that changed since, one not visible to a
 an <code>answered_by</code> mark (a person answers a view's consent card), then a server slower
 than <code>call_timeout</code> or a result over <code>max_result_bytes</code>, never truncated. An
 always-allow never applies: the person's consent card is the approval. Each call,
-refused or not, is audited as <code>started_by="view"</code> with <code>organization_id</code>, <code>ip_address</code>
-and <code>answered_by</code>; a result whose <code>isError</code> is set is audited as a failure. A logger
-that raises is logged and its event dropped, as on a run.</p>
+refused or not, is audited as <code>started_by="view"</code> with <code>organization_id</code>, <code>ip_address</code>,
+<code>answered_by</code>, the primary key of <code>user</code> as <code>user_id</code>, and that approval as <code>clearance</code>;
+a result whose <code>isError</code> is set is audited as a failure. A logger that raises is logged
+and its event dropped, as on a run.</p>
 
 
     </div>
@@ -5856,7 +5858,8 @@ always <code>user</code>'s own view: a credential a named agent holds is never u
     <div class="doc doc-contents ">
 
         <p>A server tool, as an <code>MCPToolset</code> lists it, as the snapshot entry a run compares against.</p>
-<p><code>app_only</code> marks a tool visible to apps and not the model; one visible to no one is not.</p>
+<p><code>app_only</code> marks a tool visible to apps and not the model; one visible to no one is not.
+<code>read_only</code> is the server's <code>readOnlyHint</code>; one it did not send is <code>False</code>, never <code>None</code>.</p>
 
 
     </div>
@@ -6122,7 +6125,9 @@ transport of that name's own, so a name that rebinds after the check cannot move
 
 
         <p>A server tool as the user approved it: its name, <code>tool_schema_hash</code>, view and audience.</p>
-<p><code>view_uri</code> is its <code>ui://</code> view (<code>None</code> before views, never matched); <code>app_only</code>, a view's tool.</p>
+<p><code>view_uri</code> is its <code>ui://</code> view (<code>None</code> before views, never matched); <code>app_only</code>, a view's tool.
+<code>read_only</code> is whether the server said then that it only reads, never matched; <code>None</code> is an
+approval older than this field, or one stored by code that did not record it.</p>
 
 
 

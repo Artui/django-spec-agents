@@ -23,7 +23,7 @@
       
       
       <link rel="icon" href="../assets/images/favicon.png">
-      <meta name="generator" content="mkdocs-1.6.1, mkdocs-material-9.8.2">
+      <meta name="generator" content="mkdocs-1.6.1, mkdocs-material-9.8.3">
     
     
       
@@ -55,7 +55,7 @@
     
       <link rel="stylesheet" href="../assets/_mkdocstrings.css">
     
-    <script>__md_scope=new URL("..",location),__md_hash=e=>[...e].reduce(((e,_)=>(e<<5)-e+_.charCodeAt(0)),0),__md_get=(e,_=localStorage,t=__md_scope)=>JSON.parse(_.getItem(t.pathname+"."+e)),__md_set=(e,_,t=localStorage,a=__md_scope)=>{try{t.setItem(a.pathname+"."+e,JSON.stringify(_))}catch(e){}}</script>
+    <script>__md_scope=new URL("..",location),__md_hash=e=>[...e].reduce((e,_)=>(e<<5)-e+_.charCodeAt(0),0),__md_get=(e,_=localStorage,t=__md_scope)=>JSON.parse(_.getItem(t.pathname+"."+e)),__md_set=(e,_,t=localStorage,a=__md_scope)=>{try{t.setItem(a.pathname+"."+e,JSON.stringify(_))}catch(e){}}</script>
     
       
 
@@ -2105,7 +2105,7 @@ unless the tool is always allowed and your policy admits that for the request: s
 </tr>
 <tr>
 <td><code>approved_tools</code></td>
-<td>The snapshot the user approved: each tool's name and <code>tool_schema_hash</code></td>
+<td>The snapshot the user approved: each tool's name, <code>tool_schema_hash</code> and whether its server said it only reads</td>
 </tr>
 <tr>
 <td><code>always_allowed_tools</code></td>
@@ -2500,6 +2500,24 @@ was not approved, so a capability that rewrites the tool's kind cannot un-gate i
 connector)</code> and <code>policy.can_always_allow(request, connector, name)</code> admit the request that
 builds the run; the default is to ask. A member who may use a team connector but not edit
 it is asked on every call, whatever an editor chose.</p>
+<p><strong>An always-allow stops applying when a tool approved as read-only is no longer said to be.</strong>
+<code>snapshot_tool</code> records the server's <code>readOnlyHint</code> as <code>ApprovedTool.read_only</code>, and a hint the
+server did not send as <code>False</code>. When the approval says <code>True</code> and the server's listing in a run
+no longer does, because the hint is now false or gone, the tool stays offered and asks on every
+call. It runs unasked again if the server says again that it only reads, or once an editor
+approves the tool as it is now and it is still always allowed. The hint only ever adds this
+question. One that appears after the approval removes none, and a tool approved as not
+read-only keeps its always-allow.</p>
+<p><code>read_only</code> is not part of the match, so a changed hint never takes a tool out of a run.
+<code>None</code> means that the approval is older than the field, or that the code which stored it did not
+record the hint. Its always-allow stands, whatever the server says now, and <code>set_approved_tools</code>
+stores the entry without the field, as it was.</p>
+<p><strong>The hint is recorded only when the host stores what <code>snapshot_tool</code> returned.</strong> Code that builds
+an <code>ApprovedTool</code> itself, from a stored entry or from posted data, must set <code>read_only</code>, or the
+approval reads as an older one. django-ag-ui's connector editor, as of 0.134.0,
+records it for a tool saved after a test (with web component 0.23.0 or later). Its <strong>Always allow</strong>
+on an approval card does not: that save drops the hint from every tool of the connector, and their
+always-allow applies as before until the connector is tested and saved again.</p>
 <p><strong>Who may answer.</strong> Only a person, on the approval card (owner decision). An approval
 that carries an <code>answered_by</code> mark is refused at call time and the call fails, whoever
 left it: a routine's grant (<code>pin_preapproved_tools</code> also refuses a connector tool when
@@ -2602,9 +2620,10 @@ audit_logger=...)</code></strong>, never through the <code>MCPToolset</code> it 
 </span><span id="__span-10-7"><a id="__codelineno-10-7" name="__codelineno-10-7" href="#__codelineno-10-7"></a>            <span class="n">answered_by</span><span class="o">=</span><span class="n">answered_by</span><span class="p">,</span>
 </span><span id="__span-10-8"><a id="__codelineno-10-8" name="__codelineno-10-8" href="#__codelineno-10-8"></a>            <span class="n">organization_id</span><span class="o">=</span><span class="n">organization_id</span><span class="p">,</span>  <span class="c1"># what the run's audit carries, if any</span>
 </span><span id="__span-10-9"><a id="__codelineno-10-9" name="__codelineno-10-9" href="#__codelineno-10-9"></a>            <span class="n">ip_address</span><span class="o">=</span><span class="n">ip_address</span><span class="p">,</span>
-</span><span id="__span-10-10"><a id="__codelineno-10-10" name="__codelineno-10-10" href="#__codelineno-10-10"></a>        <span class="p">)</span>  <span class="c1"># an MCP CallToolResult, camelCase keys, for the view as it is</span>
-</span><span id="__span-10-11"><a id="__codelineno-10-11" name="__codelineno-10-11" href="#__codelineno-10-11"></a><span class="k">except</span> <span class="n">ConnectorViewRefusedError</span> <span class="k">as</span> <span class="n">refused</span><span class="p">:</span>
-</span><span id="__span-10-12"><a id="__codelineno-10-12" name="__codelineno-10-12" href="#__codelineno-10-12"></a>    <span class="o">...</span>  <span class="c1"># the message names the rule or the limit</span>
+</span><span id="__span-10-10"><a id="__codelineno-10-10" name="__codelineno-10-10" href="#__codelineno-10-10"></a>            <span class="n">user</span><span class="o">=</span><span class="n">request</span><span class="o">.</span><span class="n">user</span><span class="p">,</span>  <span class="c1"># whose primary key the audit records</span>
+</span><span id="__span-10-11"><a id="__codelineno-10-11" name="__codelineno-10-11" href="#__codelineno-10-11"></a>        <span class="p">)</span>  <span class="c1"># an MCP CallToolResult, camelCase keys, for the view as it is</span>
+</span><span id="__span-10-12"><a id="__codelineno-10-12" name="__codelineno-10-12" href="#__codelineno-10-12"></a><span class="k">except</span> <span class="n">ConnectorViewRefusedError</span> <span class="k">as</span> <span class="n">refused</span><span class="p">:</span>
+</span><span id="__span-10-13"><a id="__codelineno-10-13" name="__codelineno-10-13" href="#__codelineno-10-13"></a>    <span class="o">...</span>  <span class="c1"># the message names the rule or the limit</span>
 </span></code></pre></div>
 <p>It refuses with a <code>ConnectorViewRefusedError</code>, checked in this order:</p>
 <ul>
@@ -2628,10 +2647,13 @@ of its URL when the run was built); <code>LoggingAuditLogger</code> writes them 
 and <code>connector_host=</code>. A call a view started through <code>call_tool_for_view</code> is recorded
 on the <code>audit_logger</code> it is passed, refused or not, with the same two fields and
 <code>AuditEvent.started_by="view"</code>; a model's call leaves it <code>None</code>. Such an event also carries
-the <code>organization_id</code>, <code>ip_address</code> and <code>answered_by</code> the route passed, and its arguments
-and result size are measured as a run's are. A logger that raises is logged and its event
+the <code>organization_id</code>, <code>ip_address</code> and <code>answered_by</code> the route passed, and the primary key of
+the <code>user</code> it passed as <code>user_id</code>. Its arguments and result size are measured as a run's are. A logger that raises is logged and its event
 dropped, as on a run, so the call's result or refusal still reaches the route. With no
 audit logger, or the <code>NullAuditLogger</code>, nothing is recorded, as for every other tool.</p>
+<p><code>AuditEvent.clearance</code> says why the call could run: <code>always_allowed</code> when the person's
+always-allow let it, and <code>approved</code> when the call was approved, as a view's call always is. See
+<a href="../policy/#what-lands-in-a-record">What lands in a record</a>.</p>
 
 
 
