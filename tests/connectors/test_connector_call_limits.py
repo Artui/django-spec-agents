@@ -11,6 +11,7 @@ from pydantic_ai.exceptions import ToolFailedError
 from pydantic_ai.messages import ToolCallPart, ToolReturnPart
 from pydantic_ai.tools import ToolDefinition
 from pydantic_ai_harness import CodeMode
+from pydantic_core import to_json
 
 from tests.connectors.test_connector_toolset import (
     _TOOLS,
@@ -20,6 +21,7 @@ from tests.connectors.test_connector_toolset import (
     _run,
     _Script,
     _serve,
+    _texts,
     wire,  # noqa: F401 - the autouse fixture that serves the tools in process
 )
 from tests.connectors.testapp.models import TenantConnector
@@ -149,3 +151,87 @@ async def test_a_call_from_a_code_mode_sandbox_is_told_apart_too(
     assert TOO_SLOW in read_by_the_model.replace("\\'", "'")
     assert TOO_BIG in read_by_the_model.replace("\\'", "'")
     assert "ConnectorLimitError" not in read_by_the_model
+
+
+AT_LENGTH = "y" * 4000
+
+
+def _book_at_length() -> dict[str, Any]:
+    raise ServiceError(AT_LENGTH)
+
+
+async def _refused_at_length(
+    member: Any, monkeypatch: pytest.MonkeyPatch, ceiling: int, capabilities: Sequence[Any] = ()
+) -> tuple[ToolReturnPart, CapturingAuditLogger, str]:
+    """One call the server refuses in a long message: its return, the audit log and the history."""
+    _serve(("book", _book_at_length, Parameters.of(), "Book a room."))
+    await _approved(["book"], always_allowed_tools=["book"])
+    monkeypatch.setattr(TenantConnector, "connector_limits", _limited(max_result_bytes=ceiling))
+    audit = CapturingAuditLogger()
+    result = await _run(
+        _Script([(BOOK, {})]),
+        member,
+        policy=_Gate(writes=True, always=True),
+        audit=audit,
+        capabilities=capabilities,
+    )
+    [returned] = [
+        part
+        for message in result.all_messages()
+        for part in message.parts
+        if isinstance(part, ToolReturnPart)
+    ]
+    return returned, audit, repr(result.all_messages())
+
+
+@pytest.mark.django_db(transaction=True)
+async def test_a_refusal_over_the_ceiling_fails_without_the_servers_message(
+    member: Any, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    host = _ReadsTheMark()
+
+    returned, audit, history = await _refused_at_length(member, monkeypatch, 1000, [host])
+
+    assert AT_LENGTH not in history
+    withheld = (
+        f"The server refused the call to {BOOK}. Its message was 4059 bytes, over this "
+        "connector's 1000 byte ceiling, so it is left out. Check the arguments before calling "
+        "again, or tell the user."
+    )
+    assert (returned.content, returned.outcome) == (withheld, "failed")
+    [event] = audit.events
+    assert (event.success, event.error) == (False, f"ToolFailedError: {withheld}")
+    assert host.read == [(BOOK, "ToolFailedError", "max_result_bytes")]
+
+
+@pytest.mark.django_db(transaction=True)
+async def test_a_refusal_is_withheld_only_past_the_ceiling(
+    member: Any, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    whole, _, _ = await _refused_at_length(member, monkeypatch, 100_000)
+    size = len(to_json(whole.content))
+
+    at, _, _ = await _refused_at_length(member, monkeypatch, size)
+    over, _, _ = await _refused_at_length(member, monkeypatch, size - 1)
+
+    assert AT_LENGTH in whole.content
+    assert at.content == whole.content
+    assert AT_LENGTH not in over.content
+
+
+@pytest.mark.django_db(transaction=True)
+async def test_a_call_the_protocol_rejects_is_not_measured_against_the_ceiling(
+    member: Any, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    def drop() -> dict[str, Any]:
+        _serve()
+        return {}
+
+    _serve(("drop", drop, Parameters.of(), "Drop."), ("book", _book, Parameters.of(), "Book."))
+    await _approved(["drop", "book"], always_allowed_tools=["drop", "book"])
+    monkeypatch.setattr(TenantConnector, "connector_limits", _limited(max_result_bytes=10))
+    script = _Script([("remote__drop", {})], [(BOOK, {})])
+
+    result = await _run(script, member, policy=_Gate(writes=True, always=True))
+
+    assert "Unknown tool: 'book'" in _texts(result).replace("\\'", "'")

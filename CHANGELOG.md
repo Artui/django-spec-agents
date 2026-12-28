@@ -28,6 +28,17 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **The tool catalog describes the fields of a union of objects**, which it skipped before. A field
   that two of the objects describe differently is still left out.
 
+### Fixed
+
+- **`max_result_bytes` now covers the message of a call the server refuses.** A result with
+  `isError` set was never measured, so a connector's server could put a message of any length
+  into the model's context and the audit record. A message over the ceiling is now left out: the
+  call still fails, and the model reads that the server refused it and that its message was over
+  the ceiling. It raises `ConnectorLimitError` with `limit="max_result_bytes"`, so code that
+  words a limit for the person words this one too. A shorter refusal reads as before, and a
+  protocol-level rejection is not measured. See
+  [Bounds](https://artui.github.io/django-spec-agents/connectors/#bounds).
+
 ## [0.73.0] — 2026-12-28
 
 ### Added

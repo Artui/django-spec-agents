@@ -147,6 +147,17 @@ class ConnectorToolset(WrapperToolset[Any]):
                 "server is slow.",
                 "call_timeout",
             ) from None
+        except ToolFailed as refusal:
+            # An `isError` answer is raised, so the measure of a result below never sees it.
+            size = len(to_json(refusal.message))
+            if size <= self.limits.max_result_bytes:
+                raise
+            raise ConnectorLimitError(
+                f"The server refused the call to {name}. Its message was {size} bytes, over this "
+                f"connector's {self.limits.max_result_bytes} byte ceiling, so it is left out. "
+                "Check the arguments before calling again, or tell the user.",
+                "max_result_bytes",
+            ) from None
         if isinstance(result, ToolReturn) and not self._shows_view(server_name, result.metadata):
             result = _without_view(result)
         size = len(to_json(_for_model(result), fallback=str, bytes_mode="base64"))
