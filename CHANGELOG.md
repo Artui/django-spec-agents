@@ -87,6 +87,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   transaction commits, and a delete outside any transaction still removes them before it returns.
   A test that runs in a transaction, as Django's `TestCase` does, sees them go only under
   `captureOnCommitCallbacks(execute=True)`.
+- **With a read replica, unused attachments are found on the database they are deleted from.** The
+  rows were locked there, but whether anything still referred to them was read from the replica, so
+  one that lagged could cost a thread a file it had just gained.
 
 ## [0.73.0] — 2026-12-28
 

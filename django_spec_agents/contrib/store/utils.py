@@ -102,14 +102,16 @@ def orphaned_widget_links() -> list[int]:
 
 def delete_unreferenced(pks: Iterable[int]) -> AttachmentDeletion:
     """Delete the rows of ``pks`` nothing refers to, locked first so a new reference waits."""
-    with transaction.atomic(using=router.db_for_write(StoredAttachment)):
+    database = router.db_for_write(StoredAttachment)
+    with transaction.atomic(using=database):
         locked = list(
-            StoredAttachment.objects.select_for_update()
+            StoredAttachment.objects.using(database)
+            .select_for_update()
             .filter(pk__in=list(pks))
             .order_by("pk")
             .values_list("pk", flat=True)
         )
-        candidates = StoredAttachment.objects.filter(pk__in=locked).order_by("pk")
+        candidates = StoredAttachment.objects.using(database).filter(pk__in=locked).order_by("pk")
         return delete_attachments(unreferenced_attachments(candidates))
 
 
@@ -129,7 +131,8 @@ def delete_attachments(attachments: Iterable[StoredAttachment]) -> AttachmentDel
         size = attachment.size
         attachment.delete()
         rows += 1
-        if not stored_name or StoredAttachment.objects.filter(file=stored_name).exists():
+        sharing = StoredAttachment.objects.using(attachment._state.db).filter(file=stored_name)
+        if not stored_name or sharing.exists():
             continue
         attachment.file.delete(save=False)
         blobs += 1

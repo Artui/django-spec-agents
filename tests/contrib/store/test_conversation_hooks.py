@@ -351,3 +351,15 @@ def test_a_delete_on_a_routed_database_keeps_the_files_until_it_commits() -> Non
         DefaultConversationStore()._remove("t1", "7")
 
     assert not _kept(row)
+
+
+@pytest.mark.django_db(transaction=True)
+def test_the_files_of_a_deleted_thread_are_judged_on_the_database_it_writes() -> None:
+    row, shared = stored_attachment("a1"), stored_attachment("a2")
+    _save("t1", "a1", "a2")
+    _save("t2", "a2")
+
+    with override_settings(DATABASE_ROUTERS=[_ReadsElsewhere()]):
+        DefaultConversationStore()._remove("t1", "7")
+
+    assert (_kept(row), _kept(shared)) == (False, True)
