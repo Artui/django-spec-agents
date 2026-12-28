@@ -624,6 +624,12 @@ calling; bound that with run-level `UsageLimits`. Many servers also answer wrong
 this way. A call the server rejects at the protocol level instead, such as one to a tool it
 no longer has, is a `ModelRetry`, which does spend the budget.
 
+The ceiling covers the message of a refused call too, a result with `isError` set, measured as
+JSON. A message over `max_result_bytes` is left out: the model reads that the server refused
+the call and that its message was over the ceiling, and the outcome is still `failed`. The
+audit record holds those words in place of the server's. A protocol-level rejection is not
+measured.
+
 To say in your own words that a limit of yours ended a model's call, look for
 `ConnectorLimitError`, the `ToolFailed` that both bounds raise. Its `limit` names the
 `ConnectorLimits` field the call went past, `call_timeout` or `max_result_bytes`. Read it in a
