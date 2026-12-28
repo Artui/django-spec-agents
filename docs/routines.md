@@ -73,12 +73,45 @@ class OwnRoutinesPolicy:
   so it is asked with the principals it runs as: the named agent first and the requester last.
   A routine with no `actor` has the requester alone. A standing duty has no person in it, so do
   not look its principal up among your users by `pk`: the policy above refuses one.
+  Raise [`RoutineFiringSkippedError`](#a-temporary-no) instead of returning `False` when the
+  answer is only "not now".
 - `new_routine(request)` returns the unsaved routine a create writes to, with its scope
   already set. `list_routines` also asks it, to learn the model, so it must not raise for a
   user who may only read.
 
 It may also set one attribute, `decides_standing_duties`, which says
 [who sees a standing duty](#who-sees-and-edits-a-standing-duty).
+
+### A temporary no
+
+`False` from `can_run` turns the routine off until a person turns it on again, which is right for
+someone who left the team. For a spent budget or a maintenance window, raise
+`RoutineFiringSkippedError` with the reason:
+
+```python
+from django_spec_agents.routines import RoutineFiringSkippedError
+
+
+class BudgetedRoutinesPolicy(OwnRoutinesPolicy):
+    def can_run(self, chain, routine):
+        if not super().can_run(chain, routine):
+            return False
+        if routine.team.budget_left <= 0:
+            raise RoutineFiringSkippedError("The team's budget for this month is spent.")
+        return True
+```
+
+Decide the permanent no first, as here, so a routine that should be turned off is not kept on by a
+skip. The routine stays enabled, and only this firing is dropped:
+
+| Where `can_run` is asked | A skip |
+| --- | --- |
+| The sweep | Enqueues nothing, moves `next_fire_at` to the next firing, logs the reason and lists the routine in `SweepResult.skipped` |
+| The worker, when the answer changed after the sweep enqueued the firing | Runs nothing. The queue's `state` is `finished`, so the next sweep asks again. An `outcome` method written as in [Queuing a headless run](spec-tools/background-runs.md#queuing-a-headless-run) says `error`, and django-spec-tasks keeps the reason on the run, as `refusal_detail` |
+| Your own code, such as a "run now" button, through `authorize_firing` | Raises, and `str()` of the error is the reason. It is a `RoutineFiringRefusedError`, so code that catches that already answers with it |
+
+The reason can reach whoever asked for the firing, so write it for them. A skipped firing is not
+made up later: the routine fires next at its next scheduled time.
 
 ## A routine as a named agent
 
@@ -401,6 +434,7 @@ For each claimed routine, in this order:
 | Its last firing `lapsed`: the worker died, or whom it runs as or the spec went away | Pauses it: `enabled` off, `next_fire_at` and `last_run_id` cleared, `paused_reason` naming the run |
 | It is later than its grace, say after downtime | Skips it, logs it, and counts it as missed |
 | Its last firing is still `pending`, or its thread still waits (below) | Skips it |
+| The policy's `can_run` raises [`RoutineFiringSkippedError`](#a-temporary-no) | Skips it, logs the reason, and counts it as skipped |
 | A link of its chain [may not act](#a-routine-as-a-named-agent), or the policy's `can_run` refuses it | Pauses it with that reason |
 | Otherwise | Enqueues the firing with a fresh thread id, and stores the run id as `last_run_id` and the thread as `last_thread_id` |
 
@@ -462,7 +496,8 @@ The worker runs it as the user the sweep enqueued it as, with the sweep's `{"rou
 `authorize_firing(policy, routine)` refuses, which asks your policy's `can_run`, and a caller who
 is not the routine's `thread_owner()`. The queue asks
 it at enqueue and the worker again before the run, so a routine your policy stops allowing in
-between lapses the firing, and the next sweep pauses the routine.
+between lapses the firing, and the next sweep pauses the routine. A
+[temporary no](#a-temporary-no) ends the firing without pausing it.
 
 It runs the routine's prompt on its agent, into the sweep's thread, one thread per firing,
 passing the runner `routine_id=str(routine.pk)`, which the runner saves on the thread's

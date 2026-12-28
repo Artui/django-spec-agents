@@ -32,6 +32,10 @@ class RoutinePolicy(Protocol, Generic[RoutineT]):
         The named agent's principal comes first and the requester last. A routine with no `actor`
         has its requester alone, and one with no requester the agent's principal alone, which is
         whatever the host's identities return and need not be a user.
+
+        `False` turns the routine off until a person turns it on again. For a temporary no, such as
+        a spent budget or a maintenance window, raise `RoutineFiringSkippedError(reason)`: this
+        firing is skipped and the routine keeps its schedule.
         """
         ...
 

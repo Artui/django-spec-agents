@@ -38,7 +38,9 @@ def test_the_command_sweeps_each_model_that_names_a_queue(
     output = run("--limit", "1")
 
     assert len(queue.enqueued) == 1
-    assert output == "routines_testapp.TeamRoutine: 1 fired, 0 missed, 0 busy, 0 paused, 0 failed\n"
+    assert output == (
+        "routines_testapp.TeamRoutine: 1 fired, 0 missed, 0 busy, 0 paused, 0 failed, 0 skipped\n"
+    )
 
 
 def test_the_command_skips_a_model_with_no_sweep(member: AbstractBaseUser) -> None:
