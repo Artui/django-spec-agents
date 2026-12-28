@@ -499,6 +499,13 @@ complete. The ceiling measures what the model receives: for a tool with a view, 
 `ToolReturn`'s value and content, never the MCP App record beside them.
 `max_view_bytes=1_048_576` and `view_timeout=15.0` bound a view read, below.
 
+A call the server refuses, a result with `isError` set, fails too: the model reads the
+server's message and may call again, and the call's outcome is `failed`, so a chat draws it
+as failed. It spends none of the tool's retry budget, so nothing here stops a model that keeps
+calling; bound that with run-level `UsageLimits`. Many servers also answer wrong arguments
+this way. A call the server rejects at the protocol level instead, such as one to a tool it
+no longer has, is a `ModelRetry`, which does spend the budget.
+
 ## Views
 
 A server tool whose `_meta.ui.resourceUri` names a `ui://` resource has an

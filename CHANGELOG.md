@@ -7,6 +7,21 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Changed
+
+- **A connector call its server refuses is now a failed call, not a retry.** When a server
+  answers a call with `isError`, the model is told that the call failed, with the server's
+  message, rather than asked to retry. It may still call again. The tool result's outcome is
+  `failed` where it was `retried`, so a chat that draws outcomes shows the call as failed, not
+  as done. The refusal no longer spends the tool's retry budget, so a server that refuses again
+  and again does not end the run; bound a model that keeps calling with run-level `UsageLimits`.
+  The audit records a failure as before, but `AuditEvent.error` now starts with
+  `ToolFailedError:` instead of `ToolRetryError:`, so change any query that matches on it. A
+  server that reports wrong arguments with `isError` is covered too. A call rejected at the
+  protocol level, such as one to a tool the server no longer has, is still a retry, and
+  `call_tool_for_view` still returns the `isError` result. See
+  [Bounds](https://artui.github.io/django-spec-agents/connectors/#bounds).
+
 ## [0.71.0] — 2026-12-28
 
 ### Added
