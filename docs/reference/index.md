@@ -4,6 +4,7 @@ Autodocumented from the package itself via `mkdocstrings` — every entry is
 generated from the live source, nothing duplicated by hand.
 
 - **[Agent](agent.md)** — `AgentConfig`, `build_agent`, `build_tool_catalog`,
+  `build_toolset_catalog`,
   `AgentFactoryFn`.
 - **[Registry](registry.md)** — `ToolRegistry`, `@tool`, `ToolSpec`,
   `ToolBinding`, `build_input_schema`, `ToolCategory` and the schema keys.
@@ -27,6 +28,7 @@ from django_spec_agents import (
     AgentFactoryFn,
     build_agent,
     build_tool_catalog,
+    build_toolset_catalog,
     DetachedFileNotes,
     # registry
     ToolRegistry,

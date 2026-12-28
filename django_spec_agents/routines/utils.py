@@ -34,7 +34,12 @@ def zone(key: str) -> ZoneInfo:
     try:
         return ZoneInfo(key)
     except (ZoneInfoNotFoundError, ValueError, TypeError) as error:
-        raise InvalidRoutineError(f"{key!r} is not an IANA timezone.") from error
+        raise InvalidRoutineError(
+            f"{key!r} is not an IANA timezone.",
+            field="timezone",
+            code="timezone_unknown",
+            params={"timezone": str(key)},
+        ) from error
 
 
 def clean_draft(draft: RoutineDraft) -> RoutineDraft:
@@ -48,16 +53,25 @@ def clean_draft(draft: RoutineDraft) -> RoutineDraft:
     )
     if not cleaned.name or len(cleaned.name) > MAX_ROUTINE_NAME_LENGTH:
         raise InvalidRoutineError(
-            f"A routine needs a name of at most {MAX_ROUTINE_NAME_LENGTH} characters."
+            f"A routine needs a name of at most {MAX_ROUTINE_NAME_LENGTH} characters.",
+            field="name",
+            code="name_too_long" if cleaned.name else "name_required",
+            params={"limit": MAX_ROUTINE_NAME_LENGTH},
         )
     if not cleaned.agent_id or len(cleaned.agent_id) > MAX_ROUTINE_AGENT_ID_LENGTH:
         raise InvalidRoutineError(
             f"A routine names the agent it runs in at most {MAX_ROUTINE_AGENT_ID_LENGTH} "
-            "characters."
+            "characters.",
+            field="agent_id",
+            code="agent_too_long" if cleaned.agent_id else "agent_required",
+            params={"limit": MAX_ROUTINE_AGENT_ID_LENGTH},
         )
     if not cleaned.prompt or len(cleaned.prompt) > MAX_ROUTINE_PROMPT_LENGTH:
         raise InvalidRoutineError(
-            f"A routine needs a prompt of at most {MAX_ROUTINE_PROMPT_LENGTH} characters."
+            f"A routine needs a prompt of at most {MAX_ROUTINE_PROMPT_LENGTH} characters.",
+            field="prompt",
+            code="prompt_too_long" if cleaned.prompt else "prompt_required",
+            params={"limit": MAX_ROUTINE_PROMPT_LENGTH},
         )
     zone(cleaned.timezone)
     return cleaned

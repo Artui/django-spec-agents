@@ -115,6 +115,10 @@ Needs the `[specs]` extra, so it is imported from its module,
 
 ::: django_spec_agents.routines.InvalidRoutineError
 
+## `ROUTINE_REFUSAL_CODES`
+
+::: django_spec_agents.routines.ROUTINE_REFUSAL_CODES
+
 ## `RoutineFiringRefusedError`
 
 ::: django_spec_agents.routines.RoutineFiringRefusedError

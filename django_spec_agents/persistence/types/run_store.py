@@ -104,7 +104,7 @@ class RunStore(Protocol):
         ...
 
     async def prune(self) -> int:
-        """Delete the logs of runs that ended longer ago than the store's window; how many."""
+        """Delete the logs of runs that ended a window ago, bar a waiting thread's; how many."""
         ...
 
 

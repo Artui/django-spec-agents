@@ -396,6 +396,10 @@ async def test_a_client_tool_is_never_granted(member: AbstractBaseUser) -> None:
             {"kind": "weekly", "weekdays": [0, 0], "at": "08:00"},
             "A weekly schedule's weekdays are a list of integers without repeats.",
         ),
+        (
+            {"kind": "weekly", "weekdays": [7], "at": "08:00"},
+            "Weekdays are integers from 0 (Monday) to 6 (Sunday).",
+        ),
         ({"kind": "interval", "every_hours": 0}, "An interval is a whole number of hours"),
     ],
 )

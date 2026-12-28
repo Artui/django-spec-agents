@@ -239,6 +239,60 @@ scope cannot crowd rows out, as it can in the wrapper's `list(limit=)`. In a sto
 compare that prefix exactly: `startswith` ignores case on SQLite, and `Admin` and `admin` are two
 scopes.
 
+## Changing your own rows with a thread
+
+A project often keeps rows of its own beside a thread, such as tags or a link to a ticket. Two
+methods of `DefaultConversationStore` do nothing until a subclass overrides them, and run in the
+same transaction as the store's own change:
+
+```python
+from django_spec_agents import ThreadRef
+from django_spec_agents.contrib.store.default_conversation_store import (
+    DefaultConversationStore,
+)
+
+
+class ProjectConversationStore(DefaultConversationStore):
+    def conversation_deleted(self, thread_id: str, owner_id: str | None) -> None:
+        ThreadTag.objects.filter(owner_id=owner_id, thread_id=thread_id).delete()
+
+    def conversation_unlinked(
+        self, thread_id: str, owner_id: str | None, parent: ThreadRef | None
+    ) -> None:
+        Subtask.objects.filter(owner_id=owner_id, thread_id=thread_id).update(detached=True)
+```
+
+| Method | Called once for each | `parent` |
+| --- | --- | --- |
+| `conversation_deleted` | thread that `delete` removed, after its row is gone | |
+| `conversation_unlinked` | thread whose parent link or lineage `unlink_parent` cleared, after it is cleared | the `ThreadRef` the thread was linked to, or `None` if it had only a lineage |
+
+- **Neither is called when nothing changed**: for a thread that does not exist, one that is
+  another owner's or another scope's, or one with nothing to unlink.
+- **An exception undoes the store's change** and reaches the caller of `delete` or
+  `unlink_parent`. The thread is still there, with its attachments and their files.
+- **`owner_id` is the string the store files the thread under**: the user's id, or
+  `anon:<session key>` for an anonymous visitor.
+- **`thread_id` is the store's own.** Under `ScopedConversationStore` it starts with the scope
+  prefix. A store built with `scope=` does not pass the scope, and two scopes can hold the same
+  `thread_id`, so give each mount's subclass what it needs to tell them apart.
+- **Write them as plain methods, not `async def`.** The store calls them from synchronous code
+  and does not await them. Work that cannot be rolled back, such as a request to another service,
+  belongs in `transaction.on_commit`.
+
+If your rows only have to go with the thread, you need no hook. Point a foreign key at it with
+`on_delete=CASCADE`:
+
+```python
+class ThreadNote(models.Model):
+    conversation = models.ForeignKey(
+        "django_spec_agents_store.StoredConversation", on_delete=models.CASCADE
+    )
+```
+
+That also covers a thread deleted without the store, such as through a queryset, where the hooks
+are not called.
+
 ## What ships
 
 | Implementation | Use it when |
@@ -566,6 +620,8 @@ Two consequences:
 
 - **Deleting a conversation deletes the attachments nothing else refers to**, and
   their bytes. One quoted by a second thread, or shown by a saved widget, survives untouched.
+  They go when the transaction commits, so a delete inside a transaction of your own that is
+  rolled back keeps the thread and its files.
 - **An upload that was never sent belongs to no conversation**, so no cascade
   will ever reach it. `agent_store_prune_attachments` is what collects those.
 
@@ -641,7 +697,7 @@ scheduled for you:
 | `agent_store_strip_inline_bytes` | Rewrite stored conversations to drop inlined base64 file content. `--include-preserved` also strips the files the AG-UI adapter was asked to keep; see [Files the project asked to keep](#files-the-project-asked-to-keep). |
 | `agent_store_purge_memory` | Erase every stored memory file for one owner. |
 | `agent_store_prune_snapshots` | Delete the step snapshots no resume or fork can read any more; see [Only the newest snapshot is kept](#only-the-newest-snapshot-is-kept). |
-| `agent_store_prune_run_logs` | Delete the event logs of runs that ended over `--older-than` ago (default `24h`), never a live run's; see [Run status and event logs](#run-status-and-event-logs). |
+| `agent_store_prune_run_logs` | Delete the event logs of runs that ended over `--older-than` ago (default `24h`), never a live run's or a waiting thread's; see [Run status and event logs](#run-status-and-event-logs). |
 
 All six take `--dry-run`.
 
@@ -991,7 +1047,8 @@ followed by a read of the new number).
 
 **Pruning is the host's to schedule.** `prune()` deletes whole logs once their
 run has been over for `log_retention` (a day by default), counting a run that
-never finished from its last write and never touching one under a live lease.
+never finished from its last write, never touching one under a live lease, and
+keeping every log of a waiting thread (below).
 Nothing calls it for you, and it reads no setting: schedule the
 `agent_store_prune_run_logs` command (cron, a Celery beat, a platform
 scheduler), passing your store's window as `--older-than`:
@@ -999,6 +1056,42 @@ scheduler), passing your store's window as `--older-than`:
 ```bash
 python manage.py agent_store_prune_run_logs --older-than 6h
 ```
+
+`--dry-run` counts what that would delete, and deletes nothing.
+
+**A waiting thread keeps its logs.** While a thread is `waiting`, `prune()`
+deletes none of its run logs, however old: not the parked run's, and not those of
+the runs before it, since a transport may check a call held again after an
+approval against a parent run's log. The same holds while a live run's claim has
+replaced the wait, because `release` can put it back.
+
+The logs are kept until a run on the thread ends with an outcome other than
+`waiting`, such as the resume that carries an approval or a denial. Each is then
+pruned by its own age again, so one already past the window goes at the next
+prune. A claim that replaced a wait and then lapsed leaves the thread `failed`,
+which holds nothing back.
+
+So **a thread nobody answers keeps its logs until it is deleted.** Nothing in this
+package expires a wait. Allow for those rows in the size of the log tables and in
+how long you hold what runs said.
+
+**Deleting a conversation ends its thread's wait.** `DefaultConversationStore.delete`
+makes the thread's row `idle` in the same transaction, so the logs are pruned by age
+again, and a call the thread held can no longer be approved: `claim(..., resumes=...)`
+raises `RunNotParkedError`. A run that is live at the time goes on, and its `release`
+does not put the wait back.
+
+- **The last copy ends it.** The run store is keyed by the client's thread id, not its
+  scope, so while the owner has another conversation with that id, in a `scope=` or
+  under a `ScopedConversationStore` prefix, the wait and its logs stay.
+- **A conversation that was never saved here is not counted.** If another scope's thread
+  with the same id waits and has no row in this table, deleting this one ends that wait
+  too.
+- **In a store with no `scope`, an id with a `:` is read as `scope:id`**, the way a
+  `ScopedConversationStore` writes it. Deleting a thread saved under such an id ends the
+  wait of the part after the first `:`, not its own.
+- **Only a delete through the store does this**, and only for a `DefaultRunStore`'s rows. A
+  queryset delete, or another conversation store, leaves the wait and its logs.
 
 **Waiting on a log.** A reader that follows a live run, as a reattached
 browser does, asks the store to tell it when there is more rather than

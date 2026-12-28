@@ -9,7 +9,7 @@ import time
 from dataclasses import dataclass, field, replace
 from typing import Any, Literal, Self
 
-from pydantic_ai import ApprovalRequired, RunContext, ToolFailed, ToolReturn
+from pydantic_ai import ApprovalRequired, ModelRetry, RunContext, ToolFailed, ToolReturn
 from pydantic_ai.tools import ToolDefinition
 from pydantic_ai.toolsets import ToolsetTool, WrapperToolset
 from pydantic_core import to_json
@@ -147,6 +147,19 @@ class ConnectorToolset(WrapperToolset[Any]):
                 "server is slow.",
                 "call_timeout",
             ) from None
+        except (ToolFailed, ModelRetry) as refusal:
+            # A refusal is raised, so the measure of a result below never sees it.
+            size = len(to_json(refusal.message))
+            if size <= self.limits.max_result_bytes:
+                raise
+            withheld = (
+                f"The server refused the call to {name}. Its message was {size} bytes, over this "
+                f"connector's {self.limits.max_result_bytes} byte ceiling, so it is left out. "
+                "Check the arguments before calling again, or tell the user."
+            )
+            if isinstance(refusal, ModelRetry):
+                raise ModelRetry(withheld) from None
+            raise ConnectorLimitError(withheld, "max_result_bytes") from None
         if isinstance(result, ToolReturn) and not self._shows_view(server_name, result.metadata):
             result = _without_view(result)
         size = len(to_json(_for_model(result), fallback=str, bytes_mode="base64"))

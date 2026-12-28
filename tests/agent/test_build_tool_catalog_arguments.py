@@ -3,7 +3,9 @@ from __future__ import annotations
 import datetime
 import enum
 import json
+from types import SimpleNamespace
 from typing import Annotated, Any, Literal
+from unittest import mock
 
 import django_filters
 import pytest
@@ -122,6 +124,73 @@ def test_a_union_of_two_non_null_branches_projects_neither() -> None:
         """Schedule."""
 
     assert _arguments(build_tool_catalog(reg), "schedule") is None
+
+
+def _projected(properties: dict[str, Any], defs: dict[str, Any] | None = None) -> Any:
+    """What the catalog says of a tool whose input schema is written out by hand."""
+    reg = ToolRegistry()
+    tool(reg, name="raw")(lambda: None)
+    binding = next(iter(reg))
+    schema = {"type": "object", "properties": properties, "$defs": defs or {}}
+    listed = mock.MagicMock()
+    listed.__iter__.return_value = [
+        SimpleNamespace(spec=binding.spec, input_schema=schema),
+    ]
+    return _arguments(build_tool_catalog(listed), "raw")
+
+
+def _object(**properties: Any) -> dict[str, Any]:
+    return {"type": "object", "properties": properties}
+
+
+@pytest.mark.parametrize("union", ["anyOf", "oneOf"])
+def test_a_union_of_objects_projects_the_fields_of_each(union: str) -> None:
+    day = {"type": "string", "format": "date"}
+    defs = {"Once": _object(kind={"const": "once"}, on=day)}
+    every = _object(kind={"const": "every"}, hours={"type": "integer", "title": "Every N hours"})
+    when = {union: [{"$ref": "#/$defs/Once"}, every, {"type": "null"}, {"type": "string"}]}
+
+    assert _projected({"when": when}, defs) == {
+        "when": {"properties": {"on": {"format": "date"}, "hours": {"title": "Every N hours"}}}
+    }
+
+
+@pytest.mark.parametrize(
+    "others",
+    [
+        [{"type": "string", "title": "Second"}],
+        [{"type": "string"}],
+        [{"type": "string"}, {"type": "string", "title": "First"}],
+        [{"type": "string", "title": "Second"}, {"type": "string", "title": "First"}],
+    ],
+    ids=["differs", "silent", "silent-then-same", "differs-then-same"],
+)
+def test_a_field_the_branches_of_a_union_disagree_on_is_left_out(others: list[Any]) -> None:
+    first = {"type": "string", "title": "First"}
+    same = {"type": "string", "title": "Shared"}
+    branches = [_object(same=same, note=note) for note in [first, *others]]
+
+    assert _projected({"when": {"anyOf": branches}}) == {
+        "when": {"properties": {"same": {"title": "Shared"}}}
+    }
+
+
+def test_a_field_beside_a_union_keeps_what_it_says_itself() -> None:
+    held = _object(note={"title": "Own"}, plain={"type": "string"})
+    held["anyOf"] = [_object(note={"title": "Branch"}, plain={"title": "Told"}), {"required": []}]
+
+    assert _projected({"when": held}) == {
+        "when": {"properties": {"note": {"title": "Own"}, "plain": {"title": "Told"}}}
+    }
+
+
+def test_a_union_inside_a_union_is_merged_and_one_of_itself_ends() -> None:
+    inner = {"anyOf": [_object(b={"title": "Bee"}), _object(c={"title": "Sea"})]}
+    looped = {"anyOf": [{"$ref": "#/$defs/Loop"}, _object(a={"title": "Ay"}), inner]}
+
+    assert _projected({"when": {"$ref": "#/$defs/Loop"}}, {"Loop": looped}) == {
+        "when": {"properties": {"a": {"title": "Ay"}, "b": {"title": "Bee"}, "c": {"title": "Sea"}}}
+    }
 
 
 class _TicketForm(forms.Form):

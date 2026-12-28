@@ -7,6 +7,92 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.74.0] — 2026-12-28
+
+### Added
+
+- **A refused routine says which field broke which rule.** `InvalidRoutineError` carries `field`,
+  the `RoutineDraft` field at fault, `code`, one of the new `ROUTINE_REFUSAL_CODES`, and `params`,
+  the values a reworded message needs, such as `limit`. All three are optional when you raise it
+  yourself, and every message reads as before. See [Wording a refusal
+  yourself](https://artui.github.io/django-spec-agents/routines/#wording-a-refusal-yourself).
+- **`build_toolset_catalog(toolset)` gives the catalog entries of one `FunctionToolset`**, with no
+  run in sight, so a transport can label the cards of tools it attaches itself, such as the
+  routine tools. See [What the catalog does not
+  cover](https://artui.github.io/django-spec-agents/tools/#what-the-catalog-does-not-cover).
+- **A project can change its own rows in the transaction that deletes or unlinks a thread.**
+  Override `conversation_deleted(thread_id, owner_id)` and `conversation_unlinked(thread_id,
+  owner_id, parent)` on a subclass of `DefaultConversationStore`. Each does nothing by default,
+  and is called once for each thread the store changed, never for a missing thread or one with
+  nothing to unlink. `parent` is the thread it was linked to, or `None` if it had only a lineage.
+  An exception undoes the change, and the thread keeps its attachment files. For rows that only
+  have to go with the thread, a foreign key with `on_delete=CASCADE` is enough. See [Changing your
+  own rows with a
+  thread](https://artui.github.io/django-spec-agents/storage/#changing-your-own-rows-with-a-thread).
+- **`SpecToolset.call_arguments()`: what the call in progress was sent.** Read it in `call_seeds`,
+  `translate_exception` and every other method a call goes through, or in an `exception_map`
+  handler; no signature changed. It holds what the caller sent, never a value the server binds, and
+  is `None` while the tools are listed. See [What the call was
+  sent](https://artui.github.io/django-spec-agents/spec-tools/quickstart/#what-the-call-was-sent).
+- **`SpecToolset.around_call(*, ctx, tool_name)`: hold a transaction, a `SET LOCAL` or a tenant
+  schema around a call.** Override it to return a context manager; the whole call runs inside it,
+  in the thread that runs the call, and the default holds nothing. It sees the exception as it was
+  raised, so a transaction rolls back even where `translate_exception` or `exception_map` turns the
+  error into an answer. A project that overrides the private `_call_spec` for this can stop. See [A
+  transaction or a tenant around the
+  call](https://artui.github.io/django-spec-agents/spec-tools/quickstart/#a-transaction-or-a-tenant-around-the-call).
+- **`AgentConventions(opening=...)` changes the first line of the instructions alone**, and `None`
+  drops it. The default instructions have not changed, and neither has a `base` you wrote yourself.
+  The default `base` now starts with `{opening}`: if you build yours by editing the text of
+  `AgentConventions().base`, a replacement of its first sentence no longer finds it, so pass
+  `opening=` instead. See [Changing what the model is
+  told](https://artui.github.io/django-spec-agents/spec-tools/quickstart/#changing-what-the-model-is-told).
+- **The quickstart shows how to refuse a call before a person is asked to approve it**, with a
+  tool's `args_validator_func`. It is a recipe to copy, and works with `ToolGuard` as it is. See [A
+  check before the person is
+  asked](https://artui.github.io/django-spec-agents/spec-tools/quickstart/#a-check-before-the-person-is-asked).
+
+### Changed
+
+- **The schemas of `create_routine` and `update_routine` name the weekdays.** The items of
+  `schedule.weekdays` are now `oneOf` a number and its day, `0` and "Monday", in the language active
+  when `authoring_toolset` is called. What a call may send, and the text that refuses a bad weekday,
+  are as before.
+- **The tool catalog describes the fields of a union of objects**, which it skipped before. A field
+  that two of the objects describe differently is still left out.
+
+### Fixed
+
+- **`max_result_bytes` now covers the message of a call the server refuses.** A result with
+  `isError` set was never measured, so a connector's server could put a message of any length
+  into the model's context and the audit record. A message over the ceiling is now left out: the
+  call still fails, and the model reads that the server refused it and that its message was over
+  the ceiling. It raises `ConnectorLimitError` with `limit="max_result_bytes"`, so code that
+  words a limit for the person words this one too. A shorter refusal reads as before. The
+  message of a protocol-level rejection is held to the ceiling too, and stays a `ModelRetry`. See
+  [Bounds](https://artui.github.io/django-spec-agents/connectors/#bounds).
+- **Pruning run logs no longer strands a thread that is waiting on an answer.** `prune()` and
+  `agent_store_prune_run_logs`, `--dry-run` included, deleted the logs of a waiting thread once they
+  passed the window, so a transport that proves an approval from the log could no longer accept one.
+  Every run log of a waiting thread is now kept, and of a thread whose live claim replaced a wait.
+  The cost: a thread nobody answers keeps its logs until its conversation is deleted. See
+  [Run status and event logs](https://artui.github.io/django-spec-agents/storage/#run-status-and-event-logs).
+- **Deleting a conversation ends its thread's wait.** `DefaultConversationStore.delete` left a
+  `DefaultRunStore` thread `waiting`, so a call it held could still be approved after the
+  conversation was gone. The thread is now `idle`, its logs are pruned by age, and
+  `claim(..., resumes=...)` for the held run raises `RunNotParkedError`. The wait stays while the
+  owner has another conversation with that thread id in any scope. See [Run status and event
+  logs](https://artui.github.io/django-spec-agents/storage/#run-status-and-event-logs).
+- **Deleting a thread inside your own transaction no longer loses its files when that transaction
+  is rolled back.** `DefaultConversationStore` removed the attachments nothing else refers to at
+  once, so a rollback brought the thread back without its files. They now go when the outermost
+  transaction commits, and a delete outside any transaction still removes them before it returns.
+  A test that runs in a transaction, as Django's `TestCase` does, sees them go only under
+  `captureOnCommitCallbacks(execute=True)`.
+- **With a read replica, unused attachments are found on the database they are deleted from.** The
+  rows were locked there, but whether anything still referred to them was read from the replica, so
+  one that lagged could cost a thread a file it had just gained.
+
 ## [0.73.0] — 2026-12-28
 
 ### Added
@@ -3402,7 +3488,8 @@ starts at [Moving from the old packages](https://artui.github.io/django-spec-age
   and `UrlKwarg` from `rest_framework_services`; the `spec_tools.types` modules for
   them are gone.
 
-[Unreleased]: https://github.com/Artui/django-spec-agents/compare/v0.73.0...HEAD
+[Unreleased]: https://github.com/Artui/django-spec-agents/compare/v0.74.0...HEAD
+[0.74.0]: https://github.com/Artui/django-spec-agents/compare/v0.73.0...v0.74.0
 [0.73.0]: https://github.com/Artui/django-spec-agents/compare/v0.72.0...v0.73.0
 [0.72.0]: https://github.com/Artui/django-spec-agents/compare/v0.71.0...v0.72.0
 [0.71.0]: https://github.com/Artui/django-spec-agents/compare/v0.70.0...v0.71.0

@@ -92,8 +92,12 @@ def test_a_user_holds_at_most_the_cap_and_others_are_unaffected(
         create(policy, member, guard, name=f"r{index}")
     create(policy, member, guard, name="last", enabled=False)
 
-    with pytest.raises(InvalidRoutineError, match=f"at most {MAX_ROUTINES_PER_USER} routines"):
+    with pytest.raises(
+        InvalidRoutineError, match=f"at most {MAX_ROUTINES_PER_USER} routines"
+    ) as caught:
         create(policy, member, guard, name="one too many")
+    assert (caught.value.field, caught.value.code) == (None, "too_many_routines")
+    assert caught.value.params == {"limit": MAX_ROUTINES_PER_USER}
     assert TeamRoutine.objects.filter(requester=member).count() == MAX_ROUTINES_PER_USER
     assert create(policy, other, guard).requester == other
 

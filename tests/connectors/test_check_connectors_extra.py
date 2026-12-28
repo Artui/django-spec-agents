@@ -42,7 +42,8 @@ def test_the_extra_missing_under_an_installed_connector_model_is_an_error(blocke
     assert error.hint == 'Install it: pip install "django-spec-agents[connectors]"'
 
 
-def test_manage_py_check_fails_without_the_extra(db: None, blocked: None) -> None:
+@pytest.mark.django_db(databases=["default", "routed"])
+def test_manage_py_check_fails_without_the_extra(blocked: None) -> None:
     with pytest.raises(SystemCheckError, match=r"django_spec_agents\.E010"):
         call_command("check")
 

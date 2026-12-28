@@ -10,7 +10,7 @@ from django.apps import apps
 from django.core.files.base import File
 from django.core.management.base import CommandError
 from django.db import router, transaction
-from django.db.models import Exists, Field, Model, OuterRef, QuerySet
+from django.db.models import Exists, Field, Model, OuterRef, Q, QuerySet
 from django.http import HttpRequest
 
 from django_spec_agents.contrib.store.models import (
@@ -22,6 +22,8 @@ from django_spec_agents.contrib.store.models import (
 from django_spec_agents.contrib.store.types.attachment_deletion import AttachmentDeletion
 from django_spec_agents.persistence.anonymous_operation_error import AnonymousOperationError
 from django_spec_agents.persistence.identifier_too_long_error import IdentifierTooLongError
+from django_spec_agents.persistence.types.thread_ref import ThreadRef
+from django_spec_agents.persistence.types.thread_run_status import ThreadRunStatus
 from django_spec_agents.persistence.utils import resolve_owner_id
 
 # 64 KiB: Django's own default read size for a ``File``.
@@ -100,14 +102,16 @@ def orphaned_widget_links() -> list[int]:
 
 def delete_unreferenced(pks: Iterable[int]) -> AttachmentDeletion:
     """Delete the rows of ``pks`` nothing refers to, locked first so a new reference waits."""
-    with transaction.atomic(using=router.db_for_write(StoredAttachment)):
+    database = router.db_for_write(StoredAttachment)
+    with transaction.atomic(using=database):
         locked = list(
-            StoredAttachment.objects.select_for_update()
+            StoredAttachment.objects.using(database)
+            .select_for_update()
             .filter(pk__in=list(pks))
             .order_by("pk")
             .values_list("pk", flat=True)
         )
-        candidates = StoredAttachment.objects.filter(pk__in=locked).order_by("pk")
+        candidates = StoredAttachment.objects.using(database).filter(pk__in=locked).order_by("pk")
         return delete_attachments(unreferenced_attachments(candidates))
 
 
@@ -127,7 +131,8 @@ def delete_attachments(attachments: Iterable[StoredAttachment]) -> AttachmentDel
         size = attachment.size
         attachment.delete()
         rows += 1
-        if not stored_name or StoredAttachment.objects.filter(file=stored_name).exists():
+        sharing = StoredAttachment.objects.using(attachment._state.db).filter(file=stored_name)
+        if not stored_name or sharing.exists():
             continue
         attachment.file.delete(save=False)
         blobs += 1
@@ -167,14 +172,27 @@ def parse_age(value: str) -> timedelta:
     return timedelta(seconds=number * (_UNITS["h"] if unit is None else unit))
 
 
+def unkey_thread(key: str) -> ThreadRef:
+    """The thread a row without a ``scope`` names, its ``ScopedConversationStore`` prefix read."""
+    scope, separator, thread_id = key.partition(":")
+    return ThreadRef(thread_id, scope) if separator else ThreadRef(key)
+
+
 def stale_run_logs(now: datetime, retention: timedelta) -> QuerySet[StoredRunLog]:
-    """Run logs last written over ``retention`` ago (their end, if they ended), bar a live run's."""
+    """Logs idle past ``retention``, bar a live run's, or of a thread that waits or may again."""
     live = StoredThreadRun.objects.filter(
         owner_id=OuterRef("owner_id"),
         active_run_id=OuterRef("run_id"),
         lease_expires_at__gte=now,
     )
-    return StoredRunLog.objects.filter(updated_at__lt=now - retention).exclude(Exists(live))
+    waiting = StoredThreadRun.objects.filter(
+        Q(status=ThreadRunStatus.WAITING)
+        | Q(prior_status=ThreadRunStatus.WAITING, lease_expires_at__gte=now),
+        owner_id=OuterRef("owner_id"),
+        thread_id=OuterRef("thread_id"),
+    )
+    stale = StoredRunLog.objects.filter(updated_at__lt=now - retention)
+    return stale.exclude(Exists(live)).exclude(Exists(waiting))
 
 
 __all__ = [
@@ -186,6 +204,7 @@ __all__ = [
     "parse_age",
     "preview_attachment_deletion",
     "stale_run_logs",
+    "unkey_thread",
     "unreferenced_attachments",
     "widget_key",
 ]

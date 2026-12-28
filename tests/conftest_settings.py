@@ -60,7 +60,13 @@ DATABASES = {
         "ENGINE": "django.db.backends.sqlite3",
         "NAME": ":memory:",
         "TEST": {"NAME": os.path.join(tempfile.gettempdir(), f"pai_test_{os.getpid()}.sqlite3")},
-    }
+    },
+    # A second connection to the same database, for a test that routes a write to another alias.
+    "routed": {
+        "ENGINE": "django.db.backends.sqlite3",
+        "NAME": ":memory:",
+        "TEST": {"MIRROR": "default"},
+    },
 }
 
 MIDDLEWARE: list[str] = []

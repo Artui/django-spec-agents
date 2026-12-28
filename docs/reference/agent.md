@@ -31,6 +31,10 @@ Construction: a [`ToolRegistry`](registry.md) plus an `AgentConfig` in, a
 
 ::: django_spec_agents.build_tool_catalog
 
+## `build_toolset_catalog`
+
+::: django_spec_agents.build_toolset_catalog
+
 ## `AgentFactoryFn`
 
 ::: django_spec_agents.AgentFactoryFn

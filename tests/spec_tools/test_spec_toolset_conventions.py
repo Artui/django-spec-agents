@@ -44,6 +44,7 @@ _BLOCK = [
     "read_shaping",
     "read_shaping_on_pages",
     "raw_values",
+    "opening",
 ]
 _ALLOWED_WITH_INSTRUCTIONS = [
     "unavailable_heading",
@@ -52,11 +53,14 @@ _ALLOWED_WITH_INSTRUCTIONS = [
     "missing_arguments",
 ]
 _PLACEHOLDERS = {
+    "base": ("opening",),
     "pagination": ("envelope", "page_size"),
     "ordering": ("names",),
     "read_shaping_on_pages": ("envelope",),
     "query_param_on_pages": ("envelope",),
 } | {name: ("names",) for name in ("read_shaping", "missing_arguments")}
+_OPENING = "The following tools call this application's services and selectors."
+_BASE = _DEFAULTS.base.format(opening=_OPENING)
 _UNAVAILABLE_ITEM = "\n  - `approve`: The books are closed."
 # What ``{envelope}`` renders as, written out: the page's shape in ``pagination``,
 # its keys in the two fields beside a read-shaping parameter. ``total`` comes last,
@@ -162,6 +166,7 @@ _LANDS = {name: {"instructions"} for name in [*_BLOCK, "unavailable_heading"]} |
 }
 
 _VALUES = {
+    ("base", "instructions"): {"opening": _OPENING},
     ("pagination", "instructions"): {"page_size": DEFAULT_PAGE_SIZE, "envelope": _SHAPE},
     ("read_shaping_on_pages", "instructions"): {"envelope": _KEYS},
     ("query_param_on_pages", "params:list_widgets"): {"envelope": _KEYS},
@@ -223,7 +228,7 @@ async def test_a_field_changed_under_instructions_lands_in_the_same_places():
 @pytest.mark.parametrize(
     ("name", "gone"),
     [
-        ("base", f"{_DEFAULTS.base}\n"),
+        ("base", f"{_BASE}\n"),
         (
             "pagination",
             f"\n{_DEFAULTS.pagination.format(page_size=DEFAULT_PAGE_SIZE, envelope=_SHAPE)}",
@@ -238,6 +243,7 @@ async def test_a_field_changed_under_instructions_lands_in_the_same_places():
         ),
         ("read_shaping_on_pages", f" {_DEFAULTS.read_shaping_on_pages}"),
         ("raw_values", f"\n{_DEFAULTS.raw_values}"),
+        ("opening", f"{_OPENING}\n"),
         ("unavailable_heading", f"\n{_DEFAULTS.unavailable_heading}{_UNAVAILABLE_ITEM}"),
     ],
     ids=[*_BLOCK, "unavailable_heading"],
@@ -248,6 +254,39 @@ async def test_none_drops_a_block_line_and_nothing_else(name, gone):
 
     assert default["instructions"].count(gone) == 1
     _assert_only(dropped, default, {"instructions": default["instructions"].replace(gone, "")})
+
+
+async def test_a_base_without_the_opening_placeholder_renders_as_written():
+    """An override written before the placeholder says exactly what it said, opening or not."""
+    written = "House tools {{here}}.\n\n- Read first."
+    toolset = {"make_widget": _every_line()["make_widget"]}
+
+    for opening in ({}, {"opening": "Ours."}, {"opening": None}):
+        served = SpecToolset(toolset, conventions=AgentConventions(base=written, **opening))
+        assert await served.get_instructions(run_context()) == (
+            "House tools {here}.\n\n- Read first."
+        )
+
+
+@pytest.mark.parametrize(
+    ("base", "opening", "said"),
+    [
+        ("{opening}\n- Read first.", "Our {{own}} tools.", "Our {own} tools.\n- Read first."),
+        ("{opening}\n- Read first.", "", "\n- Read first."),
+        ("- Read first.\n{opening}", None, "- Read first."),
+        ("{opening} Read first.", None, " Read first."),
+        ("{{opening}}\n- Read first.", None, "{opening}\n- Read first."),
+        ("{opening}", None, None),
+    ],
+    ids=["said", "empty", "its line", "within a line", "a literal", "all there was"],
+)
+async def test_the_opening_goes_where_the_base_places_it(base, opening, said):
+    toolset = SpecToolset(
+        {"make_widget": _every_line()["make_widget"]},
+        conventions=AgentConventions(base=base, opening=opening),
+    )
+
+    assert await toolset.get_instructions(run_context()) == said
 
 
 async def test_an_empty_line_leaves_a_blank_line_where_none_drops_it():
@@ -442,8 +481,8 @@ async def test_an_overridden_line_follows_a_tool_a_condition_leaves_out():
     books["open"] = True
     opened = await toolset.get_instructions(run_context())
 
-    assert closed == f"{_DEFAULTS.base}\nClosed:{_UNAVAILABLE_ITEM}"
-    assert opened == f"{_DEFAULTS.base}\nHandles.\nShape with `fields`."
+    assert closed == f"{_BASE}\nClosed:{_UNAVAILABLE_ITEM}"
+    assert opened == f"{_BASE}\nHandles.\nShape with `fields`."
 
 
 async def test_a_block_with_every_line_dropped_is_no_instructions_at_all():
@@ -597,7 +636,7 @@ async def test_the_quickstart_example_says_what_it_shows(include_total, shape):
     )
 
     assert await toolset.get_instructions(run_context()) == (
-        f"{_DEFAULTS.base}\n"
+        f"{_BASE}\n"
         f"- Collections come back one page at a time, as {shape}, "
         f"{DEFAULT_PAGE_SIZE} items unless you pass `limit`. Ask for the next `page` while "
         "`hasNext` is true."

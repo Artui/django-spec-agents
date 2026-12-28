@@ -53,7 +53,7 @@ class DefaultRunStore:
     ``log_retention`` is how long a run's log outlives the run, a day by
     default; ``prune`` deletes the logs past it. A run that never finished
     (its owner died) counts from its last write, and a run under a live lease
-    is never pruned; the host schedules ``agent_store_prune_run_logs`` to
+    or of a waiting thread is never pruned; the host schedules ``agent_store_prune_run_logs`` to
     run it.
 
     ``wait`` polls the log with one indexed query per tick, pausing

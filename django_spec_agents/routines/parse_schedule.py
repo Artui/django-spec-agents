@@ -11,11 +11,19 @@ from django_spec_agents.routines.types.weekly_schedule import WeeklySchedule
 def _time(value: object) -> time:
     """An `"HH:MM"` string as a naive time."""
     if not isinstance(value, str) or len(value) != 5 or value[2] != ":":
-        raise InvalidRoutineError("A weekly schedule's time is an 'HH:MM' string.")
+        raise InvalidRoutineError(
+            "A weekly schedule's time is an 'HH:MM' string.",
+            field="schedule",
+            code="time_malformed",
+        )
     try:
         return time.fromisoformat(value)
     except ValueError as error:
-        raise InvalidRoutineError("A weekly schedule's time is an 'HH:MM' string.") from error
+        raise InvalidRoutineError(
+            "A weekly schedule's time is an 'HH:MM' string.",
+            field="schedule",
+            code="time_malformed",
+        ) from error
 
 
 def parse_schedule(data: object) -> Schedule:
@@ -25,7 +33,9 @@ def parse_schedule(data: object) -> Schedule:
     `{"kind": "interval", "every_hours": N}`, and no other key. There are no cron strings.
     """
     if not isinstance(data, dict):
-        raise InvalidRoutineError("A schedule is a JSON object.")
+        raise InvalidRoutineError(
+            "A schedule is a JSON object.", field="schedule", code="schedule_malformed"
+        )
     kind = data.get("kind")
     if kind == "weekly" and set(data) == {"kind", "weekdays", "at"}:
         weekdays = data["weekdays"]
@@ -35,12 +45,16 @@ def parse_schedule(data: object) -> Schedule:
             or len(set(weekdays)) != len(weekdays)
         ):
             raise InvalidRoutineError(
-                "A weekly schedule's weekdays are a list of integers without repeats."
+                "A weekly schedule's weekdays are a list of integers without repeats.",
+                field="schedule",
+                code="weekdays_malformed",
             )
         return WeeklySchedule(weekdays=frozenset(weekdays), at=_time(data["at"]))
     if kind == "interval" and set(data) == {"kind", "every_hours"}:
         return IntervalSchedule(every_hours=data["every_hours"])
     raise InvalidRoutineError(
         "A schedule is {'kind': 'weekly', 'weekdays', 'at'} or {'kind': 'interval', "
-        "'every_hours'}, and nothing else."
+        "'every_hours'}, and nothing else.",
+        field="schedule",
+        code="schedule_malformed",
     )
