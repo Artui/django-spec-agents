@@ -22,6 +22,9 @@ def authorize_firing(policy: RoutinePolicy[Any], routine: AbstractRoutine) -> An
     charter permits no tool. A missing or refused agent is never left out of the chain. Raises
     `ImproperlyConfigured` for an `actor` on a model with no `named_agent_model()`. A routine
     with an `actor` needs the `[specs]` extra.
+
+    A `RoutineFiringSkippedError` that `can_run` raises passes through. It is a
+    `RoutineFiringRefusedError` too, so catch it first where a refusal turns the routine off.
     """
     if routine.actor:
         principals = _named_agent_chain(routine)

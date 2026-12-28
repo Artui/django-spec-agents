@@ -7,6 +7,7 @@ from django_service_specs import (
     DataclassPresenter,
     DataclassValidator,
     PermissionCheck,
+    ServiceError,
     ServiceSpec,
 )
 from pydantic_ai import RunContext
@@ -26,15 +27,21 @@ from django_spec_agents.routines.abstract_routine import AbstractRoutine
 from django_spec_agents.routines.authorize_firing import authorize_firing
 from django_spec_agents.routines.preapproved_exempt import preapproved_exempt
 from django_spec_agents.routines.routine_firing_refused_error import RoutineFiringRefusedError
+from django_spec_agents.routines.routine_firing_skipped_error import RoutineFiringSkippedError
 from django_spec_agents.routines.types.routine_authoring_tools import ROUTINE_AUTHORING_TOOLS
 from django_spec_agents.routines.types.routine_firing import RoutineFiring
 from django_spec_agents.routines.types.routine_grant_key import ROUTINE_GRANT_KEY
 
 
+class _SkippedFiring(RoutineFiringSkippedError, ServiceError):
+    """A skip as the kernel's refusal by the operation, so a queue ends the run `finished` with the
+    reason, where a failed permission would lapse it and pause the routine."""
+
+
 class _CanRun(PermissionCheck):
     """The routine exists, `authorize_firing` admits it, and the caller owns its threads.
     Tests: `..._does_not_exist`, `..._not_the_routines_requester`, `..._its_policy_may_not_run`,
-    `..._asked_without_arguments_refuses`."""
+    `..._asked_without_arguments_refuses`, `..._a_skip_is_told_to_the_owner_alone`."""
 
     message = "This routine may not fire as this user."
 
@@ -51,11 +58,18 @@ class _CanRun(PermissionCheck):
             return False
         policy = self.model.routine_policy()
         assert policy is not None
+        skip = None
         try:
             owner = authorize_firing(policy, routine)
+        except RoutineFiringSkippedError as skipped:
+            owner, skip = routine.thread_owner(), skipped
         except RoutineFiringRefusedError:
             return False
-        return owner.pk == getattr(principal, "pk", None)
+        if owner.pk != getattr(principal, "pk", None):
+            return False
+        if skip is not None:
+            raise _SkippedFiring(str(skip)) from skip
+        return True
 
 
 class _FiringRecord(AbstractCapability[Any]):
@@ -94,7 +108,10 @@ def run_agent_spec(
     Its permission check refuses a routine that does not exist, one
     [`authorize_firing`][django_spec_agents.routines.authorize_firing] refuses, and a caller who
     is not its `thread_owner()`, at enqueue and again on the worker, so a routine or an agent
-    disabled in between lapses its firing.
+    disabled in between lapses its firing. When the policy's `can_run` raises
+    [`RoutineFiringSkippedError`][django_spec_agents.routines.RoutineFiringSkippedError] instead,
+    the check raises it as a kernel `ServiceError` too: the enqueue raises it, and on the worker
+    the firing ends `finished`, refused with the reason, so the routine stays on.
 
     A routine with an `actor` runs as its chain: the named agent and the requester, or the agent
     alone within its charter. The runner gets the chain in `lineage`, saves it on the thread and

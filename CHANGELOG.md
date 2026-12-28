@@ -7,6 +7,18 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- **A policy can skip one firing of a routine without turning it off.** `can_run` returning `False`
+  pauses the routine until a person turns it on again. For a temporary no, such as a spent budget or
+  a maintenance window, raise the new `RoutineFiringSkippedError(reason)` from `can_run` instead:
+  the routine stays enabled, `next_fire_at` moves to the next firing, and the reason is logged. A
+  skip the worker meets, after the sweep enqueued the firing, does not pause the routine either.
+  The error is a `RoutineFiringRefusedError`, so django-ag-ui's "run now" already answers with the
+  reason. `SweepResult` has a new list, `skipped`, and `run_due_routines` ends each line with its
+  count, so check any code that parses that line. `False` still pauses. See [A temporary
+  no](https://artui.github.io/django-spec-agents/routines/#a-temporary-no).
+
 ## [0.71.0] — 2026-12-28
 
 ### Added

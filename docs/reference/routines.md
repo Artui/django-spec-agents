@@ -119,6 +119,10 @@ Needs the `[specs]` extra, so it is imported from its module,
 
 ::: django_spec_agents.routines.RoutineFiringRefusedError
 
+## `RoutineFiringSkippedError`
+
+::: django_spec_agents.routines.RoutineFiringSkippedError
+
 ## `RoutineWriteRefusedError`
 
 ::: django_spec_agents.routines.RoutineWriteRefusedError
