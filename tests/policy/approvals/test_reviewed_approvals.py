@@ -78,6 +78,16 @@ async def test_an_excluded_tool_under_all_parks_unreviewed(name: str) -> None:
     assert reviewer.calls == []
 
 
+async def test_all_leaves_update_widget_to_the_person_without_asking_the_reviewer() -> None:
+    reviewer = Reviewer("no")
+    result = await run_calls(
+        [gated_tool("update_widget")], [_reviewed(reviewer, "all")], call=["update_widget"]
+    )
+
+    assert parked(result) == ["update_widget"]
+    assert reviewer.calls == []
+
+
 async def test_all_reviews_a_tool_no_list_names() -> None:
     reviewer = Reviewer("no")
     result = await run_calls(

@@ -16,6 +16,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   a queue without the method works as before. Copy the method from [Queuing a headless
   run](https://artui.github.io/django-spec-agents/spec-tools/background-runs/#queuing-a-headless-run).
 
+### Changed
+
+- **`update_widget` is left to the person.** It joins `NEVER_AUTO_APPROVED`, for django-ag-ui's
+  tool that replaces a saved widget for good. A tool of your own called `update_widget` is no longer
+  answered by a grant, by a name list or by `"all"`, in `GrantedApprovals` or `ReviewedApprovals`:
+  a person is asked. To have it answered in the run again, give it another name.
+
 ## [0.70.0] — 2026-12-26
 
 ### Added
