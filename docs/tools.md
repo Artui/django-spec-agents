@@ -162,7 +162,11 @@ fields are one level deeper, and so are the fields of a list's elements, while t
 itself, and a list inside it, stays at its own level. Nothing below the third level is
 sent, which is also where a model that refers to itself ends. A list is followed through
 three lists deep. The values of a mapping (`dict[str, Address]`) and of a fixed tuple are
-not described, and neither is a union of two types.
+not described, and neither is a union of two types, unless they are objects.
+
+**A union of objects is read as one object with the fields of each.** A routine's `schedule`, for
+example, is a weekly or an interval schedule, and both sets of fields are sent under `properties`.
+When two of them describe the same field differently, that field is left out.
 
 What each source states:
 
@@ -242,11 +246,24 @@ settings, the database or the language keeps its first result until restart.
 `capabilities=` / `toolsets=` — an arbitrary `AbstractToolset` attached directly
 — is not listed, and its card falls back to a prettified tool name.
 
-**This is a stated boundary, not a gap waiting to be filled.** Pydantic-AI's
+**The catalog does not go looking for those toolsets.** Pydantic-AI's
 enumeration is `AbstractToolset.get_tools`, which is `async` and takes a
 `RunContext`; the catalog is built from a view, with no run in sight. Enumerating "the toolsets we recognise" and skipping the rest
 would produce a catalog that *looks* complete and is not — the failure this
 stack spends its time removing, traded for cosmetics.
+
+**Add a `FunctionToolset` of your own with `build_toolset_catalog`**, which needs no run. It gives
+the same entries for one toolset, such as the routine tools of `authoring_toolset`. Build the
+toolset per request, for a caller whose run is offered it, and keep the entry of a name the
+catalog already has:
+
+```python
+from django_spec_agents import build_tool_catalog, build_toolset_catalog
+
+catalog = build_tool_catalog(registry)
+taken = {entry["name"] for entry in catalog}
+catalog += [entry for entry in build_toolset_catalog(toolset) if entry["name"] not in taken]
+```
 
 **Route spec tools through a covered source instead.** A `SpecToolset` or
 `SpecCapability` passed to django-ag-ui's `service_specs=` (0.30+) is attached

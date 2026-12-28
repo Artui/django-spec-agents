@@ -14,6 +14,7 @@ from django_spec_agents.types.x_hidden_key import X_HIDDEN_KEY
 _MAX_LEVELS = 3
 _MAX_LISTS = 3
 _MAX_HOPS = 8
+_MAX_UNIONS = 3
 
 _RESULTS: dict[int, tuple[weakref.ref[Any], dict[str, Any] | None]] = {}
 
@@ -50,6 +51,8 @@ def build_tool_catalog(
     for its tool, or the kernel's ``spec_caller_input_schema`` for a service spec
     under the stamp the agent lists it with, so a FilterSet's ``filters_for_call``
     keeps here what each route's listing keeps.
+    A union of objects is read as one object holding the fields of each: a field its
+    branches describe differently is left out, and one that a single branch has is kept.
     A ``$ref`` and a nullable union are read through, and neither they nor
     ``$defs``, ``type`` or ``required`` are ever sent. A field's title is its own,
     never the one of the model it refers to. A title that only
@@ -88,6 +91,7 @@ def build_tool_catalog(
     through ``AbstractToolset.get_tools``, which is async and needs a
     ``RunContext``, while this runs in a view with no run in sight.
     Route spec tools through a transport's ``service_specs=`` to keep labels.
+    ``build_toolset_catalog`` gives the entries of a ``FunctionToolset`` you hold.
 
     Args:
         registry: The ``@tool`` registry, listed first; it wins name collisions.
@@ -218,15 +222,27 @@ def _project_fields(
     schema: Mapping[str, Any], defs: Mapping[str, Any], level: int
 ) -> dict[str, Any]:
     """The projection of each property that has one; an object's fields are one level deeper."""
-    if level > _MAX_LEVELS:
+    return {key: node for key, node in _describe_fields(schema, defs, level).items() if node}
+
+
+def _describe_fields(
+    schema: Mapping[str, Any], defs: Mapping[str, Any], level: int, unions: int = 0
+) -> dict[str, Any]:
+    """Each property's projection, empty where a union's branches differ on it or none speaks."""
+    if level > _MAX_LEVELS or unions > _MAX_UNIONS:
         return {}
-    projected = {
+    merged: dict[str, Any] = {}
+    for branch in (*schema.get("anyOf", ()), *schema.get("oneOf", ())):
+        fields = _describe_fields(_value_schema(branch, defs), defs, level, unions + 1)
+        for key, node in fields.items():
+            merged[key] = node if merged.get(key, node) == node else {}
+    own = {
         key: _project(
             prop, defs, level, auto_titles=(_prettify(key), key.replace("_", " ").title())
         )
         for key, prop in schema.get("properties", {}).items()
     }
-    return {key: node for key, node in projected.items() if node}
+    return merged | {key: node for key, node in own.items() if node or key not in merged}
 
 
 def _project(

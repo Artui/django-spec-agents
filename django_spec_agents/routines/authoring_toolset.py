@@ -1,10 +1,11 @@
 from __future__ import annotations
 
 from collections.abc import Callable, Iterable
-from typing import Any, Literal, NoReturn
+from typing import Annotated, Any, Literal, NoReturn
 
 from asgiref.sync import sync_to_async
 from django.http import HttpRequest
+from django.utils.dates import WEEKDAYS
 from pydantic import ConfigDict, with_config
 from pydantic_ai import ModelRetry, RunContext
 from pydantic_ai.exceptions import ApprovalRequired
@@ -67,10 +68,22 @@ _UPDATE = (
 _PAUSE = "Pause a routine of this user's, by id, until an update enables it. The user approves."
 
 
+class _WeekdaySchema:
+    """Names the days, in the language active when the toolset is built, and validates nothing.
+
+    `type` is on each option: on the items, it leaves Gemini's schemas a `oneOf` it refuses."""
+
+    def __get_pydantic_json_schema__(self, _core_schema: Any, _handler: Any) -> dict[str, Any]:
+        days = [
+            {"const": day, "title": str(name), "type": "integer"} for day, name in WEEKDAYS.items()
+        ]
+        return {"oneOf": days}
+
+
 @with_config(ConfigDict(title="WeeklySchedule"))
 class _WeeklyArg(TypedDict):
     kind: Literal["weekly"]
-    weekdays: list[int]
+    weekdays: list[Annotated[int, _WeekdaySchema()]]
     at: str
 
 

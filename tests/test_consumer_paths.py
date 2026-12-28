@@ -170,6 +170,7 @@ ROOT_PATHS = [
             "build_input_schema",
             "build_run_waiting",
             "build_tool_catalog",
+            "build_toolset_catalog",
             "preflight_identifiers",
             "tool",
         ],

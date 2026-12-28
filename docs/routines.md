@@ -329,6 +329,11 @@ Compose it into browser runs only. A routine's firing hides all four
 (`ROUTINE_AUTHORING_TOOLS`), whatever its mount offers, and a headless run has nobody to
 answer the card.
 
+The tools' schemas name the weekdays, so a tool-call card can show Monday where the model sent `0`.
+The names are Django's own, in the language active when `authoring_toolset` is called. To put them
+on a card, add the toolset to your catalog with
+[`build_toolset_catalog`](tools.md#what-the-catalog-does-not-cover).
+
 ### Wording the card
 
 The card is in English and names ids. To word it yourself, pass `card_text=`, a function that is

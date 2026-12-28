@@ -14,6 +14,19 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   the values a reworded message needs, such as `limit`. All three are optional when you raise it
   yourself, and every message reads as before. See [Wording a refusal
   yourself](https://artui.github.io/django-spec-agents/routines/#wording-a-refusal-yourself).
+- **`build_toolset_catalog(toolset)` gives the catalog entries of one `FunctionToolset`**, with no
+  run in sight, so a transport can label the cards of tools it attaches itself, such as the
+  routine tools. See [What the catalog does not
+  cover](https://artui.github.io/django-spec-agents/tools/#what-the-catalog-does-not-cover).
+
+### Changed
+
+- **The schemas of `create_routine` and `update_routine` name the weekdays.** The items of
+  `schedule.weekdays` are now `oneOf` a number and its day, `0` and "Monday", in the language active
+  when `authoring_toolset` is called. What a call may send, and the text that refuses a bad weekday,
+  are as before.
+- **The tool catalog describes the fields of a union of objects**, which it skipped before. A field
+  that two of the objects describe differently is still left out.
 
 ## [0.73.0] — 2026-12-28
 
