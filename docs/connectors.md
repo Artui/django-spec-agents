@@ -582,6 +582,25 @@ calling; bound that with run-level `UsageLimits`. Many servers also answer wrong
 this way. A call the server rejects at the protocol level instead, such as one to a tool it
 no longer has, is a `ModelRetry`, which does spend the budget.
 
+To say in your own words that a limit of yours ended a model's call, look for
+`ConnectorLimitError`, the `ToolFailed` that both bounds raise. Its `limit` names the
+`ConnectorLimits` field the call went past, `call_timeout` or `max_result_bytes`. Read it in a
+capability's `wrap_tool_execute`, as the `__cause__` of the `ToolFailedError` that pydantic-ai
+raises there:
+
+<!-- fmt: off -->
+```python
+--8<-- "docs/examples/connector_limit_words.py:recipe"
+```
+<!-- fmt: on -->
+
+`say` is given the id of the call, which is also the id of its tool return. A call from a code-mode
+sandbox raises the `ConnectorLimitError` itself, so the recipe catches `ToolFailed` too. Two places
+do not have the mark. The tool return keeps only the message, which is written for the model, and
+`on_tool_execute_error` is never handed a `ToolFailed`. A `ToolFailed` without the mark is not
+always the server's answer: a call [checked again](#what-is-checked-again-before-each-call) and
+refused before it is sent is one too.
+
 ## Marking what the server wrote
 
 The snapshot decides which tools a run offers, the [ceiling](#bounds) how much one call
@@ -756,3 +775,8 @@ audit logger, or the `NullAuditLogger`, nothing is recorded, as for every other 
 always-allow let it, and `approved` when the call was approved, as a view's call always is. On a
 refused call `clearance` says how the call was presented, not that it ran. See
 [What lands in a record](policy.md#what-lands-in-a-record).
+
+A model's call past `call_timeout` or `max_result_bytes` is recorded as a failure, with the message
+the model reads. `AuditEvent.error` starts with `ToolFailedError:` for it, as for a call the server
+refuses, so a record does not say which it was. From a code-mode sandbox it starts with
+`ConnectorLimitError:`. To tell them apart, read the exception as [Bounds](#bounds) shows.

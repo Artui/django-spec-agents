@@ -2,6 +2,7 @@ from django_spec_agents.connectors.abstract_connector import AbstractConnector
 from django_spec_agents.connectors.connector_auth import connector_auth
 from django_spec_agents.connectors.connector_credential import connector_credential
 from django_spec_agents.connectors.connector_http_client import connector_http_client
+from django_spec_agents.connectors.connector_limit_error import ConnectorLimitError
 from django_spec_agents.connectors.connector_not_connected_error import ConnectorNotConnectedError
 from django_spec_agents.connectors.connector_server_toolset import connector_server_toolset
 from django_spec_agents.connectors.connector_toolset import ConnectorToolset
@@ -41,6 +42,7 @@ __all__ = [
     "ApprovedTool",
     "AuthorizationFlow",
     "ConnectorCallAnswer",
+    "ConnectorLimitError",
     "ConnectorLimits",
     "ConnectorNotConnectedError",
     "ConnectorPolicy",
