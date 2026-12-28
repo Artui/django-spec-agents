@@ -72,6 +72,10 @@ imports from `django_spec_agents.connectors`.
 
 ::: django_spec_agents.connectors.ConnectorLimits
 
+## `ConnectorLimitError`
+
+::: django_spec_agents.connectors.ConnectorLimitError
+
 ## `snapshot_tool`
 
 ::: django_spec_agents.connectors.snapshot_tool

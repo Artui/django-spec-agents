@@ -20,6 +20,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   does not pass the method on, so it has no effect there until a django-ag-ui release does. See [A
   connector that may not be
   used](https://artui.github.io/django-spec-agents/connectors/#a-connector-that-may-not-be-used).
+- **A host can tell its own connector limits from what the server said.** A model's connector call
+  past `call_timeout` or `max_result_bytes` now raises `ConnectorLimitError`, a `ToolFailed` whose
+  `limit` names the `ConnectorLimits` field. Read it in a capability's `wrap_tool_execute`, as the
+  `__cause__` of pydantic-ai's `ToolFailedError`, and show the person words of your own. What the
+  model reads has not changed. The audit record has not either, except for a call from a code-mode
+  sandbox: its `error` starts with `ConnectorLimitError:` where it was `ToolFailed:`, so check any
+  alert that matches that text. See
+  [Bounds](https://artui.github.io/django-spec-agents/connectors/#bounds).
 
 ## [0.72.0] — 2026-12-28
 

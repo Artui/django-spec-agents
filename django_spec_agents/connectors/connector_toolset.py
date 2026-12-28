@@ -14,6 +14,7 @@ from pydantic_ai.tools import ToolDefinition
 from pydantic_ai.toolsets import ToolsetTool, WrapperToolset
 from pydantic_core import to_json
 
+from django_spec_agents.connectors.connector_limit_error import ConnectorLimitError
 from django_spec_agents.connectors.connector_view_refused_error import ConnectorViewRefusedError
 from django_spec_agents.connectors.list_connector_tools import list_connector_tools
 from django_spec_agents.connectors.snapshot_tool import snapshot_tool
@@ -140,20 +141,22 @@ class ConnectorToolset(WrapperToolset[Any]):
             async with asyncio.timeout(self.limits.call_timeout):
                 result = await self.wrapped.call_tool(server_name, tool_args, ctx, tool)
         except TimeoutError:
-            raise ToolFailed(
+            raise ConnectorLimitError(
                 f"{name} did not answer within this connector's {self.limits.call_timeout:g} "
                 "second deadline. Narrow the request and call again, or tell the user the "
-                "server is slow."
+                "server is slow.",
+                "call_timeout",
             ) from None
         if isinstance(result, ToolReturn) and not self._shows_view(server_name, result.metadata):
             result = _without_view(result)
         size = len(to_json(_for_model(result), fallback=str, bytes_mode="base64"))
         if size > self.limits.max_result_bytes:
-            raise ToolFailed(
+            raise ConnectorLimitError(
                 f"{name} produced a {size} byte result, over this connector's "
                 f"{self.limits.max_result_bytes} byte ceiling. Narrow the request (add or "
                 "tighten a filter, lower a limit, or select fewer fields) and call again. The "
-                "result was not truncated: a partial payload would look complete."
+                "result was not truncated: a partial payload would look complete.",
+                "max_result_bytes",
             )
         return result
 

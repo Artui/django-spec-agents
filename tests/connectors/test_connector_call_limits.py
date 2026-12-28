@@ -1,0 +1,151 @@
+from __future__ import annotations
+
+from collections.abc import Sequence
+from typing import Any
+
+import pytest
+from django_service_specs import Parameters, ServiceError
+from pydantic_ai import RunContext, ToolFailed
+from pydantic_ai.capabilities import AbstractCapability, WrapToolExecuteHandler
+from pydantic_ai.exceptions import ToolFailedError
+from pydantic_ai.messages import ToolCallPart, ToolReturnPart
+from pydantic_ai.tools import ToolDefinition
+from pydantic_ai_harness import CodeMode
+
+from tests.connectors.test_connector_toolset import (
+    _TOOLS,
+    _approved,
+    _Gate,
+    _limited,
+    _run,
+    _Script,
+    _serve,
+    wire,  # noqa: F401 - the autouse fixture that serves the tools in process
+)
+from tests.connectors.testapp.models import TenantConnector
+from tests.policy.audit.capturing_audit_logger import CapturingAuditLogger
+
+# This module imports no name of the mark, so on a tree without it the assertions fail.
+SLOW = "remote__slow"
+BIG = "remote__big"
+BOOK = "remote__book"
+TOO_SLOW = (
+    f"{SLOW} did not answer within this connector's 0.1 second deadline. Narrow the request and "
+    "call again, or tell the user the server is slow."
+)
+TOO_BIG = (
+    f"{BIG} produced a 4011 byte result, over this connector's 1000 byte ceiling. Narrow the "
+    "request (add or tighten a filter, lower a limit, or select fewer fields) and call again. "
+    "The result was not truncated: a partial payload would look complete."
+)
+
+
+def _book() -> dict[str, Any]:
+    """Refuses in the words of our own deadline, so no reading of the text can pass."""
+    raise ServiceError(TOO_SLOW)
+
+
+class _ReadsTheMark(AbstractCapability[Any]):
+    """A host's own code: what each failed call was marked with, from the wrapper of the call."""
+
+    def __init__(self) -> None:
+        self.read: list[tuple[str, str, str | None]] = []
+        self.error_hook_ran = False
+
+    async def wrap_tool_execute(
+        self,
+        ctx: RunContext[Any],
+        *,
+        call: ToolCallPart,
+        tool_def: ToolDefinition,
+        args: dict[str, Any],
+        handler: WrapToolExecuteHandler,
+    ) -> Any:
+        try:
+            return await handler(args)
+        except (ToolFailedError, ToolFailed) as error:
+            failed = error.__cause__ if isinstance(error, ToolFailedError) else error
+            self.read.append((call.tool_name, type(error).__name__, getattr(failed, "limit", None)))
+            raise
+
+    async def on_tool_execute_error(
+        self, ctx: RunContext[Any], *, error: Exception, **_: Any
+    ) -> Any:
+        self.error_hook_ran = True
+        raise error
+
+
+async def _run_all_three(
+    member: Any, monkeypatch: pytest.MonkeyPatch, script: _Script, capabilities: Sequence[Any]
+) -> tuple[Any, CapturingAuditLogger]:
+    _serve(*_TOOLS, ("book", _book, Parameters.of(), "Book a room."))
+    limits = _limited(call_timeout=0.1, max_result_bytes=1000)
+    names = ["slow", "big", "book"]
+    await _approved(names, always_allowed_tools=names)
+    monkeypatch.setattr(TenantConnector, "connector_limits", limits)
+    audit = CapturingAuditLogger()
+    policy = _Gate(writes=True, always=True)
+    result = await _run(script, member, policy=policy, audit=audit, capabilities=capabilities)
+    return result, audit
+
+
+def _one_call_each() -> _Script:
+    return _Script([(SLOW, {})], [(BIG, {})], [(BOOK, {})])
+
+
+@pytest.mark.django_db(transaction=True)
+async def test_a_host_tells_a_time_limit_a_size_limit_and_a_refusal_apart(
+    member: Any, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    host = _ReadsTheMark()
+
+    await _run_all_three(member, monkeypatch, _one_call_each(), [host])
+
+    assert host.read == [
+        (SLOW, "ToolFailedError", "call_timeout"),
+        (BIG, "ToolFailedError", "max_result_bytes"),
+        (BOOK, "ToolFailedError", None),
+    ]
+    assert not host.error_hook_ran
+
+
+@pytest.mark.django_db(transaction=True)
+async def test_what_the_model_and_the_audit_log_read_of_a_limit_is_its_message_alone(
+    member: Any, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    result, audit = await _run_all_three(member, monkeypatch, _one_call_each(), [])
+
+    returned = [
+        part
+        for message in result.all_messages()
+        for part in message.parts
+        if isinstance(part, ToolReturnPart)
+    ]
+    slow, big, book = returned
+    assert (slow.content, big.content) == (TOO_SLOW, TOO_BIG)
+    assert TOO_SLOW in book.model_response_str()
+    assert [(part.outcome, part.metadata) for part in returned] == [("failed", None)] * 3
+    errors = [event.error for event in audit.events]
+    assert errors[:2] == [f"ToolFailedError: {TOO_SLOW}", f"ToolFailedError: {TOO_BIG}"]
+
+
+@pytest.mark.django_db(transaction=True)
+async def test_a_call_from_a_code_mode_sandbox_is_told_apart_too(
+    member: Any, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    host = _ReadsTheMark()
+    script = _Script(*([("run_code", {"code": f"await {name}()"})] for name in (SLOW, BIG, BOOK)))
+
+    result, audit = await _run_all_three(member, monkeypatch, script, [host, CodeMode()])
+
+    assert [read for read in host.read if read[0] != "run_code"] == [
+        (SLOW, "ConnectorLimitError", "call_timeout"),
+        (BIG, "ConnectorLimitError", "max_result_bytes"),
+        (BOOK, "ToolFailed", None),
+    ]
+    errors = [event.error for event in audit.events if event.tool_name in (SLOW, BIG)]
+    assert errors == [f"ConnectorLimitError: {TOO_SLOW}", f"ConnectorLimitError: {TOO_BIG}"]
+    read_by_the_model = repr(result.all_messages())
+    assert TOO_SLOW in read_by_the_model.replace("\\'", "'")
+    assert TOO_BIG in read_by_the_model.replace("\\'", "'")
+    assert "ConnectorLimitError" not in read_by_the_model
