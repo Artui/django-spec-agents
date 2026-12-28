@@ -641,7 +641,7 @@ scheduled for you:
 | `agent_store_strip_inline_bytes` | Rewrite stored conversations to drop inlined base64 file content. `--include-preserved` also strips the files the AG-UI adapter was asked to keep; see [Files the project asked to keep](#files-the-project-asked-to-keep). |
 | `agent_store_purge_memory` | Erase every stored memory file for one owner. |
 | `agent_store_prune_snapshots` | Delete the step snapshots no resume or fork can read any more; see [Only the newest snapshot is kept](#only-the-newest-snapshot-is-kept). |
-| `agent_store_prune_run_logs` | Delete the event logs of runs that ended over `--older-than` ago (default `24h`), never a live run's; see [Run status and event logs](#run-status-and-event-logs). |
+| `agent_store_prune_run_logs` | Delete the event logs of runs that ended over `--older-than` ago (default `24h`), never a live run's or a waiting thread's; see [Run status and event logs](#run-status-and-event-logs). |
 
 All six take `--dry-run`.
 

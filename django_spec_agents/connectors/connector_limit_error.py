@@ -6,7 +6,7 @@ from pydantic_ai import ToolFailed
 
 
 class ConnectorLimitError(ToolFailed):
-    """A model's connector call ended on a limit of this host's, not on the server's answer.
+    """A model's connector call ended on a limit of this host's, which replaces the server's words.
 
     `limit` names the `ConnectorLimits` field the call went past. In a run, pydantic-ai raises
     its own `ToolFailedError` from this one, so a capability's `wrap_tool_execute` reads it as

@@ -35,8 +35,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   into the model's context and the audit record. A message over the ceiling is now left out: the
   call still fails, and the model reads that the server refused it and that its message was over
   the ceiling. It raises `ConnectorLimitError` with `limit="max_result_bytes"`, so code that
-  words a limit for the person words this one too. A shorter refusal reads as before, and a
-  protocol-level rejection is not measured. See
+  words a limit for the person words this one too. A shorter refusal reads as before. The
+  message of a protocol-level rejection is held to the ceiling too, and stays a `ModelRetry`. See
   [Bounds](https://artui.github.io/django-spec-agents/connectors/#bounds).
 - **Pruning run logs no longer strands a thread that is waiting on an answer.** `prune()` and
   `agent_store_prune_run_logs`, `--dry-run` included, deleted the logs of a waiting thread once they

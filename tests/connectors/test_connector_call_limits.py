@@ -220,8 +220,9 @@ async def test_a_refusal_is_withheld_only_past_the_ceiling(
 
 
 @pytest.mark.django_db(transaction=True)
-async def test_a_call_the_protocol_rejects_is_not_measured_against_the_ceiling(
-    member: Any, monkeypatch: pytest.MonkeyPatch
+@pytest.mark.parametrize(("ceiling", "whole"), [(10, False), (1000, True)])
+async def test_a_call_the_protocol_rejects_is_held_to_the_ceiling_and_stays_a_retry(
+    member: Any, monkeypatch: pytest.MonkeyPatch, ceiling: int, whole: bool
 ) -> None:
     def drop() -> dict[str, Any]:
         _serve()
@@ -229,9 +230,13 @@ async def test_a_call_the_protocol_rejects_is_not_measured_against_the_ceiling(
 
     _serve(("drop", drop, Parameters.of(), "Drop."), ("book", _book, Parameters.of(), "Book."))
     await _approved(["drop", "book"], always_allowed_tools=["drop", "book"])
-    monkeypatch.setattr(TenantConnector, "connector_limits", _limited(max_result_bytes=10))
+    monkeypatch.setattr(TenantConnector, "connector_limits", _limited(max_result_bytes=ceiling))
     script = _Script([("remote__drop", {})], [(BOOK, {})])
 
     result = await _run(script, member, policy=_Gate(writes=True, always=True))
 
-    assert "Unknown tool: 'book'" in _texts(result).replace("\\'", "'")
+    texts = _texts(result).replace("\\'", "'")
+    assert ("Unknown tool: 'book'" in texts) is whole
+    assert (f"over this connector's {ceiling} byte ceiling" in texts) is not whole
+    returns = [p for m in result.all_messages() for p in m.parts if isinstance(p, ToolReturnPart)]
+    assert [part.outcome for part in returns] == ["success", "retried"]
