@@ -943,6 +943,9 @@ class TenantToolset(SpecToolset):
 - **A failed call rolls back.** It sees the exception as it was raised, before
   `translate_exception` or `exception_map` turns it into an answer. A result
   refused for its size is a failed call too, so its write is undone.
+  `translate_exception` and its handler (an `exception_map` handler too) run
+  after `around_call` has ended, so a query there has neither the transaction
+  nor the tenant.
 - **An exception it raises itself** is answered as the service's own would be: a
   `ServiceError` for a missing tenant reaches the model as a failed call.
 - **It must let the call's exception through.** One that swallows it is refused
@@ -1683,9 +1686,11 @@ first and refused after. A tool's `args_validator_func` runs earlier: pydantic-a
 calls it with the arguments before it decides whether the call needs approval.
 Set one in `get_tools`:
 
+<!-- fmt: off -->
 ```python
---8 < --"docs/examples/before_approval.py:recipe"
+--8<-- "docs/examples/before_approval.py:recipe"
 ```
+<!-- fmt: on -->
 
 Asked to close an administrator's account, the model reads the reason as a failed
 call and nobody is asked. An account that may be closed is still asked about.

@@ -1087,6 +1087,9 @@ does not put the wait back.
 - **A conversation that was never saved here is not counted.** If another scope's thread
   with the same id waits and has no row in this table, deleting this one ends that wait
   too.
+- **In a store with no `scope`, an id with a `:` is read as `scope:id`**, the way a
+  `ScopedConversationStore` writes it. Deleting a thread saved under such an id ends the
+  wait of the part after the first `:`, not its own.
 - **Only a delete through the store does this**, and only for a `DefaultRunStore`'s rows. A
   queryset delete, or another conversation store, leaves the wait and its logs.
 

@@ -18,8 +18,8 @@ class Command(BaseCommand):
 
     help = (
         "Delete run logs whose run ended over a window ago (default 24h); never a live run's, "
-        "nor any of a thread waiting on an answer, which keeps them until it stops waiting: "
-        "for ever if nobody answers."
+        "nor any of a thread waiting on an answer, which keeps them until it is answered or "
+        "its conversation is deleted."
     )
 
     def add_arguments(self, parser: ArgumentParser) -> None:
