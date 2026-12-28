@@ -291,7 +291,8 @@ both.
 **Never answered in the run.** The tools in `NEVER_AUTO_APPROVED`, `create_routine`,
 `update_routine`, `pause_routine`, the skill-authoring tools (`create_skill`, `update_skill`,
 `disable_skill`, `enable_skill`) and django-ag-ui's `update_widget`, park for the person under a
-name list, under `"all"` and in a grant: their approval card is the grant itself.
+name list, under `"all"` and in a grant: their approval card is the grant itself, or, for
+`update_widget`, the call replaces a saved widget for good.
 
 **Who answered is recorded.** Each answerer sets `DeferredToolResults.answered_by` and
 `metadata[id]["answered_by"]`. `build_agent` always composes `AnsweredByMetadata`, which
