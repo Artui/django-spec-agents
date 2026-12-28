@@ -107,7 +107,7 @@ skip. The routine stays enabled, and only this firing is dropped:
 | Where `can_run` is asked | A skip |
 | --- | --- |
 | The sweep | Enqueues nothing, moves `next_fire_at` to the next firing, logs the reason and lists the routine in `SweepResult.skipped` |
-| The worker, when the answer changed after the sweep enqueued the firing | Runs nothing. The queue's `state` is `finished`, so the next sweep asks again. An `outcome` method written as in [Queuing a headless run](spec-tools/background-runs.md#queuing-a-headless-run) says `error`, and django-spec-tasks keeps the reason on the run, as `refusal_detail` |
+| The worker, when the answer changed after the sweep enqueued the firing | Runs nothing. The queue's `state` is `finished`, so the next sweep asks again. A queue of your own must report `finished` here too. The error is a kernel `ServiceError` and also a Django `PermissionDenied`, so test for `ServiceError` first, or the next sweep pauses the routine. An `outcome` method written as in [Queuing a headless run](spec-tools/background-runs.md#queuing-a-headless-run) says `error`, and django-spec-tasks keeps the reason on the run, as `refusal_detail` |
 | Your own code, such as a "run now" button, through `authorize_firing` | Raises, and `str()` of the error is the reason. It is a `RoutineFiringRefusedError`, so code that catches that already answers with it |
 
 The reason can reach whoever asked for the firing, so write it for them. A skipped firing is not

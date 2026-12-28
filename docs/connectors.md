@@ -522,6 +522,10 @@ The rest is read once, when the run is built or connects, and holds until it end
   next run;
 - `request.user`, as your policy finds it on the request.
 
+So a tool you remove from `allowed_tools` or `approved_tools` during a run stays callable until the run
+ends. To stop one tool now, turn the connector off, which stops all of its tools. Taking back its
+always-allow does not stop it: it makes it ask.
+
 A run that resumes after an approval is built again, so it reads all of this afresh.
 
 The checks run off the event loop, once per call: by default one query for `visible`, one that reads
@@ -553,6 +557,8 @@ whatever the method answers, and a tool no longer in `always_allowed_tools` asks
 If your policy wraps another one, pass `recheck_call` on when the wrapped policy has it. If the
 wrapper answers `visible` from rows it read once, the run still sees a connector turned off, removed
 or signed out of and an always-allow taken back, but not one that the wrapped policy now hides.
+django-ag-ui, as of 0.134.0, wraps your policy that way and does not pass `recheck_call` on. So under
+it a newly hidden connector is still called until the run ends, and your `recheck_call` is not asked.
 
 **Children.** `start_session` gives a child none of the parent's connector tools unless
 its `connectors` argument names the connector, by its prefix. A passed connector's
@@ -747,5 +753,6 @@ dropped, as on a run, so the call's result or refusal still reaches the route. W
 audit logger, or the `NullAuditLogger`, nothing is recorded, as for every other tool.
 
 `AuditEvent.clearance` says why the call could run: `always_allowed` when the person's
-always-allow let it, and `approved` when the call was approved, as a view's call always is. See
+always-allow let it, and `approved` when the call was approved, as a view's call always is. On a
+refused call `clearance` says how the call was presented, not that it ran. See
 [What lands in a record](policy.md#what-lands-in-a-record).

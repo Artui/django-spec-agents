@@ -54,7 +54,10 @@ user, and `<unprintable>` when reading the user raised, which never fails the ca
 To count what people approved, test both fields: `approved` alone includes grants and the reviewer.
 An answerer of your own that does not set `ANSWERED_BY_KEY` is recorded as a person. `clearance` is
 `None` on a record that is no tool call, such as `agent.run` or `widget.compile`, and on a widget's
-call that was refused before anything let it run.
+call that was refused before anything let it run. On a refused call, `clearance` says how the call
+was presented, not that it ran: a connector call [refused right before it
+runs](connectors.md#what-is-checked-again-before-each-call) can read `always_allowed` after the
+always-allow was taken back.
 
 **There is one record per tool execution, and it describes the tool's own
 execution**, whatever other capabilities sort ahead of audit, which is

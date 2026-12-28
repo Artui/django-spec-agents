@@ -56,17 +56,22 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Security
 
-- **What a person takes back during a run now stops the run's next connector call.** A run read the
-  connectors and the always-allowed tools once, when it was built, so it went on calling a server the
-  person had turned off or signed out of, and went on without asking after they took back "always
-  allow". Each call now checks again first. It is refused, and nothing is sent to the server, when
-  the connector was turned off or removed, when `policy.visible` no longer lists it, or when the
-  store no longer holds the credential the run connected with. It asks when the always-allow no
-  longer stands. A call the person has just approved is not asked about again. The check costs each
-  connector call a few queries and one `CredentialStore.get`, and a check that raises refuses the
-  call. There is nothing to change in your code, unless your policy wraps another one and answers
-  `visible` from rows it read once: then a connector the wrapped policy now hides is still called
-  until the run ends. The tools you allowed and approved are still read once per run.
+- **Turning a connector off, signing out of it or taking back an always-allow during a run now
+  stops the next call it covers from going through unasked.** A run read the connectors and the
+  always-allowed tools once, when it was built, so it went on calling a server the person had turned
+  off or signed out of, and went on without asking after they took back "always allow". Each call now
+  checks again first. It is refused, and nothing is sent to the server, when the connector was turned
+  off or removed, when `policy.visible` no longer lists it, or when the store no longer holds the
+  credential the run connected with. It asks when the always-allow no longer stands. A call the
+  person has just approved is not asked about again. The check costs each connector call a few
+  queries and one `CredentialStore.get`, and a check that raises refuses the call. The tools you
+  allowed and approved are still read once per run, so one you remove during a run stays callable:
+  turn the connector off to stop it now. There is nothing to change in your code, unless your policy
+  wraps another one: pass `recheck_call` on, and know that a wrapper answering `visible` from rows it
+  read once still calls a connector the wrapped policy now hides until the run ends. django-ag-ui
+  wraps your policy this way today: it answers `visible` from rows read once and does not pass
+  `recheck_call` on. So under django-ag-ui a newly hidden connector is still called until the run
+  ends and your `recheck_call` is not asked, until a django-ag-ui release changes that.
 
 ## [0.71.0] — 2026-12-28
 
