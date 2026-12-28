@@ -115,6 +115,22 @@ def test_a_skip_at_the_enqueue_itself_is_a_skip_and_not_a_failure(
     assert (worker.rows, due.last_run_id) == ({}, None)
 
 
+class _RefusingQueue(RecordingQueue):
+    def enqueue(self, *args: Any, **kwargs: Any) -> str:
+        raise RoutineFiringRefusedError("The queue is closed.")
+
+
+def test_a_refusal_the_queue_raises_at_the_enqueue_is_retried_and_does_not_pause(
+    member: AbstractBaseUser,
+) -> None:
+    due = routine(member, MONDAY_8)
+
+    result = _sweep(_RefusingQueue(), MONDAY_8)
+
+    assert _kept(due) == (True, MONDAY_8, "")
+    assert result == SweepResult(failed=[due.pk])
+
+
 def test_a_skip_on_the_worker_does_not_pause_the_routine_at_the_next_sweep(
     member: AbstractBaseUser, scripted: ScriptedPolicy, worker: TaskWorker, runner: AgentRunner
 ) -> None:

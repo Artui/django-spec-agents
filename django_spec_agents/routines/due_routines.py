@@ -86,21 +86,30 @@ def _sweep_one(
         outcome = result.busy
     else:
         try:
-            owner = authorize_firing(policy, routine)
-            thread_id = uuid.uuid4().hex
-            params = {"routine_id": routine.pk, "thread_id": thread_id}
-            run_id = sweep.queue.enqueue(sweep.spec_name, params, actor=owner)
+            outcome = _fire(routine, sweep, policy, result)
         except RoutineFiringSkippedError as skipped:
             logger.info("Routine %s skipped its firing at %s: %s", routine.pk, due, skipped)
             outcome = result.skipped
-        except RoutineFiringRefusedError as refused:
-            _pause(routine, str(refused))
-            outcome = result.paused
-        else:
-            routine.last_run_id, routine.last_thread_id = run_id, thread_id
-            outcome = result.fired
     routine.save(update_fields=_FIELDS)
     return outcome
+
+
+def _fire(
+    routine: RoutineT, sweep: RoutineSweep, policy: RoutinePolicy[RoutineT], result: SweepResult
+) -> list[Any]:
+    """Enqueue the firing, or pause a routine `authorize_firing` refuses; a skip passes through."""
+    try:
+        owner = authorize_firing(policy, routine)
+    except RoutineFiringSkippedError:
+        raise
+    except RoutineFiringRefusedError as refused:
+        _pause(routine, str(refused))
+        return result.paused
+    thread_id = uuid.uuid4().hex
+    params = {"routine_id": routine.pk, "thread_id": thread_id}
+    routine.last_run_id = sweep.queue.enqueue(sweep.spec_name, params, actor=owner)
+    routine.last_thread_id = thread_id
+    return result.fired
 
 
 def due_routines(
