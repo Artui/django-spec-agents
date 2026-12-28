@@ -473,6 +473,26 @@ async def test_the_toolset_s_own_refusals_are_not_translated(
         await _call(toolset, name, **arguments)
 
 
+async def test_what_call_seeds_raises_is_not_translated() -> None:
+    refused, handled = Closed("No tenant for this run."), []
+
+    class _Unseeded(SpecToolset):
+        def call_seeds(self, *, ctx: Any, tool_name: str) -> dict[str, Any]:
+            raise refused
+
+    toolset = _Unseeded(
+        {"make": MAKE},
+        descriptions={"make": "A tool."},
+        exception_map={ServiceError: handled.append},
+    )
+
+    with pytest.raises(Closed) as raised:
+        await _call(toolset, "make", name="a")
+
+    assert raised.value is refused
+    assert handled == []
+
+
 async def test_a_value_the_presenter_rejects_is_translated_or_retried() -> None:
     mapped = _answering(exception_map={InvalidArguments: lambda exc: "answered"})
 

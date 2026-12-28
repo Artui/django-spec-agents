@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import dataclasses
 from collections.abc import Callable
+from datetime import timedelta
 from typing import Any
 
 import pytest
@@ -11,15 +12,20 @@ from django.db import transaction
 from django.test import override_settings
 
 from django_spec_agents.contrib.store.default_conversation_store import DefaultConversationStore
+from django_spec_agents.contrib.store.default_run_store import DefaultRunStore
 from django_spec_agents.contrib.store.models import (
     StoredAttachment,
     StoredConversation,
     StoredMessage,
+    StoredThreadRun,
 )
 from django_spec_agents.persistence.scoped_conversation_store import ScopedConversationStore
 from django_spec_agents.persistence.types.child_lineage_record import ChildLineageRecord
 from django_spec_agents.persistence.types.conversation import Conversation
+from django_spec_agents.persistence.types.run_outcome import RunOutcome
+from django_spec_agents.persistence.types.run_waiting import RunWaiting
 from django_spec_agents.persistence.types.thread_ref import ThreadRef
+from django_spec_agents.persistence.types.thread_run_status import ThreadRunStatus
 from tests.contrib.store.rows import stored_attachment
 from tests.request_helpers import authed_request
 
@@ -67,6 +73,16 @@ class _ReadsElsewhere:
 
     def db_for_write(self, model: Any, **hints: Any) -> str:
         return "default"
+
+
+class _Routed:
+    """Routes every read and write to ``routed``."""
+
+    def db_for_read(self, model: Any, **hints: Any) -> str:
+        return "routed"
+
+    def db_for_write(self, model: Any, **hints: Any) -> str:
+        return "routed"
 
 
 def _save(thread_id: str = "t1", *attachment_ids: str, **fields: Any) -> None:
@@ -298,6 +314,10 @@ def test_the_public_methods_reach_the_hooks_with_the_resolved_owner() -> None:
 
 def test_a_store_that_reads_from_a_replica_decides_on_the_database_it_writes() -> None:
     _save("t1", "a1", parent=_PARENT)
+    runs, request = DefaultRunStore(), authed_request()
+    runs._claim("t1", "r1", request, timedelta(minutes=5), None)
+    held = RunWaiting(kind="approval", summary="delete_thing", tool_call_id="c1", destructive=True)
+    runs._finish("t1", "r1", RunOutcome.WAITING, (held,), request)
     calls: list[str] = []
 
     class Counting(DefaultConversationStore):
@@ -314,3 +334,20 @@ def test_a_store_that_reads_from_a_replica_decides_on_the_database_it_writes() -
         Counting()._remove("t1", "7")
 
     assert calls == ["unlinked", "deleted"]
+    assert StoredThreadRun.objects.get().status == ThreadRunStatus.IDLE
+
+
+@pytest.mark.django_db(transaction=True, databases=["default", "routed"])
+def test_a_delete_on_a_routed_database_keeps_the_files_until_it_commits() -> None:
+    row = stored_attachment("a1")
+    _save("t1", "a1")
+
+    with override_settings(DATABASE_ROUTERS=[_Routed()]):
+        with pytest.raises(RuntimeError), transaction.atomic(using="routed"):
+            DefaultConversationStore()._remove("t1", "7")
+            raise RuntimeError("the outer transaction failed")
+        assert _kept(row)
+
+        DefaultConversationStore()._remove("t1", "7")
+
+    assert not _kept(row)

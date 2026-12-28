@@ -129,6 +129,17 @@ async def test_a_thread_whose_id_only_ends_the_same_is_not_a_copy() -> None:
     assert (await _state()).status is ThreadRunStatus.IDLE
 
 
+async def test_with_no_scope_an_id_with_a_colon_ends_the_wait_of_what_follows_it() -> None:
+    await _save(_plain(), "x:t1")
+    await _park("x:t1", run_id="r1")
+    await _park("t1", run_id="r2")
+
+    await _plain().delete("x:t1", request=authed_request())
+
+    assert (await _state("t1")).status is ThreadRunStatus.IDLE
+    assert (await _state("x:t1")).waiting == _WAITING
+
+
 async def test_another_owners_thread_with_the_same_id_is_untouched() -> None:
     for pk in ("7", "8"):
         await _save(_plain(), pk=pk)
