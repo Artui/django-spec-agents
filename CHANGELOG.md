@@ -68,9 +68,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   release has no such record, so its always-allow applies as before. **The host has to store the
   hint for this to protect anyone**: store what `snapshot_tool` returns, or set `read_only` where
   your code builds an `ApprovedTool`, then have the tool approved again. django-ag-ui's connector
-  editor does not store it as of 0.134.0, so tools approved there are not protected yet, and saving
-  there removes a hint recorded before. No migration is needed, and `tool_schema_hash` is
-  unchanged, so no approved tool reads as changed. See
+  editor, as of 0.134.0, stores it for a tool saved after a test (with web component 0.23.0 or
+  later). Its **Always allow** on an approval card does not: that save drops the hint from every
+  tool of the connector, which is then unprotected until the connector is tested and saved again.
+  No migration is needed, and `tool_schema_hash` is unchanged, so no approved tool reads as
+  changed. See
   [Approval on every call](https://artui.github.io/django-spec-agents/connectors/#approval-on-every-call).
 
 ## [0.70.0] — 2026-12-26

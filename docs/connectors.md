@@ -465,8 +465,10 @@ stores the entry without the field, as it was.
 
 **The hint is recorded only when the host stores what `snapshot_tool` returned.** Code that builds
 an `ApprovedTool` itself, from a stored entry or from posted data, must set `read_only`, or the
-approval reads as an older one. django-ag-ui's connector editor does not set it as of 0.134.0:
-what it saves keeps its always-allow, and saving there removes a hint recorded before.
+approval reads as an older one. django-ag-ui's connector editor, as of 0.134.0,
+records it for a tool saved after a test (with web component 0.23.0 or later). Its **Always allow**
+on an approval card does not: that save drops the hint from every tool of the connector, and their
+always-allow applies as before until the connector is tested and saved again.
 
 **Who may answer.** Only a person, on the approval card (owner decision). An approval
 that carries an `answered_by` mark is refused at call time and the call fails, whoever
