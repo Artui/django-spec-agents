@@ -499,6 +499,49 @@ complete. The ceiling measures what the model receives: for a tool with a view, 
 `ToolReturn`'s value and content, never the MCP App record beside them.
 `max_view_bytes=1_048_576` and `view_timeout=15.0` bound a view read, below.
 
+## Marking what the server wrote
+
+The snapshot decides which tools a run offers, the [ceiling](#bounds) how much one call
+returns, and the server's instructions are left out. None of them changes how the model reads
+the words that do arrive: an approved description and every result are the server's text,
+beside yours. A capability of your own can say whose they are. The package ships no option
+for it.
+
+!!! warning "Marking is not a security boundary"
+    A note lowers the authority of the text and stops nothing. A model can still follow what
+    it reads, and a server can write text that claims the marked part has ended. The boundary
+    is the [approval on every call](#approval-on-every-call): a person sees a connector's call
+    before it reaches the server, unless the tool is always allowed. It does not cover your
+    own tools, which the same text can steer the model to call.
+
+<!-- fmt: off -->
+```python
+--8<-- "docs/examples/marked_server_text.py:recipe"
+```
+<!-- fmt: on -->
+
+Pass it in the `capabilities` of every `AgentConfig` that takes connector toolsets:
+
+```python
+config = AgentConfig(model=model, toolsets=toolsets, capabilities=[MarkServerText()])
+```
+
+- **Which tools.** Every tool a `ConnectorToolset` offers carries `CONNECTOR_METADATA_KEY`,
+  from `django_spec_agents.types.connector_metadata_key`, in its `ToolDefinition.metadata`.
+  Test for the key, not for a prefix in the name.
+- **Descriptions.** Rewriting one does not make the tool read as changed: the approval is
+  compared with the server's own listing, beneath the capability.
+- **Results.** A result becomes a list that starts with the note. A file or an image in it
+  still reaches the model as one, and a `ToolReturn` keeps its metadata, so an MCP App view
+  stays and is given the result as the server sent it. The history holds the marked result,
+  so anything that shows a tool's result shows the note.
+- **What stays unmarked.** The message of a call that failed, which the server writes too: it
+  goes back to the model as a retry, which no result hook sees. A tool's name and its input
+  schema, the descriptions of its arguments included, stay as the server sent them.
+- **Widgets.** A widget's saved call [runs no result hook](widgets.md#the-hooks-of-a-capability),
+  so it reads the result unmarked, while compiling a widget reads the chat, which holds it
+  marked. A recipe compiled from a marked result reads a shape its refresh does not return.
+
 ## Views
 
 A server tool whose `_meta.ui.resourceUri` names a `ui://` resource has an

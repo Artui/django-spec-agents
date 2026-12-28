@@ -7,6 +7,16 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- **The Connectors page shows how to mark what a connector's server wrote.** A capability of your
+  own puts a note on each connector tool's description and result, so the model can tell the
+  server's text from yours. It is a recipe to copy, not an option of the package, and it is not a
+  security boundary: the approval on every call still is. It tells connector tools apart by
+  `CONNECTOR_METADATA_KEY`, from `django_spec_agents.types.connector_metadata_key`. See [Marking
+  what the server
+  wrote](https://artui.github.io/django-spec-agents/connectors/#marking-what-the-server-wrote).
+
 ## [0.71.0] — 2026-12-28
 
 ### Added
