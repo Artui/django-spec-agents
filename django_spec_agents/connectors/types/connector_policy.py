@@ -9,7 +9,15 @@ from django_spec_agents.connectors.types.connector_t import ConnectorT
 
 
 class ConnectorPolicy(Protocol, Generic[ConnectorT]):
-    """Who sees which connectors, who may write where, and who may always allow a tool."""
+    """Who sees which connectors, who may write where, and who may always allow a tool.
+
+    Before each call a run asks `visible` again, then `can_write` and `can_always_allow` where
+    the tool is always allowed. A policy may define one more method, which is then asked in place
+    of those three: `recheck_call(request, connector, tool_name)`, returning a
+    [`ConnectorCallAnswer`][django_spec_agents.connectors.ConnectorCallAnswer]. `connector` is
+    the row as stored now, and `tool_name` the server's own name for the tool. It is sync and may
+    query. One that raises, or answers anything else, refuses the call.
+    """
 
     def visible(self, request: HttpRequest) -> Iterable[ConnectorT]:
         """Every connector the caller may see, disabled ones too."""

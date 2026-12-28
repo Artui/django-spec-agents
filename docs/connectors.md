@@ -446,7 +446,8 @@ was not approved, so a capability that rewrites the tool's kind cannot un-gate i
 **"Always allow" is the policy's to permit, and only for writers.** A name in
 `always_allowed_tools` runs without asking only when both `policy.can_write(request,
 connector)` and `policy.can_always_allow(request, connector, name)` admit the request that
-builds the run; the default is to ask. A member who may use a team connector but not edit
+builds the run, and still do [at the call](#what-is-checked-again-before-each-call); the default
+is to ask. A member who may use a team connector but not edit
 it is asked on every call, whatever an editor chose.
 
 **An always-allow stops applying when a tool approved as read-only is no longer said to be.**
@@ -483,6 +484,66 @@ click](widgets.md#one-click)** (owner decision). Your code marked the button and
 pressed it, but nobody saw the arguments first. It holds even where the viewer never chose
 "always allow". The viewer must still have connected the connector and be allowed to call the
 tool.
+
+### What is checked again before each call
+
+A person can take back "always allow", sign out or turn a connector off while a run is going. So
+right before each connector call the run asks again, and it goes on, asks or refuses:
+
+| Asked again before each call | When the answer is no |
+| --- | --- |
+| Is the connector still stored, and `enabled`? | The call is refused |
+| Does `policy.visible` still list it for the request? | The call is refused |
+| Does the store still hold the credential it connects with? | The call is refused |
+| Is the tool still in `always_allowed_tools`, and do `can_write` and `can_always_allow` still admit it? | The call asks |
+
+A refused call sends the server nothing. It fails with a message that tells the model why and never
+names a credential, and the run goes on. A call the person has already approved is not asked about
+again, but it is refused like any other. A check that raises, in the policy or in the store, refuses
+the call too, and is logged as a warning on `django_spec_agents.connectors.connector_toolset`.
+
+The rest is read once, when the run is built or connects, and holds until it ends:
+
+- the connector's `allowed_tools`, `approved_tools`, name, URL and `connector_limits()`, and the
+  server's list of tools;
+- the credential the session was opened with. The check asks `store.get` only whether there still is
+  one, and refreshes nothing, so one that replaces it is used from the next run on. A shared
+  connector that connected with no credential, as to a public server, is not asked about one;
+- "always allow" for a tool that was not always allowed when the run was built: it asks until the
+  next run;
+- `request.user`, as your policy finds it on the request.
+
+A run that resumes after an approval is built again, so it reads all of this afresh.
+
+The checks run off the event loop, once per call: by default one query for `visible`, one that reads
+the row again, and what `can_write` and `can_always_allow` query, then one `store.get`. **A policy
+can answer for itself in one method**, `recheck_call`, which is asked in place of `visible`,
+`can_write` and `can_always_allow`. Leave it out and the policy works as it is:
+
+```python
+from django_spec_agents.connectors import ConnectorCallAnswer
+
+
+class PersonalAndTeamPolicy:
+    ...
+
+    def recheck_call(self, request, connector, tool_name):
+        if connector.owner_id not in (None, request.user.pk):
+            return ConnectorCallAnswer.REFUSE
+        if self.can_write(request, connector) and self.can_always_allow(
+            request, connector, tool_name
+        ):
+            return ConnectorCallAnswer.GO
+        return ConnectorCallAnswer.ASK
+```
+
+`connector` is the row as it is stored now, and `tool_name` is the server's own name for the tool.
+`GO` cannot bring back what a person took away: a connector that is off or signed out of is refused
+whatever the method answers, and a tool no longer in `always_allowed_tools` asks.
+
+If your policy wraps another one, pass `recheck_call` on when the wrapped policy has it. If the
+wrapper answers `visible` from rows it read once, the run still sees a connector turned off, removed
+or signed out of and an always-allow taken back, but not one that the wrapped policy now hides.
 
 **Children.** `start_session` gives a child none of the parent's connector tools unless
 its `connectors` argument names the connector, by its prefix. A passed connector's

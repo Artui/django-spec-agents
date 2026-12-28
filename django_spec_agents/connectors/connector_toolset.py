@@ -19,6 +19,7 @@ from django_spec_agents.connectors.list_connector_tools import list_connector_to
 from django_spec_agents.connectors.snapshot_tool import snapshot_tool
 from django_spec_agents.connectors.tool_visible_to import tool_visible_to
 from django_spec_agents.connectors.types.approved_tool import ApprovedTool
+from django_spec_agents.connectors.types.connector_call_answer import ConnectorCallAnswer
 from django_spec_agents.connectors.types.connector_limits import ConnectorLimits
 from django_spec_agents.policy.approvals.utils import answered_by_mark
 from django_spec_agents.policy.audit.types.audit_event import AuditEvent
@@ -36,6 +37,7 @@ _UNREACHABLE = (
     "its server could not be reached, or it is not signed in; the user, or an editor of a "
     "shared connector, connects it"
 )
+_UNCHECKED = "whether the user may still use it could not be checked"
 _MCP_APP = "mcp_app"
 _VIEW_MIME_TYPE = "text/html;profile=mcp-app"
 logger = logging.getLogger(__name__)
@@ -128,9 +130,11 @@ class ConnectorToolset(WrapperToolset[Any]):
         mark = answered_by_mark(ctx)
         if mark is not None:
             raise ToolFailed(f"Only the user can approve {name}, not {mark}.")
+        stands = await self._still_admitted(server_name, ctx)
         if not ctx.tool_call_approved:
             listed = (await self._listed(ctx)).get(server_name)
-            if not self._runs_unasked(server_name, listed.tool_def if listed else None):
+            live = listed.tool_def if listed else None
+            if not stands or not self._runs_unasked(server_name, live):
                 raise ApprovalRequired
         try:
             async with asyncio.timeout(self.limits.call_timeout):
@@ -309,6 +313,31 @@ class ConnectorToolset(WrapperToolset[Any]):
         return uri is not None and any(
             e.name == server_name and e.view_uri == uri for e in self.approved
         )
+
+    async def _still_admitted(self, server_name: str, ctx: RunContext[Any]) -> bool:
+        """Whether an always-allow still stands; raises when the connector is no longer theirs."""
+        try:
+            answer, reason = await self._recheck(server_name, ctx)
+        except Exception:
+            logger.warning(
+                "Whether connector %s (%s) may still be called could not be checked.",
+                self.connector_id,
+                self.host,
+                exc_info=True,
+            )
+            answer, reason = ConnectorCallAnswer.REFUSE, _UNCHECKED
+        if answer is ConnectorCallAnswer.REFUSE:
+            raise ToolFailed(
+                f"{self.tool_name(server_name)} was not called, and its server was sent nothing. "
+                f"Its connector left this run: {reason}. Do not call it again; tell the user."
+            )
+        return answer is ConnectorCallAnswer.GO
+
+    async def _recheck(
+        self, server_name: str, ctx: RunContext[Any]
+    ) -> tuple[ConnectorCallAnswer, str]:
+        """Asked before each call; a toolset built without a policy has nothing to ask again."""
+        return ConnectorCallAnswer.GO, ""
 
     async def _listed(self, ctx: RunContext[Any]) -> dict[str, ToolsetTool[Any]]:
         """The server's tools, listed once per run; a failed listing is none, and says so."""

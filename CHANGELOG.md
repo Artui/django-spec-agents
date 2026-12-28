@@ -7,6 +7,30 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- **A connector policy can answer the check before each call itself. Opt in: add `recheck_call` to
+  your policy.** `recheck_call(request, connector, tool_name)` returns a `ConnectorCallAnswer`: `GO`,
+  `ASK` or `REFUSE`. It is asked in place of `visible`, `can_write` and `can_always_allow`, so it can
+  save queries or refuse for a reason of your own. It cannot turn a connector back on, or bring back
+  an always-allow a person took back. `ConnectorPolicy` does not require it, so a policy without the
+  method works as before. See [What is checked again before each
+  call](https://artui.github.io/django-spec-agents/connectors/#what-is-checked-again-before-each-call).
+
+### Security
+
+- **What a person takes back during a run now stops the run's next connector call.** A run read the
+  connectors and the always-allowed tools once, when it was built, so it went on calling a server the
+  person had turned off or signed out of, and went on without asking after they took back "always
+  allow". Each call now checks again first. It is refused, and nothing is sent to the server, when
+  the connector was turned off or removed, when `policy.visible` no longer lists it, or when the
+  store no longer holds the credential the run connected with. It asks when the always-allow no
+  longer stands. A call the person has just approved is not asked about again. The check costs each
+  connector call a few queries and one `CredentialStore.get`, and a check that raises refuses the
+  call. There is nothing to change in your code, unless your policy wraps another one and answers
+  `visible` from rows it read once: then a connector the wrapped policy now hides is still called
+  until the run ends. The tools you allowed and approved are still read once per run.
+
 ## [0.71.0] — 2026-12-28
 
 ### Added
