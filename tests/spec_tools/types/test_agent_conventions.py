@@ -17,7 +17,7 @@ _FRAMEWORK = re.compile(r"(?i)\bdrf\b|drf-|rest[ _-]?framework|djangorestframewo
 
 # Each field's own placeholders, written out: the table the docs give a reader.
 _ACCEPTED = {
-    "base": (),
+    "base": ("opening",),
     "pagination": ("envelope", "page_size"),
     "ordering": ("names",),
     "handles": (),
@@ -28,6 +28,7 @@ _ACCEPTED = {
     "query_param_on_pages": ("envelope",),
     "missing_arguments": ("names",),
     "raw_values": (),
+    "opening": (),
 }
 
 

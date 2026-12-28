@@ -284,7 +284,7 @@ def _rows(result: Any) -> list[Any]:
 async def test_instructions_carry_the_error_contract():
     instr = await SpecToolset({"go": create_spec()}).get_instructions(None)
     assert instr is not None
-    assert _DEFAULTS.base in instr
+    assert _DEFAULTS.base.format(opening=_DEFAULTS.opening) in instr
     # Every terminal arm raises ``ToolFailed``; no ``{"error"}`` payload exists.
     assert '{"error"' not in instr
     assert "comes back as a failed call" in instr
@@ -344,7 +344,7 @@ def test_derive_instructions_matches_get_instructions_input():
     shapes = {name: toolset._offered_shapes(name) for name in toolset._specs}
     assert _derive_instructions(toolset._specs, shapes) == "\n".join(
         [
-            _DEFAULTS.base,
+            _DEFAULTS.base.format(opening=_DEFAULTS.opening),
             _pagination_line(DEFAULT_PAGE_SIZE),
             "- Some tools accept read-shaping parameters (`query`) that adjust the shape "
             "of the returned data without filtering it. " + _SCOPE_INSTRUCTION,
@@ -1718,7 +1718,7 @@ async def test_toolset_instructions_reach_the_model_when_attached_directly():
     result = await agent.run("go", deps=AgentDeps(user="alice"))
     assert result.output == "done"
     assert captured["instructions"] is not None
-    assert _DEFAULTS.base in captured["instructions"]
+    assert _DEFAULTS.base.format(opening=_DEFAULTS.opening) in captured["instructions"]
     assert _pagination_line(DEFAULT_PAGE_SIZE) in captured["instructions"]
 
 

@@ -889,6 +889,70 @@ here, as `view`: return django-spec-rest's `django_spec_rest.offline_view(...)`
 resolver from `call_seeds`. The mount's `pool_seeds` keeps refusing `view`,
 since the toolset registers it on every call itself.
 
+### What the call was sent
+
+[`call_arguments()`](reference.md#django_spec_agents.spec_tools.SpecToolset.call_arguments)
+answers the arguments of the call in progress, by name, from `call_seeds`,
+`translate_exception` and every other method a call goes through, and from an
+`exception_map` handler:
+
+```python
+class ExplainingToolset(SpecToolset):
+    def translate_exception(self, exc, *, ctx):
+        if isinstance(exc, PeriodClosed):
+            sent = self.call_arguments()
+            return lambda exc: {"closed": sent["period"], "try": next_open_period()}
+        return super().translate_exception(exc, ctx=ctx)
+```
+
+It holds what the caller sent and nothing else. A value
+[the server supplies](spec-registry.md#arguments-the-server-supplies) is never in
+it, and a name the server binds holds the caller's own value when the model sent
+one, so never read a scope or an identity from it. It is `None` outside a call and
+while the tools are listed, which `call_seeds` also runs for.
+
+### A transaction or a tenant around the call
+
+[`around_call`](reference.md#django_spec_agents.spec_tools.SpecToolset.around_call)
+returns a context manager the whole call runs inside, in the thread that runs it.
+`call_tool` and a capability's hooks run on the event loop, where a transaction or
+a connection's settings cannot be held:
+
+```python
+from contextlib import contextmanager
+
+from django.db import connection, transaction
+
+from django_spec_agents.spec_tools import SpecToolset
+
+
+class TenantToolset(SpecToolset):
+    @contextmanager
+    def around_call(self, *, ctx, tool_name):
+        with transaction.atomic():
+            with connection.cursor() as cursor:
+                # SET LOCAL, in the form that takes a parameter.
+                cursor.execute(
+                    "SELECT set_config('app.tenant_id', %s, true)", [str(ctx.deps.tenant_id)]
+                )
+            yield
+```
+
+- **Everything from `call_seeds` to the rendered result is inside it**, the
+  permission checks and a lazy queryset's query included.
+- **A failed call rolls back.** It sees the exception as it was raised, before
+  `translate_exception` or `exception_map` turns it into an answer. A result
+  refused for its size is a failed call too, so its write is undone.
+- **An exception it raises itself** is answered as the service's own would be: a
+  `ServiceError` for a missing tenant reaches the model as a failed call.
+- **It must let the call's exception through.** One that swallows it is refused
+  with `ImproperlyConfigured`; answer an exception from `translate_exception`.
+- **It is not entered while the tools are listed**, so an
+  [operation condition](#an-operation-that-is-unavailable-right-now-is-left-out)
+  asked there runs outside it.
+- **A call past `dispatch_timeout` goes on in its thread**, so its transaction may
+  still commit after the model was told the call was abandoned.
+
 ### A scope the spec reads from its view
 
 A spec written for HTTP may read its scope off the view: which group, which row. Off HTTP there
@@ -1086,7 +1150,8 @@ line wherever it would have been said.
 
 | Field | Where it lands | Said when | Placeholders |
 | --- | --- | --- | --- |
-| `base` | instructions, first | always | none |
+| `base` | instructions, first | always | `{opening}` |
+| `opening` | instructions, where `base` writes `{opening}` | `base` writes it | none |
 | `pagination` | instructions | some tool returns a page | `{envelope}`, `{page_size}` |
 | `ordering` | instructions | some tool advertises a sort argument | `{names}` |
 | `handles` | instructions | some tool's output marks a handle | none |
@@ -1100,6 +1165,10 @@ line wherever it would have been said.
 
 A few rules follow from what each field is:
 
+- **`opening` is the block's first line alone**, "The following tools call this
+  application's services and selectors." Change it to say what your tools are for
+  and keep the lines under it, which later releases may correct. A `base` of your
+  own without `{opening}` is said as written, whatever `opening` is.
 - **Every field is a `str.format` template**, placeholders or not, so a literal
   brace is written twice everywhere. `{names}` is each name in backticks, joined
   with `, ` (sorted, except `ordering`'s, which follow the tools).
@@ -1605,6 +1674,34 @@ The toolset maps the kernel's failure kinds onto the Pydantic-AI model loop:
     see it, because every write test asserted a path that succeeds. If a project
     genuinely cannot change its exception's base class, `exception_map=` is the
     other door: it takes the type and returns what the model should be told.
+
+### A check before the person is asked
+
+[`ToolGuard`](../policy.md#the-destructive-tool-gate) asks a person to approve a
+call before the spec runs, so a call the service is bound to refuse is approved
+first and refused after. A tool's `args_validator_func` runs earlier: pydantic-ai
+calls it with the arguments before it decides whether the call needs approval.
+Set one in `get_tools`:
+
+```python
+--8 < --"docs/examples/before_approval.py:recipe"
+```
+
+Asked to close an administrator's account, the model reads the reason as a failed
+call and nobody is asked. An account that may be closed is still asked about.
+
+- **Raise `ToolFailed` for a final answer and `ModelRetry` for an argument the
+  model can correct.** The check returns nothing when the call may go on.
+- **Call the validator the tool already has.** `dataclasses.replace` puts yours in
+  its place, so a check another subclass set would be lost without an error.
+- **A query needs `sync_to_async`.** The validator runs on the event loop, where
+  Django refuses the ORM.
+- **It runs before the spec's permission checks**, on what the model sent, which
+  nothing has validated. Leave a missing argument to the call, and say nothing the
+  user may not know: here a caller who is not staff gets no answer from the check.
+- **It does not replace the check at run time.** The service still refuses: what
+  was true when the person was asked may not be when they answer, and a caller of
+  `call_tool` that is not a run never reaches the validator.
 
 ### A refused affordance names its code
 

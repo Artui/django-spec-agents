@@ -7,6 +7,31 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- **`SpecToolset.call_arguments()`: what the call in progress was sent.** Read it in `call_seeds`,
+  `translate_exception` and every other method a call goes through, or in an `exception_map`
+  handler; no signature changed. It holds what the caller sent, never a value the server binds, and
+  is `None` while the tools are listed. See [What the call was
+  sent](https://artui.github.io/django-spec-agents/spec-tools/quickstart/#what-the-call-was-sent).
+- **`SpecToolset.around_call(*, ctx, tool_name)`: hold a transaction, a `SET LOCAL` or a tenant
+  schema around a call.** Override it to return a context manager; the whole call runs inside it,
+  in the thread that runs the call, and the default holds nothing. It sees the exception as it was
+  raised, so a transaction rolls back even where `translate_exception` or `exception_map` turns the
+  error into an answer. A project that overrides the private `_call_spec` for this can stop. See [A
+  transaction or a tenant around the
+  call](https://artui.github.io/django-spec-agents/spec-tools/quickstart/#a-transaction-or-a-tenant-around-the-call).
+- **`AgentConventions(opening=...)` changes the first line of the instructions alone**, and `None`
+  drops it. The default instructions have not changed, and neither has a `base` you wrote yourself.
+  The default `base` now starts with `{opening}`: if you build yours by editing the text of
+  `AgentConventions().base`, a replacement of its first sentence no longer finds it, so pass
+  `opening=` instead. See [Changing what the model is
+  told](https://artui.github.io/django-spec-agents/spec-tools/quickstart/#changing-what-the-model-is-told).
+- **The quickstart shows how to refuse a call before a person is asked to approve it**, with a
+  tool's `args_validator_func`. It is a recipe to copy, and works with `ToolGuard` as it is. See [A
+  check before the person is
+  asked](https://artui.github.io/django-spec-agents/spec-tools/quickstart/#a-check-before-the-person-is-asked).
+
 ## [0.73.0] — 2026-12-28
 
 ### Added
