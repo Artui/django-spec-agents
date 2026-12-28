@@ -15,7 +15,7 @@ pytestmark = pytest.mark.django_db
 COMMAND = "agent_store_prune_run_logs"
 
 
-def _log(run_id: str, *, age: timedelta, live: bool = False) -> StoredRunLog:
+def _log(run_id: str, *, age: timedelta, live: bool = False, waiting: bool = False) -> StoredRunLog:
     now = timezone.now()
     then = now - age
     log = StoredRunLog.objects.create(
@@ -36,6 +36,10 @@ def _log(run_id: str, *, age: timedelta, live: bool = False) -> StoredRunLog:
             active_run_id=run_id,
             last_run_id=run_id,
             lease_expires_at=now + timedelta(minutes=5),
+        )
+    if waiting:
+        StoredThreadRun.objects.create(
+            owner_id="7", thread_id=log.thread_id, status="waiting", last_run_id=run_id
         )
     return log
 
@@ -77,6 +81,16 @@ def test_a_dry_run_reports_and_deletes_nothing() -> None:
     assert _run("--dry-run") == "Would delete 1 run log(s).\n"
 
     assert _kept() == {"old", "live"}
+
+
+def test_a_waiting_thread_s_log_is_neither_counted_nor_deleted() -> None:
+    _log("old", age=timedelta(days=2))
+    _log("parked", age=timedelta(days=2), waiting=True)
+
+    assert _run("--dry-run") == "Would delete 1 run log(s).\n"
+    assert _run() == "Deleted 1 run log(s).\n"
+
+    assert _kept() == {"parked"}
 
 
 def test_an_unreadable_retention_is_refused() -> None:

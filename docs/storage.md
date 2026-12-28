@@ -991,7 +991,8 @@ followed by a read of the new number).
 
 **Pruning is the host's to schedule.** `prune()` deletes whole logs once their
 run has been over for `log_retention` (a day by default), counting a run that
-never finished from its last write and never touching one under a live lease.
+never finished from its last write, never touching one under a live lease, and
+keeping every log of a waiting thread (below).
 Nothing calls it for you, and it reads no setting: schedule the
 `agent_store_prune_run_logs` command (cron, a Celery beat, a platform
 scheduler), passing your store's window as `--older-than`:
@@ -999,6 +1000,24 @@ scheduler), passing your store's window as `--older-than`:
 ```bash
 python manage.py agent_store_prune_run_logs --older-than 6h
 ```
+
+`--dry-run` counts what that would delete, and deletes nothing.
+
+**A waiting thread keeps its logs.** While a thread is `waiting`, `prune()`
+deletes none of its run logs, however old: not the parked run's, and not those of
+the runs before it, since a transport may check a call held again after an
+approval against a parent run's log. The same holds while a live run's claim has
+replaced the wait, because `release` can put it back.
+
+The logs are kept until a run on the thread ends with an outcome other than
+`waiting`, such as the resume that carries an approval or a denial. Each is then
+pruned by its own age again, so one already past the window goes at the next
+prune. A claim that replaced a wait and then lapsed leaves the thread `failed`,
+which holds nothing back.
+
+So **a thread nobody answers keeps its logs for ever.** Nothing in this package
+expires a wait, and deleting the conversation does not end one. Allow for those
+rows in the size of the log tables and in how long you hold what runs said.
 
 **Waiting on a log.** A reader that follows a live run, as a reattached
 browser does, asks the store to tell it when there is more rather than
