@@ -22,11 +22,19 @@ def pin_preapproved_tools(
     wanted = tuple(names)
     unknown = sorted(set(wanted) - set(by_name))
     if unknown:
-        raise InvalidRoutineError(f"The agent offers no tool named {', '.join(unknown)}.")
+        raise InvalidRoutineError(
+            f"The agent offers no tool named {', '.join(unknown)}.",
+            field="preapproved_tools",
+            code="tool_unknown",
+            params={"tools": unknown},
+        )
     remote = sorted(n for n in set(wanted) if CONNECTOR_METADATA_KEY in (by_name[n].metadata or {}))
     if remote:
         raise InvalidRoutineError(
-            f"A routine cannot preapprove a connector's tool: {', '.join(remote)}."
+            f"A routine cannot preapprove a connector's tool: {', '.join(remote)}.",
+            field="preapproved_tools",
+            code="tool_not_grantable",
+            params={"tools": remote},
         )
     return tuple(
         PreapprovedTool(name=name, destructive=guard.requires_approval(by_name[name]))

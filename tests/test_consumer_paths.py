@@ -217,6 +217,7 @@ PACKAGE_ROOT_PATHS = [
             "MAX_ROUTINES_PER_USER",
             "PreapprovedTool",
             "ROUTINE_AUTHORING_TOOLS",
+            "ROUTINE_REFUSAL_CODES",
             "RoutineDraft",
             "RoutineFiringRefusedError",
             "RoutinePolicy",

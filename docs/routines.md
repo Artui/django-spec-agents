@@ -250,6 +250,36 @@ create_routine(
   refusal leaves the instance it was given as it was. A blank name, agent or prompt, an
   oversized one, and a timezone `zoneinfo` cannot load raise `InvalidRoutineError`.
 
+### Wording a refusal yourself
+
+`InvalidRoutineError` says in English what is wrong, and says it again as data, so a form can
+mark the field and show its own words. `field` names the `RoutineDraft` field at fault, or is
+`None` for a rule about no single field. `code` is one of `ROUTINE_REFUSAL_CODES`, and `params`
+holds the JSON values its text needs.
+
+| `code` | `field` | `params` | The rule |
+| --- | --- | --- | --- |
+| `name_required` | `name` | `limit` | The name is blank. |
+| `name_too_long` | `name` | `limit` | The name is over `limit` characters. |
+| `agent_required` | `agent_id` | `limit` | The agent id is blank. |
+| `agent_too_long` | `agent_id` | `limit` | The agent id is over `limit` characters. |
+| `prompt_required` | `prompt` | `limit` | The prompt is blank. |
+| `prompt_too_long` | `prompt` | `limit` | The prompt is over `limit` characters. |
+| `timezone_unknown` | `timezone` | `timezone` | `zoneinfo` cannot load the timezone. |
+| `schedule_malformed` | `schedule` | none | It is neither of the two schedules `parse_schedule` reads. |
+| `weekdays_malformed` | `schedule` | none | The weekdays are not a list of integers, or one repeats. |
+| `weekday_required` | `schedule` | none | A weekly schedule names no weekday. |
+| `weekday_out_of_range` | `schedule` | none | A weekday is not from 0 (Monday) to 6 (Sunday). |
+| `time_malformed` | `schedule` | none | The time is not an `HH:MM` string. |
+| `time_not_local_minute` | `schedule` | none | A `WeeklySchedule` got a time with seconds or a timezone. |
+| `interval_out_of_range` | `schedule` | `min_hours`, `max_hours` | The interval is not whole hours between the two. |
+| `tool_unknown` | `preapproved_tools` | `tools` | The agent offers no tool with these names. |
+| `tool_not_grantable` | `preapproved_tools` | `tools` | These are a connector's tools, which only a person approves. |
+| `too_many_routines` | `None` | `limit` | The caller already holds `limit` routines. |
+
+A later release may add a code, so fall back to `str(error)` for one you do not know. Your own
+code can raise the error with a `field`, a `code` and `params` of its own, or with none of them.
+
 ## Letting the agent write routines
 
 `authoring_toolset(policy, request, *, agent_id, guard)` gives a conversation's agent four

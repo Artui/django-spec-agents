@@ -7,6 +7,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- **A refused routine says which field broke which rule.** `InvalidRoutineError` carries `field`,
+  the `RoutineDraft` field at fault, `code`, one of the new `ROUTINE_REFUSAL_CODES`, and `params`,
+  the values a reworded message needs, such as `limit`. All three are optional when you raise it
+  yourself, and every message reads as before. See [Wording a refusal
+  yourself](https://artui.github.io/django-spec-agents/routines/#wording-a-refusal-yourself).
+
 ## [0.73.0] — 2026-12-28
 
 ### Added

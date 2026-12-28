@@ -26,5 +26,11 @@ class IntervalSchedule:
         ):
             raise InvalidRoutineError(
                 f"An interval is a whole number of hours, from {MIN_ROUTINE_INTERVAL} to "
-                f"{MAX_ROUTINE_INTERVAL}."
+                f"{MAX_ROUTINE_INTERVAL}.",
+                field="schedule",
+                code="interval_out_of_range",
+                params={
+                    "min_hours": MIN_ROUTINE_INTERVAL // _HOUR,
+                    "max_hours": MAX_ROUTINE_INTERVAL // _HOUR,
+                },
             )

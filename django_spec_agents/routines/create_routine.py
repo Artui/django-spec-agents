@@ -40,7 +40,11 @@ def create_routine(
     user = require_user(request)
     routine = policy.new_routine(request)
     if type(routine)._default_manager.filter(requester=user).count() >= MAX_ROUTINES_PER_USER:
-        raise InvalidRoutineError(f"A user holds at most {MAX_ROUTINES_PER_USER} routines.")
+        raise InvalidRoutineError(
+            f"A user holds at most {MAX_ROUTINES_PER_USER} routines.",
+            code="too_many_routines",
+            params={"limit": MAX_ROUTINES_PER_USER},
+        )
     routine.requester = user
     routine.created_by = user
     grant = pin_grant(routine, cleaned, guard, tool_defs)
