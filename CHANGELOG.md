@@ -7,6 +7,18 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Fixed
+
+- **The thread that asked for queued work hears when its run never began.** A `runner` that raised
+  before building the run, such as one whose throttle refused it, left the item `failed` and its
+  parent thread with no report, as could one that returned a failed stop without having run it.
+  With `queue`, `run_work_item` now sends the parent one `failed` report. The `reason` of such an
+  item, stored and sent, ends "None of it was done." in place of "Part of it may have been done.".
+  A cancelled worker still reports nothing, and the work is not tried again. A runner that calls
+  `act_as_stored_chain` outside the context of its `run_to_first_stop` call now has a refusal there
+  reported twice. See [When a run never
+  began](https://artui.github.io/django-spec-agents/work-items/#when-a-run-never-began).
+
 ## [0.74.0] — 2026-12-28
 
 ### Added

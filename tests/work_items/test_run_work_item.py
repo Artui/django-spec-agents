@@ -3,6 +3,8 @@ from __future__ import annotations
 import asyncio
 import time
 from collections.abc import Callable
+from contextlib import nullcontext
+from contextvars import Context, copy_context
 from datetime import timedelta
 from typing import Any
 
@@ -27,6 +29,7 @@ from pydantic_ai.toolsets import ApprovalRequiredToolset, FunctionToolset
 from pydantic_ai_harness.memory import Memory
 
 from django_spec_agents import AgentDeps, memory_namespace_for_run
+from django_spec_agents.child_sessions.first_run import FIRST_RUN
 from django_spec_agents.contrib.store.default_inbound_queue import DefaultInboundQueue
 from django_spec_agents.contrib.store.default_memory_store import DefaultMemoryStore
 from django_spec_agents.contrib.store.models import StoredMemory
@@ -36,6 +39,7 @@ from django_spec_agents.persistence.types.run_outcome import RunOutcome
 from django_spec_agents.persistence.types.thread_ref import ThreadRef
 from django_spec_agents.spec_tools import SpecToolset
 from django_spec_agents.testing import tool_calling_model
+from django_spec_agents.work_items import run_work_item as run_work_item_module
 from django_spec_agents.work_items.enqueue_work import enqueue_work
 from django_spec_agents.work_items.run_work_item import run_work_item
 from django_spec_agents.work_items.settle_stranded_work import settle_stranded_work
@@ -299,6 +303,24 @@ def test_a_run_that_raises_leaves_the_item_failed(
     item = _run(worker, _queue(ana))
 
     assert (item.state, worker.rows[str(item.queue_run_id)].state) == ("failed", "FAILED")
+    assert (
+        item.reason == "This work ended on an error (RuntimeError). Part of it may have been done."
+    )
+    assert _reports(ana) == [("failed", "no model")]
+
+
+def test_a_run_that_was_begun_and_returns_failed_is_told_by_the_run_alone(
+    worker: TaskWorker, runner: StoreRunner, triage: TeamAgent, ana: Any
+) -> None:
+    def broken(*_: Any) -> ModelResponse:
+        raise RuntimeError("no model")
+
+    runner.quiet = True
+    runner.mounts["support"] = (FunctionModel(broken), ())
+
+    item = _run(worker, _queue(ana))
+
+    assert item.reason == "This work's run failed. Part of it may have been done."
     assert _reports(ana) == [("failed", "no model")]
 
 
@@ -670,8 +692,8 @@ def _ends(runner: StoreRunner, monkeypatch: pytest.MonkeyPatch, end: Any) -> Non
     monkeypatch.setattr(runner, "run_to_first_stop", run)
 
 
-def _dispatch(runner: StoreRunner, item: TeamWork, ana: Any) -> RunStop:
-    spec: Any = kernel_spec(run_work_item(TeamWork, runner, timeout=30.0))
+def _dispatch(runner: StoreRunner, item: TeamWork, ana: Any, queue: Any = None) -> RunStop:
+    spec: Any = kernel_spec(run_work_item(TeamWork, runner, timeout=30.0, queue=queue))
     return async_to_sync(spec.service)(user=ana, data=WorkDispatch(work_item_id=item.pk))
 
 
@@ -708,6 +730,7 @@ def test_every_failed_run_leaves_a_reason_without_the_errors_text(
     item.refresh_from_db()
     assert item.state == "failed"
     assert says in item.reason and "secret" not in item.reason
+    assert "may have been done" not in item.reason
 
 
 @pytest.mark.parametrize("breaks", ["check", "run"])
@@ -734,10 +757,10 @@ def test_a_reason_that_cannot_be_written_does_not_hide_the_error(
     monkeypatch.setattr(QuerySet, "update", refuses_reasons)
 
     with pytest.raises(KeyError, match="the first error"):
-        _dispatch(runner, item, ana)
+        _dispatch(runner, item, ana, DefaultInboundQueue())
 
     item.refresh_from_db()
-    assert (item.state, item.reason) == ("running", "")
+    assert (item.state, item.reason, _reports(ana)) == ("running", "", [])
     assert "no database" in caplog.text
 
 
@@ -772,3 +795,261 @@ def test_a_run_stopped_for_its_cancelled_item_stays_cancelled_however_the_runner
 
     item.refresh_from_db()
     assert (item.state, item.reason) == ("cancelled", "")
+
+
+@pytest.mark.parametrize(
+    ("end", "reason"),
+    [
+        (KeyError("secret"), "This work ended on an error (KeyError). None of it was done."),
+        (TimeoutError("secret"), "This work ran out of time. None of it was done."),
+        (RunOutcome.ERROR, "This work's run failed. None of it was done."),
+        (RunOutcome.TIMED_OUT, "This work ran out of time. None of it was done."),
+    ],
+    ids=["raises", "raises-timeout", "returns-error", "returns-timed-out"],
+)
+def test_the_parent_is_told_once_of_a_run_that_was_never_begun(
+    runner: StoreRunner,
+    worker: TaskWorker,
+    triage: TeamAgent,
+    ana: Any,
+    monkeypatch: pytest.MonkeyPatch,
+    end: Any,
+    reason: str,
+) -> None:
+    item = _queue(ana)
+    _ends(runner, monkeypatch, end)
+
+    if isinstance(end, BaseException):
+        with pytest.raises(type(end), match="secret"):
+            _dispatch(runner, item, ana, DefaultInboundQueue())
+    else:
+        assert _dispatch(runner, item, ana, DefaultInboundQueue()).outcome == end
+
+    item.refresh_from_db()
+    assert _reports(ana) == [("failed", item.reason)]
+    assert (item.state, item.reason) == ("failed", reason)
+
+
+def test_a_cancelled_worker_whose_run_was_never_begun_tells_no_one(
+    runner: StoreRunner,
+    worker: TaskWorker,
+    triage: TeamAgent,
+    ana: Any,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    item = _queue(ana)
+    _ends(runner, monkeypatch, asyncio.CancelledError("secret"))
+
+    with pytest.raises(asyncio.CancelledError):
+        _dispatch(runner, item, ana, DefaultInboundQueue())
+
+    item.refresh_from_db()
+    assert item.reason == "This work was stopped before it ended. None of it was done."
+    assert (item.state, _reports(ana)) == ("failed", [])
+
+
+@pytest.mark.parametrize("end", [KeyError("secret"), RunOutcome.ERROR], ids=["raises", "returns"])
+@pytest.mark.parametrize(("meanwhile", "told"), [("cancelled", 0), ("settled", 1)])
+def test_a_run_never_begun_of_an_item_that_ended_already_is_not_told_as_well(
+    runner: StoreRunner,
+    worker: TaskWorker,
+    triage: TeamAgent,
+    ana: Any,
+    monkeypatch: pytest.MonkeyPatch,
+    end: Any,
+    meanwhile: str,
+    told: int,
+) -> None:
+    item = _queue(ana)
+    _ends(runner, monkeypatch, end)
+    run = runner.run_to_first_stop
+
+    async def ends_first(*args: Any, **kwargs: Any) -> RunStop:
+        if meanwhile == "settled":
+            await sync_to_async(_settle_as_if_late)()
+        else:
+            await TeamWork.objects.aupdate(state="cancelled")
+        return await run(*args, **kwargs)
+
+    monkeypatch.setattr(runner, "run_to_first_stop", ends_first)
+
+    if isinstance(end, BaseException):
+        with pytest.raises(KeyError):
+            _dispatch(runner, item, ana, DefaultInboundQueue())
+    else:
+        _dispatch(runner, item, ana, DefaultInboundQueue())
+
+    item.refresh_from_db()
+    assert _reports(ana) == [("failed", item.reason)] * told
+
+
+def test_a_run_never_begun_for_work_with_no_parent_tells_no_one(
+    runner: StoreRunner,
+    worker: TaskWorker,
+    triage: TeamAgent,
+    ana: Any,
+    monkeypatch: pytest.MonkeyPatch,
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    item = enqueue_work(TeamWork, "triage", "Go.", [("user", ana.pk)])
+    _ends(runner, monkeypatch, KeyError("secret"))
+
+    with pytest.raises(KeyError):
+        _dispatch(runner, item, ana, DefaultInboundQueue())
+
+    item.refresh_from_db()
+    assert (item.state, _reports(ana)) == ("failed", [])
+    assert "could not report" not in caplog.text
+
+
+class _LeavesBehind:
+    """A runner that gives up on a run it has not begun, which `begins` runs later."""
+
+    def __init__(self, runner: StoreRunner, ends: Any, *, outside: bool = False) -> None:
+        self.runner, self.ends, self.outside = runner, ends, outside
+        self.left: list[tuple[Context, tuple[Any, ...], dict[str, Any]]] = []
+
+    async def run_to_first_stop(self, *args: Any, **kwargs: Any) -> RunStop:
+        context = copy_context()
+        if self.outside:
+            context.run(FIRST_RUN.set, None)
+        self.left.append((context, args, kwargs))
+        if isinstance(self.ends, BaseException):
+            raise self.ends
+        return RunStop(kwargs["thread_id"], "r", self.ends)
+
+    async def begins(self) -> BaseException:
+        """Run it, in the context a task started by the call has; what it raised."""
+        context, args, kwargs = self.left.pop()
+        run = self.runner.run_to_first_stop(*args, **kwargs)
+        [error] = await asyncio.gather(
+            asyncio.create_task(run, context=context), return_exceptions=True
+        )
+        assert isinstance(error, BaseException)
+        return error
+
+
+def _sponsor_left(ana: Any) -> None:
+    """After the worker's checks, so that the lookup on the run's own claim refuses."""
+    type(ana).objects.exclude(pk=ana.pk).update(email="")
+
+
+def _gives_up(
+    behind: _LeavesBehind,
+    item: TeamWork,
+    ana: Any,
+    queue: Any,
+    then: Callable[[], Any] | None = None,
+) -> tuple[list[tuple[str, str]], BaseException | None]:
+    """The job, and with `then` the run it left behind: what the job told, and the run raised."""
+    spec: Any = kernel_spec(run_work_item(TeamWork, behind, timeout=30.0, queue=queue))
+    raises = isinstance(behind.ends, BaseException)
+
+    async def job() -> tuple[list[tuple[str, str]], BaseException | None]:
+        with pytest.raises(type(behind.ends)) if raises else nullcontext():
+            await spec.service(user=ana, data=WorkDispatch(work_item_id=item.pk))
+        told = await sync_to_async(_reports)(ana)
+        if then is None:
+            return told, None
+        await sync_to_async(then)()
+        return told, await behind.begins()
+
+    return async_to_sync(job)()
+
+
+_GIVES_UP = pytest.mark.parametrize(
+    "ends", [TimeoutError(), RunOutcome.TIMED_OUT], ids=["raises", "returns"]
+)
+
+
+@_GIVES_UP
+@pytest.mark.parametrize("refused", [False, True], ids=["stopped", "refused"])
+def test_a_run_left_behind_before_it_began_is_told_of_once(
+    runner: StoreRunner,
+    worker: TaskWorker,
+    triage: TeamAgent,
+    ana: Any,
+    ends: Any,
+    refused: bool,
+) -> None:
+    behind, item = _LeavesBehind(runner, ends), _queue(ana)
+    then = (lambda: _sponsor_left(ana)) if refused else (lambda: None)
+
+    told, error = _gives_up(behind, item, ana, DefaultInboundQueue(), then)
+
+    item.refresh_from_db()
+    assert told == _reports(ana) == [("failed", item.reason)]
+    assert isinstance(error, PrincipalUnavailable) is refused
+    assert ("before its run began" in str(error)) is not refused
+
+
+@pytest.mark.parametrize(
+    ("ends", "queued"),
+    [(TimeoutError(), False), (RunOutcome.TIMED_OUT, False), (asyncio.CancelledError(), True)],
+    ids=["raises-no-queue", "returns-no-queue", "cancelled"],
+)
+def test_a_run_left_behind_and_refused_is_told_where_the_job_told_no_one(
+    runner: StoreRunner,
+    worker: TaskWorker,
+    triage: TeamAgent,
+    ana: Any,
+    ends: Any,
+    queued: bool,
+) -> None:
+    behind, item = _LeavesBehind(runner, ends), _queue(ana)
+    queue = DefaultInboundQueue() if queued else None
+
+    told, error = _gives_up(behind, item, ana, queue, lambda: _sponsor_left(ana))
+
+    assert isinstance(error, PrincipalUnavailable)
+    assert (told, [outcome for outcome, _ in _reports(ana)]) == ([], ["failed"])
+
+
+@_GIVES_UP
+@pytest.mark.parametrize("refused", [False, True], ids=["stopped", "refused"])
+def test_a_run_that_begins_while_the_jobs_end_is_written_is_told_of_once(
+    runner: StoreRunner,
+    worker: TaskWorker,
+    triage: TeamAgent,
+    ana: Any,
+    monkeypatch: pytest.MonkeyPatch,
+    ends: Any,
+    refused: bool,
+) -> None:
+    """A refusal here stops waiting for the write it is inside of, and tells the parent itself."""
+    behind, item = _LeavesBehind(runner, ends), _queue(ana)
+    aupdate, errors = QuerySet.aupdate, []
+
+    async def then_begins(rows: Any, **values: Any) -> int:
+        written = await aupdate(rows, **values)
+        if values.get("state") == "failed" and behind.left:
+            if refused:
+                await sync_to_async(_sponsor_left)(ana)
+            errors.append(await behind.begins())
+        return written
+
+    monkeypatch.setattr(QuerySet, "aupdate", then_begins)
+    monkeypatch.setattr(run_work_item_module, "_LAST_WRITE_SECONDS", 0.05)
+
+    _gives_up(behind, item, ana, DefaultInboundQueue())
+
+    assert [isinstance(error, PrincipalUnavailable) for error in errors] == [refused]
+    assert [outcome for outcome, _ in _reports(ana)] == ["failed"]
+
+
+def test_a_refusal_outside_the_context_of_the_call_is_told_by_the_run_and_the_job(
+    runner: StoreRunner, worker: TaskWorker, triage: TeamAgent, ana: Any
+) -> None:
+    behind, item = _LeavesBehind(runner, RunOutcome.ERROR, outside=True), _queue(ana)
+
+    async def refused_first(*args: Any, **kwargs: Any) -> RunStop:
+        stop = await _LeavesBehind.run_to_first_stop(behind, *args, **kwargs)
+        await sync_to_async(_sponsor_left)(ana)
+        assert isinstance(await behind.begins(), PrincipalUnavailable)
+        return stop
+
+    behind.run_to_first_stop = refused_first
+
+    _gives_up(behind, item, ana, DefaultInboundQueue())
+
+    assert [outcome for outcome, _ in _reports(ana)] == ["failed", "failed"]

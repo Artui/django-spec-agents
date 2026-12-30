@@ -57,8 +57,10 @@ _ENDINGS = {
 }
 
 _IN_PART = "Part of it may have been done."
-_RUN_FAILED = f"This work's run failed. {_IN_PART}"
-_TIMED_OUT = f"This work ran out of time. {_IN_PART}"
+_NONE_DONE = "None of it was done."
+_RUN_FAILED = "This work's run failed."
+_OUT_OF_TIME = "This work ran out of time."
+_TIMED_OUT = f"{_OUT_OF_TIME} {_IN_PART}"
 _CANCELLED = (WorkState.CANCELLED, "")
 _LAST_WRITE_SECONDS = 5.0
 
@@ -95,6 +97,7 @@ class _ItemRun(AbstractCapability[Any]):
     recorded: WorkState = WorkState.RUNNING
     tried: bool = False
     refused: bool = False
+    told_by_job: bool = False
     writing: asyncio.Future[bool | None] | None = None
     ending: asyncio.Future[Any] | None = None
     _: KW_ONLY
@@ -133,7 +136,7 @@ class _ItemRun(AbstractCapability[Any]):
         return result
 
     async def refuse(self, error: Exception) -> bool:
-        """Whether to tell the parent: unless someone but this job, which tells no one, ended it."""
+        """Whether to tell the parent: not when the job does, or someone but this job ended it."""
         if self.tried:
             return True
         self.tried = True
@@ -144,8 +147,9 @@ class _ItemRun(AbstractCapability[Any]):
         with suppress(Exception):
             ended = await asyncio.wait_for(asyncio.shield(self.ending), _LAST_WRITE_SECONDS)
         if ended is None:
+            self.told_by_job = False
             await self._stops(WorkState.FAILED, _reason_for(error), refused=True)
-        return ended != 0
+        return ended != 0 and not self.told_by_job
 
     async def ends(self, write: Awaitable[Any]) -> Any:
         """The job's own last write, which a run it left behind may have to wait for."""
@@ -196,13 +200,19 @@ def run_work_item(
     With `queue`, the child sessions' inbound queue, the item's parent thread is told of a refusal
     and of either failure. An item cancelled before its run's first step presents `cancelled`.
 
+    A run may fail before it has begun: the `runner` raises first, as on a transport's throttle,
+    or says it failed without having run it. The item is `failed`, its `reason` says none of it
+    was done, and the job tells the parent, except of an error that is no `Exception`, as when the
+    worker is cancelled. Nothing tries the work again.
+
     The item's end is recorded when its own run stops, or is refused by `act_as_stored_chain`
     before it began, and its parent thread is told after that. A
     `runner` may return later, once the runs started inside this one have ended too: the item no
     longer counts as `running` meanwhile. What the runner then returns or raises has the last word,
     unless the item was changed since.
 
-    `queue` is told of a refusal, or of a check that raised, outside any run. When it is a
+    `queue` is told of a refusal, of a check that raised, or of a run never begun, outside any
+    run. When it is a
     [`WakingInboundQueue`][django_spec_agents.child_sessions.waking_inbound_queue.WakingInboundQueue],
     the reply that wakes runs to its first stop before the error is raised, since the worker's
     event loop may close behind it.
@@ -237,6 +247,10 @@ def run_work_item(
             await sync_to_async(settle_stranded)(model, mine, timeout, queue)
             return _ending(await mine.aget())
         item = await mine.aget()
+
+        async def tell(reason: str) -> None:
+            await report_refusal(queue, item.parent, item.thread, user, reason, loop_closes=True)
+
         try:
             await sync_to_async(_check)(model, item)
         except Exception as error:
@@ -244,9 +258,7 @@ def run_work_item(
             if isinstance(error, WorkRefusedError):
                 state, reason = WorkState.REFUSED, error.reason
             if await _record(running, state, reason):
-                await report_refusal(
-                    queue, item.parent, item.thread, user, reason, loop_closes=True
-                )
+                await tell(reason)
             raise
         if not await wanted.aexists():
             await running.aupdate(state=WorkState.CANCELLED)
@@ -271,7 +283,13 @@ def run_work_item(
             if not ended.stopped:
                 rows = await ended.left()
                 if not ended.refused:
-                    await ended.ends(_record(rows, WorkState.FAILED, _reason_for(error)))
+                    reason = _reason_for(error, _IN_PART if ended.tried else _NONE_DONE)
+                    ended.told_by_job = (
+                        queue is not None and not ended.tried and isinstance(error, Exception)
+                    )
+                    written = await ended.ends(_record(rows, WorkState.FAILED, reason))
+                    if written and ended.told_by_job:
+                        await tell(reason)
                 raise
             await _record(running, WorkState.CANCELLED, "")
             if not isinstance(error, Exception):
@@ -280,15 +298,19 @@ def run_work_item(
         finally:
             FIRST_RUN.reset(token)
         state, reason = _STATES.get(stop.outcome, WorkState.FAILED), ""
-        if state == WorkState.FAILED:
-            reason = _TIMED_OUT if stop.outcome == RunOutcome.TIMED_OUT else _RUN_FAILED
         if ended.stopped:
-            state, reason = WorkState.CANCELLED, ""
+            state = WorkState.CANCELLED
         rows = await ended.left()
         if ended.refused and state == WorkState.FAILED:
             settled = await rows.aexists()
         else:
+            if state == WorkState.FAILED:
+                why = _OUT_OF_TIME if stop.outcome == RunOutcome.TIMED_OUT else _RUN_FAILED
+                reason = f"{why} {_IN_PART if ended.tried else _NONE_DONE}"
+                ended.told_by_job = queue is not None and not ended.tried
             settled = await ended.ends(rows.aupdate(state=state, reason=reason))
+        if settled and ended.told_by_job:
+            await tell(reason)
         if ended.stopped or not settled:
             return _ending(await mine.aget())
         return stop
@@ -313,7 +335,7 @@ async def _record(running: Any, state: WorkState, reason: str) -> bool | None:
         return None
 
 
-def _reason_for(error: BaseException) -> str:
+def _reason_for(error: BaseException, done: str = _IN_PART) -> str:
     """Why, in words for a sponsor: never the error's own, which may hold data or a secret."""
     if isinstance(error, (ImproperlyConfigured, ImportError)):
         return (
@@ -321,10 +343,10 @@ def _reason_for(error: BaseException) -> str:
             f"The error its worker got ({type(error).__name__}) says what."
         )
     if isinstance(error, TimeoutError):
-        return _TIMED_OUT
+        return f"{_OUT_OF_TIME} {done}"
     if not isinstance(error, Exception):
-        return f"This work was stopped before it ended. {_IN_PART}"
-    return f"This work ended on an error ({type(error).__name__}). {_IN_PART}"
+        return f"This work was stopped before it ended. {done}"
+    return f"This work ended on an error ({type(error).__name__}). {done}"
 
 
 def _ending(item: AbstractWorkItem) -> RunStop:
