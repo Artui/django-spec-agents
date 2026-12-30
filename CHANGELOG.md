@@ -15,12 +15,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   taken as what the person agreed to. It now asks unless the run's listing says read-only, and a
   listing with no hint does not. Nothing is written, so a later change asks too. An approval saved
   as `False` still runs unasked. After the upgrade, each always-allowed tool that has such an
-  approval and does not say it only reads asks once, and a routine that uses one waits for a person
-  once. No migration. **A host needs django-ag-ui 0.139.0 and agents-web-components 0.83.0
-  first**, and this package cannot require either. An earlier django-ag-ui saves *Always allow*
-  from the approval card without the hint, so the tool would ask at every call. With earlier web
-  components a tick on a tool already in the always-allow list renews nothing, and the tool asks at
-  every run until the connector is saved from the tools screen. See [Approval on every
+  approval and does not say it only reads asks. A plain yes writes nothing, so it asks at every
+  call until someone answers with *Always allow*, or an editor approves the tool again, and a
+  routine that uses one waits for a person until then. No migration. **A host needs django-ag-ui
+  0.139.0 and agents-web-components 0.83.0 first**, and this package cannot require either. An
+  earlier django-ag-ui saves *Always allow* from the approval card without the hint, so the tool
+  would go on asking at every call. With earlier web components a tick on a tool already in the
+  always-allow list renews nothing, and the tool asks at every run until the connector is saved
+  from the tools screen. See [Approval on every
   call](https://artui.github.io/django-spec-agents/connectors/#approval-on-every-call).
 
 ### Fixed
