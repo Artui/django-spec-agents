@@ -2,7 +2,7 @@ from __future__ import annotations
 
 from collections.abc import Callable
 
-from django_spec_agents.connectors.describe_failure import describe_failure
+from django_spec_agents.policy.failure.describe_failure import describe_failure
 from tests.connectors.raise_quoting_a_key import DESCRIBED, raise_quoting_a_key
 
 
