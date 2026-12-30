@@ -26,6 +26,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **The instructions no longer name a sort that the server binds or withholds.** A list tool's
   `ordering`, or its `FilterSet`'s own sort, left the schema but stayed in the conventions block,
   so the model was told of an argument no tool offered.
+- **With a read replica, whatever decides a delete in the attachment store is read from the database
+  it writes.** A replica that lagged could cost a saved widget a file it shows, or an attachment the
+  stored file it shares with a deleted one, or leave a file or a widget's reference behind. This
+  covers `DefaultAttachmentStore.delete`, `keep_for_widget` and `release_widget`, the check for
+  another attachment sharing a stored file, and `agent_store_prune_attachments`, which also asks
+  for each widget row on its own model's write database.
+- **With a read replica, a run log is judged stale on the database it is deleted from.** One that
+  lagged could cost a live run or a waiting thread its log. `agent_store_prune_run_logs --dry-run`
+  counts from the same database.
 
 ## [0.75.0] — 2026-12-30
 

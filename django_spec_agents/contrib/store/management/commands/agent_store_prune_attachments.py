@@ -4,6 +4,7 @@ from argparse import ArgumentParser
 from typing import Any
 
 from django.core.management.base import BaseCommand
+from django.db import router
 from django.utils import timezone
 
 from django_spec_agents.contrib.store.models import StoredAttachment, WidgetAttachment
@@ -44,8 +45,9 @@ class Command(BaseCommand):
         age = parse_age(options["older_than"])
         cutoff = timezone.now() - age
         orphans = orphaned_widget_links()
+        rows = StoredAttachment.objects.using(router.db_for_write(StoredAttachment))
         candidates = list(
-            unreferenced_attachments(StoredAttachment.objects.all(), ignoring=orphans)
+            unreferenced_attachments(rows, ignoring=orphans)
             .filter(created_at__lt=cutoff)
             .order_by("pk")
         )

@@ -82,9 +82,10 @@ def unreferenced_attachments(
 
 
 def orphaned_widget_links() -> list[int]:
-    """The widget links whose widget row, or whose widget model, no longer exists."""
+    """The links whose widget row or model is gone, asked of each model's write database."""
     by_label: dict[str, dict[str, list[int]]] = {}
-    for pk, key in WidgetAttachment.objects.values_list("pk", "widget_key"):
+    every = WidgetAttachment.objects.using(router.db_for_write(WidgetAttachment))
+    for pk, key in every.values_list("pk", "widget_key"):
         label, _, widget_pk = key.rpartition(":")
         by_label.setdefault(label, {}).setdefault(widget_pk, []).append(pk)
     orphans: list[int] = []
@@ -94,8 +95,8 @@ def orphaned_widget_links() -> list[int]:
         except LookupError:
             alive: set[str] = set()
         else:
-            rows = model._base_manager.filter(pk__in=list(links)).values_list("pk", flat=True)
-            alive = {str(pk) for pk in rows}
+            rows = model._base_manager.using(router.db_for_write(model)).filter(pk__in=list(links))
+            alive = {str(pk) for pk in rows.values_list("pk", flat=True)}
         orphans += [pk for widget_pk, pks in links.items() if widget_pk not in alive for pk in pks]
     return sorted(orphans)
 
@@ -122,16 +123,17 @@ def widget_key(widget: Model) -> str:
 
 
 def delete_attachments(attachments: Iterable[StoredAttachment]) -> AttachmentDeletion:
-    """Delete each row, and its blob once no surviving row shares that blob."""
+    """Delete each row, and its unshared blob, on the write database wherever it was read."""
+    database = router.db_for_write(StoredAttachment)
     rows = 0
     blobs = 0
     freed = 0
     for attachment in attachments:
         stored_name = attachment.file.name
         size = attachment.size
-        attachment.delete()
+        attachment.delete(using=database)
         rows += 1
-        sharing = StoredAttachment.objects.using(attachment._state.db).filter(file=stored_name)
+        sharing = StoredAttachment.objects.using(database).filter(file=stored_name)
         if not stored_name or sharing.exists():
             continue
         attachment.file.delete(save=False)
@@ -191,7 +193,8 @@ def stale_run_logs(now: datetime, retention: timedelta) -> QuerySet[StoredRunLog
         owner_id=OuterRef("owner_id"),
         thread_id=OuterRef("thread_id"),
     )
-    stale = StoredRunLog.objects.filter(updated_at__lt=now - retention)
+    logs = StoredRunLog.objects.using(router.db_for_write(StoredRunLog))
+    stale = logs.filter(updated_at__lt=now - retention)
     return stale.exclude(Exists(live)).exclude(Exists(waiting))
 
 

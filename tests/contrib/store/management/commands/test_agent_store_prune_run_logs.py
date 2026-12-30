@@ -6,9 +6,11 @@ from io import StringIO
 import pytest
 from django.core.management import call_command
 from django.core.management.base import CommandError
+from django.test import override_settings
 from django.utils import timezone
 
 from django_spec_agents.contrib.store.models import StoredRunEvent, StoredRunLog, StoredThreadRun
+from tests.contrib.store.reads_elsewhere import ReadsElsewhere
 
 pytestmark = pytest.mark.django_db
 
@@ -96,3 +98,22 @@ def test_a_waiting_thread_s_log_is_neither_counted_nor_deleted() -> None:
 def test_an_unreadable_retention_is_refused() -> None:
     with pytest.raises(CommandError, match="Could not read --older-than"):
         _run("--older-than", "soon")
+
+
+@pytest.mark.parametrize(
+    ("args", "output", "kept"),
+    [
+        ((), "Deleted 1 run log(s).", {"live"}),
+        (("--dry-run",), "Would delete 1 run log(s).", {"old", "live"}),
+    ],
+)
+def test_stale_logs_are_judged_on_the_database_it_writes(
+    args: tuple[str, ...], output: str, kept: set[str]
+) -> None:
+    _log("old", age=timedelta(days=2))
+    _log("live", age=timedelta(days=2), live=True)
+
+    with override_settings(DATABASE_ROUTERS=[ReadsElsewhere()]):
+        assert output in _run(*args)
+
+    assert _kept() == kept
