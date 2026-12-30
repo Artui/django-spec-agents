@@ -8,6 +8,7 @@ from django.db import connection
 from django.db.models import Model
 from django.test.utils import CaptureQueriesContext
 
+from django_spec_agents.contrib.store.default_conversation_store import DefaultConversationStore
 from django_spec_agents.contrib.store.default_step_store import DefaultStepStore
 from django_spec_agents.contrib.store.models import (
     ConversationAttachment,
@@ -31,7 +32,7 @@ INDEXED_COLUMNS: dict[type[Model], set[tuple[str, ...]]] = {
     StoredConversation: {
         ("owner_id", "scope", "thread_id"),
         ("owner_id", "thread_id"),
-        ("owner_id", "updated_at"),
+        ("owner_id", "scope", "updated_at"),
     },
     StoredMessage: {("conversation_id", "position")},
     StoredRunEvent: {("log_id", "seq")},
@@ -72,4 +73,15 @@ def test_the_runs_of_a_thread_are_found_by_the_thread() -> None:
     plan = _plan(lambda: store._list_runs(None, "t1"))
 
     assert "(owner_id=? AND conversation_id=?)" in plan, plan
+    assert "TEMP B-TREE" not in plan, plan
+
+
+@pytest.mark.skipif(connection.vendor != "sqlite", reason="reads SQLite's query plan")
+@pytest.mark.parametrize("scope", [None, "agent-1"])
+def test_the_conversation_list_is_read_in_order_from_its_scope(scope: str | None) -> None:
+    store = DefaultConversationStore(scope=scope)
+
+    plan = _plan(lambda: store._list("7", 20))
+
+    assert "(owner_id=? AND scope=?)" in plan, plan
     assert "TEMP B-TREE" not in plan, plan

@@ -46,6 +46,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   blocks writes to it, as adding a dropped one back does. On PostgreSQL the three foreign keys are
   also re-created, which reads every row, and the tables the migration changes can be neither read
   nor written until it commits.
+- **The conversation list's index is on `(owner_id, scope, -updated_at)`**, since every list
+  filters on both, and `0017_indexes_match_queries` drops the one on `(owner_id, -updated_at)`.
 
 ### Fixed
 

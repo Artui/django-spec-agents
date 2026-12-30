@@ -39,6 +39,7 @@ STALE_ON_POSTGRESQL = {
 
 # Indexes ``0001`` renames that ``0017`` then drops.
 DROPPED_SINCE = {
+    "django_spec_owner_i_173ba7_idx",
     "django_spec_owner_i_d45445_idx",
     "django_spec_owner_i_0b5512_idx",
 }

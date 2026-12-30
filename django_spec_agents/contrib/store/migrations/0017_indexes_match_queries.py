@@ -11,6 +11,13 @@ class Migration(migrations.Migration):
 
     operations = [
         migrations.AddIndex(
+            model_name="storedconversation",
+            index=models.Index(
+                fields=["owner_id", "scope", "-updated_at"],
+                name="django_spec_owner_i_25e206_idx",
+            ),
+        ),
+        migrations.AddIndex(
             model_name="storedrun",
             index=models.Index(
                 fields=["owner_id", "conversation_id", "started_at"],
@@ -20,6 +27,10 @@ class Migration(migrations.Migration):
         migrations.RemoveIndex(
             model_name="storedattachment",
             name="django_spec_owner_i_d45445_idx",
+        ),
+        migrations.RemoveIndex(
+            model_name="storedconversation",
+            name="django_spec_owner_i_173ba7_idx",
         ),
         migrations.RemoveIndex(
             model_name="storedtooleffect",
