@@ -5392,8 +5392,9 @@ offers) has it. The prefix is the connector's name, lowercased, every run of oth
 characters an underscore, at most 24 characters (<code>connector</code> when nothing is left), with
 <code>_&lt;pk&gt;</code> added while an earlier-saved connector of this call holds it, so the order
 <code>policy.visible</code> lists them in never changes a prefix. Every offered tool asks for
-approval on every call, unless its name is in the connector's always-allowed tools and both
-<code>policy.can_write</code> and <code>policy.can_always_allow</code> admit it for this request. Before each
+approval on every call, unless its name is in the connector's always-allowed tools, both
+<code>policy.can_write</code> and <code>policy.can_always_allow</code> admit it for this request, and it was
+approved as writing or is still said to only read. Before each
 call the row is read again, and the policy and <code>store</code> are asked again: a connector turned
 off, removed, hidden from the caller, given a reason or signed out of refuses the call, and an
 always-allow that no longer stands asks. A policy may answer its part in one method,
@@ -6046,8 +6047,9 @@ than <code>call_timeout</code> or a result over <code>max_result_bytes</code>, n
 always-allow never applies: the person's consent card is the approval. Each call,
 refused or not, is audited as <code>started_by="view"</code> with <code>organization_id</code>, <code>ip_address</code>,
 <code>answered_by</code>, the primary key of <code>user</code> as <code>user_id</code>, and that approval as <code>clearance</code>;
-a result whose <code>isError</code> is set is audited as a failure. A logger that raises is logged
-and its event dropped, as on a run.</p>
+a result whose <code>isError</code> is set is audited as a failure. The record's <code>error</code> is this
+library's words for its own refusal, and for any other error its class names and where
+it was raised, with no message. A logger that raises is logged so too, its event dropped.</p>
 
 
     </div>

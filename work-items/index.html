@@ -869,6 +869,17 @@
 </li>
         
           <li class="md-nav__item">
+  <a href="#when-a-run-never-began" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        When a run never began
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
   <a href="#when-a-worker-dies" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -1848,6 +1859,17 @@
 </li>
         
           <li class="md-nav__item">
+  <a href="#when-a-run-never-began" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        When a run never began
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
   <a href="#when-a-worker-dies" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -2124,17 +2146,25 @@ since keeps that state, as does one that was cancelled or settled before its run
 item keeps the <code>reason</code> the refusal gave it. An item that a sweep had settled by then, or that was
 <code>cancelled</code>, keeps its state, and the refusal sends no report of its own. The parent then hears only
 from that sweep, so give <code>settle_stranded_work</code> the same <code>queue</code>.</p>
-<p>A runner can also return while the run it started still waits to begin. What the runner said is then
-the item's end, <code>done</code> and <code>cancelled</code> included, and the parent is told if that run is refused later.</p>
+<p>A runner can also return, or raise, while the run it started still waits to begin. What the runner
+said is then the item's end. For a <code>failed</code> one the job tells the parent, as for any
+<a href="#when-a-run-never-began">run that never began</a>, and that run, stopped or refused later, tells
+nothing more. A run that begins before that end is written is not stopped: it tells the parent how
+it ended and the job sends nothing, though the item may still be <code>failed</code>, with a <code>reason</code> that
+says none of it was done. If that run is cancelled, as when the worker's event loop closes behind
+the job, the parent is told nothing. For <code>done</code> and <code>cancelled</code> the parent is told if that run is
+refused later.</p>
 <p>In two cases the parent is told first and the item is <code>failed</code> only once the runner returns, so a
 sweep in between can still tell the parent twice:</p>
 <ul>
 <li><strong>The record could not be written.</strong> The log says so.</li>
 <li><strong>Your runner calls <code>act_as_stored_chain</code> outside the context of its <code>run_to_first_stop</code> call</strong>, as
-  in another process. A task or a <code>sync_to_async</code> call started inside it is in that context.</li>
+  in another process. A task or a <code>sync_to_async</code> call started inside it is in that context. Outside
+  it, the job cannot see a refusal there and takes the run for one that never began: when the runner
+  then raises, or says the run failed, the parent is told twice, with no sweep.</li>
 </ul>
-<p>A refused item and one whose checks raised never had a run: they are recorded at once, then the
-parent is told. The worker's event loop may close right behind that, so when <code>queue</code> is a
+<p>A refused item, one whose checks raised and one whose run never began are recorded at once, then
+the parent is told. The worker's event loop may close right behind that, so when <code>queue</code> is a
 <a href="../child-sessions/#waking-on-every-message"><code>WakingInboundQueue</code></a> the parent's reply is run to its
 first stop before the job ends, for at most the <code>timeout</code> of that queue and whatever the runner
 waits for besides. The same goes for <code>settle_stranded_work</code>. A parent parked on a question whose answer
@@ -2183,6 +2213,22 @@ to the worker, whose log has the rest:</p>
 what it holds. The report to the parent thread is different: where the run itself raises an error,
 that report does carry the error's text, for the parent agent. If <code>reason</code> cannot be written, the
 log says so, the run's own error is still raised, and the item is settled as one whose worker died.</p>
+<h3 id="when-a-run-never-began">When a run never began<a class="headerlink" href="#when-a-run-never-began" title="Permanent link">&para;</a></h3>
+<p>Your runner can raise before it builds the run, as django-ag-ui's does with
+<code>HeadlessThrottledError</code> when a mount's <code>headless_throttle</code> refuses it, or say the run failed
+without having run it. No run is there to report to the parent thread, so the job does, once. The
+report is the item's <code>reason</code>, which ends "None of it was done." where a run that began says "Part
+of it may have been done.", and holds none of the error's text.</p>
+<ul>
+<li><strong>The work is not tried again</strong>, after a throttle's <code>retry_after</code> or otherwise. The item stays
+  <code>failed</code>: queue new work if you want it.</li>
+<li><strong>A cancelled worker tells no one</strong>, nor does anything else that is no <code>Exception</code>.</li>
+<li><strong>An item that was cancelled or settled meanwhile</strong> keeps its state, and the job sends nothing.</li>
+<li><strong>A run that fails while it is being prepared is not reported to the parent</strong>, as when a
+  capability's or a toolset's <code>for_run</code> raises, or a capability mounted on the agent itself raises
+  in <code>wrap_run</code> before calling its handler: the item is <code>failed</code> and its <code>reason</code> says that part of
+  it may have been done.</li>
+</ul>
 <h3 id="when-a-worker-dies">When a worker dies<a class="headerlink" href="#when-a-worker-dies" title="Permanent link">&para;</a></h3>
 <p>A worker that is killed, or runs out of memory, cannot record how its item ended. The item stays
 <code>running</code> and its parent thread hears nothing. Settle such items from your scheduler, every few

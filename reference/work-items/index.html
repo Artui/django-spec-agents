@@ -2832,13 +2832,20 @@ item refused there becomes <code>refused</code> with its <code>reason</code>, no
 leaves the item <code>failed</code> with a <code>reason</code>, and that error is raised. So does a run that
 fails: its <code>reason</code> names the kind of error, never its text, which may hold data or a secret.
 With <code>queue</code>, the child sessions' inbound queue, the item's parent thread is told of a refusal
-and of either failure. An item cancelled before its run's first step presents <code>cancelled</code>.</p>
+and of either failure, save a run that fails while it is being prepared. An item cancelled
+before its run's first step presents <code>cancelled</code>.</p>
+<p>A run may fail before it has begun: the <code>runner</code> raises first, as on a transport's throttle,
+or says it failed without having run it. The item is <code>failed</code>, its <code>reason</code> says none of it
+was done, and the job tells the parent, except of an error that is no <code>Exception</code>, as when the
+worker is cancelled. A run left behind that begins before that end is written tells the parent
+itself, unless it is cancelled, and the job does not. Nothing tries the work again.</p>
 <p>The item's end is recorded when its own run stops, or is refused by <code>act_as_stored_chain</code>
 before it began, and its parent thread is told after that. A
 <code>runner</code> may return later, once the runs started inside this one have ended too: the item no
 longer counts as <code>running</code> meanwhile. What the runner then returns or raises has the last word,
 unless the item was changed since.</p>
-<p><code>queue</code> is told of a refusal, or of a check that raised, outside any run. When it is a
+<p><code>queue</code> is told of a refusal, of a check that raised, or of a run never begun, outside any
+run. When it is a
 <a class="autorefs autorefs-internal" title="WakingInboundQueue
 
 
