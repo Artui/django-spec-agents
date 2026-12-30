@@ -135,9 +135,10 @@ class DefaultStepStore:
 
         Not in harness's ``StepStore``: a store may leave it out, so a caller checks
         ``callable(getattr(store, "list_newest_runs", None))`` and reads ``list_runs``
-        instead. It takes two queries and at most two rows a run, however many runs the
-        owner has. ``run_id_prefix`` is matched as written, case included, before the limit
-        applies. ``limit`` is a count, so ``0`` answers no run.
+        instead. It takes two queries and returns at most two rows a run. ``run_id_prefix``
+        is matched as written, case included, before the limit applies; with one that few runs
+        have, the database searches all of the owner's. ``limit`` is a count, so ``0``
+        answers no run.
         """
         return await sync_to_async(self._list_newest_runs)(limit, run_id_prefix)
 

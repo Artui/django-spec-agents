@@ -65,6 +65,11 @@ def _prefixed(scope: str) -> ConversationStore:
     return ScopedConversationStore(DefaultConversationStore(), scope=scope)
 
 
+def _wrapped_in_a_scope() -> ConversationStore:
+    """Files ``t1`` as the key ``b:t1`` in the scope ``s``."""
+    return ScopedConversationStore(DefaultConversationStore(scope="s"), scope="b")
+
+
 async def _save(
     store: ConversationStore, text: str, thread_id: str = "t1", *, pk: str = "7"
 ) -> None:
@@ -76,6 +81,20 @@ async def _save(
 
 async def _step(text: str, thread_id: str = "t1", *, pk: str = "7", run_id: str = "r1") -> None:
     """What a run's step recorder writes: an event, a tool effect and a snapshot."""
+    await _call(text, thread_id, pk=pk, run_id=run_id)
+    await DefaultStepStore(authed_request(pk)).save_snapshot(
+        ContinuableSnapshot(
+            run_id=run_id,
+            step_index=1,
+            messages=[ModelRequest(parts=[UserPromptPart(content=text)])],
+            conversation_id=thread_id,
+            timestamp=timezone.now(),
+        )
+    )
+
+
+async def _call(text: str, thread_id: str, *, pk: str = "7", run_id: str) -> None:
+    """A tool call's event and effect, with no run row and no snapshot."""
     steps, now = DefaultStepStore(authed_request(pk)), timezone.now()
     await steps.append_event(
         StepEvent(
@@ -95,15 +114,6 @@ async def _step(text: str, thread_id: str = "t1", *, pk: str = "7", run_id: str 
             status="completed",
             started_at=now,
             effect_summary=text,
-        )
-    )
-    await steps.save_snapshot(
-        ContinuableSnapshot(
-            run_id=run_id,
-            step_index=1,
-            messages=[ModelRequest(parts=[UserPromptPart(content=text)])],
-            conversation_id=thread_id,
-            timestamp=now,
         )
     )
 
@@ -232,11 +242,39 @@ async def test_the_rows_stay_until_the_last_thread_with_the_id_is_deleted(
 
 async def test_a_thread_whose_id_only_ends_the_same_keeps_no_rows_back() -> None:
     await _save(_plain(), "other", "not-t1")
-    await _save(_column("a"), "other", "x:t1")
     await _save(_plain(), "secret")
     await _run("secret")
 
     await _plain().delete("t1", request=authed_request())
+
+    assert await _holding("secret") == set()
+
+
+@pytest.mark.parametrize(
+    ("store", "thread_id"), [(_column("a"), "x:t1"), (_wrapped_in_a_scope(), "t1")]
+)
+async def test_a_key_with_a_prefix_in_a_scope_keeps_the_rows_back(
+    store: ConversationStore, thread_id: str
+) -> None:
+    await _save(store, "other", thread_id)
+    await _save(_plain(), "secret")
+    await _run("secret")
+
+    await _plain().delete("t1", request=authed_request())
+
+    assert await _holding("secret") == _RUN_TABLES - {"StoredInboundMessage"}
+
+
+async def test_a_wrapped_thread_in_a_scope_leaves_its_runs_rows_to_the_clean_up() -> None:
+    await _save(_wrapped_in_a_scope(), "secret")
+    await _run("secret")
+
+    await _wrapped_in_a_scope().delete("t1", request=authed_request())
+
+    assert await _holding("secret") == _RUN_TABLES - {"StoredInboundMessage"}
+
+    await StoredRun.objects.aupdate(started_at=timezone.now() - timedelta(days=8))
+    await sync_to_async(_clean_up)()
 
     assert await _holding("secret") == set()
 
@@ -269,6 +307,18 @@ async def test_another_scopes_thread_whose_id_has_the_colon_keeps_its_rows() -> 
     await _plain().delete("x:t1", request=authed_request())
 
     assert await _holding("kept") == _EVERY_TABLE - {"StoredInboundMessage"}
+
+
+async def test_a_thread_that_is_not_saved_keeps_only_a_live_runs_rows() -> None:
+    await _save(_plain(), "saved", "order:42")
+    await _run("unsaved", "42")
+    await _begin("live", "42", run_id="r2")
+    await _tell("queued", "42")
+
+    await _plain().delete("order:42", request=authed_request())
+
+    assert await _holding("unsaved") == await _holding("queued") == set()
+    assert await _holding("live") == _RUN_TABLES - {"StoredInboundMessage", "StoredThreadRun"}
 
 
 async def test_a_delete_that_matches_no_thread_deletes_no_rows() -> None:
@@ -468,14 +518,17 @@ async def test_the_documented_clean_up_removes_what_an_older_release_left() -> N
     await _step("later", "t3", run_id="r3")
     await _tell("left", "t4")
     await _run("recent", "t5", run_id="r5")
+    await _call("events", "t6", run_id="r6")
     past = timezone.now() - timedelta(days=8)
     await StoredRun.objects.exclude(conversation_id="t5").aupdate(started_at=past)
     await StoredSnapshot.objects.exclude(conversation_id="t5").aupdate(timestamp=past)
+    await StoredStepEvent.objects.exclude(conversation_id="t5").aupdate(timestamp=past)
     await StoredInboundMessage.objects.aupdate(created_at=past)
 
     await sync_to_async(_clean_up)()
 
     assert await _holding("left") == await _holding("later") == set()
+    assert await _holding("events") == set()
     assert await _holding("kept") == _EVERY_TABLE - {"StoredInboundMessage"}
     assert await _holding("recent") == _RUN_TABLES - {"StoredInboundMessage"}
 

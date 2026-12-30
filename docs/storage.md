@@ -313,9 +313,23 @@ transaction:
 thread by the id its client sent, and no scope. So while the owner has another conversation with
 that id, in a `scope=` or under a `ScopedConversationStore` prefix, every row below the first two
 lines of the table stays, the text of the deleted conversation's runs included, and it goes when
-the last of them is deleted. A conversation that was never saved in this table is not counted.
-In a store with no `scope`, an id with a `:` may be a `ScopedConversationStore` key, so the rows
-of the whole id and of the part after its first `:` both go, each by this rule.
+the last of them is deleted. In a store with no `scope`, an id with a `:` may be a
+`ScopedConversationStore` key, so the rows of the whole id and of the part after its first `:`
+both go, each by this rule. A saved key also counts for the part after its first `:`, whatever its
+scope, so a thread saved as `x:t1` keeps the rows of a thread `t1`.
+
+**Only a conversation saved in `StoredConversation` is counted.** A thread with that id that is not
+saved there, because it is kept elsewhere or because its first run has not saved it yet, is not
+counted, so its run rows and its queued messages are deleted too; a live run under a
+`DefaultRunStore` lease keeps its own rows, but not the messages queued for it. In a store with no
+`scope`, this also holds for the part after the `:` of an id that has one (deleting `order:42`
+clears an unsaved thread `42`).
+
+**A `ScopedConversationStore` over a store with a `scope=`** files a thread `t1` under a key such
+as `b:t1`. That store does not take the part after the `:` for the thread's id, since it could be
+another mount's thread, so deleting the thread leaves what its runs stored. The
+[clean-up loop](#cleaning-up-after-threads-already-deleted) removes it, for a thread with a run
+row, a snapshot, a step event or a queued message older than the loop's age.
 
 **A run that is live goes on**, and keeps its own rows and its log, which also hold the messages it
 was given. A `DefaultRunStore` lease says which run is live. When your transport saves the thread
@@ -354,14 +368,17 @@ from django_spec_agents.contrib.store.models import (
     StoredInboundMessage,
     StoredRun,
     StoredSnapshot,
+    StoredStepEvent,
 )
 
 before = timezone.now() - timedelta(days=7)
 runs = StoredRun.objects.filter(started_at__lt=before)
 snapshots = StoredSnapshot.objects.filter(timestamp__lt=before)
+events = StoredStepEvent.objects.filter(timestamp__lt=before)
 queued = StoredInboundMessage.objects.filter(created_at__lt=before)
 threads = runs.values_list("owner_id", "conversation_id").union(
     snapshots.values_list("owner_id", "conversation_id"),
+    events.values_list("owner_id", "conversation_id"),
     queued.values_list("owner_id", "thread_id"),
 )
 for owner_id, thread_id in list(threads):
@@ -1005,14 +1022,16 @@ for listed in await step_store.list_newest_runs(limit=50):
     listed.snapshot  # what latest_snapshot(run_id=...) answers, None where nothing can resume
 ```
 
-It answers **newest first**, the opposite of `list_runs`. It takes two queries and reads at most two
-rows for each run it returns, however many the owner has. The snapshot comes with its messages, so
-a list can show what a run was asked without another query. `limit` is a count, so `0` answers no
-run: to list them all, call `list_runs`.
+It answers **newest first**, the opposite of `list_runs`. It takes two queries and returns at most
+two rows for each run, however many the owner has, and without a prefix what it reads does not grow
+with them either. The snapshot comes with its messages, so a list can show what a run was asked
+without another query. `limit` is a count, so `0` answers no run: to list them all, call
+`list_runs`.
 
 Where several mounts share a store under a run-id prefix, pass it as `run_id_prefix="internal:"`. It
 is applied before the limit, so another mount's newer runs take none of the places. It is compared
-as written: `%` and `_` stand for themselves, and case counts on every database.
+as written: `%` and `_` stand for themselves, and case counts on every database. With a prefix that
+few or no runs have, PostgreSQL searches all of the owner's runs to find them.
 
 It cannot tell you when each conversation began: a thread's first run may be older than the
 owner's newest ones. Use `list_runs(conversation_id=...)` for that.
