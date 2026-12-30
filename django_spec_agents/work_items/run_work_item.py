@@ -207,7 +207,7 @@ def run_work_item(
     or says it failed without having run it. The item is `failed`, its `reason` says none of it
     was done, and the job tells the parent, except of an error that is no `Exception`, as when the
     worker is cancelled. A run left behind that begins before that end is written tells the parent
-    itself, and the job does not. Nothing tries the work again.
+    itself, unless it is cancelled, and the job does not. Nothing tries the work again.
 
     The item's end is recorded when its own run stops, or is refused by `act_as_stored_chain`
     before it began, and its parent thread is told after that. A

@@ -115,8 +115,9 @@ said is then the item's end. For a `failed` one the job tells the parent, as for
 [run that never began](#when-a-run-never-began), and that run, stopped or refused later, tells
 nothing more. A run that begins before that end is written is not stopped: it tells the parent how
 it ended and the job sends nothing, though the item may still be `failed`, with a `reason` that
-says none of it was done. For `done` and `cancelled` the parent is told if that run is refused
-later.
+says none of it was done. If that run is cancelled, as when the worker's event loop closes behind
+the job, the parent is told nothing. For `done` and `cancelled` the parent is told if that run is
+refused later.
 
 In two cases the parent is told first and the item is `failed` only once the runner returns, so a
 sweep in between can still tell the parent twice:
