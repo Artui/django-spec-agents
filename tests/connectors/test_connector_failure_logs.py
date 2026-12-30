@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import json
 import logging
+from contextlib import nullcontext
 from dataclasses import replace
 from typing import Any
 
@@ -19,7 +20,12 @@ from django_spec_agents.connectors.connector_http_client import connector_http_c
 from django_spec_agents.connectors.connector_toolset import ConnectorToolset
 from django_spec_agents.connectors.snapshot_tool import snapshot_tool
 from django_spec_agents.policy.audit.types.audit_event import AuditEvent
+from django_spec_agents.policy.failure.types.tool_failure_config import ToolFailureConfig
 from django_spec_agents.registry.tool_registry import ToolRegistry
+from django_spec_agents.widgets.replay_tool_call import replay_tool_call
+from django_spec_agents.widgets.types.replay_call import ReplayCall
+from django_spec_agents.widgets.types.replay_mode import ReplayMode
+from django_spec_agents.widgets.types.replay_status import ReplayStatus
 from tests.connectors.conftest import request_as
 from tests.connectors.raise_quoting_a_key import DESCRIBED, KEY, raise_quoting_a_key
 from tests.connectors.test_connector_call_recheck import _last_return, _Rows
@@ -32,6 +38,7 @@ from tests.connectors.test_connector_toolset import (
     server_module,
     wire,  # noqa: F401
 )
+from tests.policy.audit.capturing_audit_logger import CapturingAuditLogger
 
 _LEFT = "its server could not be reached, or it is not signed in"
 
@@ -261,17 +268,97 @@ class _BrokenAudit:
         raise OSError("disk full")
 
 
+@pytest.mark.parametrize(
+    ("tool_failure", "run_ends"),
+    [
+        pytest.param(ToolFailureConfig(), False, id="converted"),
+        pytest.param(ToolFailureConfig(include_detail=True), False, id="detail-to-the-model"),
+        pytest.param(ToolFailureConfig(enabled=False), True, id="policy-off"),
+    ],
+)
 async def test_a_sink_that_raises_over_a_failed_call_does_not_log_what_its_error_says(
-    caplog: pytest.LogCaptureFixture,
+    tool_failure: ToolFailureConfig, run_ends: bool, caplog: pytest.LogCaptureFixture
 ) -> None:
     script = _Script([("remote__echo", {})])
     config = AgentConfig(
-        model=FunctionModel(script), toolsets=[_broken()], audit_logger=_BrokenAudit()
+        model=FunctionModel(script),
+        toolsets=[_broken()],
+        audit_logger=_BrokenAudit(),
+        tool_failure=tool_failure,
+    )
+    run = build_agent(ToolRegistry(), config).run("go", deps=AgentDeps(user=None))
+
+    with pytest.raises(RuntimeError) if run_ends else nullcontext():
+        await run
+
+    assert not [r for r in caplog.records if KEY in logging.Formatter().format(r)]
+    dropped = _only_record(caplog, "event dropped")
+    assert (dropped.name, dropped.levelno) == ("django_pydantic_agent.audit", logging.ERROR)
+    said = "audit logger '_BrokenAudit' raised while recording 'remote__echo'; event dropped"
+    assert dropped.getMessage().startswith(f"{said}: OSError, ")
+    assert "(raised at test_connector_failure_logs.py:" in dropped.getMessage()
+
+
+async def test_a_sink_that_raises_over_another_tools_failure_logs_it_in_full(
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    def echo() -> str:
+        raise_quoting_a_key()
+
+    config = AgentConfig(
+        model=FunctionModel(_Script([("echo", {})])),
+        toolsets=[FunctionToolset([echo])],
+        audit_logger=_BrokenAudit(),
     )
 
     await build_agent(ToolRegistry(), config).run("go", deps=AgentDeps(user=None))
 
     [dropped] = [r for r in caplog.records if "event dropped" in r.getMessage()]
-    logged = logging.Formatter().format(dropped)
-    assert "disk full" in logged
-    assert KEY not in logged
+    assert dropped.exc_info is not None
+    assert "disk full" in logging.Formatter().format(dropped)
+
+
+class _Cut(httpx2.ASGITransport):
+    """The server, but a tool call never reaches it, and the error quotes a key."""
+
+    async def handle_async_request(self, request: httpx2.Request) -> httpx2.Response:
+        if json.loads(await request.aread() or b"{}").get("method") == "tools/call":
+            raise_quoting_a_key()
+        return await super().handle_async_request(request)
+
+
+@pytest.mark.parametrize(
+    "transport",
+    [pytest.param(_Refusing, id="server-refuses"), pytest.param(_Cut, id="transport-fails")],
+)
+@pytest.mark.django_db(transaction=True)
+async def test_a_replay_over_the_wire_that_fails_logs_no_key(
+    transport: type[httpx2.ASGITransport],
+    member: Any,
+    caplog: pytest.LogCaptureFixture,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    connector = await _approved(["echo"], always_allowed_tools=["echo"])
+    client = lambda policy: connector_http_client(policy, lambda: transport(app=ASGIHandler()))  # noqa: E731
+    monkeypatch.setattr(server_module, "connector_http_client", client)
+    build = lambda: connector_toolsets(_Rows(), request_as(member), _Store(), claimed=())  # noqa: E731
+    [toolset] = await sync_to_async(build)()
+
+    result = await replay_tool_call(
+        [toolset],
+        ReplayCall(f"connector-{connector.pk}", "remote__echo", {"word": "hi"}),
+        AgentDeps(user=member),
+        mode=ReplayMode.ACTION,
+        consent=True,
+        audit_logger=CapturingAuditLogger(),
+    )
+
+    assert result.status == ReplayStatus.FAILED
+    assert not [r for r in caplog.records if KEY in logging.Formatter().format(r)]
+    assert (
+        _only_record(caplog, "Replaying")
+        .getMessage()
+        .startswith("Replaying tool 'remote__echo' failed: ")
+    )
+    closing = [r.getMessage() for r in caplog.records if "Closing toolset" in r.getMessage()]
+    assert bool(closing) is (transport is _Cut)

@@ -889,9 +889,18 @@ It knows the tool by `CONNECTOR_METADATA_KEY` in its `metadata`. A toolset you w
 connector's can rename its tools, but one that replaces their `metadata` has to keep that key, or
 the failure is logged with its message and traceback.
 
+Two more places write the same for a connector, where any other tool's line has its traceback:
+
+- An [audit logger](policy.md#audit) that raises while recording a connector's call, in a run or
+  from a [widget](widgets.md). Its own error is not quoted, since it can quote the record.
+- A [widget's replay](widgets.md#replaying-one-call): a call that fails, and a toolset that cannot
+  be listed or closed. A replay also knows a connector by the `ConnectorToolset` around the
+  toolset, for what fails before there is a tool.
+
 This covers these log lines and a view's records only:
 
-- The audit record of a model's call holds the message, as any tool's does.
+- The audit record of a model's call, or of a replay, holds the message, as any tool's does, and
+  `LoggingAuditLogger` writes that record, message and all, to its log.
 - An exception that ends the run is your transport's to log. One that `reraise` names does, and so
   does any with the policy off.
 - `ToolFailureConfig(include_detail=True)` puts the message in the failed result the model reads.

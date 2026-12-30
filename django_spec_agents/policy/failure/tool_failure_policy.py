@@ -10,10 +10,10 @@ from pydantic_ai.exceptions import ToolFailed
 from pydantic_ai.messages import ToolCallPart
 from pydantic_ai.tools import ToolDefinition
 
+from django_spec_agents.policy.connector_marker import connector_marker
 from django_spec_agents.policy.failure.describe_failure import describe_failure
 from django_spec_agents.policy.failure.types.tool_failure_config import ToolFailureConfig
 from django_spec_agents.policy.failure.utils import PolicyToolFailed, is_vouched_for_the_caller
-from django_spec_agents.types.connector_metadata_key import CONNECTOR_METADATA_KEY
 
 _logger = logging.getLogger("django_pydantic_agent.failure")
 _CALLER_STAGES = frozenset({"caller", "scope"})
@@ -136,7 +136,7 @@ class ToolFailurePolicy(AbstractCapability[Any]):
                 tool_def.name,
             )
             raise PolicyToolFailed(f"The {tool_def.name} tool refused the call: {error}") from error
-        if _is_a_connectors(tool_def):
+        if connector_marker(tool_def) is not None:
             _logger.error(
                 "django-spec-agents: tool %r failed; the run continues with a failed result: %s",
                 tool_def.name,
@@ -175,11 +175,6 @@ class ToolFailurePolicy(AbstractCapability[Any]):
             f"The {tool_name} tool failed and returned no result. "
             "The failure has been recorded; do not retry the same call."
         )
-
-
-def _is_a_connectors(tool_def: ToolDefinition) -> bool:
-    """By ``ConnectorToolset``'s marker, a dict: any other value there is some tool's own."""
-    return isinstance((tool_def.metadata or {}).get(CONNECTOR_METADATA_KEY), dict)
 
 
 def _denial_types() -> tuple[type[BaseException], ...]:

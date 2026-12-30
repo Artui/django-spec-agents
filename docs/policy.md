@@ -149,6 +149,8 @@ belongs to whatever refused it.
 Audit never changes what the run sees. Its error hook re-raises what it is
 handed, and a sink that raises is caught and logged to the
 `django_pydantic_agent.audit` logger, costing the record rather than the run.
+For a [connector's](connectors.md#what-is-written-about-a-failure) tool that line has
+the sink error's class names and where it was raised, with no message or traceback.
 
 Arguments are stored **as a string** (typically JSON-encoded), deliberately: it
 keeps records cheap to serialize and discourages retaining raw sensitive values. They are not

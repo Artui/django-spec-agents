@@ -12,6 +12,7 @@ from django_spec_agents.widgets.replay_tool_call import Definitions, _holding
 from django_spec_agents.widgets.unrun_context import unrun_context
 from django_spec_agents.widgets.unrun_hooks import UnrunHooks
 from django_spec_agents.widgets.unrun_toolset import UnrunToolset
+from django_spec_agents.widgets.utils import is_in_a_connector, warn_of_failure
 
 logger = logging.getLogger(__name__)
 _TOOLSET_SECONDS = 10.0
@@ -52,17 +53,26 @@ async def _listed(
 ) -> dict[str, Definitions | None]:
     """One leaf's tools as a replay finds them, `None` where hidden; nothing where it fails."""
     listed: dict[str, Definitions | None] = {}
+    from_connector = is_in_a_connector(toolsets, toolset_id)
     try:
         async with asyncio.timeout(_TOOLSET_SECONDS):
             found = _holding(toolsets, toolset_id)
             if found is not None:
                 ctx = unrun_context(toolsets, deps, capabilities)
                 hooks = await UnrunHooks.of(capabilities, ctx)
-                async with UnrunToolset(found, hooks, ctx) as toolset:
+                async with UnrunToolset(
+                    found, hooks, ctx, from_connector=from_connector
+                ) as toolset:
                     own = await toolset.listed()
                     listed = {name: toolset.definitions(name) for name in names & own.keys()}
-    except Exception:
-        logger.warning("Toolset %r could not list its tools", toolset_id, exc_info=True)
+    except Exception as error:
+        warn_of_failure(
+            logger,
+            error,
+            "Toolset %r could not list its tools",
+            toolset_id,
+            from_connector=from_connector,
+        )
     return listed
 
 
