@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import logging
 from collections.abc import Iterable
 from copy import copy
 from dataclasses import fields, replace
@@ -8,7 +9,9 @@ from typing import Any
 from django.core.exceptions import PermissionDenied
 from pydantic_ai.capabilities import AbstractCapability, DynamicCapability
 from pydantic_ai.tools import ToolDefinition
-from pydantic_ai.toolsets import AbstractToolset
+from pydantic_ai.toolsets import AbstractToolset, CombinedToolset, WrapperToolset
+
+from django_spec_agents.policy.failure.describe_failure import describe_failure
 
 # django-spec-mcp's JSON-RPC `FORBIDDEN`; its own enum sits behind the `[mcp]` extra.
 _FORBIDDEN = -32006
@@ -23,6 +26,37 @@ def function_capabilities(
         toolset.apply(leaves.append)
     owners = [getattr(getattr(leaf, "toolset_func", None), "__self__", None) for leaf in leaves]
     return [owner for owner in owners if isinstance(owner, DynamicCapability)]
+
+
+def is_in_a_connector(toolsets: Iterable[AbstractToolset[Any]], toolset_id: str | None) -> bool:
+    """By `connector_id`, read by name: importing `connectors` needs the app registry."""
+    return any(_under_a_connector(toolset, toolset_id) for toolset in toolsets)
+
+
+def _under_a_connector(toolset: AbstractToolset[Any], toolset_id: str | None) -> bool:
+    if getattr(toolset, "connector_id", None) is not None:
+        leaves: list[AbstractToolset[Any]] = []
+        toolset.apply(leaves.append)
+        return any(leaf.id == toolset_id for leaf in leaves)
+    if isinstance(toolset, WrapperToolset):
+        return _under_a_connector(toolset.wrapped, toolset_id)
+    if isinstance(toolset, CombinedToolset):
+        return is_in_a_connector(toolset.toolsets, toolset_id)
+    return False
+
+
+def warn_of_failure(
+    logger: logging.Logger,
+    error: BaseException,
+    message: str,
+    *args: object,
+    from_connector: bool,
+) -> None:
+    """With the traceback, but not a connector's, whose message can quote a URL with a key."""
+    if from_connector:
+        logger.warning(message + ": %s", *args, describe_failure(error), stacklevel=2)
+    else:
+        logger.warning(message, *args, exc_info=error, stacklevel=2)
 
 
 def capabilities_by_key(

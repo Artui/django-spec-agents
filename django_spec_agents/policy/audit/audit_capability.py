@@ -25,7 +25,8 @@ from django_spec_agents.policy.audit.utils import (
     clearance,
     impersonated_subject,
 )
-from django_spec_agents.types.connector_metadata_key import CONNECTOR_METADATA_KEY
+from django_spec_agents.policy.connector_marker import connector_marker
+from django_spec_agents.policy.failure.describe_failure import describe_failure
 
 _fallback_logger = logging.getLogger("django_pydantic_agent.audit")
 
@@ -137,8 +138,11 @@ class AuditCapability(AbstractCapability[Any]):
 
     Recording is **non-raising**. A sink that throws is caught and logged to the
     ``django_pydantic_agent.audit`` Python logger, so a broken audit backend
-    costs audit records rather than the run. Audit's own error hook re-raises
-    what it is handed, and the exception the run sees is never changed by it.
+    costs audit records rather than the run. For a connector's tool that line has
+    the error's class names and where it was raised, with no message or
+    traceback, since either can quote a URL that holds a key. Audit's own error
+    hook re-raises what it is handed, and the exception the run sees is never
+    changed by it.
 
     Args:
         logger: The sink each [`AuditEvent`][django_spec_agents.AuditEvent]
@@ -333,8 +337,8 @@ class AuditCapability(AbstractCapability[Any]):
             return
         error = execution.error
         name = tool_def.name
-        connector = (tool_def.metadata or {}).get(CONNECTOR_METADATA_KEY)
-        connector = connector if isinstance(connector, dict) else {}
+        marker = connector_marker(tool_def)
+        connector = marker or {}
         event = AuditEvent(
             tool_name=name,
             arguments_repr=arguments_repr(execution.arguments),
@@ -354,12 +358,21 @@ class AuditCapability(AbstractCapability[Any]):
         )
         try:
             self._logger.record(event)
-        except Exception:
-            _fallback_logger.exception(
-                "audit logger %r raised while recording %r; event dropped",
-                type(self._logger).__name__,
-                name,
-            )
+        except Exception as broken:
+            # A sink's error chains the call's, and may quote the record that holds it.
+            if marker is None:
+                _fallback_logger.exception(
+                    "audit logger %r raised while recording %r; event dropped",
+                    type(self._logger).__name__,
+                    name,
+                )
+            else:
+                _fallback_logger.error(
+                    "audit logger %r raised while recording %r; event dropped: %s",
+                    type(self._logger).__name__,
+                    name,
+                    describe_failure(broken),
+                )
 
 
 def _did_not_execute(execution: _Execution) -> bool:

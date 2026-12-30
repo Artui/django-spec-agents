@@ -31,10 +31,11 @@ from django_spec_agents.policy.audit.utils import (
     clearance,
     impersonated_subject,
 )
+from django_spec_agents.policy.connector_marker import connector_marker
+from django_spec_agents.policy.failure.describe_failure import describe_failure
 from django_spec_agents.policy.guard.tool_guard import ToolGuard
 from django_spec_agents.policy.guard.types.tool_guard_config import ToolGuardConfig
 from django_spec_agents.registry.tool_registry import ToolRegistry
-from django_spec_agents.types.connector_metadata_key import CONNECTOR_METADATA_KEY
 from django_spec_agents.types.self_gated_metadata_key import SELF_GATED_METADATA_KEY
 from django_spec_agents.widgets.types.replay_call import ReplayCall
 from django_spec_agents.widgets.types.replay_mode import ReplayMode
@@ -43,7 +44,12 @@ from django_spec_agents.widgets.types.replay_status import ReplayStatus
 from django_spec_agents.widgets.unrun_context import unrun_context
 from django_spec_agents.widgets.unrun_hooks import UnrunHooks
 from django_spec_agents.widgets.unrun_toolset import UnrunToolset
-from django_spec_agents.widgets.utils import function_capabilities, is_denial
+from django_spec_agents.widgets.utils import (
+    function_capabilities,
+    is_denial,
+    is_in_a_connector,
+    warn_of_failure,
+)
 
 logger = logging.getLogger(__name__)
 _STARTED_BY = "widget"
@@ -72,11 +78,17 @@ async def replay_tool_call(
     )
     impersonated, user_id = impersonated_subject(deps), acting_user_id(deps)
     started = time.perf_counter()
-    outcome = await _replay(list(toolsets), list(capabilities), call, deps, rules)
+    toolsets = list(toolsets)
+    outcome = await _replay(toolsets, list(capabilities), call, deps, rules)
     if outcome.status != ReplayStatus.CLIENT:
         duration_ms = (time.perf_counter() - started) * 1000
         event = _audit_event(call, outcome, deps, duration_ms, organization_id)
-        _record(audit_logger, replace(event, impersonated=impersonated, user_id=user_id))
+        _record(
+            audit_logger,
+            replace(event, impersonated=impersonated, user_id=user_id),
+            # A connector that never opened has no tool, so the event does not name it.
+            from_connector=is_in_a_connector(toolsets, call.toolset_id),
+        )
     return ReplayResult(outcome.status, outcome.value)
 
 
@@ -147,7 +159,9 @@ async def _replay(
 ) -> _Outcome:
     """Opens the call's toolset as a run would; a close that fails leaves the outcome standing."""
     outcome: _Outcome | None = None
+    from_connector = False
     try:
+        from_connector = is_in_a_connector(toolsets, call.toolset_id)
         found = _holding(toolsets, call.toolset_id)
         if found is None:
             detail = _unheld(toolsets, capabilities, call.toolset_id)
@@ -155,12 +169,18 @@ async def _replay(
         call_id = f"widget-{uuid4().hex}"
         ctx = unrun_context(toolsets, deps, capabilities, tool_call_id=call_id)
         hooks = await UnrunHooks.of(capabilities, ctx)
-        async with UnrunToolset(found, hooks, ctx) as toolset:
+        async with UnrunToolset(found, hooks, ctx, from_connector=from_connector) as toolset:
             outcome = await _replay_in(toolset, call, ctx, rules, hooks)
     except Exception as error:
         if outcome is None:
-            return _failure(call.tool_name, error)
-        logger.warning("Closing toolset %r after a replay failed", call.toolset_id, exc_info=True)
+            return _failure(call.tool_name, error, from_connector=from_connector)
+        warn_of_failure(
+            logger,
+            error,
+            "Closing toolset %r after a replay failed",
+            call.toolset_id,
+            from_connector=from_connector,
+        )
     return outcome
 
 
@@ -246,7 +266,11 @@ async def _replay_in(
         )
     except Exception as error:
         return replace(
-            _failure(call.tool_name, error),
+            _failure(
+                call.tool_name,
+                error,
+                from_connector=toolset.from_connector or _is_marked(tool_def),
+            ),
             tool_def=tool_def,
             received=received,
             approved=None if isinstance(error, ApprovalRequired) else approved,
@@ -259,16 +283,15 @@ def _named(tools: dict[str, ToolsetTool[Any]], name: str) -> ToolsetTool[Any] | 
         return tools[name]
     _, _, server_name = name.partition("__")
     for offered, tool in tools.items():
-        connector = _connector(tool.tool_def)
+        connector = connector_marker(tool.tool_def)
         if connector and offered == f"{connector['prefix']}__{server_name}":
             return tool
     return None
 
 
-def _connector(tool_def: ToolDefinition) -> dict[str, Any]:
-    """`ConnectorToolset`'s marker; empty where a tool keeps a value of its own under the key."""
-    marker = (tool_def.metadata or {}).get(CONNECTOR_METADATA_KEY)
-    return marker if isinstance(marker, dict) else {}
+def _is_marked(tool_def: ToolDefinition | None) -> bool:
+    """Whether the tool was found and carries a connector's marker."""
+    return tool_def is not None and connector_marker(tool_def) is not None
 
 
 def _absent(toolset: AbstractToolset[Any] | None) -> _Outcome:
@@ -315,12 +338,14 @@ def _as_json(returned: Any) -> Any:
     return tool_return_ta.dump_python(value, mode="json", by_alias=True)
 
 
-def _failure(tool_name: str, error: Exception) -> _Outcome:
+def _failure(tool_name: str, error: Exception, *, from_connector: bool) -> _Outcome:
     """A denial, a hook's skip or an unanswered approval is a refusal; the rest is logged."""
     detail = f"{type(error).__name__}: {error}"
     if isinstance(error, (ApprovalRequired, SkipToolExecution)) or is_denial(error):
         return _Outcome(ReplayStatus.REFUSED, detail=detail)
-    logger.warning("Replaying tool %r failed", tool_name, exc_info=error)
+    warn_of_failure(
+        logger, error, "Replaying tool %r failed", tool_name, from_connector=from_connector
+    )
     return _Outcome(ReplayStatus.FAILED, detail=detail)
 
 
@@ -332,7 +357,7 @@ def _audit_event(
     organization_id: str | None,
 ) -> AuditEvent:
     tool_def = outcome.tool_def
-    connector = {} if tool_def is None else _connector(tool_def)
+    connector = {} if tool_def is None else connector_marker(tool_def) or {}
     arguments = call.arguments if outcome.received is None else outcome.received
     ok, approved = outcome.status == ReplayStatus.OK, outcome.approved
     connector_id = connector.get("id")
@@ -357,16 +382,24 @@ def _audit_event(
     )
 
 
-def _record(audit_logger: AuditLogger, event: AuditEvent) -> None:
-    """A sink that raises loses its line and nothing else, as on a run."""
+def _record(audit_logger: AuditLogger, event: AuditEvent, *, from_connector: bool = False) -> None:
+    """A sink that raises loses its line only; a connector's error, which it may quote, is cut."""
     try:
         audit_logger.record(event)
-    except Exception:
-        logger.exception(
-            "audit logger %r raised while recording %r; event dropped",
-            type(audit_logger).__name__,
-            event.tool_name,
-        )
+    except Exception as broken:
+        if not (from_connector or event.connector_id is not None):
+            logger.exception(
+                "audit logger %r raised while recording %r; event dropped",
+                type(audit_logger).__name__,
+                event.tool_name,
+            )
+        else:
+            logger.error(
+                "audit logger %r raised while recording %r; event dropped: %s",
+                type(audit_logger).__name__,
+                event.tool_name,
+                describe_failure(broken),
+            )
 
 
 __all__ = ["replay_tool_call"]
