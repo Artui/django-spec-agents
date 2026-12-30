@@ -175,8 +175,8 @@ async def test_a_name_that_rebinds_to_loopback_after_the_save_leaves_the_run_una
     [record] = [r for r in caplog.records if "left the run" in r.getMessage()]
     assert (record.name, record.levelno) == (ConnectorToolset.__module__, logging.WARNING)
     assert "(mcp.example.com)" in record.getMessage()
-    assert record.exc_info is not None
-    assert _chain_holds(record.exc_info[1], ConnectorUrlRefusedError)
+    assert record.exc_info is None
+    assert "ConnectorUrlRefusedError" in record.getMessage()
 
 
 @pytest.mark.parametrize(

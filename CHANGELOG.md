@@ -7,6 +7,36 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Changed
+
+- **An always-allow older than the read-only record holds only while the tool is said to only
+  read.** An approval stored before `ApprovedTool.read_only` existed, or by code that did not set
+  it, ran unasked whatever the server said, so a tool that had changed from reading to writing was
+  taken as what the person agreed to. It now asks unless the run's listing says read-only, and a
+  listing with no hint does not. Nothing is written, so a later change asks too. An approval saved
+  as `False` still runs unasked. After the upgrade, each always-allowed tool that has such an
+  approval and does not say it only reads asks once, and a routine that uses one waits for a person
+  once. No migration. **A host needs django-ag-ui 0.139.0 and agents-web-components 0.83.0
+  first**, and this package cannot require either. An earlier django-ag-ui saves *Always allow*
+  from the approval card without the hint, so the tool would ask at every call. With earlier web
+  components a tick on a tool already in the always-allow list renews nothing, and the tool asks at
+  every run until the connector is saved from the tools screen. See [Approval on every
+  call](https://artui.github.io/django-spec-agents/connectors/#approval-on-every-call).
+
+### Fixed
+
+- **A connector's failure is logged and audited without the error's message**, which can quote a
+  URL that holds a key. The warnings for a connector that leaves a run and for a check before a
+  call that raises no longer carry a traceback; they end with the class names of the error and of
+  what is behind it, and the file name and line it was raised at, such as `RuntimeError,
+  ConnectError (raised at client.py:41)`. The error logged when a view call's audit logger raises
+  does the same. `AuditEvent.error` for a view's failed call holds the same in place of the class
+  name and message, except for a call this library refused itself, which keeps its words. An audit
+  logger or log alert that matched on the message needs the class name instead. What a run does,
+  what the model reads and what `call_tool_for_view` raises are unchanged, and so is the record of
+  a model's call. See [What is written about a
+  failure](https://artui.github.io/django-spec-agents/connectors/#what-is-written-about-a-failure).
+
 ## [0.74.0] — 2026-12-28
 
 ### Added
