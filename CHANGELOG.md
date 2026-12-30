@@ -7,6 +7,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Changed
+
+- **The moving page says a `call_seeds` override may return an offline view for a route capture.**
+  It said to return no view. From django-spec-rest 0.26.0, `DRFPermissionCheck` fills the
+  `route_reads` an offline view does not hold.
+
 ## [0.75.0] — 2026-12-30
 
 ### Changed

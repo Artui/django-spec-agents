@@ -276,16 +276,18 @@ class TenantToolset(SpecToolset):
         return {"tenant": lambda: tenant}
 ```
 
-A view `call_seeds` returns is asked as it is. django-spec-rest's
-`DRFPermissionCheck` fills `view.kwargs` only on the view it builds when the call
-carries none, and only with the call's arguments its `route_reads` names. So a
-permission class reading a route capture finds none on a returned view whose
-`kwargs` the override left empty: one reading `view.kwargs.get("project_pk")`
-refuses, and one subscripting it raises `KeyError`. Return no view for such a
-spec, and name the capture in the check,
-`DRFPermissionCheck([IsProjectMember], route_reads=["project_pk"])`: the view it
-builds then carries the capture, and its `action` is the tool's name rather than
-a role the returned view set.
+A permission class that reads a route capture, such as
+`view.kwargs["project_pk"]`, needs it named in the check:
+`DRFPermissionCheck([IsProjectMember], route_reads=["project_pk"])`. From
+django-spec-rest 0.26.0 the check then fills it from the call's arguments, on the
+view it builds and on a copy of an offline view `call_seeds` returns, so the
+override may return one for such a spec. A value the returned view holds wins,
+and a real DRF view is asked as it is. Only the check reads that copy: a provider
+declaring `view` is handed the view as returned. `offline_pair()`, new in the same
+release, returns both seeds, `request` and `view`, so an override ending in
+`return offline_pair()` asks the class with a `request` that is `view.request`,
+as DRF does. An earlier release asks every returned view as it is, so there the
+override puts the capture in the view's `kwargs` itself.
 
 See [per-call seeds and the run's context](spec-tools/quickstart.md#per-call-seeds-and-the-runs-context).
 
