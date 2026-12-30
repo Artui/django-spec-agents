@@ -6,6 +6,7 @@ from uuid import uuid4
 from asgiref.sync import sync_to_async
 from django.db import transaction
 from django.http import HttpRequest
+from django.utils import timezone
 from pydantic_ai import ModelRetry
 from pydantic_ai_harness.memory import (
     MemoryConflictError,
@@ -250,8 +251,12 @@ class DefaultMemoryStore:
                     operation_id=operation_id,
                 )
             else:
+                # ``update`` skips ``auto_now``.
                 StoredMemory.objects.filter(pk=row.pk).update(
-                    content=safe, version=version, operation_id=operation_id
+                    content=safe,
+                    version=version,
+                    operation_id=operation_id,
+                    updated_at=timezone.now(),
                 )
             mutation = MemoryMutation(version=version, replayed=False, existed=row is not None)
             self._record(owner, operation, mutation)
