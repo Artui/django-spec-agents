@@ -136,9 +136,9 @@ class _RunToolset(ClientOwningToolset):
             unasked = replace(self)
             unasked._unconnected(_NO_REQUESTER)
             return unasked
-        except Exception:
+        except Exception as error:
             unreachable = replace(self)
-            unreachable._left(during="resolving its credential")
+            unreachable._left(error, during="resolving its credential")
             return unreachable
         holder = self.connector.credential_holder()
         if credential is None and holder is not CredentialHolder.SHARED:

@@ -16,6 +16,7 @@ from pydantic_core import to_json
 
 from django_spec_agents.connectors.connector_limit_error import ConnectorLimitError
 from django_spec_agents.connectors.connector_view_refused_error import ConnectorViewRefusedError
+from django_spec_agents.connectors.describe_failure import describe_failure
 from django_spec_agents.connectors.list_connector_tools import list_connector_tools
 from django_spec_agents.connectors.snapshot_tool import snapshot_tool
 from django_spec_agents.connectors.tool_visible_to import tool_visible_to
@@ -82,9 +83,9 @@ class ConnectorToolset(WrapperToolset[Any]):
     async def for_run(self, ctx: RunContext[Any]) -> ConnectorToolset:
         try:
             return replace(self, wrapped=await self.wrapped.for_run(ctx))
-        except Exception:
+        except Exception as error:
             unreachable = replace(self)
-            unreachable._left(during="resolving its credential")
+            unreachable._left(error, during="resolving its credential")
             return unreachable
 
     async def __aenter__(self) -> Self:
@@ -92,8 +93,8 @@ class ConnectorToolset(WrapperToolset[Any]):
             return self
         try:
             await self.wrapped.__aenter__()
-        except Exception:
-            self._left(during="connecting")
+        except Exception as error:
+            self._left(error, during="connecting")
         else:
             self._entries += 1
         return self
@@ -221,8 +222,9 @@ class ConnectorToolset(WrapperToolset[Any]):
         always-allow never applies: the person's consent card is the approval. Each call,
         refused or not, is audited as `started_by="view"` with `organization_id`, `ip_address`,
         `answered_by`, the primary key of `user` as `user_id`, and that approval as `clearance`;
-        a result whose `isError` is set is audited as a failure. A logger that raises is logged
-        and its event dropped, as on a run.
+        a result whose `isError` is set is audited as a failure. The record's `error` is this
+        library's words for its own refusal, and for any other error its class names and where
+        it was raised, with no message. A logger that raises is logged so too, its event dropped.
         """
         audit = _ViewAudit(audit_logger, answered_by, organization_id, ip_address, user_id(user))
         started = time.perf_counter()
@@ -279,12 +281,17 @@ class ConnectorToolset(WrapperToolset[Any]):
         result: dict[str, Any] | None = None,
         error: Exception | None = None,
     ) -> None:
+        failure = None
+        if isinstance(error, ConnectorViewRefusedError):
+            failure = f"{type(error).__name__}: {error}"
+        elif error is not None:
+            failure = describe_failure(error)
         event = AuditEvent(
             tool_name=self.tool_name(name),
             arguments_repr=arguments_repr(arguments),
             duration_ms=(time.perf_counter() - started) * 1000,
             success=error is None and not (result or {}).get("isError"),
-            error=None if error is None else f"{type(error).__name__}: {error}",
+            error=failure,
             result_size=None if result is None else len(str(result)),
             organization_id=audit.organization_id,
             ip_address=audit.ip_address,
@@ -297,11 +304,12 @@ class ConnectorToolset(WrapperToolset[Any]):
         )
         try:
             audit.logger.record(event)
-        except Exception:
-            logger.exception(
-                "audit logger %r raised while recording %r; event dropped",
+        except Exception as broken:
+            logger.error(
+                "audit logger %r raised while recording %r; event dropped: %s",
                 type(audit.logger).__name__,
                 event.tool_name,
+                describe_failure(broken),
             )
 
     def _view_item(self, uri: str, contents: list[dict[str, Any]]) -> dict[str, Any]:
@@ -334,12 +342,12 @@ class ConnectorToolset(WrapperToolset[Any]):
         """Whether an always-allow still stands; raises when the connector is no longer theirs."""
         try:
             answer, reason = await self._recheck(server_name, ctx)
-        except Exception:
+        except Exception as error:
             logger.warning(
-                "Whether connector %s (%s) may still be called could not be checked.",
+                "Whether connector %s (%s) may still be called could not be checked: %s.",
                 self.connector_id,
                 self.host,
-                exc_info=True,
+                describe_failure(error),
             )
             answer, reason = ConnectorCallAnswer.REFUSE, _UNCHECKED
         if answer is ConnectorCallAnswer.REFUSE:
@@ -360,18 +368,18 @@ class ConnectorToolset(WrapperToolset[Any]):
         if self._listing is None and self._left_as is None:
             try:
                 self._listing = await self.wrapped.get_tools(ctx)
-            except Exception:
-                self._left(during="listing its tools")
+            except Exception as error:
+                self._left(error, during="listing its tools")
         return self._listing or {}
 
-    def _left(self, *, during: str) -> None:
+    def _left(self, error: Exception, *, during: str) -> None:
         self._left_as = "not_connected" if self._keyless else "unreachable"
         logger.warning(
-            "Connector %s (%s) left the run: %s failed.",
+            "Connector %s (%s) left the run: %s failed: %s.",
             self.connector_id,
             self.host,
             during,
-            exc_info=True,
+            describe_failure(error),
         )
 
     def _unconnected(self, reason: str) -> None:

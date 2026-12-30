@@ -409,8 +409,9 @@ toolset says which in `left`, final once its tools are listed:
 
 The class comes from the credential resolved once for the run, never a second store read.
 A failure is logged as a warning on `django_spec_agents.connectors.connector_toolset`,
-with the connector's id and host; a member who has not connected, at info. A cancelled
-run stays cancelled. A connector's tools are listed once per run.
+with the connector's id and host and [what was raised](#what-is-written-about-a-failure); a
+member who has not connected, at info. A cancelled run stays cancelled. A connector's tools
+are listed once per run.
 
 pydantic-ai's `MCPToolset` never closes a client it is given, so the library closes each
 one it builds: a run's when the run's toolset exits, a view load's when its toolset exits.
@@ -561,7 +562,8 @@ right before each connector call the run asks again, and it goes on, asks or ref
 A refused call sends the server nothing. It fails with a message that tells the model why and never
 names a credential, and the run goes on. A call the person has already approved is not asked about
 again, but it is refused like any other. A check that raises, in the policy or in the store, refuses
-the call too, and is logged as a warning on `django_spec_agents.connectors.connector_toolset`.
+the call too, and is logged as a warning on `django_spec_agents.connectors.connector_toolset`, with
+[what was raised](#what-is-written-about-a-failure).
 
 The rest is read once, when the run is built or connects, and holds until it ends:
 
@@ -839,9 +841,10 @@ and `connector_host=`. A call a view started through `call_tool_for_view` is rec
 on the `audit_logger` it is passed, refused or not, with the same two fields and
 `AuditEvent.started_by="view"`; a model's call leaves it `None`. Such an event also carries
 the `organization_id`, `ip_address` and `answered_by` the route passed, and the primary key of
-the `user` it passed as `user_id`. Its arguments and result size are measured as a run's are. A logger that raises is logged and its event
-dropped, as on a run, so the call's result or refusal still reaches the route. With no
-audit logger, or the `NullAuditLogger`, nothing is recorded, as for every other tool.
+the `user` it passed as `user_id`. Its arguments and result size are measured as a run's are. A logger that raises is logged as an error,
+with [what it raised](#what-is-written-about-a-failure), and its event dropped, so the call's
+result or refusal still reaches the route. With no audit logger, or the `NullAuditLogger`,
+nothing is recorded, as for every other tool.
 
 `AuditEvent.clearance` says why the call could run: `always_allowed` when the person's
 always-allow let it, and `approved` when the call was approved, as a view's call always is. On a
@@ -852,3 +855,28 @@ A model's call past `call_timeout` or `max_result_bytes` is recorded as a failur
 the model reads. `AuditEvent.error` starts with `ToolFailedError:` for it, as for a call the server
 refuses, so a record does not say which it was. From a code-mode sandbox it starts with
 `ConnectorLimitError:`. To tell them apart, read the exception as [Bounds](#bounds) shows.
+
+### What is written about a failure
+
+A connector's URL can hold a key, and an error can quote the URL. So where `ConnectorToolset`
+logs a failure or audits a view's call, it writes no message and no traceback. It writes the
+class names of the exception, of its causes and of a group's members, then the file name and
+line the exception itself was raised at, which can be inside a library. An error that was being
+handled when another was raised is named too, unless that one was raised `from` a cause or
+`from None`.
+
+```text
+Connector 4 (mcp.example.com) left the run: connecting failed: RuntimeError, ConnectError (raised at client.py:41).
+Whether connector 4 (mcp.example.com) may still be called could not be checked: OperationalError (raised at utils.py:98).
+audit logger 'DatabaseAuditLogger' raised while recording 'linear__search'; event dropped: OperationalError (raised at utils.py:98)
+```
+
+The first two are warnings and the third an error. A view's failed call carries the same in
+`AuditEvent.error`, such as `McpError (raised at session.py:312)`, so an audit logger that looks
+for words in the server's message finds none. A call this library refused itself keeps its own
+words: `ConnectorViewRefusedError: 'save' is not one this connector allows.` The route that
+called `call_tool_for_view` still gets the exception itself.
+
+This covers these log lines and a view's records only. A model's call that raises is logged and
+audited as any tool's is, by the [tool failure policy](policy.md) and the audit logger, which can
+include the message.

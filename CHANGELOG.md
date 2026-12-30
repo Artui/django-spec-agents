@@ -23,6 +23,20 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   every run until the connector is saved from the tools screen. See [Approval on every
   call](https://artui.github.io/django-spec-agents/connectors/#approval-on-every-call).
 
+### Fixed
+
+- **A connector's failure is logged and audited without the error's message**, which can quote a
+  URL that holds a key. The warnings for a connector that leaves a run and for a check before a
+  call that raises no longer carry a traceback; they end with the class names of the error and of
+  what is behind it, and the file name and line it was raised at, such as `RuntimeError,
+  ConnectError (raised at client.py:41)`. The error logged when a view call's audit logger raises
+  does the same. `AuditEvent.error` for a view's failed call holds the same in place of the class
+  name and message, except for a call this library refused itself, which keeps its words. An audit
+  logger or log alert that matched on the message needs the class name instead. What a run does,
+  what the model reads and what `call_tool_for_view` raises are unchanged, and so is the record of
+  a model's call. See [What is written about a
+  failure](https://artui.github.io/django-spec-agents/connectors/#what-is-written-about-a-failure).
+
 ## [0.74.0] — 2026-12-28
 
 ### Added
