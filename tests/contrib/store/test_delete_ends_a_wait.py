@@ -2,16 +2,23 @@ from __future__ import annotations
 
 import threading
 from datetime import timedelta
+from typing import Any
 
 import pytest
 from asgiref.sync import async_to_sync
 from django.db import connection, transaction
+from django.db.models import Model
 from django.utils import timezone
 
 from django_spec_agents import ScopedConversationStore
 from django_spec_agents.contrib.store.default_conversation_store import DefaultConversationStore
 from django_spec_agents.contrib.store.default_run_store import DefaultRunStore
-from django_spec_agents.contrib.store.models import StoredRun, StoredRunLog, StoredSnapshot
+from django_spec_agents.contrib.store.models import (
+    StoredRun,
+    StoredRunLog,
+    StoredSnapshot,
+    StoredStepEvent,
+)
 from django_spec_agents.persistence.run_not_parked_error import RunNotParkedError
 from django_spec_agents.persistence.types.conversation import Conversation
 from django_spec_agents.persistence.types.conversation_store import ConversationStore
@@ -122,7 +129,6 @@ async def test_only_the_last_copy_of_a_thread_ends_its_wait(
 
 async def test_a_thread_whose_id_only_ends_the_same_is_not_a_copy() -> None:
     await _save(_plain(), "not-t1")
-    await _save(_column("a"), "x:t1")
     await _save(_plain())
     await _park()
 
@@ -285,3 +291,24 @@ def test_two_copies_deleted_at_once_leave_no_step(with_run_store: bool) -> None:
 
     assert not StoredRun.objects.exists()
     assert not StoredSnapshot.objects.exists()
+
+
+@_TWO_WRITERS
+@pytest.mark.parametrize(
+    ("model", "at"),
+    [
+        (StoredRun, {"started_at": timezone.now()}),
+        (StoredSnapshot, {"step_index": 0, "timestamp": timezone.now()}),
+        (StoredStepEvent, {"step_index": 0, "timestamp": timezone.now()}),
+    ],
+)
+def test_two_copies_deleted_at_once_leave_no_row_of_a_thread_with_one_kind_of_row(
+    model: type[Model], at: dict[str, Any]
+) -> None:
+    for scope in ("a", "b"):
+        async_to_sync(_save)(_column(scope))
+    model.objects.create(owner_id="7", run_id="r1", conversation_id="t1", **at)
+
+    _delete_two_copies_at_once()
+
+    assert not model.objects.exists()

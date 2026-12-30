@@ -211,7 +211,7 @@ class DefaultConversationStore(ModelConversationStore):
             transaction.on_commit(partial(delete_unreferenced, referenced), using=database)
 
     def _client_thread_ids(self, key: str) -> list[str]:
-        """What a client may call the thread: a row without a scope may hold ``scope:id``."""
+        """What a client may call the thread. In a scope, ``id`` of ``a:id`` may be another's."""
         return [key] if self._scope is not None else sorted({key, unkey_thread(key).thread_id})
 
     def conversation_deleted(self, thread_id: str, owner_id: str | None) -> None:

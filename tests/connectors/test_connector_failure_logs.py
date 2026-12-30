@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import json
 import logging
+import traceback
 from contextlib import nullcontext
 from dataclasses import replace
 from typing import Any
@@ -11,7 +12,9 @@ import pytest
 from asgiref.sync import sync_to_async
 from django.core.handlers.asgi import ASGIHandler
 from pydantic_ai import Agent
+from pydantic_ai.messages import ToolCallPart
 from pydantic_ai.models.function import FunctionModel
+from pydantic_ai.tools import ToolDefinition
 from pydantic_ai.toolsets import AbstractToolset, FunctionToolset, WrapperToolset
 
 from django_spec_agents import AgentConfig, AgentDeps, build_agent
@@ -20,8 +23,11 @@ from django_spec_agents.connectors.connector_http_client import connector_http_c
 from django_spec_agents.connectors.connector_toolset import ConnectorToolset
 from django_spec_agents.connectors.snapshot_tool import snapshot_tool
 from django_spec_agents.policy.audit.types.audit_event import AuditEvent
+from django_spec_agents.policy.failure.tool_failure_policy import ToolFailurePolicy
 from django_spec_agents.policy.failure.types.tool_failure_config import ToolFailureConfig
+from django_spec_agents.policy.failure.utils import PolicyToolFailed
 from django_spec_agents.registry.tool_registry import ToolRegistry
+from django_spec_agents.types.connector_metadata_key import CONNECTOR_METADATA_KEY
 from django_spec_agents.widgets.replay_tool_call import replay_tool_call
 from django_spec_agents.widgets.types.replay_call import ReplayCall
 from django_spec_agents.widgets.types.replay_mode import ReplayMode
@@ -261,6 +267,27 @@ async def test_a_call_that_raises_is_logged_without_what_the_error_says(
         f"django-spec-agents: tool {offered!r} failed; the run continues with a failed result: "
         f"{DESCRIBED}"
     )
+
+
+async def test_the_failed_result_of_a_connectors_call_carries_no_cause() -> None:
+    tool_def = ToolDefinition(name="remote__echo", metadata={CONNECTOR_METADATA_KEY: {}})
+
+    ctx: Any = None
+    # Raised inside the `except`, as pydantic-ai calls the hook, so a context is there to drop.
+    try:
+        raise_quoting_a_key()
+    except RuntimeError as error:
+        with pytest.raises(PolicyToolFailed) as raised:
+            await ToolFailurePolicy().on_tool_execute_error(
+                ctx,
+                call=ToolCallPart("remote__echo"),
+                tool_def=tool_def,
+                args={},
+                error=error,
+            )
+
+    assert raised.value.__cause__ is None
+    assert KEY not in "".join(traceback.format_exception(raised.value))
 
 
 class _BrokenAudit:

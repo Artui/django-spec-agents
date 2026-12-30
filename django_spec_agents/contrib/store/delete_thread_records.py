@@ -27,8 +27,7 @@ def delete_thread_records(thread_id: str, owner_id: str) -> None:
     """Delete what a thread's runs stored, once no conversation of the owner has its id."""
     with transaction.atomic(using=router.db_for_write(StoredRun)):
         threads = _rows(StoredThreadRun, owner_id).filter(thread_id=thread_id)
-        runs = _rows(StoredRun, owner_id).filter(conversation_id=thread_id)
-        _lock(threads, runs)
+        _lock(threads, thread_id, owner_id)
         if _has_conversation(thread_id, owner_id):
             return
         _end_wait(threads)
@@ -40,18 +39,26 @@ def delete_thread_records(thread_id: str, owner_id: str) -> None:
         _delete_steps(thread_id, owner_id, live)
 
 
-def _lock(threads: QuerySet[StoredThreadRun], runs: QuerySet[StoredRun]) -> None:
+def _lock(threads: QuerySet[StoredThreadRun], thread_id: str, owner_id: str) -> None:
     """Before the count: two copies deleted at once would each see the other's conversation."""
-    if not threads.update(updated_at=F("updated_at")):
-        oldest = runs.order_by("started_at", "pk").values_list("pk", flat=True).first()
-        runs.filter(pk=oldest).update(started_at=F("started_at"))
+    if threads.update(updated_at=F("updated_at")):
+        return
+    for model, at in (
+        (StoredRun, "started_at"),
+        (StoredSnapshot, "timestamp"),
+        (StoredStepEvent, "timestamp"),
+    ):
+        rows = _rows(model, owner_id).filter(conversation_id=thread_id)
+        oldest = rows.order_by(at, "pk").values_list("pk", flat=True).first()
+        if rows.filter(pk=oldest).update(**{at: F(at)}):
+            return
 
 
 def _has_conversation(thread_id: str, owner_id: str) -> bool:
     keys = _rows(StoredConversation, owner_id).filter(thread_id__endswith=thread_id)
     return any(
-        key == thread_id or (scope is None and unkey_thread(key).thread_id == thread_id)
-        for scope, key in keys.values_list("scope", "thread_id")
+        key == thread_id or unkey_thread(key).thread_id == thread_id
+        for key in keys.values_list("thread_id", flat=True)
     )
 
 

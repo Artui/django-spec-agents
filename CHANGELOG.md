@@ -11,9 +11,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - **`DefaultStepStore.list_newest_runs(limit=..., run_id_prefix="")` returns only an owner's newest
   runs**, newest first, each as a `ListedRun` of its record and the snapshot a resume would start
-  from. It takes two queries, and what it reads no longer grows with the owner's runs, as it does
-  with `list_runs`, which is unchanged. The prefix is applied before the limit, for a store that
-  several mounts share. It is not in harness's `StepStore`, so a store of your own may leave it out.
+  from. It takes two queries and returns at most two rows a run. Without a prefix, what it reads no
+  longer grows with the owner's runs, as it does with `list_runs`, which is unchanged. The prefix,
+  for a store that several mounts share, is applied before the limit; with one that few or no runs
+  have, PostgreSQL searches all of the owner's runs. It is not in harness's `StepStore`, so a store
+  of your own may leave it out.
   See [Only an owner's newest
   runs](https://artui.github.io/django-spec-agents/storage/#only-an-owners-newest-runs).
 
@@ -55,10 +57,17 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   left the text of the thread in the snapshots, step events, tool effects, run rows, run logs and
   queued messages. They now go in the same transaction, with the last conversation the owner has
   with that id in any scope, so a run of a deleted thread can no longer be resumed. A run that is
-  live goes on and keeps its own rows, approval claims stay, and a fork keeps its runs. A thread
-  whose id has a `:`, in a store with no `scope`, now ends its own wait too. **Rows of threads
-  deleted before this release stay until you remove them**: the page has a loop for it over the new
-  `delete_thread_records`. See [What deleting a conversation
+  live goes on and keeps its own rows, approval claims stay, and a fork keeps its runs. Only a
+  conversation saved in `StoredConversation` is counted: a thread with that id that is not saved
+  there, because it is kept elsewhere or because its first run has not saved it yet, is not
+  counted, so its run rows and its queued messages are deleted too; a live run under a
+  `DefaultRunStore` lease keeps its own rows, but not the messages queued for it. In a store with
+  no `scope`, this also holds for the part after the `:` of an id that has one (deleting `order:42`
+  clears an unsaved thread `42`). A `ScopedConversationStore` over a store with a `scope=` leaves
+  what its threads' runs stored to the loop below. A thread whose id has a `:`, in a store with no
+  `scope`, now ends its own wait too. **Rows of threads deleted before this release stay until you
+  remove them**: the page has a loop for it over the new `delete_thread_records`. See [What
+  deleting a conversation
   removes](https://artui.github.io/django-spec-agents/storage/#what-deleting-a-conversation-removes).
 - **`StoredMemory.updated_at` moves when a memory is rewritten.** `DefaultMemoryStore` rewrote the
   row without setting it, so it kept the time the memory was created. A row rewritten before this
