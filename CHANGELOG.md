@@ -7,6 +7,39 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.76.0] — 2026-12-30
+
+### Changed
+
+- **The floor is now django-service-specs 0.53.0**, where `ServerArguments.withheld` takes a path
+  to a field inside an argument, such as `address.secret` or `lines.secret`.
+- **The moving page says a `call_seeds` override may return an offline view for a route capture.**
+  It said to return no view. From django-spec-rest 0.26.0, `DRFPermissionCheck` fills the
+  `route_reads` an offline view does not hold.
+
+### Fixed
+
+- **A tool no longer offers a field that `tool_server_arguments` withholds by path.** The value a
+  model sent was dropped, but the tool's schema still asked for it, in an object, a list and a
+  `many` spec's rows. The field now leaves the schema at its own depth, and the dropped path is
+  logged at `WARNING` beside the dropped names, never the value. A `json_schema` fragment is cut
+  only under `properties` and a single-schema `items`: what it writes in any other keyword, such
+  as `anyOf`, `$ref`, `additionalProperties` or `examples`, is advertised as written, so leave the
+  field out of those. See [Arguments the server
+  supplies](https://artui.github.io/django-spec-agents/spec-tools/spec-registry/#arguments-the-server-supplies).
+- **The instructions no longer name a sort that the server binds or withholds.** A list tool's
+  `ordering`, or its `FilterSet`'s own sort, left the schema but stayed in the conventions block,
+  so the model was told of an argument no tool offered.
+- **With a read replica, whatever decides a delete in the attachment store is read from the database
+  it writes.** A replica that lagged could cost a saved widget a file it shows, or an attachment the
+  stored file it shares with a deleted one, or leave a file or a widget's reference behind. This
+  covers `DefaultAttachmentStore.delete`, `keep_for_widget` and `release_widget`, the check for
+  another attachment sharing a stored file, and `agent_store_prune_attachments`, its `--dry-run`
+  counts included, which also asks for each widget row on its own model's write database.
+- **With a read replica, a run log is judged stale on the database it is deleted from.** One that
+  lagged could cost a live run or a waiting thread its log. `agent_store_prune_run_logs --dry-run`
+  counts from the same database.
+
 ## [0.75.0] — 2026-12-30
 
 ### Changed
@@ -3531,7 +3564,8 @@ starts at [Moving from the old packages](https://artui.github.io/django-spec-age
   and `UrlKwarg` from `rest_framework_services`; the `spec_tools.types` modules for
   them are gone.
 
-[Unreleased]: https://github.com/Artui/django-spec-agents/compare/v0.75.0...HEAD
+[Unreleased]: https://github.com/Artui/django-spec-agents/compare/v0.76.0...HEAD
+[0.76.0]: https://github.com/Artui/django-spec-agents/compare/v0.75.0...v0.76.0
 [0.75.0]: https://github.com/Artui/django-spec-agents/compare/v0.74.0...v0.75.0
 [0.74.0]: https://github.com/Artui/django-spec-agents/compare/v0.73.0...v0.74.0
 [0.73.0]: https://github.com/Artui/django-spec-agents/compare/v0.72.0...v0.73.0

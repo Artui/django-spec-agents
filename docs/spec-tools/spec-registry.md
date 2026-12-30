@@ -271,14 +271,24 @@ toolset = SpecToolset(
   or the callable's own, answers. Withholding the other names of an either-or
   scope is how a tool taking a project *or* a draw request is held to the
   project.
+- **A withheld path** names a field inside an argument: `address.secret` in an
+  object, `lines.secret` in every element of a list, and in every row of a
+  `many` spec, whose list is named by `many_argument` (`items.secret` as it
+  comes). The list takes no marker of its own. A bound name is never a path.
 - **Neither is advertised.** Both leave the tool's `properties` and `required`,
-  and the instructions name neither. If the model sends one anyway, its value
-  is dropped before the call is checked, never refused, so a guess costs no
-  retry, and the toolset logs the tool and the names at `WARNING`, never the
-  values.
+  a path at its own depth, and the instructions name neither. If the model sends
+  one anyway, its value is dropped before the call is checked, never refused, so
+  a guess costs no retry, and the toolset logs the tool and the names or paths at
+  `WARNING`, never the values.
+- **A `json_schema` fragment is cut only under `properties` and `items`**, where
+  `items` is one schema. What a fragment writes in any other keyword (`anyOf`,
+  `allOf`, `$ref`, `prefixItems`, `additionalProperties`, `default`, `examples`),
+  or in a list of `items`, is advertised as written, though a value the model
+  sends is still dropped. Leave the withheld field out of those.
 
 Each name must be one the tool's spec declares: a selector or target-lookup
-parameter, or one of its `reads`. The toolset checks every binding when it is
+parameter, or one of its `reads`, or, withheld, the path of a field declared
+inside one. The toolset checks every binding when it is
 built, with django-service-specs' `check_server_arguments` and the toolset's
 own `pool_seeds`, and raises `ImproperlyConfigured` naming the tool for a name
 the spec does not declare, a name a pool seed or a typed `kwargs=` provider

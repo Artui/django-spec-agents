@@ -10,15 +10,19 @@ from django.contrib.auth import get_user_model
 from django.contrib.auth.models import AbstractBaseUser
 from django.core.files.storage import default_storage
 from django.core.management import call_command
-from django.db import models, transaction
+from django.db import connections, models, transaction
+from django.test import override_settings
+from django.test.utils import CaptureQueriesContext
 from django.utils import timezone
 
 from django_spec_agents.contrib.store.default_attachment_store import DefaultAttachmentStore
 from django_spec_agents.contrib.store.default_conversation_store import DefaultConversationStore
 from django_spec_agents.contrib.store.models import StoredAttachment, WidgetAttachment
+from django_spec_agents.contrib.store.utils import orphaned_widget_links
 from django_spec_agents.persistence.types.conversation import Conversation
 from django_spec_agents.widgets.save_widget import save_widget
 from django_spec_agents.widgets.types.widget_scope import WidgetScope
+from tests.contrib.store.reads_elsewhere import ReadsElsewhere
 from tests.contrib.store.rows import stored_attachment
 from tests.widgets.record.testapp.models import TeamPolicy, TeamWidget, TeamWidgetProxy
 from tests.widgets.record.utils import live, request_as, snapshot
@@ -350,3 +354,61 @@ def test_a_proxy_and_its_model_name_one_widget_for_its_files(
 
     assert not _kept(row)
     assert not WidgetAttachment.objects.exists()
+
+
+class _WidgetsElsewhere(ReadsElsewhere):
+    """Writes the widget rows to another alias than their file links."""
+
+    def db_for_write(self, model: Any, **hints: Any) -> str:
+        return "routed" if model is TeamWidget else "default"
+
+
+def test_saving_again_reads_the_files_it_drops_on_the_database_it_writes(
+    member: AbstractBaseUser, commits: Callable[..., Any]
+) -> None:
+    dropped = stored_attachment("a1", owner_id=_owner(member))
+    still_shown = stored_attachment("a2", owner_id=_owner(member))
+    widget = _widget(member, "a1", "a2")
+
+    with override_settings(DATABASE_ROUTERS=[ReadsElsewhere()]), commits():
+        DefaultAttachmentStore().keep_for_widget(widget, ["a2"], request=request_as(member))
+
+    assert (_kept(dropped), _kept(still_shown)) == (False, True)
+
+
+def test_releasing_a_widget_reads_its_files_on_the_database_it_writes(
+    member: AbstractBaseUser, commits: Callable[..., Any]
+) -> None:
+    row = stored_attachment("a1", owner_id=_owner(member))
+    widget = _widget(member, "a1")
+
+    with override_settings(DATABASE_ROUTERS=[ReadsElsewhere()]), commits():
+        DefaultAttachmentStore().release_widget(widget)
+
+    assert not _kept(row)
+
+
+def test_orphaned_links_are_judged_on_the_database_they_are_written_to(
+    member: AbstractBaseUser,
+) -> None:
+    row = stored_attachment("a1", owner_id=_owner(member))
+    _widget(member, "a1")
+    gone = WidgetAttachment.objects.create(widget_key="testapp.teamwidget:0", attachment=row)
+
+    with override_settings(DATABASE_ROUTERS=[ReadsElsewhere()]):
+        assert orphaned_widget_links() == [gone.pk]
+
+
+@pytest.mark.django_db(transaction=True, databases=["default", "routed"])
+def test_a_widget_row_is_asked_about_on_its_own_models_write_database(
+    member: AbstractBaseUser,
+) -> None:
+    stored_attachment("a1", owner_id=_owner(member))
+    _widget(member, "a1")
+
+    routers = override_settings(DATABASE_ROUTERS=[_WidgetsElsewhere()])
+    with routers, CaptureQueriesContext(connections["routed"]) as widgets:
+        assert orphaned_widget_links() == []
+
+    (query,) = widgets.captured_queries
+    assert TeamWidget._meta.db_table in query["sql"]

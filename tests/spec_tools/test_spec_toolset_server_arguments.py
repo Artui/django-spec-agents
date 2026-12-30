@@ -3,7 +3,7 @@ from __future__ import annotations
 import logging
 import re
 from collections.abc import Callable, Mapping
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any, TypedDict
 
@@ -13,6 +13,7 @@ from django.contrib.auth.models import User
 from django.core.exceptions import ImproperlyConfigured
 from django_service_specs import (
     DEFAULT_POOL_SEEDS,
+    DataclassValidator,
     OutputField,
     Parameter,
     Parameters,
@@ -722,3 +723,255 @@ def test_a_binding_on_a_name_every_call_registers_is_refused_when_the_toolset_is
         )
 
     assert "reflected read which a registered pool seed fills" in str(raised.value)
+
+
+@dataclass
+class _Address:
+    city: str = ""
+    secret: str = ""
+
+
+@dataclass
+class _Line:
+    sku: str = ""
+    secret: str = ""
+
+
+@dataclass
+class _Order:
+    address: _Address = field(default_factory=_Address)
+    lines: list[_Line] = field(default_factory=list)
+
+
+_orders: list[Any] = []
+
+
+def _place_order(data: _Order) -> dict[str, str]:
+    _orders.append(data)
+    return {"city": data.address.city}
+
+
+def _place_lines(data: list[_Line]) -> dict[str, int]:
+    _orders.append(data)
+    return {"placed": len(data)}
+
+
+def _order_spec(**kwargs: Any) -> ServiceSpec:
+    return ServiceSpec(
+        service=_place_order,
+        validator=DataclassValidator(_Order),
+        atomic=False,
+        permissions=allow(),
+        **kwargs,
+    )
+
+
+def _lines_spec() -> ServiceSpec:
+    return ServiceSpec(
+        service=_place_lines,
+        validator=DataclassValidator(_Line),
+        many=True,
+        atomic=False,
+        permissions=allow(),
+    )
+
+
+@dataclass(frozen=True)
+class _Depot:
+    city: str = ""
+    secret: str = ""
+
+
+@dataclass
+class _Shipment:
+    depot: _Depot = _Depot(city="Riga", secret="d3f4ult")
+
+
+def _ship(data: _Shipment) -> dict[str, str]:
+    return {"city": data.depot.city}
+
+
+def _bound_schema(spec: ServiceSpec, *withheld: str) -> dict[str, Any]:
+    server = ServerArguments(withheld=frozenset(withheld))
+    toolset = SpecToolset({"t": spec}, tool_server_arguments={"t": server})
+    return _input_schema_of(toolset, "t")
+
+
+def test_a_withheld_path_is_not_offered_in_an_object_or_a_list():
+    properties = _bound_schema(_order_spec(), "address.secret", "lines.secret")["properties"]
+
+    assert sorted(properties["address"]["properties"]) == ["city"]
+    assert sorted(properties["lines"]["items"]["properties"]) == ["sku"]
+
+
+def test_a_withheld_path_is_not_offered_in_the_rows_of_a_many_spec():
+    spec = _lines_spec()
+
+    schema = _bound_schema(spec, f"{spec.many_argument}.secret")
+
+    rows = schema["properties"][spec.many_argument]["items"]
+    assert sorted(rows["properties"]) == ["sku"]
+
+
+def test_a_schema_fragment_cannot_offer_a_withheld_path_again():
+    """A fragment's ``properties`` replaces the derived one, so it is cut at the same depth."""
+    part = {
+        "type": "object",
+        "properties": {"secret": {"type": "string"}, "kept": {"type": "string"}},
+        "required": ["secret", "kept"],
+    }
+    fragment = {
+        "properties": {"address": part, "lines": {"type": "array", "items": part}},
+    }
+    spec = _order_spec(metadata={"json_schema": {"input": fragment}})
+
+    properties = _bound_schema(spec, "address.secret", "lines.secret")["properties"]
+
+    for node in (properties["address"], properties["lines"]["items"]):
+        assert sorted(node["properties"]) == ["kept"]
+        assert node["required"] == ["kept"]
+
+
+_SECRET_OBJECT = {"type": "object", "properties": {"secret": {"type": "string"}}}
+
+
+@pytest.mark.parametrize(
+    "written",
+    [
+        True,
+        False,
+        {"type": "array", "items": True},
+        {"type": "array", "prefixItems": [_SECRET_OBJECT], "items": False},
+        {"type": "array", "items": [_SECRET_OBJECT]},
+        {"anyOf": [_SECRET_OBJECT]},
+        {"type": "object", "properties": None},
+        {"type": "object", "required": True},
+    ],
+    ids=[
+        "true",
+        "false",
+        "items",
+        "prefix-items",
+        "tuple",
+        "any-of",
+        "null-properties",
+        "required",
+    ],
+)
+def test_a_fragment_shape_that_is_not_cut_is_advertised_as_written(written):
+    spec = _order_spec(metadata={"json_schema": {"input": {"properties": {"address": written}}}})
+
+    properties = _bound_schema(spec, "address.secret")["properties"]
+
+    assert properties["address"] == written
+
+
+def test_a_fragment_node_with_items_and_properties_loses_the_withheld_path_in_both():
+    part = {
+        "properties": {"secret": {"type": "string"}, "kept": {"type": "string"}},
+        "required": ["secret"],
+    }
+    fragment = {"properties": {"address": {**part, "items": part}}}
+    spec = _order_spec(metadata={"json_schema": {"input": fragment}})
+
+    address = _bound_schema(spec, "address.secret")["properties"]["address"]
+
+    for node in (address, address["items"]):
+        assert sorted(node["properties"]) == ["kept"]
+        assert "required" not in node
+
+
+@dataclass
+class _Parcel:
+    address: _Address = field(default_factory=_Address)
+    secret: str = ""
+
+
+def test_a_withheld_name_leaves_the_field_of_the_same_name_inside_an_argument():
+    spec = ServiceSpec(
+        service=_ship,
+        validator=DataclassValidator(_Parcel),
+        atomic=False,
+        permissions=allow(),
+    )
+
+    properties = _bound_schema(spec, "secret")["properties"]
+
+    assert "secret" not in properties
+    assert sorted(properties["address"]["properties"]) == ["city", "secret"]
+
+
+def test_a_default_holding_a_withheld_field_is_not_stated():
+    """The toolset hands the kernel its binding, which leaves such a default out."""
+    spec = ServiceSpec(
+        service=_ship,
+        validator=DataclassValidator(_Shipment),
+        atomic=False,
+        permissions=allow(),
+    )
+
+    depot = _bound_schema(spec, "depot.secret")["properties"]["depot"]
+
+    assert sorted(depot["properties"]) == ["city"]
+    assert "default" not in depot
+
+
+def test_a_schema_fragment_that_lists_no_fields_at_a_withheld_path_stays_as_written():
+    fragment = {"properties": {"address": {"type": "object", "description": "Where to."}}}
+    spec = _order_spec(metadata={"json_schema": {"input": fragment}})
+
+    properties = _bound_schema(spec, "address.secret")["properties"]
+
+    assert properties["address"] == {"type": "object", "description": "Where to."}
+
+
+@pytest.mark.django_db(transaction=True)
+async def test_a_withheld_path_the_model_sends_reaches_no_service_and_is_logged(caplog):
+    """The log names the paths the call held, never what was sent under them."""
+    _orders.clear()
+    user = await User.objects.acreate(username="u")
+    server = ServerArguments(withheld=frozenset({"address.secret", "lines.secret"}))
+    toolset = SpecToolset({"t": _order_spec()}, tool_server_arguments={"t": server})
+    sent = {
+        "address": {"city": "Riga", "secret": "s3cr3t-a"},
+        "lines": [{"sku": "1"}, {"sku": "2", "secret": "s3cr3t-b"}],
+    }
+
+    with caplog.at_level(logging.WARNING, logger="django_spec_agents.spec_tools"):
+        await _call(toolset, "t", user, sent)
+
+    assert _orders == [_Order(_Address(city="Riga"), [_Line(sku="1"), _Line(sku="2")])]
+    assert (
+        "Tool 't': dropped caller-supplied argument(s) address.secret, lines.secret, which "
+        "tool_server_arguments keeps from the model"
+    ) in caplog.text
+    assert "s3cr3t" not in caplog.text
+
+
+@pytest.mark.django_db(transaction=True)
+async def test_a_withheld_path_the_call_does_not_hold_is_not_logged(caplog):
+    _orders.clear()
+    user = await User.objects.acreate(username="u")
+    server = ServerArguments(withheld=frozenset({"address.secret", "lines.secret"}))
+    toolset = SpecToolset({"t": _order_spec()}, tool_server_arguments={"t": server})
+
+    with caplog.at_level(logging.WARNING, logger="django_spec_agents.spec_tools"):
+        await _call(toolset, "t", user, {"address": {"city": "Riga"}, "lines": [{"sku": "1"}]})
+
+    assert _orders == [_Order(_Address(city="Riga"), [_Line(sku="1")])]
+    assert "dropped caller-supplied" not in caplog.text
+
+
+@pytest.mark.parametrize(
+    "server",
+    [ServerArguments(withheld=frozenset({"ordering"})), ServerArguments({"ordering": "name"})],
+    ids=["withheld", "bound"],
+)
+def test_an_ordering_the_server_answers_is_not_named_in_the_instructions(server):
+    registry = _registry(vendors=_names_spec(any_vendors, _string("ordering")))
+
+    unbound = SpecToolset(registry)
+    bound = SpecToolset(registry, tool_server_arguments={"vendors": server})
+
+    assert "`ordering`" in (unbound._derived_instructions or "")
+    assert "`ordering`" not in (bound._derived_instructions or "")
