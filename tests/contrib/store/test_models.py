@@ -4,6 +4,7 @@ import pytest
 
 from django_spec_agents.contrib.store.models import (
     ConversationAttachment,
+    StoredApprovalClaim,
     StoredAttachment,
     StoredConversation,
     StoredInboundMessage,
@@ -48,6 +49,10 @@ from django_spec_agents.contrib.store.models import (
         (StoredRunEvent(log=StoredRunLog(run_id="r1"), seq=3), "r1#3"),
         (StoredInboundMessage(id=4, scope="a", thread_id="t1"), "a:t1#4"),
         (StoredInboundMessage(id=5, thread_id="t1"), ":t1#5"),
+        (
+            StoredApprovalClaim(run_id="r1", tool_call_digest="0123456789abcdef", claimed_by="r2"),
+            "r1:0123456789ab@r2",
+        ),
         (StoredInboxClaim(scope="a", thread_id="t1", run_id="r1"), "a:t1@r1"),
         (StoredInboxClaim(thread_id="t1", run_id="r1"), ":t1@r1"),
         (
@@ -75,6 +80,7 @@ from django_spec_agents.contrib.store.models import (
         "run-event-run-and-seq",
         "inbound-message-scope-thread-and-id",
         "inbound-message-absent-scope",
+        "approval-claim-run-call-and-holder",
         "inbox-claim-scope-thread-and-run",
         "inbox-claim-absent-scope",
         "widget-attachment-link",

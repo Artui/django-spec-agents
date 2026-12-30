@@ -861,14 +861,47 @@ if not await step_store.claim_approval(**approval, lease=timedelta(minutes=10)):
   approval still runs, and two sent at the same moment both run the call. With
   `allow_anonymous=True` the claim is kept under the session, as the rest of the store is.
 
-The claim is a row of the tool effects table under a key of its own, so it needs no migration.
-`get_tool_effect` and `list_unresolved_tool_effects` never return it. A query of your own on
-`StoredToolEffect` does: its `status` is `approval_claimed` or `approval_settled`.
+The claim is a `StoredApprovalClaim` row, one per owner, run that asked and call:
+
+| Column | What it holds |
+| --- | --- |
+| `owner_id`, `run_id` | whose approval it is, and the run that asked for it |
+| `tool_call_digest` | the SHA-256 of the call's id, in hex |
+| `claimed_by`, `claimed_at` | the run that holds it, and since when |
+| `lease_expires_at` | when another run may take it, unless it is settled |
+| `settled_at` | when it was answered, empty until then |
+
+Deleting `StoredToolEffect` rows frees no approval. Keep a claim when you delete its thread: it holds
+no text of the conversation, and without it a call that is still running could be approved again.
 
 A step store of your own may leave these methods out. A transport checks
 `callable(getattr(store, "claim_approval", None))` first, and checks `reopen_approval` the same way
 on its own, because a store may have only the other three. A store that wraps another one has to
 forward all four.
+
+#### Upgrading to 0.77
+
+Before 0.77 a claim was a `StoredToolEffect` row whose `status` was `approval_claimed` or
+`approval_settled`. Migration `0016_approval_claims` moves those rows, and adds a check constraint
+that refuses a new one, so no call runs twice while two releases serve side by side. Run `migrate`
+first, then replace the old processes. Until the last one is gone:
+
+- **An approval sent to an old process fails.** The database refuses its claim with an
+  `IntegrityError`, whether the approval is free or a new process holds it. The call does not run and
+  nothing is recorded, so the person can approve again, and a new process takes it.
+- **A claim an old process held when it moved is no longer that process's.** Its `settle_approval`
+  answers `False`, so an approved call that had not started does not run, and it cannot release the
+  claim: the approval, or a denial it had not settled, can be answered again once the lease has
+  passed.
+- **An old process cannot reopen what it settled before the move.** If that call never started,
+  delete its `StoredApprovalClaim` row to let the person approve again.
+
+Everything else an old process does is unchanged, its tool effects included. A new process started
+before `migrate` finds no table, so its approvals fail too. On PostgreSQL the migration locks the
+tool effects table while it moves the claims and checks the other rows.
+
+`migrate django_spec_agents_store 0015` moves the claims back. Run it before you start an old
+release again, or every approval sent to that release fails.
 
 ### `list_runs` answers oldest first
 
