@@ -733,7 +733,7 @@ class SpecToolset(AbstractToolset[Any]):
                         projection=self._projections[name],
                         pool_seeds=pool_seeds,
                         conventions=self._conventions,
-                        server_names=self._server_names(name),
+                        server_arguments=self._tool_server_arguments.get(name),
                         unknown_arguments=unknown_arguments,
                         call_context=stamp,
                     )
@@ -932,6 +932,7 @@ class SpecToolset(AbstractToolset[Any]):
             offered,
             {name: self._offered_shapes(name) for name in offered},
             {name: self._projections[name] for name in offered},
+            server_arguments=self._tool_server_arguments,
             page_size=_served_page_size(self._max_page_size),
             include_total=self._include_total,
             pool_seeds=self._pool_seeds,
@@ -1950,6 +1951,7 @@ def _derive_instructions(
     tool_shapes: Mapping[str, Collection[str]],
     projections: Mapping[str, AudienceProjection] | None = None,
     *,
+    server_arguments: Mapping[str, ServerArguments] = MappingProxyType({}),
     page_size: int = DEFAULT_PAGE_SIZE,
     include_total: bool = False,
     pool_seeds: PoolSeeds = DEFAULT_POOL_SEEDS,
@@ -1966,8 +1968,10 @@ def _derive_instructions(
             )
         )
     ordering_names: list[str] = []
-    for spec in specs.values():
-        advertised = _spec_ordering_argument(spec, pool_seeds=pool_seeds)
+    for name, spec in specs.items():
+        advertised = _spec_ordering_argument(
+            spec, pool_seeds=pool_seeds, server_arguments=server_arguments.get(name)
+        )
         if advertised is not None and advertised not in ordering_names:
             ordering_names.append(advertised)
     if ordering_names:
@@ -2003,7 +2007,7 @@ def _build_tool_def(
     projection: AudienceProjection | None = None,
     pool_seeds: PoolSeeds = DEFAULT_POOL_SEEDS,
     conventions: AgentConventions = _DEFAULT_CONVENTIONS,
-    server_names: frozenset[str] = frozenset(),
+    server_arguments: ServerArguments | None = None,
     shapes: frozenset[str] = frozenset(),
     unknown_arguments: UnknownArguments = UnknownArguments.REJECT,
     call_context: dict[str, Any] | None = None,
@@ -2018,7 +2022,7 @@ def _build_tool_def(
             include_total=include_total,
             pool_seeds=pool_seeds,
             conventions=conventions,
-            server_names=server_names,
+            server_arguments=server_arguments,
             shapes=shapes,
             unknown_arguments=unknown_arguments,
             call_context=call_context,
@@ -2117,7 +2121,7 @@ def _input_schema(
     include_total: bool = False,
     pool_seeds: PoolSeeds = DEFAULT_POOL_SEEDS,
     conventions: AgentConventions = _DEFAULT_CONVENTIONS,
-    server_names: frozenset[str] = frozenset(),
+    server_arguments: ServerArguments | None = None,
     shapes: frozenset[str] = frozenset(),
     unknown_arguments: UnknownArguments = UnknownArguments.REJECT,
     call_context: dict[str, Any] | None = None,
@@ -2127,6 +2131,7 @@ def _input_schema(
     schema = _caller_schema(
         spec,
         pool_seeds=pool_seeds,
+        server_arguments=server_arguments,
         unknown_arguments=unknown_arguments,
         call_context=call_context,
     )
@@ -2149,7 +2154,7 @@ def _input_schema(
     if raw_values is not None:
         properties = {**schema.get("properties", {}), RAW_VALUES_ARGUMENT: raw_values}
         schema = {**schema, "properties": properties}
-    return _without(schema, server_names)
+    return _without(schema, frozenset() if server_arguments is None else server_arguments.names())
 
 
 def _with_scope(
@@ -2166,13 +2171,21 @@ def _with_scope(
 
 
 def _without(schema: dict[str, Any], names: frozenset[str]) -> dict[str, Any]:
-    """``schema`` with ``names`` out of its ``properties`` and its ``required``."""
+    """A copy of ``schema`` less ``names``, a dotted one at its depth, through any list."""
     if not names:
         return schema
+    if "items" in schema:
+        return {**schema, "items": _without(schema["items"], names)}
     cut: dict[str, Any] = {key: value for key, value in schema.items() if key != "required"}
-    cut["properties"] = {
-        key: value for key, value in schema.get("properties", {}).items() if key not in names
-    }
+    if "properties" in schema:
+        cut["properties"] = {
+            key: _without(
+                value,
+                frozenset(n.removeprefix(f"{key}.") for n in names if n.startswith(f"{key}.")),
+            )
+            for key, value in schema["properties"].items()
+            if key not in names
+        }
     required = [name for name in schema.get("required", []) if name not in names]
     if required:
         cut["required"] = required
@@ -2183,6 +2196,7 @@ def _caller_schema(
     spec: Spec,
     *,
     pool_seeds: PoolSeeds = DEFAULT_POOL_SEEDS,
+    server_arguments: ServerArguments | None = None,
     unknown_arguments: UnknownArguments = UnknownArguments.REJECT,
     call_context: dict[str, Any] | None = None,
 ) -> dict[str, Any]:
@@ -2190,6 +2204,7 @@ def _caller_schema(
     return spec_caller_input_schema(
         kernel_spec(spec),
         pool_seeds=pool_seeds,
+        server_arguments=server_arguments,
         unknown_arguments=unknown_arguments,
         call_context=call_context,
     )
@@ -2219,11 +2234,13 @@ def _spec_ordering_argument(
     spec: Spec,
     *,
     pool_seeds: PoolSeeds = DEFAULT_POOL_SEEDS,
+    server_arguments: ServerArguments | None = None,
 ) -> str | None:
-    """The argument name a list spec advertises its sort under, or ``None``."""
+    """A list spec's sort argument, or ``None``. A call passes no binding: its bound sort stays."""
     if not _is_list_selector(spec):
         return None
-    properties = _caller_schema(spec, pool_seeds=pool_seeds).get("properties", {})
+    schema = _caller_schema(spec, pool_seeds=pool_seeds, server_arguments=server_arguments)
+    properties = schema.get("properties", {})
     filter_set = getattr(spec, "filter_set", None)
     for name, declared in getattr(filter_set, "base_filters", {}).items():
         if hasattr(declared, "get_ordering_value") and name in properties:
@@ -2393,7 +2410,11 @@ def _apply_server_arguments(
     call_context: dict[str, Any] | None,
 ) -> dict[str, Any]:
     """``args`` with ``server``'s values in place and its withheld names out."""
-    dropped = sorted(server.names() & args.keys())
+    dropped = sorted(
+        name
+        for name in server.names()
+        if apply_server_arguments(spec, args, ServerArguments(withheld=frozenset({name}))) != args
+    )
     if dropped:
         logger.warning(
             "Tool %r: dropped caller-supplied argument(s) %s, which tool_server_arguments "
