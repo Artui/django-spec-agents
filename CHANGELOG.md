@@ -7,6 +7,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Fixed
+
+- **`StoredMemory.updated_at` moves when a memory is rewritten.** `DefaultMemoryStore` rewrote the
+  row without setting it, so it kept the time the memory was created. A row rewritten before this
+  release keeps the old date until its next write.
+
 ## [0.76.0] — 2026-12-30
 
 ### Changed

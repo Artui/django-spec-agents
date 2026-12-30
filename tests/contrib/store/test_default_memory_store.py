@@ -1,11 +1,13 @@
 from __future__ import annotations
 
+from datetime import timedelta
 from typing import Any
 
 import pytest
 from asgiref.sync import sync_to_async
 from django.contrib.sessions.backends.cache import SessionStore
 from django.test import override_settings
+from django.utils import timezone
 from pydantic_ai import ModelRetry
 from pydantic_ai_harness.memory import (
     MemoryConflictError,
@@ -289,6 +291,19 @@ async def test_a_write_with_the_current_version_replaces_the_row() -> None:
     assert second.existed
     assert second.version != first.version
     assert await StoredMemory.objects.acount() == 1
+
+
+async def test_a_rewrite_moves_updated_at_and_leaves_created_at() -> None:
+    store = _store()
+    first = await store.write(_PATH, "- first", expected_version=None)
+    long_ago = timezone.now() - timedelta(days=1)
+    await StoredMemory.objects.all().aupdate(created_at=long_ago, updated_at=long_ago)
+
+    await store.write(_PATH, "- second", expected_version=first.version)
+
+    row = await StoredMemory.objects.aget()
+    assert row.created_at == long_ago
+    assert row.updated_at > long_ago
 
 
 async def test_a_recreated_path_never_reuses_the_version_it_had_before() -> None:
