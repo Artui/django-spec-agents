@@ -278,10 +278,10 @@ class DefaultConversationStore(ModelConversationStore):
         """
 
     def _newest_rows(self, owner_id: str | None) -> QuerySet[StoredConversation]:
-        """The owner's rows in this scope, the newest first."""
+        """This scope's rows, newest first; ordering by ``scope`` lets PostgreSQL use the index."""
         return StoredConversation.objects.filter(
             owner_id=owner_id or "", scope=self._scope
-        ).order_by("-updated_at")
+        ).order_by("scope", "-updated_at")
 
     def _thread_rows(self, thread_id: str, owner_id: str | None) -> QuerySet[StoredConversation]:
         """The owner's row for ``thread_id`` in this scope; anonymous is stored as ``""``."""

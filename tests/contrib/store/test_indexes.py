@@ -85,3 +85,22 @@ def test_the_conversation_list_is_read_in_order_from_its_scope(scope: str | None
 
     assert "(owner_id=? AND scope=?)" in plan, plan
     assert "TEMP B-TREE" not in plan, plan
+
+
+@pytest.mark.skipif(connection.vendor != "postgresql", reason="reads PostgreSQL's query plan")
+@pytest.mark.parametrize("scope", [None, "agent-1"])
+def test_postgresql_reads_the_conversation_list_in_order_too(scope: str | None) -> None:
+    """``scope IS NULL`` does not fix the column there, so the order has to name it."""
+    store = DefaultConversationStore(scope=scope)
+    with CaptureQueriesContext(connection) as queries:
+        store._list("7", 20)
+    (query,) = queries.captured_queries
+
+    with connection.cursor() as cursor:
+        for unwanted in ("sort", "seqscan", "bitmapscan"):
+            cursor.execute(f"SET LOCAL enable_{unwanted} = off")
+        cursor.execute(f"EXPLAIN {query['sql']}")
+        plan = " / ".join(row[0] for row in cursor.fetchall())
+
+    assert "Index" in plan, plan
+    assert "Sort" not in plan, plan
