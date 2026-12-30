@@ -113,7 +113,10 @@ from that sweep, so give `settle_stranded_work` the same `queue`.
 A runner can also return, or raise, while the run it started still waits to begin. What the runner
 said is then the item's end. For a `failed` one the job tells the parent, as for any
 [run that never began](#when-a-run-never-began), and that run, stopped or refused later, tells
-nothing more. For `done` and `cancelled` the parent is told if that run is refused later.
+nothing more. A run that begins before that end is written is not stopped: it tells the parent how
+it ended and the job sends nothing, though the item may still be `failed`, with a `reason` that
+says none of it was done. For `done` and `cancelled` the parent is told if that run is refused
+later.
 
 In two cases the parent is told first and the item is `failed` only once the runner returns, so a
 sweep in between can still tell the parent twice:
@@ -167,6 +170,10 @@ of it may have been done.", and holds none of the error's text.
   `failed`: queue new work if you want it.
 - **A cancelled worker tells no one**, nor does anything else that is no `Exception`.
 - **An item that was cancelled or settled meanwhile** keeps its state, and the job sends nothing.
+- **A run that fails while it is being prepared is not reported to the parent**, as when a
+  capability's or a toolset's `for_run` raises, or a capability mounted on the agent itself raises
+  in `wrap_run` before calling its handler: the item is `failed` and its `reason` says that part of
+  it may have been done.
 
 ### When a worker dies
 

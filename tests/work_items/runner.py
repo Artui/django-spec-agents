@@ -1,8 +1,9 @@
 from __future__ import annotations
 
-from collections.abc import Callable, Sequence
+from collections.abc import Callable, Iterator, Sequence
 from dataclasses import dataclass, field
 from datetime import timedelta
+from itertools import count
 from typing import Any
 
 from asgiref.sync import sync_to_async
@@ -48,6 +49,7 @@ class StoreRunner:
     holds: bool = True
     quiet: bool = False
     limit: float | None = None
+    numbers: Iterator[int] = field(default_factory=lambda: count(1))
     seen: list[AgentDeps] = field(default_factory=list)
     cancelled: list[str] = field(default_factory=list)
     started: list[dict[str, Any]] = field(default_factory=list)
@@ -102,7 +104,7 @@ class StoreRunner:
             queue=DefaultInboundQueue(),
         )
         deps = AgentDeps(user=user, call_context={"request": request})
-        run_id = f"r{len(self.seen) + 1}-{thread_id}"
+        run_id = f"r{next(self.numbers)}-{thread_id}"
         await runs.claim(thread_id, run_id, request=request, lease=timedelta(minutes=1))
         await sync_to_async(self.on_claim)()
         outcome, waiting = RunOutcome.ERROR, ()
