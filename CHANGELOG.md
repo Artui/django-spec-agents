@@ -7,6 +7,24 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Changed
+
+- **The floor is now django-service-specs 0.53.0**, where `ServerArguments.withheld` takes a path
+  to a field inside an argument, such as `address.secret` or `lines.secret`.
+
+### Fixed
+
+- **A tool no longer offers a field that `tool_server_arguments` withholds by path.** The value a
+  model sent was dropped, but the tool's schema still asked for it, in an object, a list and a
+  `many` spec's rows. The field now leaves the schema at its own depth, out of a `json_schema`
+  fragment too, and the dropped path is logged at `WARNING` beside the dropped names, never the
+  value. See [Arguments the server
+  supplies](https://artui.github.io/django-spec-agents/spec-tools/spec-registry/#arguments-the-server-supplies).
+
+- **The instructions no longer name a sort that the server binds or withholds.** A list tool's
+  `ordering`, or its `FilterSet`'s own sort, left the schema but stayed in the conventions block,
+  so the model was told of an argument no tool offered.
+
 ## [0.75.0] — 2026-12-30
 
 ### Changed
