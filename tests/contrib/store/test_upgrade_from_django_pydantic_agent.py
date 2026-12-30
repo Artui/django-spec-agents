@@ -23,9 +23,7 @@ LABEL = "django_spec_agents_store"
 # a computed name is renamed, so it is not here, and the ``alter`` step holds it.
 STALE_ON_POSTGRESQL = {
     "django_pydantic_agen_attachment_id_6a60527b_fk_django_py",
-    "django_pydantic_agen_conversation_id_9f098291_fk_django_py",
     "django_pydantic_agent_stor_attachment_id_6a60527b",
-    "django_pydantic_agent_stor_conversation_id_9f098291",
     "django_pydantic_agent_store_conversationattachment_pkey",
     "django_pydantic_agent_store_storedattachment_file_39b93faa",
     "django_pydantic_agent_store_storedattachment_pkey",
@@ -37,6 +35,12 @@ STALE_ON_POSTGRESQL = {
     "django_pydantic_agent_store_storedsnapshot_pkey",
     "django_pydantic_agent_store_storedstepevent_pkey",
     "django_pydantic_agent_store_storedtooleffect_pkey",
+}
+
+# Indexes ``0001`` renames that ``0017`` then drops.
+DROPPED_SINCE = {
+    "django_spec_owner_i_d45445_idx",
+    "django_spec_owner_i_0b5512_idx",
 }
 
 
@@ -91,6 +95,7 @@ def test_an_installed_store_comes_across_with_its_rows(tmp_path: pathlib.Path) -
         [LABEL, "0014_drop_conversation_messages"],
         [LABEL, "0015_widget_attachment"],
         [LABEL, "0016_approval_claims"],
+        [LABEL, "0017_indexes_match_queries"],
     ]
     # The same rows, moved rather than recreated, so whatever points at them by key still does.
     moved = {model: after["content_types"][model] for model in before["content_types"]}
@@ -115,7 +120,8 @@ def test_an_installed_store_comes_across_with_its_rows(tmp_path: pathlib.Path) -
     assert after["memory"] == [["/notes.md", "remember"]]
 
     names = {name for table in after["names"].values() for name in table}
-    assert set(migration.INDEXES.values()) <= names
+    assert set(migration.INDEXES.values()) - DROPPED_SINCE <= names
+    assert not DROPPED_SINCE & names
     assert {
         "django_spec_agents_store_owner_thread_unique",
         "django_spec_agents_attachment_owner_id_unique",

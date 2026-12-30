@@ -31,7 +31,6 @@ class StoredAttachment(models.Model):
             ),
         )
         indexes = (
-            models.Index(fields=["owner_id", "-created_at"]),
             # Owner first, and only ever queried with an owner. An index on
             # ``sha256`` alone would make the query this store must never run —
             # "who else holds these bytes?", across tenants — the cheap one.

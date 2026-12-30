@@ -10,7 +10,10 @@ class ConversationAttachment(models.Model):
     """One conversation's reference to one attachment."""
 
     conversation = models.ForeignKey(
-        StoredConversation, on_delete=models.CASCADE, related_name="attachment_links"
+        StoredConversation,
+        on_delete=models.CASCADE,
+        related_name="attachment_links",
+        db_index=False,
     )
     attachment = models.ForeignKey(
         StoredAttachment, on_delete=models.CASCADE, related_name="conversation_links"

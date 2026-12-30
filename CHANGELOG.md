@@ -36,6 +36,16 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   Any other tool keeps its full traceback, and an audit record still holds the message. See [What
   is written about a
   failure](https://artui.github.io/django-spec-agents/connectors/#what-is-written-about-a-failure).
+- **The store's indexes match its queries** (`0017_indexes_match_queries`). A thread's runs are
+  found by a new index on `StoredRun (owner_id, conversation_id, started_at)`, not by reading all of
+  the owner's runs. Dropped, each covered by a unique constraint that starts with the same columns:
+  the foreign key indexes of `StoredMessage.conversation`, `StoredRunEvent.log` and
+  `ConversationAttachment.conversation`, and `StoredToolEffect (owner_id, run_id)`. Also dropped:
+  `StoredAttachment (owner_id, -created_at)`, which no query of this package uses; if a query of
+  yours does, add the index back. **`migrate` takes locks**: building an index on a large table
+  blocks writes to it, as adding a dropped one back does. On PostgreSQL the three foreign keys are
+  also re-created, which reads every row, and the tables the migration changes can be neither read
+  nor written until it commits.
 
 ### Fixed
 

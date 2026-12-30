@@ -38,7 +38,6 @@ class StoredToolEffect(models.Model):
                 name="django_spec_agents_tool_effect_is_no_approval_claim",
             ),
         )
-        indexes = (models.Index(fields=["owner_id", "run_id"]),)
 
     def __str__(self) -> str:
         return f"{self.run_id}:{self.tool_call_id}:{self.status}"
