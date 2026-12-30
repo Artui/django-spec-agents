@@ -19,6 +19,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
+- **An approval claim has a table of its own, `StoredApprovalClaim`.** It was a `StoredToolEffect`
+  row, so deleting old tool effects could let an approved call run twice. **Run `migrate`, then
+  replace the old processes**: `0016_approval_claims` moves the claims and makes the database refuse
+  one in the old table, so an approval sent to a process still on 0.76 fails without running its
+  call, and can be sent again. The four `ApprovalClaiming` methods are unchanged. A query of your own
+  for `approval_claimed` or `approval_settled` reads the new table instead. `migrate
+  django_spec_agents_store 0015` goes back. See [Upgrading to
+  0.77](https://artui.github.io/django-spec-agents/storage/#upgrading-to-077).
 - **A connector's call that fails, in a run or a widget replay, is logged without its message or
   traceback**, since either can quote a URL that holds a key. In a run, the
   `django_pydantic_agent.failure` line is still an error that names the tool, and now ends with the

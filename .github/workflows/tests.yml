@@ -286,6 +286,7 @@ jobs:
             tests/contrib/store/test_column_widths.py \
             tests/contrib/store/test_upgrade_from_django_pydantic_agent.py \
             tests/contrib/store/migrations/test_0013_copy_messages.py \
+            tests/contrib/store/migrations/test_0016_approval_claims.py \
             tests/contrib/store/test_default_conversation_store.py \
             tests/contrib/store/test_default_conversation_store_messages.py \
             tests/contrib/store/test_delete_ends_a_wait.py \

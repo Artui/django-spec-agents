@@ -1,4 +1,5 @@
 from django_spec_agents.contrib.store.models.conversation_attachment import ConversationAttachment
+from django_spec_agents.contrib.store.models.stored_approval_claim import StoredApprovalClaim
 from django_spec_agents.contrib.store.models.stored_attachment import StoredAttachment
 from django_spec_agents.contrib.store.models.stored_conversation import StoredConversation
 from django_spec_agents.contrib.store.models.stored_inbound_message import StoredInboundMessage
@@ -19,6 +20,7 @@ from django_spec_agents.contrib.store.models.widget_attachment import WidgetAtta
 
 __all__ = [
     "ConversationAttachment",
+    "StoredApprovalClaim",
     "StoredAttachment",
     "StoredConversation",
     "StoredInboundMessage",
