@@ -2170,25 +2170,26 @@ def _with_scope(
     return scoped
 
 
-def _without(schema: dict[str, Any], names: frozenset[str]) -> dict[str, Any]:
-    """A copy of ``schema`` less ``names``, a dotted one at its depth, through any list."""
-    if not names:
+def _without(schema: Any, names: frozenset[str]) -> Any:
+    """``schema`` less ``names``, a dotted one at depth, whatever shape a fragment gave it."""
+    if not names or not isinstance(schema, dict):
         return schema
-    if "items" in schema:
-        return {**schema, "items": _without(schema["items"], names)}
-    cut: dict[str, Any] = {key: value for key, value in schema.items() if key != "required"}
-    if "properties" in schema:
+    cut: dict[str, Any] = dict(schema)
+    if isinstance(cut.get("items"), dict):
+        cut["items"] = _without(cut["items"], names)
+    if isinstance(cut.get("properties"), dict):
         cut["properties"] = {
             key: _without(
                 value,
                 frozenset(n.removeprefix(f"{key}.") for n in names if n.startswith(f"{key}.")),
             )
-            for key, value in schema["properties"].items()
+            for key, value in cut["properties"].items()
             if key not in names
         }
-    required = [name for name in schema.get("required", []) if name not in names]
-    if required:
-        cut["required"] = required
+    if isinstance(cut.get("required"), list):
+        required = [name for name in cut.pop("required") if name not in names]
+        if required:
+            cut["required"] = required
     return cut
 
 

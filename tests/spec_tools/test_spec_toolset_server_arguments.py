@@ -832,6 +832,75 @@ def test_a_schema_fragment_cannot_offer_a_withheld_path_again():
         assert node["required"] == ["kept"]
 
 
+_SECRET_OBJECT = {"type": "object", "properties": {"secret": {"type": "string"}}}
+
+
+@pytest.mark.parametrize(
+    "written",
+    [
+        True,
+        False,
+        {"type": "array", "items": True},
+        {"type": "array", "prefixItems": [_SECRET_OBJECT], "items": False},
+        {"type": "array", "items": [_SECRET_OBJECT]},
+        {"anyOf": [_SECRET_OBJECT]},
+        {"type": "object", "properties": None},
+        {"type": "object", "required": True},
+    ],
+    ids=[
+        "true",
+        "false",
+        "items",
+        "prefix-items",
+        "tuple",
+        "any-of",
+        "null-properties",
+        "required",
+    ],
+)
+def test_a_fragment_shape_that_is_not_cut_is_advertised_as_written(written):
+    spec = _order_spec(metadata={"json_schema": {"input": {"properties": {"address": written}}}})
+
+    properties = _bound_schema(spec, "address.secret")["properties"]
+
+    assert properties["address"] == written
+
+
+def test_a_fragment_node_with_items_and_properties_loses_the_withheld_path_in_both():
+    part = {
+        "properties": {"secret": {"type": "string"}, "kept": {"type": "string"}},
+        "required": ["secret"],
+    }
+    fragment = {"properties": {"address": {**part, "items": part}}}
+    spec = _order_spec(metadata={"json_schema": {"input": fragment}})
+
+    address = _bound_schema(spec, "address.secret")["properties"]["address"]
+
+    for node in (address, address["items"]):
+        assert sorted(node["properties"]) == ["kept"]
+        assert "required" not in node
+
+
+@dataclass
+class _Parcel:
+    address: _Address = field(default_factory=_Address)
+    secret: str = ""
+
+
+def test_a_withheld_name_leaves_the_field_of_the_same_name_inside_an_argument():
+    spec = ServiceSpec(
+        service=_ship,
+        validator=DataclassValidator(_Parcel),
+        atomic=False,
+        permissions=allow(),
+    )
+
+    properties = _bound_schema(spec, "secret")["properties"]
+
+    assert "secret" not in properties
+    assert sorted(properties["address"]["properties"]) == ["city", "secret"]
+
+
 def test_a_default_holding_a_withheld_field_is_not_stated():
     """The toolset hands the kernel its binding, which leaves such a default out."""
     spec = ServiceSpec(

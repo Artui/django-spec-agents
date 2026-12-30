@@ -276,11 +276,15 @@ toolset = SpecToolset(
   `many` spec, whose list is named by `many_argument` (`items.secret` as it
   comes). The list takes no marker of its own. A bound name is never a path.
 - **Neither is advertised.** Both leave the tool's `properties` and `required`,
-  a path at its own depth, a `json_schema` fragment's restatement of it
-  included, and the instructions name neither. If the model sends one anyway,
-  its value is dropped before the call is checked, never refused, so a guess
-  costs no retry, and the toolset logs the tool and the names or paths at
+  a path at its own depth, and the instructions name neither. If the model sends
+  one anyway, its value is dropped before the call is checked, never refused, so
+  a guess costs no retry, and the toolset logs the tool and the names or paths at
   `WARNING`, never the values.
+- **A `json_schema` fragment is cut only under `properties` and `items`**, where
+  `items` is one schema. What a fragment writes in any other keyword (`anyOf`,
+  `allOf`, `$ref`, `prefixItems`, `additionalProperties`, `default`, `examples`),
+  or in a list of `items`, is advertised as written, though a value the model
+  sends is still dropped. Leave the withheld field out of those.
 
 Each name must be one the tool's spec declares: a selector or target-lookup
 parameter, or one of its `reads`, or, withheld, the path of a field declared
