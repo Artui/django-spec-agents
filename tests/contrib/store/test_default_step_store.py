@@ -131,6 +131,122 @@ async def test_list_runs_filters_and_orders_by_started_at() -> None:
     ]
 
 
+# -- The newest runs ----------------------------------------------------------
+
+
+async def _register(store: DefaultStepStore, *run_ids: str) -> None:
+    """Runs a minute apart, the first the oldest."""
+    for minute, run_id in enumerate(run_ids):
+        started_at = _T0 + timedelta(minutes=minute)
+        await store.register_run(
+            RunRecord(run_id=run_id, conversation_id=f"c-{run_id}", started_at=started_at)
+        )
+
+
+async def _newest(store: DefaultStepStore, **asked: Any) -> list[str]:
+    return [listed.record.run_id for listed in await store.list_newest_runs(**asked)]
+
+
+async def test_the_newest_runs_come_newest_first_up_to_the_limit() -> None:
+    store = _store()
+    await _register(store, "r1", "r2", "r3")
+    await _register(_store("8"), "theirs-1", "theirs-2", "theirs-3", "theirs-4")
+
+    assert await _newest(store, limit=2) == ["r3", "r2"]
+    assert await _newest(store, limit=10) == ["r3", "r2", "r1"]
+    assert await _newest(store, limit=0) == []
+    [newest] = await store.list_newest_runs(limit=1)
+    assert newest.record == await store.get_run(run_id="r3")
+
+
+def test_of_runs_started_at_one_moment_the_last_registered_is_newest() -> None:
+    for run_id in ("r1", "r2", "r3"):
+        _store()._register_run(RunRecord(run_id=run_id, started_at=_T0))
+
+    with CaptureQueriesContext(connection) as ran:
+        listed = _store()._list_newest_runs(2, "")
+
+    assert [run.record.run_id for run in listed] == ["r3", "r2"]
+    # Read off the query: an index scan happens to answer in this order without it.
+    assert '"id" DESC' in ran[0]["sql"]
+
+
+async def test_each_of_the_newest_runs_carries_what_latest_snapshot_answers() -> None:
+    store = _store()
+    await _register(store, "none", "interrupted", "both", "complete")
+    await _save(store, "interrupted", 1, "interrupted")
+    await _save(store, "both", 1)
+    await _save(store, "both", 2, "interrupted")
+    await _save(store, "complete", 3)
+    await _save(_store("8"), "none", 9)
+
+    listed = {run.record.run_id: run.snapshot for run in await store.list_newest_runs(limit=10)}
+
+    assert {name: snapshot and snapshot.step_index for name, snapshot in listed.items()} == {
+        "none": None,
+        "interrupted": None,
+        "both": 1,
+        "complete": 3,
+    }
+    for run_id, snapshot in listed.items():
+        assert snapshot == await store.latest_snapshot(run_id=run_id)
+
+
+@pytest.mark.parametrize("runs", [3, 30])
+def test_the_newest_runs_cost_the_same_however_many_the_owner_has(runs: int) -> None:
+    StoredRun.objects.bulk_create(
+        StoredRun(owner_id="7", run_id=f"r{n:02}", started_at=_T0 + timedelta(minutes=n))
+        for n in range(runs)
+    )
+    # Several complete rows a run, as a release that did not prune left them.
+    StoredSnapshot.objects.bulk_create(
+        StoredSnapshot(owner_id="7", run_id=f"r{n:02}", step_index=step, timestamp=_T0)
+        for n in range(runs)
+        for step in range(4)
+    )
+    with CaptureQueriesContext(connection) as ran:
+        listed = _store()._list_newest_runs(2, "")
+
+    assert [run.record.run_id for run in listed] == [f"r{runs - 1:02}", f"r{runs - 2:02}"]
+    assert [run.snapshot and run.snapshot.step_index for run in listed] == [3, 3]
+    fetched = []
+    with connection.cursor() as cursor:
+        for query in ran.captured_queries:
+            cursor.execute(query["sql"])
+            fetched.append(len(cursor.fetchall()))
+    assert fetched == [2, 2]
+
+
+async def test_a_run_id_prefix_is_applied_before_the_limit() -> None:
+    store = _store()
+    await _register(store, "public:1", "public:2", "internal:1", "internal:2", "internal:3")
+    await _save(store, "public:2", 5)
+    await _save(store, "internal:3", 6)
+
+    listed = await store.list_newest_runs(limit=2, run_id_prefix="public:")
+
+    assert [run.record.run_id for run in listed] == ["public:2", "public:1"]
+    assert [run.snapshot and run.snapshot.step_index for run in listed] == [5, None]
+    assert await _newest(store, limit=2, run_id_prefix="internal:") == ["internal:3", "internal:2"]
+
+
+@pytest.mark.parametrize(
+    ("prefix", "other"),
+    [
+        pytest.param("a%:", "abc:", id="percent"),
+        pytest.param("a_:", "ab:", id="underscore"),
+        pytest.param("a\\:", "a:", id="backslash"),
+        pytest.param("Shop:", "shop:", id="case"),
+        pytest.param("shop:", "a-shop:", id="not at the start"),
+    ],
+)
+async def test_a_run_id_prefix_is_matched_as_written(prefix: str, other: str) -> None:
+    store = _store()
+    await _register(store, f"{prefix}1", f"{other}1", f"{other}2")
+
+    assert await _newest(store, limit=2, run_id_prefix=prefix) == [f"{prefix}1"]
+
+
 # -- Events -------------------------------------------------------------------
 
 
@@ -455,6 +571,7 @@ async def test_anonymous_disallowed_no_ops_every_method() -> None:
 
     assert await store.get_run(run_id="r1") is None
     assert await store.list_runs() == []
+    assert await store.list_newest_runs(limit=5) == []
     assert await store.list_events(run_id="r1") == []
     assert await store.latest_snapshot(run_id="r1") is None
     assert await store.get_tool_effect(run_id="r1", tool_call_id="c1") is None

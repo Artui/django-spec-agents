@@ -879,6 +879,34 @@ recent runs first sorts where it renders; a store that reversed the contract
 would hand that idiom the oldest run instead, silently, and only where more than
 one run exists.
 
+### Only an owner's newest runs
+
+`list_runs` has no limit, so it loads every run the owner ever had. For a page that shows a few,
+`DefaultStepStore` has `list_newest_runs`, which is not part of harness's protocol:
+
+```python
+for listed in await step_store.list_newest_runs(limit=50):
+    listed.record  # the RunRecord
+    listed.snapshot  # what latest_snapshot(run_id=...) answers, None where nothing can resume
+```
+
+It answers **newest first**, the opposite of `list_runs`. It takes two queries and reads at most two
+rows for each run it returns, however many the owner has. The snapshot comes with its messages, so
+a list can show what a run was asked without another query. `limit` is a count, so `0` answers no
+run: to list them all, call `list_runs`.
+
+Where several mounts share a store under a run-id prefix, pass it as `run_id_prefix="internal:"`. It
+is applied before the limit, so another mount's newer runs take none of the places. It is compared
+as written: `%` and `_` stand for themselves, and case counts on every database.
+
+It cannot tell you when each conversation began: a thread's first run may be older than the
+owner's newest ones. Use `list_runs(conversation_id=...)` for that.
+
+A step store of your own may leave the method out. A transport checks
+`callable(getattr(store, "list_newest_runs", None))` first and reads `list_runs` where it is
+missing. A store that wraps another one forwards the method only if the inner one has it, and puts
+its own prefix in front of the one it is given.
+
 Full signatures in the [persistence reference](reference/persistence.md).
 
 ## Spend counters

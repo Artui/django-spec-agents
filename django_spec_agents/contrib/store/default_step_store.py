@@ -6,7 +6,8 @@ from typing import cast
 
 from asgiref.sync import sync_to_async
 from django.db import router, transaction
-from django.db.models import QuerySet
+from django.db.models import Max, QuerySet
+from django.db.models.functions import Left
 from django.http import HttpRequest
 from django.utils import timezone
 from pydantic_ai.messages import ModelMessagesTypeAdapter
@@ -27,6 +28,7 @@ from django_spec_agents.contrib.store.models import (
     StoredToolEffect,
 )
 from django_spec_agents.contrib.store.superseded_snapshots import superseded_snapshots
+from django_spec_agents.contrib.store.types.listed_run import ListedRun
 from django_spec_agents.contrib.store.utils import check_column_widths, owner_or_none
 
 # A claim's ``StoredToolEffect.status``; an effect's own is one of ``ToolEffectStatus``.
@@ -125,6 +127,17 @@ class DefaultStepStore:
         """
         return await sync_to_async(self._list_runs)(parent_run_id, conversation_id)
 
+    async def list_newest_runs(self, *, limit: int, run_id_prefix: str = "") -> list[ListedRun]:
+        """The owner's ``limit`` newest runs, **newest first**, each with its resume point.
+
+        Not in harness's ``StepStore``: a store may leave it out, so a caller checks
+        ``callable(getattr(store, "list_newest_runs", None))`` and reads ``list_runs``
+        instead. It takes two queries and at most two rows a run, however many runs the
+        owner has. ``run_id_prefix`` is matched as written, case included, before the limit
+        applies. ``limit`` is a count, so ``0`` answers no run.
+        """
+        return await sync_to_async(self._list_newest_runs)(limit, run_id_prefix)
+
     # -- Events ---------------------------------------------------------------
 
     async def append_event(self, event: StepEvent) -> None:
@@ -211,6 +224,28 @@ class DefaultStepStore:
             rows = rows.filter(conversation_id=conversation_id)
         return [self._run_from_row(row) for row in rows.order_by("started_at")]
 
+    def _list_newest_runs(self, limit: int, run_id_prefix: str) -> list[ListedRun]:
+        owner = self._owner()
+        if owner is None:
+            return []
+        rows = StoredRun.objects.filter(owner_id=owner)
+        if run_id_prefix:
+            # Not startswith: SQLite's ignores case, so a scope would match its other spellings.
+            head = Left("run_id", len(run_id_prefix))
+            rows = rows.alias(head=head).filter(head=run_id_prefix)
+        records = [self._run_from_row(row) for row in rows.order_by("-started_at", "-id")[:limit]]
+        snapshots = self._complete_snapshots(owner, [record.run_id for record in records])
+        return [ListedRun(record, snapshots.get(record.run_id)) for record in records]
+
+    def _complete_snapshots(self, owner: str, run_ids: list[str]) -> dict[str, ContinuableSnapshot]:
+        """Each run's newest complete snapshot: a run saved before the store pruned has several."""
+        complete = StoredSnapshot.objects.filter(
+            owner_id=owner, run_id__in=run_ids, state="complete"
+        )
+        newest = complete.values("run_id").annotate(newest=Max("id")).values("newest")
+        rows = StoredSnapshot.objects.filter(pk__in=newest)
+        return {row.run_id: self._snapshot_from_row(row) for row in rows}
+
     def _append_event(self, event: StepEvent) -> None:
         owner = self._owner()
         if owner is None:
@@ -283,18 +318,7 @@ class DefaultStepStore:
         if not include_interrupted:
             rows = rows.filter(state="complete")
         row = rows.first()
-        if row is None:
-            return None
-        return ContinuableSnapshot(
-            run_id=row.run_id,
-            step_index=row.step_index,
-            messages=ModelMessagesTypeAdapter.validate_python(row.messages),
-            conversation_id=row.conversation_id,
-            parent_run_id=row.parent_run_id,
-            agent_name=row.agent_name,
-            timestamp=row.timestamp,
-            state=cast("SnapshotState", row.state),
-        )
+        return None if row is None else self._snapshot_from_row(row)
 
     def _record_tool_effect(self, record: ToolEffectRecord) -> None:
         owner = self._owner()
@@ -393,6 +417,19 @@ class DefaultStepStore:
             agent_name=row.agent_name,
             metadata=dict(row.metadata),
             started_at=row.started_at,
+        )
+
+    @staticmethod
+    def _snapshot_from_row(row: StoredSnapshot) -> ContinuableSnapshot:
+        return ContinuableSnapshot(
+            run_id=row.run_id,
+            step_index=row.step_index,
+            messages=ModelMessagesTypeAdapter.validate_python(row.messages),
+            conversation_id=row.conversation_id,
+            parent_run_id=row.parent_run_id,
+            agent_name=row.agent_name,
+            timestamp=row.timestamp,
+            state=cast("SnapshotState", row.state),
         )
 
     @staticmethod
