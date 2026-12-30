@@ -39,6 +39,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- **Deleting a conversation also deletes what its runs stored.** `DefaultConversationStore.delete`
+  left the text of the thread in the snapshots, step events, tool effects, run rows, run logs and
+  queued messages. They now go in the same transaction, with the last conversation the owner has
+  with that id in any scope, so a run of a deleted thread can no longer be resumed. A run that is
+  live goes on and keeps its own rows, approval claims stay, and a fork keeps its runs. A thread
+  whose id has a `:`, in a store with no `scope`, now ends its own wait too. **Rows of threads
+  deleted before this release stay until you remove them**: the page has a loop for it over the new
+  `delete_thread_records`. See [What deleting a conversation
+  removes](https://artui.github.io/django-spec-agents/storage/#what-deleting-a-conversation-removes).
 - **`StoredMemory.updated_at` moves when a memory is rewritten.** `DefaultMemoryStore` rewrote the
   row without setting it, so it kept the time the memory was created. A row rewritten before this
   release keeps the old date until its next write.
