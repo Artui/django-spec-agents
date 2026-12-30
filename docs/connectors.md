@@ -522,12 +522,13 @@ approval reads as one that recorded nothing, and a tool that writes asks on ever
 
 **Upgrading with approvals that recorded nothing.** Before 0.75.0 such an always-allow held
 whatever the server said. Now each always-allowed tool with such an approval that does not say it
-only reads asks once after the upgrade, and a [routine](routines.md) that uses one waits for a
-person once. There is no migration. A host needs both of these first, and this package cannot
-require either:
+only reads asks after the upgrade. A plain yes writes nothing, so it asks at every call until
+someone answers with **Always allow**, or an editor approves the tool again, and a
+[routine](routines.md) that uses one waits for a person until then. There is no migration. A host
+needs both of these first, and this package cannot require either:
 
 - **django-ag-ui 0.139.0.** An earlier one saves **Always allow** from the approval card without
-  the hint, so the tool would ask at every call.
+  the hint, so the tool would go on asking at every call.
 - **agents-web-components 0.83.0.** An earlier one does not say which tool was ticked, so a tick
   on a tool already in the always-allow list renews nothing, and the tool asks at every run until
   the connector is saved from the tools screen.

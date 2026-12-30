@@ -88,14 +88,15 @@ class _WorkEnded(Exception): ...
 
 @dataclass
 class _ItemRun(AbstractCapability[Any]):
-    """The item's own run, stopped when its item was cancelled or settled before it claimed the
-    thread. How it stopped, or was refused, is recorded before its parent is told: the runner may
-    wait on the runs that report starts. What the runner then says replaces it."""
+    """The item's run, stopped if its item was cancelled or settled first. Its end is recorded
+    before its parent is told: the runner may wait on the runs that report starts, and what it then
+    says replaces that end. Once a run has ``passed``, the job never tells the parent."""
 
     mine: Any
     stopped: bool = False
     recorded: WorkState = WorkState.RUNNING
     tried: bool = False
+    passed: bool = False
     refused: bool = False
     told_by_job: bool = False
     writing: asyncio.Future[bool | None] | None = None
@@ -116,6 +117,7 @@ class _ItemRun(AbstractCapability[Any]):
         self.stopped = not await self.unsettled.filter(cancel_requested_at__isnull=True).aexists()
         if self.stopped:
             raise _WorkEnded("This work was cancelled or settled before its run began.")
+        self.passed = True
         return self
 
     async def wrap_run(
@@ -198,12 +200,14 @@ def run_work_item(
     leaves the item `failed` with a `reason`, and that error is raised. So does a run that
     fails: its `reason` names the kind of error, never its text, which may hold data or a secret.
     With `queue`, the child sessions' inbound queue, the item's parent thread is told of a refusal
-    and of either failure. An item cancelled before its run's first step presents `cancelled`.
+    and of either failure, save a run that fails while it is being prepared. An item cancelled
+    before its run's first step presents `cancelled`.
 
     A run may fail before it has begun: the `runner` raises first, as on a transport's throttle,
     or says it failed without having run it. The item is `failed`, its `reason` says none of it
     was done, and the job tells the parent, except of an error that is no `Exception`, as when the
-    worker is cancelled. Nothing tries the work again.
+    worker is cancelled. A run left behind that begins before that end is written tells the parent
+    itself, and the job does not. Nothing tries the work again.
 
     The item's end is recorded when its own run stops, or is refused by `act_as_stored_chain`
     before it began, and its parent thread is told after that. A
@@ -288,7 +292,7 @@ def run_work_item(
                         queue is not None and not ended.tried and isinstance(error, Exception)
                     )
                     written = await ended.ends(_record(rows, WorkState.FAILED, reason))
-                    if written and ended.told_by_job:
+                    if written and ended.told_by_job and not ended.passed:
                         await tell(reason)
                 raise
             await _record(running, WorkState.CANCELLED, "")
@@ -309,7 +313,7 @@ def run_work_item(
                 reason = f"{why} {_IN_PART if ended.tried else _NONE_DONE}"
                 ended.told_by_job = queue is not None and not ended.tried
             settled = await ended.ends(rows.aupdate(state=state, reason=reason))
-        if settled and ended.told_by_job:
+        if settled and ended.told_by_job and not ended.passed:
             await tell(reason)
         if ended.stopped or not settled:
             return _ending(await mine.aget())
