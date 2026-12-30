@@ -2112,14 +2112,24 @@ answers for such names per tool, with django-service-specs'
   or the callable's own, answers. Withholding the other names of an either-or
   scope is how a tool taking a project <em>or</em> a draw request is held to the
   project.</li>
+<li><strong>A withheld path</strong> names a field inside an argument: <code>address.secret</code> in an
+  object, <code>lines.secret</code> in every element of a list, and in every row of a
+  <code>many</code> spec, whose list is named by <code>many_argument</code> (<code>items.secret</code> as it
+  comes). The list takes no marker of its own. A bound name is never a path.</li>
 <li><strong>Neither is advertised.</strong> Both leave the tool's <code>properties</code> and <code>required</code>,
-  and the instructions name neither. If the model sends one anyway, its value
-  is dropped before the call is checked, never refused, so a guess costs no
-  retry, and the toolset logs the tool and the names at <code>WARNING</code>, never the
-  values.</li>
+  a path at its own depth, and the instructions name neither. If the model sends
+  one anyway, its value is dropped before the call is checked, never refused, so
+  a guess costs no retry, and the toolset logs the tool and the names or paths at
+  <code>WARNING</code>, never the values.</li>
+<li><strong>A <code>json_schema</code> fragment is cut only under <code>properties</code> and <code>items</code></strong>, where
+  <code>items</code> is one schema. What a fragment writes in any other keyword (<code>anyOf</code>,
+  <code>allOf</code>, <code>$ref</code>, <code>prefixItems</code>, <code>additionalProperties</code>, <code>default</code>, <code>examples</code>),
+  or in a list of <code>items</code>, is advertised as written, though a value the model
+  sends is still dropped. Leave the withheld field out of those.</li>
 </ul>
 <p>Each name must be one the tool's spec declares: a selector or target-lookup
-parameter, or one of its <code>reads</code>. The toolset checks every binding when it is
+parameter, or one of its <code>reads</code>, or, withheld, the path of a field declared
+inside one. The toolset checks every binding when it is
 built, with django-service-specs' <code>check_server_arguments</code> and the toolset's
 own <code>pool_seeds</code>, and raises <code>ImproperlyConfigured</code> naming the tool for a name
 the spec does not declare, a name a pool seed or a typed <code>kwargs=</code> provider

@@ -2318,16 +2318,18 @@ seed for a read the spec declares, or for a read or parameter
 </span><span id="__span-8-6"><a id="__codelineno-8-6" name="__codelineno-8-6" href="#__codelineno-8-6"></a>        <span class="n">tenant</span> <span class="o">=</span> <span class="n">ctx</span><span class="o">.</span><span class="n">deps</span><span class="o">.</span><span class="n">tenant</span>
 </span><span id="__span-8-7"><a id="__codelineno-8-7" name="__codelineno-8-7" href="#__codelineno-8-7"></a>        <span class="k">return</span> <span class="p">{</span><span class="s2">"tenant"</span><span class="p">:</span> <span class="k">lambda</span><span class="p">:</span> <span class="n">tenant</span><span class="p">}</span>
 </span></code></pre></div>
-<p>A view <code>call_seeds</code> returns is asked as it is. django-spec-rest's
-<code>DRFPermissionCheck</code> fills <code>view.kwargs</code> only on the view it builds when the call
-carries none, and only with the call's arguments its <code>route_reads</code> names. So a
-permission class reading a route capture finds none on a returned view whose
-<code>kwargs</code> the override left empty: one reading <code>view.kwargs.get("project_pk")</code>
-refuses, and one subscripting it raises <code>KeyError</code>. Return no view for such a
-spec, and name the capture in the check,
-<code>DRFPermissionCheck([IsProjectMember], route_reads=["project_pk"])</code>: the view it
-builds then carries the capture, and its <code>action</code> is the tool's name rather than
-a role the returned view set.</p>
+<p>A permission class that reads a route capture, such as
+<code>view.kwargs["project_pk"]</code>, needs it named in the check:
+<code>DRFPermissionCheck([IsProjectMember], route_reads=["project_pk"])</code>. From
+django-spec-rest 0.26.0 the check then fills it from the call's arguments, on the
+view it builds and on a copy of an offline view <code>call_seeds</code> returns, so the
+override may return one for such a spec. A value the returned view holds wins,
+and a real DRF view is asked as it is. Only the check reads that copy: a provider
+declaring <code>view</code> is handed the view as returned. <code>offline_pair()</code>, new in the same
+release, returns both seeds, <code>request</code> and <code>view</code>, so an override ending in
+<code>return offline_pair()</code> asks the class with a <code>request</code> that is <code>view.request</code>,
+as DRF does. An earlier release asks every returned view as it is, so there the
+override puts the capture in the view's <code>kwargs</code> itself.</p>
 <p>See <a href="../spec-tools/quickstart/#per-call-seeds-and-the-runs-context">per-call seeds and the run's context</a>.</p>
 <h3 id="rendering-and-paging">Rendering and paging<a class="headerlink" href="#rendering-and-paging" title="Permanent link">&para;</a></h3>
 <ul>
