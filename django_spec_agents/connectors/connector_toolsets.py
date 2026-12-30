@@ -68,8 +68,9 @@ def connector_toolsets(
     characters an underscore, at most 24 characters (`connector` when nothing is left), with
     `_<pk>` added while an earlier-saved connector of this call holds it, so the order
     `policy.visible` lists them in never changes a prefix. Every offered tool asks for
-    approval on every call, unless its name is in the connector's always-allowed tools and both
-    `policy.can_write` and `policy.can_always_allow` admit it for this request. Before each
+    approval on every call, unless its name is in the connector's always-allowed tools, both
+    `policy.can_write` and `policy.can_always_allow` admit it for this request, and it was
+    approved as writing or is still said to only read. Before each
     call the row is read again, and the policy and `store` are asked again: a connector turned
     off, removed, hidden from the caller, given a reason or signed out of refuses the call, and an
     always-allow that no longer stands asks. A policy may answer its part in one method,

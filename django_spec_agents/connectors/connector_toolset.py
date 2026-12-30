@@ -405,10 +405,10 @@ class ConnectorToolset(WrapperToolset[Any]):
         return self._fits(entry.name) and not entry.app_only and entry not in current
 
     def _runs_unasked(self, server_name: str, live: ToolDefinition | None) -> bool:
-        """`live` is as the server listed it, so a capability's rewrite of the tool is not read."""
+        """Unless approved as writing, only while `live`, as the server lists it, is read-only."""
         if server_name not in self.always_allowed:
             return False
-        if not any(e.name == server_name and e.read_only for e in self.approved):
+        if any(e.name == server_name and e.read_only is False for e in self.approved):
             return True
         return live is not None and snapshot_tool(live).read_only is True
 

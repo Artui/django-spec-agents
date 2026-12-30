@@ -495,26 +495,41 @@ builds the run, and still do [at the call](#what-is-checked-again-before-each-ca
 is to ask. A member who may use a team connector but not edit
 it is asked on every call, whatever an editor chose.
 
-**An always-allow stops applying when a tool approved as read-only is no longer said to be.**
-`snapshot_tool` records the server's `readOnlyHint` as `ApprovedTool.read_only`, and a hint the
-server did not send as `False`. When the approval says `True` and the server's listing in a run
-no longer does, because the hint is now false or gone, the tool stays offered and asks on every
-call. It runs unasked again if the server says again that it only reads, or once an editor
-approves the tool as it is now and it is still always allowed. The hint only ever adds this
-question. One that appears after the approval removes none, and a tool approved as not
-read-only keeps its always-allow.
+**Unless a tool was approved as writing, its always-allow holds only while it is said to only
+read.** `snapshot_tool` records the server's `readOnlyHint` as `ApprovedTool.read_only`, and a
+hint the server did not send as `False`. What the approval recorded decides:
+
+| `read_only` in the approval | An always-allowed tool runs unasked |
+| --- | --- |
+| `True` | while the server's listing in the run says it only reads |
+| `None`, nothing recorded | while the server's listing in the run says it only reads |
+| `False` | whatever the listing says: the person agreed to a tool that writes |
+
+A listing whose hint is false or gone does not say that a tool only reads. The tool stays offered
+and asks on every call. Nothing is written, so it runs unasked again if the server says again that
+it only reads, and a later change asks again. It also runs unasked once an editor approves the
+tool as it is now and it is still always allowed. The hint only ever adds this question. One that
+appears after the approval removes none.
 
 `read_only` is not part of the match, so a changed hint never takes a tool out of a run.
 `None` means that the approval is older than the field, or that the code which stored it did not
-record the hint. Its always-allow stands, whatever the server says now, and `set_approved_tools`
-stores the entry without the field, as it was.
+record the hint. `set_approved_tools` stores such an entry without the field, as it was.
 
 **The hint is recorded only when the host stores what `snapshot_tool` returned.** Code that builds
 an `ApprovedTool` itself, from a stored entry or from posted data, must set `read_only`, or the
-approval reads as an older one. django-ag-ui's connector editor, as of 0.134.0,
-records it for a tool saved after a test (with web component 0.23.0 or later). Its **Always allow**
-on an approval card does not: that save drops the hint from every tool of the connector, and their
-always-allow applies as before until the connector is tested and saved again.
+approval reads as one that recorded nothing, and a tool that writes asks on every call.
+
+**Upgrading with approvals that recorded nothing.** Before 0.75.0 such an always-allow held
+whatever the server said. Now each always-allowed tool with such an approval that does not say it
+only reads asks once after the upgrade, and a [routine](routines.md) that uses one waits for a
+person once. There is no migration. A host needs both of these first, and this package cannot
+require either:
+
+- **django-ag-ui 0.139.0.** An earlier one saves **Always allow** from the approval card without
+  the hint, so the tool would ask at every call.
+- **agents-web-components 0.83.0.** An earlier one does not say which tool was ticked, so a tick
+  on a tool already in the always-allow list renews nothing, and the tool asks at every run until
+  the connector is saved from the tools screen.
 
 **Who may answer.** Only a person, on the approval card (owner decision). An approval
 that carries an `answered_by` mark is refused at call time and the call fails, whoever
