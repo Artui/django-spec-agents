@@ -241,6 +241,8 @@ that don't opt in get no migration.
 
 ::: django_spec_agents.contrib.store.default_step_store.DefaultStepStore
 
+::: django_spec_agents.contrib.store.types.listed_run.ListedRun
+
 ::: django_spec_agents.contrib.store.default_memory_store.DefaultMemoryStore
 
 ::: django_spec_agents.contrib.store.default_run_store.DefaultRunStore

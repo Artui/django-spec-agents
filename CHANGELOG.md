@@ -7,6 +7,25 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- **`DefaultStepStore.list_newest_runs(limit=..., run_id_prefix="")` returns only an owner's newest
+  runs**, newest first, each as a `ListedRun` of its record and the snapshot a resume would start
+  from. It takes two queries, and what it reads no longer grows with the owner's runs, as it does
+  with `list_runs`, which is unchanged. The prefix is applied before the limit, for a store that
+  several mounts share. It is not in harness's `StepStore`, so a store of your own may leave it out.
+  See [Only an owner's newest
+  runs](https://artui.github.io/django-spec-agents/storage/#only-an-owners-newest-runs).
+
+### Changed
+
+- **A connector's call that fails in a run is logged without its message or traceback**, since either
+  can quote a URL that holds a key. The `django_pydantic_agent.failure` line is still an error that
+  names the tool, and now ends with the error's class names and where it was raised. The failed
+  result no longer has the error as its `__cause__`, so an audit logger that raises over the same
+  call does not log it either. Any other tool keeps its full traceback. See [What is written about a
+  failure](https://artui.github.io/django-spec-agents/connectors/#what-is-written-about-a-failure).
+
 ## [0.76.0] — 2026-12-30
 
 ### Changed

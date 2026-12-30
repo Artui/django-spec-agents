@@ -878,6 +878,20 @@ for words in the server's message finds none. A call this library refused itself
 words: `ConnectorViewRefusedError: 'save' is not one this connector allows.` The route that
 called `call_tool_for_view` still gets the exception itself.
 
-This covers these log lines and a view's records only. A model's call that raises is logged and
-audited as any tool's is, by the [tool failure policy](policy.md) and the audit logger, which can
-include the message.
+The [tool failure policy](policy.md) writes the same for a model's call that raises, as an error on
+`django_pydantic_agent.failure`, where any other tool's failure has its full traceback:
+
+```text
+django-spec-agents: tool 'linear__search' failed; the run continues with a failed result: McpError (raised at session.py:312)
+```
+
+It knows the tool by `CONNECTOR_METADATA_KEY` in its `metadata`. A toolset you wrap around a
+connector's can rename its tools, but one that replaces their `metadata` has to keep that key, or
+the failure is logged with its message and traceback.
+
+This covers these log lines and a view's records only:
+
+- The audit record of a model's call holds the message, as any tool's does.
+- An exception that ends the run is your transport's to log. One that `reraise` names does, and so
+  does any with the policy off.
+- `ToolFailureConfig(include_detail=True)` puts the message in the failed result the model reads.

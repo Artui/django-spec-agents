@@ -381,7 +381,10 @@ the transcript. The policy never redacts the operator's copy. Audit records the
 exception it is handed in full ([what lands in a record](#what-lands-in-a-record)),
 unless a capability [sorts after audit](#a-capability-that-sorts-after-audit) and
 changes it, and whenever the policy converts a failure it first logs the
-exception, with its traceback, to the `django_pydantic_agent.failure` logger.
+exception, with its traceback, to the `django_pydantic_agent.failure` logger. A
+[connector's](connectors.md#what-is-written-about-a-failure) tool is the exception:
+its error can quote a URL that holds a key, so the log line has the error's class
+names and where it was raised, and no message or traceback.
 That logger hears only about the failures the policy converts: nothing when
 another capability recovered the call or answered for the model with its own
 `ModelRetry` or `ToolFailed`, when an authorization refusal passes through, or
