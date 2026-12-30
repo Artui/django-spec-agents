@@ -8,7 +8,12 @@ from django_spec_agents.contrib.store.models.stored_run_log import StoredRunLog
 class StoredRunEvent(models.Model):
     """One numbered, opaque entry in a run's log."""
 
-    log = models.ForeignKey(StoredRunLog, on_delete=models.CASCADE, related_name="events")
+    log = models.ForeignKey(
+        StoredRunLog,
+        on_delete=models.CASCADE,
+        related_name="events",
+        db_index=False,
+    )
     seq = models.PositiveIntegerField()
     event = models.JSONField()
     created_at = models.DateTimeField()

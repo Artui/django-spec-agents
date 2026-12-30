@@ -39,7 +39,7 @@ class StoredConversation(models.Model):
                 name="django_spec_agents_store_owner_thread_unique",
             ),
         )
-        indexes = (models.Index(fields=["owner_id", "-updated_at"]),)
+        indexes = (models.Index(fields=["owner_id", "scope", "-updated_at"]),)
 
     def __str__(self) -> str:
         return self.title or self.thread_id

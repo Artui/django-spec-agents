@@ -11,7 +11,10 @@ class StoredMessage(models.Model):
     ``digest`` is ``message_digest`` of the message as saved, so a save need not read ``body``."""
 
     conversation = models.ForeignKey(
-        StoredConversation, on_delete=models.CASCADE, related_name="message_rows"
+        StoredConversation,
+        on_delete=models.CASCADE,
+        related_name="message_rows",
+        db_index=False,
     )
     position = models.PositiveIntegerField()
     body = models.JSONField(null=True)
