@@ -43,12 +43,14 @@ def _lock(threads: QuerySet[StoredThreadRun], thread_id: str, owner_id: str) -> 
     """Before the count: two copies deleted at once would each see the other's conversation."""
     if threads.update(updated_at=F("updated_at")):
         return
-    for model, at in (
-        (StoredRun, "started_at"),
-        (StoredSnapshot, "timestamp"),
-        (StoredStepEvent, "timestamp"),
+    for model, thread, at in (
+        (StoredRun, "conversation_id", "started_at"),
+        (StoredSnapshot, "conversation_id", "timestamp"),
+        (StoredStepEvent, "conversation_id", "timestamp"),
+        (StoredRunLog, "thread_id", "started_at"),
+        (StoredInboundMessage, "thread_id", "created_at"),
     ):
-        rows = _rows(model, owner_id).filter(conversation_id=thread_id)
+        rows = _rows(model, owner_id).filter(**{thread: thread_id})
         oldest = rows.order_by(at, "pk").values_list("pk", flat=True).first()
         if rows.filter(pk=oldest).update(**{at: F(at)}):
             return

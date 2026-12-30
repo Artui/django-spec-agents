@@ -316,12 +316,14 @@ lines of the table stays, the text of the deleted conversation's runs included, 
 the last of them is deleted. In a store with no `scope`, an id with a `:` may be a
 `ScopedConversationStore` key, so the rows of the whole id and of the part after its first `:`
 both go, each by this rule. A saved key also counts for the part after its first `:`, whatever its
-scope, so a thread saved as `x:t1` keeps the rows of a thread `t1`.
+scope, so a thread saved as `x:t1` keeps the rows of a thread `t1`. In a `scope=`, deleting `x:t1`
+later does not remove them: the [clean-up loop](#cleaning-up-after-threads-already-deleted) does.
 
 **Only a conversation saved in `StoredConversation` is counted.** A thread with that id that is not
 saved there, because it is kept elsewhere or because its first run has not saved it yet, is not
-counted, so its run rows and its queued messages are deleted too; a live run under a
-`DefaultRunStore` lease keeps its own rows, but not the messages queued for it. In a store with no
+counted, so its run rows, its run logs and its queued messages are deleted too, and the call it
+waits on is cleared; a live run under a `DefaultRunStore` lease keeps its own rows and its log, but
+not the messages queued for it. In a store with no
 `scope`, this also holds for the part after the `:` of an id that has one (deleting `order:42`
 clears an unsaved thread `42`).
 

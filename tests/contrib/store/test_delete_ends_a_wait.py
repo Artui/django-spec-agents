@@ -14,6 +14,7 @@ from django_spec_agents import ScopedConversationStore
 from django_spec_agents.contrib.store.default_conversation_store import DefaultConversationStore
 from django_spec_agents.contrib.store.default_run_store import DefaultRunStore
 from django_spec_agents.contrib.store.models import (
+    StoredInboundMessage,
     StoredRun,
     StoredRunLog,
     StoredSnapshot,
@@ -34,6 +35,8 @@ _LEASE = timedelta(minutes=5)
 _TWO_WRITERS = pytest.mark.skipif(
     connection.vendor != "postgresql", reason="SQLite serialises its writers"
 )
+_NOW = timezone.now()
+_RUN = {"run_id": "r1", "conversation_id": "t1"}
 _WAITING = (
     RunWaiting(kind="approval", summary="delete_thing", tool_call_id="c1", destructive=True),
 )
@@ -295,19 +298,21 @@ def test_two_copies_deleted_at_once_leave_no_step(with_run_store: bool) -> None:
 
 @_TWO_WRITERS
 @pytest.mark.parametrize(
-    ("model", "at"),
+    ("model", "fields"),
     [
-        (StoredRun, {"started_at": timezone.now()}),
-        (StoredSnapshot, {"step_index": 0, "timestamp": timezone.now()}),
-        (StoredStepEvent, {"step_index": 0, "timestamp": timezone.now()}),
+        (StoredRun, {**_RUN, "started_at": _NOW}),
+        (StoredSnapshot, {**_RUN, "step_index": 0, "timestamp": _NOW}),
+        (StoredStepEvent, {**_RUN, "step_index": 0, "timestamp": _NOW}),
+        (StoredRunLog, {"run_id": "r1", "thread_id": "t1", "started_at": _NOW, "updated_at": _NOW}),
+        (StoredInboundMessage, {"thread_id": "t1", "kind": "user"}),
     ],
 )
 def test_two_copies_deleted_at_once_leave_no_row_of_a_thread_with_one_kind_of_row(
-    model: type[Model], at: dict[str, Any]
+    model: type[Model], fields: dict[str, Any]
 ) -> None:
     for scope in ("a", "b"):
         async_to_sync(_save)(_column(scope))
-    model.objects.create(owner_id="7", run_id="r1", conversation_id="t1", **at)
+    model.objects.create(owner_id="7", **fields)
 
     _delete_two_copies_at_once()
 

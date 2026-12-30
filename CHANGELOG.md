@@ -60,8 +60,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   live goes on and keeps its own rows, approval claims stay, and a fork keeps its runs. Only a
   conversation saved in `StoredConversation` is counted: a thread with that id that is not saved
   there, because it is kept elsewhere or because its first run has not saved it yet, is not
-  counted, so its run rows and its queued messages are deleted too; a live run under a
-  `DefaultRunStore` lease keeps its own rows, but not the messages queued for it. In a store with
+  counted, so its run rows, its run logs and its queued messages are deleted too, and the call it
+  waits on is cleared; a live run under a `DefaultRunStore` lease keeps its own rows and its log,
+  but not the messages queued for it. In a store with
   no `scope`, this also holds for the part after the `:` of an id that has one (deleting `order:42`
   clears an unsaved thread `42`). A `ScopedConversationStore` over a store with a `scope=` leaves
   what its threads' runs stored to the loop below. A thread whose id has a `:`, in a store with no
