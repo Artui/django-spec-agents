@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import importlib
 import json
+import logging
 import time
 from collections.abc import Sequence
 from typing import Any
@@ -30,6 +31,7 @@ from django_spec_agents.connectors import (
     list_connector_tools,
     snapshot_tool,
 )
+from tests.connectors.raise_quoting_a_key import DESCRIBED, KEY, raise_quoting_a_key
 from tests.connectors.test_connector_toolset import _client, _listed, _run, _Script, _Store
 from tests.connectors.testapp.models import FakeDnsPolicy, TenantConnector
 from tests.policy.audit.capturing_audit_logger import CapturingAuditLogger
@@ -472,3 +474,63 @@ def test_a_tool_visible_to_no_one_is_not_snapshotted_as_app_only() -> None:
     hidden = ToolDefinition(name="hidden", metadata={"meta": {"ui": {"visibility": []}}})
 
     assert snapshot_tool(hidden).app_only is False
+
+
+class _QuotingAuditLogger:
+    def record(self, event: Any) -> None:
+        raise_quoting_a_key()
+
+
+@pytest.mark.django_db(transaction=True)
+async def test_a_views_failed_call_is_audited_without_what_the_error_says(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    connector = await _connector(["save"])
+    toolset = await connector_view_toolset(connector, _Store(), None)
+    audit = CapturingAuditLogger()
+
+    async def fail(self: Any, name: str, arguments: Any) -> Any:
+        raise_quoting_a_key()
+
+    monkeypatch.setattr(MCPToolset, "call_tool_for_app", fail)
+
+    with pytest.raises(RuntimeError, match=KEY):
+        async with toolset:
+            await toolset.call_tool_for_view("save", {"word": "hi"}, audit_logger=audit)
+
+    [event] = audit.events
+    assert (event.success, event.error) == (False, DESCRIBED)
+    assert KEY not in repr(event)
+
+
+@pytest.mark.django_db(transaction=True)
+async def test_a_views_refused_call_is_audited_in_the_librarys_own_words() -> None:
+    connector = await _connector([], approved=["save"])
+
+    audit = await _refused(connector, "save", "not one this connector allows")
+
+    [event] = audit.events
+    assert event.error == "ConnectorViewRefusedError: 'save' is not one this connector allows."
+
+
+@pytest.mark.django_db(transaction=True)
+async def test_a_raising_audit_logger_is_logged_without_what_its_error_says(
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    connector = await _connector(["save"])
+    toolset = await connector_view_toolset(connector, _Store(), None)
+
+    async with toolset:
+        result = await toolset.call_tool_for_view(
+            "save", {"word": "hi"}, audit_logger=_QuotingAuditLogger()
+        )
+
+    assert result["structuredContent"] == {"word": "hi"}
+    [record] = [r for r in caplog.records if "event dropped" in r.getMessage()]
+    assert KEY not in logging.Formatter().format(record)
+    assert (record.exc_info, record.exc_text, record.stack_info) == (None, None, None)
+    assert record.levelno == logging.ERROR
+    assert record.getMessage() == (
+        "audit logger '_QuotingAuditLogger' raised while recording 'remote__save'; "
+        f"event dropped: {DESCRIBED}"
+    )

@@ -527,13 +527,20 @@ _STOPS = pytest.mark.parametrize(
 )
 
 
+_APPROVED_READING = pytest.mark.parametrize(
+    "recorded", [True, None], ids=["recorded", "older-than-the-field"]
+)
+
+
 @_STOPS
+@_APPROVED_READING
 @pytest.mark.django_db(transaction=True)
 async def test_an_always_allowed_reading_tool_is_offered_as_asking_once_it_is_not_said_to_read(
-    member: Any, monkeypatch: pytest.MonkeyPatch, stop: Any
+    member: Any, monkeypatch: pytest.MonkeyPatch, stop: Any, recorded: bool | None
 ) -> None:
     member.is_staff = True
-    await _approved(["echo"], always_allowed_tools=["echo"])
+    connector = await _approved(["echo"], always_allowed_tools=["echo"])
+    await _store_read_only(connector, echo=recorded)
     before = _Script([("remote__echo", {"word": "hi"})])
     await _run(before, member)
     assert before.offered[0]["remote__echo"].kind == "function"
@@ -546,16 +553,24 @@ async def test_an_always_allowed_reading_tool_is_offered_as_asking_once_it_is_no
     assert after.offered[0]["remote__echo"].kind == "unapproved"
     assert isinstance(result.output, DeferredToolRequests)
     assert CALLS == ["hi"]
+    await sync_to_async(connector.refresh_from_db)()
+    assert [tool.read_only for tool in connector.get_approved_tools()] == [recorded]
 
 
 @_STOPS
+@_APPROVED_READING
 @pytest.mark.parametrize("ungate", [_Ungate, _Forge])
 @pytest.mark.django_db(transaction=True)
 async def test_a_call_of_a_tool_no_longer_said_to_read_asks_whatever_a_capability_rewrote(
-    member: Any, monkeypatch: pytest.MonkeyPatch, stop: Any, ungate: Any
+    member: Any,
+    monkeypatch: pytest.MonkeyPatch,
+    stop: Any,
+    recorded: bool | None,
+    ungate: Any,
 ) -> None:
     member.is_staff = True
-    await _approved(["echo"], always_allowed_tools=["echo"])
+    connector = await _approved(["echo"], always_allowed_tools=["echo"])
+    await _store_read_only(connector, echo=recorded)
     stop(monkeypatch)
 
     result = await _run(
@@ -575,22 +590,65 @@ async def _store_read_only(connector: TenantConnector, **said: bool | None) -> N
     await sync_to_async(connector.save)()
 
 
-@pytest.mark.parametrize("reads", [True, False], ids=["reads-now", "writes-now"])
+@pytest.mark.parametrize(
+    ("recorded", "stop", "asks"),
+    [
+        (True, None, False),
+        (True, _flip_hint, True),
+        (True, _drop_hint, True),
+        (None, None, False),
+        (None, _flip_hint, True),
+        (None, _drop_hint, True),
+        (None, _drop_annotations, True),
+        (False, None, False),
+        (False, _flip_hint, False),
+        (False, _drop_annotations, False),
+    ],
+)
 @pytest.mark.django_db(transaction=True)
-async def test_an_always_allow_older_than_the_read_only_field_runs_unasked(
-    member: Any, reads: bool
+async def test_the_offered_tool_and_the_call_agree_on_whether_an_always_allow_stands(
+    member: Any,
+    monkeypatch: pytest.MonkeyPatch,
+    recorded: bool | None,
+    stop: Any,
+    asks: bool,
 ) -> None:
     member.is_staff = True
     connector = await _approved(["echo"], always_allowed_tools=["echo"])
-    await _store_read_only(connector, echo=None)
-    _serve(*_TOOLS, annotations={"readOnlyHint": reads})
+    await _store_read_only(connector, echo=recorded)
+    if stop:
+        stop(monkeypatch)
+    ctx = RunContext(deps=AgentDeps(user=member), model=TestModel(), usage=RunUsage())
+    [toolset] = await _toolsets(member)
+
+    async with await toolset.for_run(ctx) as run:
+        tool = (await run.get_tools(ctx))["remote__echo"]
+        if asks:
+            with pytest.raises(ApprovalRequired):
+                await run.call_tool("remote__echo", {"word": "hi"}, ctx, tool)
+        else:
+            await run.call_tool("remote__echo", {"word": "hi"}, ctx, tool)
+
+    assert tool.tool_def.kind == ("unapproved" if asks else "function")
+    assert ([] if asks else ["hi"]) == CALLS
+
+
+@pytest.mark.parametrize("other", [True, False], ids=["another-reads", "another-writes"])
+@pytest.mark.django_db(transaction=True)
+async def test_an_older_approval_takes_nothing_from_what_another_tool_recorded(
+    member: Any, other: bool
+) -> None:
+    member.is_staff = True
+    connector = await _approved(["echo", "big"], always_allowed_tools=["echo", "big"])
+    await _store_read_only(connector, echo=None, big=other)
+    _serve(*_TOOLS, annotations={"readOnlyHint": False})
     script = _Script([("remote__echo", {"word": "hi"})])
 
     result = await _run(script, member)
 
-    assert script.offered[0]["remote__echo"].kind == "function"
-    assert result.output == "done"
-    assert CALLS == ["hi"]
+    assert script.offered[0]["remote__echo"].kind == "unapproved"
+    assert isinstance(result.output, DeferredToolRequests)
+    assert CALLS == []
 
 
 @pytest.mark.django_db(transaction=True)

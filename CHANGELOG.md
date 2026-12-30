@@ -7,6 +7,49 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.75.0] — 2026-12-30
+
+### Changed
+
+- **An always-allow older than the read-only record holds only while the tool is said to only
+  read.** An approval stored before `ApprovedTool.read_only` existed, or by code that did not set
+  it, ran unasked whatever the server said, so a tool that had changed from reading to writing was
+  taken as what the person agreed to. It now asks unless the run's listing says read-only, and a
+  listing with no hint does not. Nothing is written, so a later change asks too. An approval saved
+  as `False` still runs unasked. After the upgrade, each always-allowed tool that has such an
+  approval and does not say it only reads asks. A plain yes writes nothing, so it asks at every
+  call until someone answers with *Always allow*, or an editor approves the tool again, and a
+  routine that uses one waits for a person until then. No migration. **A host needs django-ag-ui
+  0.139.0 and agents-web-components 0.83.0 first**, and this package cannot require either. An
+  earlier django-ag-ui saves *Always allow* from the approval card without the hint, so the tool
+  would go on asking at every call. With earlier web components a tick on a tool already in the
+  always-allow list renews nothing, and the tool asks at every run until the connector is saved
+  from the tools screen. See [Approval on every
+  call](https://artui.github.io/django-spec-agents/connectors/#approval-on-every-call).
+
+### Fixed
+
+- **A connector's failure is logged and audited without the error's message**, which can quote a
+  URL that holds a key. The warnings for a connector that leaves a run and for a check before a
+  call that raises no longer carry a traceback; they end with the class names of the error and of
+  what is behind it, and the file name and line it was raised at, such as `RuntimeError,
+  ConnectError (raised at client.py:41)`. The error logged when a view call's audit logger raises
+  does the same. `AuditEvent.error` for a view's failed call holds the same in place of the class
+  name and message, except for a call this library refused itself, which keeps its words. An audit
+  logger or log alert that matched on the message needs the class name instead. What a run does,
+  what the model reads and what `call_tool_for_view` raises are unchanged, and so is the record of
+  a model's call. See [What is written about a
+  failure](https://artui.github.io/django-spec-agents/connectors/#what-is-written-about-a-failure).
+- **The thread that asked for queued work hears when its run never began.** A `runner` that raised
+  before building the run, such as one whose throttle refused it, left the item `failed` and its
+  parent thread with no report, as could one that returned a failed stop without having run it.
+  With `queue`, `run_work_item` now sends the parent one `failed` report. The `reason` of such an
+  item, stored and sent, ends "None of it was done." in place of "Part of it may have been done.".
+  A cancelled worker still reports nothing, and the work is not tried again. A runner that calls
+  `act_as_stored_chain` outside the context of its `run_to_first_stop` call now has a refusal there
+  reported twice. See [When a run never
+  began](https://artui.github.io/django-spec-agents/work-items/#when-a-run-never-began).
+
 ## [0.74.0] — 2026-12-28
 
 ### Added
@@ -3488,7 +3531,8 @@ starts at [Moving from the old packages](https://artui.github.io/django-spec-age
   and `UrlKwarg` from `rest_framework_services`; the `spec_tools.types` modules for
   them are gone.
 
-[Unreleased]: https://github.com/Artui/django-spec-agents/compare/v0.74.0...HEAD
+[Unreleased]: https://github.com/Artui/django-spec-agents/compare/v0.75.0...HEAD
+[0.75.0]: https://github.com/Artui/django-spec-agents/compare/v0.74.0...v0.75.0
 [0.74.0]: https://github.com/Artui/django-spec-agents/compare/v0.73.0...v0.74.0
 [0.73.0]: https://github.com/Artui/django-spec-agents/compare/v0.72.0...v0.73.0
 [0.72.0]: https://github.com/Artui/django-spec-agents/compare/v0.71.0...v0.72.0

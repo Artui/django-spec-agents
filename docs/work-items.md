@@ -110,18 +110,26 @@ item keeps the `reason` the refusal gave it. An item that a sweep had settled by
 `cancelled`, keeps its state, and the refusal sends no report of its own. The parent then hears only
 from that sweep, so give `settle_stranded_work` the same `queue`.
 
-A runner can also return while the run it started still waits to begin. What the runner said is then
-the item's end, `done` and `cancelled` included, and the parent is told if that run is refused later.
+A runner can also return, or raise, while the run it started still waits to begin. What the runner
+said is then the item's end. For a `failed` one the job tells the parent, as for any
+[run that never began](#when-a-run-never-began), and that run, stopped or refused later, tells
+nothing more. A run that begins before that end is written is not stopped: it tells the parent how
+it ended and the job sends nothing, though the item may still be `failed`, with a `reason` that
+says none of it was done. If that run is cancelled, as when the worker's event loop closes behind
+the job, the parent is told nothing. For `done` and `cancelled` the parent is told if that run is
+refused later.
 
 In two cases the parent is told first and the item is `failed` only once the runner returns, so a
 sweep in between can still tell the parent twice:
 
 - **The record could not be written.** The log says so.
 - **Your runner calls `act_as_stored_chain` outside the context of its `run_to_first_stop` call**, as
-  in another process. A task or a `sync_to_async` call started inside it is in that context.
+  in another process. A task or a `sync_to_async` call started inside it is in that context. Outside
+  it, the job cannot see a refusal there and takes the run for one that never began: when the runner
+  then raises, or says the run failed, the parent is told twice, with no sweep.
 
-A refused item and one whose checks raised never had a run: they are recorded at once, then the
-parent is told. The worker's event loop may close right behind that, so when `queue` is a
+A refused item, one whose checks raised and one whose run never began are recorded at once, then
+the parent is told. The worker's event loop may close right behind that, so when `queue` is a
 [`WakingInboundQueue`](child-sessions.md#waking-on-every-message) the parent's reply is run to its
 first stop before the job ends, for at most the `timeout` of that queue and whatever the runner
 waits for besides. The same goes for `settle_stranded_work`. A parent parked on a question whose answer
@@ -150,6 +158,23 @@ The error's own text is never in `reason`, because the person who reads it may n
 what it holds. The report to the parent thread is different: where the run itself raises an error,
 that report does carry the error's text, for the parent agent. If `reason` cannot be written, the
 log says so, the run's own error is still raised, and the item is settled as one whose worker died.
+
+### When a run never began
+
+Your runner can raise before it builds the run, as django-ag-ui's does with
+`HeadlessThrottledError` when a mount's `headless_throttle` refuses it, or say the run failed
+without having run it. No run is there to report to the parent thread, so the job does, once. The
+report is the item's `reason`, which ends "None of it was done." where a run that began says "Part
+of it may have been done.", and holds none of the error's text.
+
+- **The work is not tried again**, after a throttle's `retry_after` or otherwise. The item stays
+  `failed`: queue new work if you want it.
+- **A cancelled worker tells no one**, nor does anything else that is no `Exception`.
+- **An item that was cancelled or settled meanwhile** keeps its state, and the job sends nothing.
+- **A run that fails while it is being prepared is not reported to the parent**, as when a
+  capability's or a toolset's `for_run` raises, or a capability mounted on the agent itself raises
+  in `wrap_run` before calling its handler: the item is `failed` and its `reason` says that part of
+  it may have been done.
 
 ### When a worker dies
 

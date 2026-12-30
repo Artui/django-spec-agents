@@ -409,8 +409,9 @@ toolset says which in `left`, final once its tools are listed:
 
 The class comes from the credential resolved once for the run, never a second store read.
 A failure is logged as a warning on `django_spec_agents.connectors.connector_toolset`,
-with the connector's id and host; a member who has not connected, at info. A cancelled
-run stays cancelled. A connector's tools are listed once per run.
+with the connector's id and host and [what was raised](#what-is-written-about-a-failure); a
+member who has not connected, at info. A cancelled run stays cancelled. A connector's tools
+are listed once per run.
 
 pydantic-ai's `MCPToolset` never closes a client it is given, so the library closes each
 one it builds: a run's when the run's toolset exits, a view load's when its toolset exits.
@@ -495,26 +496,42 @@ builds the run, and still do [at the call](#what-is-checked-again-before-each-ca
 is to ask. A member who may use a team connector but not edit
 it is asked on every call, whatever an editor chose.
 
-**An always-allow stops applying when a tool approved as read-only is no longer said to be.**
-`snapshot_tool` records the server's `readOnlyHint` as `ApprovedTool.read_only`, and a hint the
-server did not send as `False`. When the approval says `True` and the server's listing in a run
-no longer does, because the hint is now false or gone, the tool stays offered and asks on every
-call. It runs unasked again if the server says again that it only reads, or once an editor
-approves the tool as it is now and it is still always allowed. The hint only ever adds this
-question. One that appears after the approval removes none, and a tool approved as not
-read-only keeps its always-allow.
+**Unless a tool was approved as writing, its always-allow holds only while it is said to only
+read.** `snapshot_tool` records the server's `readOnlyHint` as `ApprovedTool.read_only`, and a
+hint the server did not send as `False`. What the approval recorded decides:
+
+| `read_only` in the approval | An always-allowed tool runs unasked |
+| --- | --- |
+| `True` | while the server's listing in the run says it only reads |
+| `None`, nothing recorded | while the server's listing in the run says it only reads |
+| `False` | whatever the listing says: the person agreed to a tool that writes |
+
+A listing whose hint is false or gone does not say that a tool only reads. The tool stays offered
+and asks on every call. Nothing is written, so it runs unasked again if the server says again that
+it only reads, and a later change asks again. It also runs unasked once an editor approves the
+tool as it is now and it is still always allowed. The hint only ever adds this question. One that
+appears after the approval removes none.
 
 `read_only` is not part of the match, so a changed hint never takes a tool out of a run.
 `None` means that the approval is older than the field, or that the code which stored it did not
-record the hint. Its always-allow stands, whatever the server says now, and `set_approved_tools`
-stores the entry without the field, as it was.
+record the hint. `set_approved_tools` stores such an entry without the field, as it was.
 
 **The hint is recorded only when the host stores what `snapshot_tool` returned.** Code that builds
 an `ApprovedTool` itself, from a stored entry or from posted data, must set `read_only`, or the
-approval reads as an older one. django-ag-ui's connector editor, as of 0.134.0,
-records it for a tool saved after a test (with web component 0.23.0 or later). Its **Always allow**
-on an approval card does not: that save drops the hint from every tool of the connector, and their
-always-allow applies as before until the connector is tested and saved again.
+approval reads as one that recorded nothing, and a tool that writes asks on every call.
+
+**Upgrading with approvals that recorded nothing.** Before 0.75.0 such an always-allow held
+whatever the server said. Now each always-allowed tool with such an approval that does not say it
+only reads asks after the upgrade. A plain yes writes nothing, so it asks at every call until
+someone answers with **Always allow**, or an editor approves the tool again, and a
+[routine](routines.md) that uses one waits for a person until then. There is no migration. A host
+needs both of these first, and this package cannot require either:
+
+- **django-ag-ui 0.139.0.** An earlier one saves **Always allow** from the approval card without
+  the hint, so the tool would go on asking at every call.
+- **agents-web-components 0.83.0.** An earlier one does not say which tool was ticked, so a tick
+  on a tool already in the always-allow list renews nothing, and the tool asks at every run until
+  the connector is saved from the tools screen.
 
 **Who may answer.** Only a person, on the approval card (owner decision). An approval
 that carries an `answered_by` mark is refused at call time and the call fails, whoever
@@ -546,7 +563,8 @@ right before each connector call the run asks again, and it goes on, asks or ref
 A refused call sends the server nothing. It fails with a message that tells the model why and never
 names a credential, and the run goes on. A call the person has already approved is not asked about
 again, but it is refused like any other. A check that raises, in the policy or in the store, refuses
-the call too, and is logged as a warning on `django_spec_agents.connectors.connector_toolset`.
+the call too, and is logged as a warning on `django_spec_agents.connectors.connector_toolset`, with
+[what was raised](#what-is-written-about-a-failure).
 
 The rest is read once, when the run is built or connects, and holds until it ends:
 
@@ -824,9 +842,10 @@ and `connector_host=`. A call a view started through `call_tool_for_view` is rec
 on the `audit_logger` it is passed, refused or not, with the same two fields and
 `AuditEvent.started_by="view"`; a model's call leaves it `None`. Such an event also carries
 the `organization_id`, `ip_address` and `answered_by` the route passed, and the primary key of
-the `user` it passed as `user_id`. Its arguments and result size are measured as a run's are. A logger that raises is logged and its event
-dropped, as on a run, so the call's result or refusal still reaches the route. With no
-audit logger, or the `NullAuditLogger`, nothing is recorded, as for every other tool.
+the `user` it passed as `user_id`. Its arguments and result size are measured as a run's are. A logger that raises is logged as an error,
+with [what it raised](#what-is-written-about-a-failure), and its event dropped, so the call's
+result or refusal still reaches the route. With no audit logger, or the `NullAuditLogger`,
+nothing is recorded, as for every other tool.
 
 `AuditEvent.clearance` says why the call could run: `always_allowed` when the person's
 always-allow let it, and `approved` when the call was approved, as a view's call always is. On a
@@ -837,3 +856,28 @@ A model's call past `call_timeout` or `max_result_bytes` is recorded as a failur
 the model reads. `AuditEvent.error` starts with `ToolFailedError:` for it, as for a call the server
 refuses, so a record does not say which it was. From a code-mode sandbox it starts with
 `ConnectorLimitError:`. To tell them apart, read the exception as [Bounds](#bounds) shows.
+
+### What is written about a failure
+
+A connector's URL can hold a key, and an error can quote the URL. So where `ConnectorToolset`
+logs a failure or audits a view's call, it writes no message and no traceback. It writes the
+class names of the exception, of its causes and of a group's members, then the file name and
+line the exception itself was raised at, which can be inside a library. An error that was being
+handled when another was raised is named too, unless that one was raised `from` a cause or
+`from None`.
+
+```text
+Connector 4 (mcp.example.com) left the run: connecting failed: RuntimeError, ConnectError (raised at client.py:41).
+Whether connector 4 (mcp.example.com) may still be called could not be checked: OperationalError (raised at utils.py:98).
+audit logger 'DatabaseAuditLogger' raised while recording 'linear__search'; event dropped: OperationalError (raised at utils.py:98)
+```
+
+The first two are warnings and the third an error. A view's failed call carries the same in
+`AuditEvent.error`, such as `McpError (raised at session.py:312)`, so an audit logger that looks
+for words in the server's message finds none. A call this library refused itself keeps its own
+words: `ConnectorViewRefusedError: 'save' is not one this connector allows.` The route that
+called `call_tool_for_view` still gets the exception itself.
+
+This covers these log lines and a view's records only. A model's call that raises is logged and
+audited as any tool's is, by the [tool failure policy](policy.md) and the audit logger, which can
+include the message.
