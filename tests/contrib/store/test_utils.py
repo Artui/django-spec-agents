@@ -6,6 +6,7 @@ from io import BytesIO
 import pytest
 from django.core.files.base import ContentFile, File
 from django.core.files.storage import default_storage
+from django.test import override_settings
 
 from django_spec_agents.contrib.store.models import (
     StoredAttachment,
@@ -20,6 +21,7 @@ from django_spec_agents.contrib.store.utils import (
     unreferenced_attachments,
 )
 from django_spec_agents.persistence.identifier_too_long_error import IdentifierTooLongError
+from tests.contrib.store.reads_elsewhere import ReadsElsewhere
 from tests.contrib.store.rows import at_limit, refusal, too_long
 
 pytestmark = pytest.mark.django_db
@@ -106,6 +108,22 @@ def test_delete_attachments_keeps_a_blob_another_row_shares() -> None:
 
     assert (result.rows, result.blobs, result.bytes_freed) == (1, 0, 0)
     assert default_storage.exists(first.file.name)
+
+
+def test_delete_attachments_checks_and_deletes_on_the_database_it_writes() -> None:
+    lone, shared = _attachment("a1"), _attachment("a2")
+    twin = StoredAttachment.objects.create(attachment_id="a3", owner_id="7", file=shared.file.name)
+    # As rows read from a replica are: Django writes back where one was read, unless told.
+    lone._state.db = shared._state.db = "elsewhere"
+    lone_name, shared_name = lone.file.name, shared.file.name
+
+    with override_settings(DATABASE_ROUTERS=[ReadsElsewhere()]):
+        result = delete_attachments([lone, shared])
+
+    assert (result.rows, result.blobs) == (2, 1)
+    assert list(StoredAttachment.objects.values_list("pk", flat=True)) == [twin.pk]
+    assert not default_storage.exists(lone_name)
+    assert default_storage.exists(shared_name)
 
 
 def test_delete_attachments_ignores_a_row_with_no_stored_file() -> None:

@@ -8,11 +8,13 @@ from typing import Any
 import pytest
 from django.core.files.storage import default_storage
 from django.core.files.uploadedfile import SimpleUploadedFile, UploadedFile
+from django.test import override_settings
 
 from django_spec_agents.contrib.store import default_attachment_store
 from django_spec_agents.contrib.store.default_attachment_store import DefaultAttachmentStore
 from django_spec_agents.contrib.store.models import StoredAttachment
 from django_spec_agents.persistence.identifier_too_long_error import IdentifierTooLongError
+from tests.contrib.store.reads_elsewhere import ReadsElsewhere
 from tests.contrib.store.rows import at_limit, refusal, too_long
 
 pytestmark = pytest.mark.django_db
@@ -368,3 +370,15 @@ def test_reads_with_an_over_long_owner_find_nothing() -> None:
     assert store._open(ref.id, owner) is None
     store._remove(ref.id, owner)
     assert StoredAttachment.objects.count() == 1
+
+
+def test_remove_reads_the_row_on_the_database_it_writes() -> None:
+    store = DefaultAttachmentStore()
+    ref = store._save(_upload(), "7")
+    name = _stored_name(ref.id)
+
+    with override_settings(DATABASE_ROUTERS=[ReadsElsewhere()]):
+        store._remove(ref.id, "7")
+
+    assert not StoredAttachment.objects.exists()
+    assert not default_storage.exists(name)

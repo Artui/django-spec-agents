@@ -8,9 +8,15 @@ from django.core.files.base import ContentFile
 from django.core.files.storage import default_storage
 from django.core.management import call_command
 from django.core.management.base import CommandError
+from django.test import override_settings
 from django.utils import timezone
 
-from django_spec_agents.contrib.store.models import StoredAttachment, StoredConversation
+from django_spec_agents.contrib.store.models import (
+    StoredAttachment,
+    StoredConversation,
+    WidgetAttachment,
+)
+from tests.contrib.store.reads_elsewhere import ReadsElsewhere
 
 pytestmark = pytest.mark.django_db
 
@@ -103,3 +109,15 @@ def test_a_negative_threshold_is_refused() -> None:
     # It would put the cutoff in the future and sweep uploads still in flight.
     with pytest.raises(CommandError, match="must not be negative"):
         _run("--older-than=-1h")
+
+
+def test_picks_and_releases_on_the_database_it_writes() -> None:
+    row = _attachment()
+    WidgetAttachment.objects.create(widget_key="testapp.teamwidget:0", attachment=row)
+
+    with override_settings(DATABASE_ROUTERS=[ReadsElsewhere()]):
+        output = _run()
+
+    assert "Released 1 file reference(s)" in output
+    assert "Deleted 1 attachment row(s) and 1 stored file(s)" in output
+    assert not StoredAttachment.objects.exists()

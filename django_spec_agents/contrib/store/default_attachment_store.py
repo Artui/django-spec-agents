@@ -107,7 +107,8 @@ class DefaultAttachmentStore(ModelAttachmentStore):
 
     def _remove(self, attachment_id: str, owner_id: str | None) -> None:
         """Drop one attachment, keeping the blob if another row still shares it."""
-        row = _owned_row(attachment_id, owner_id)
+        using = router.db_for_write(StoredAttachment)
+        row = _owned_row(attachment_id, owner_id, using=using)
         if row is None:
             return
         delete_attachments([row])
@@ -134,11 +135,11 @@ class DefaultAttachmentStore(ModelAttachmentStore):
                 .filter(owner_id=owner_id or "", attachment_id__in=wanted)
                 .order_by("pk")
             )
-            held = WidgetAttachment.objects.filter(widget_key=key)
+            held = WidgetAttachment.objects.using(using).filter(widget_key=key)
             stale = held.filter(attachment__owner_id=owner_id or "").exclude(attachment__in=rows)
             dropped = list(stale.values_list("attachment_id", flat=True))
             stale.delete()
-            WidgetAttachment.objects.bulk_create(
+            WidgetAttachment.objects.using(using).bulk_create(
                 [WidgetAttachment(widget_key=key, attachment=row) for row in rows],
                 ignore_conflicts=True,
             )
@@ -151,18 +152,22 @@ class DefaultAttachmentStore(ModelAttachmentStore):
             raise ValueError("Release a widget's files before deleting it, while it has its pk.")
         using = router.db_for_write(WidgetAttachment)
         with transaction.atomic(using=using):
-            links = WidgetAttachment.objects.filter(widget_key=widget_key(widget))
+            links = WidgetAttachment.objects.using(using).filter(widget_key=widget_key(widget))
             released = list(links.values_list("attachment_id", flat=True))
             links.delete()
             if released:
                 transaction.on_commit(partial(delete_unreferenced, released), using=using)
 
 
-def _owned_row(attachment_id: str, owner_id: str | None) -> StoredAttachment | None:
-    """The owner's row for ``attachment_id``; anonymous is stored as ``""``."""
-    return StoredAttachment.objects.filter(
-        owner_id=owner_id or "", attachment_id=attachment_id
-    ).first()
+def _owned_row(
+    attachment_id: str, owner_id: str | None, *, using: str | None = None
+) -> StoredAttachment | None:
+    """The owner's row for ``attachment_id``, anonymous as ``""``; ``using=None`` is routed."""
+    return (
+        StoredAttachment.objects.using(using)
+        .filter(owner_id=owner_id or "", attachment_id=attachment_id)
+        .first()
+    )
 
 
 def _basename(name: str | None) -> str:
