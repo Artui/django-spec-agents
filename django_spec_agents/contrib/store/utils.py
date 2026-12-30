@@ -149,7 +149,8 @@ def preview_attachment_deletion(attachments: list[StoredAttachment]) -> Attachme
         if attachment.file.name:
             sizes.setdefault(attachment.file.name, attachment.size)
     kept = set(
-        StoredAttachment.objects.filter(file__in=list(sizes))
+        StoredAttachment.objects.using(router.db_for_write(StoredAttachment))
+        .filter(file__in=list(sizes))
         .exclude(pk__in=[attachment.pk for attachment in attachments])
         .values_list("file", flat=True)
     )

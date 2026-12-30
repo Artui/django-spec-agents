@@ -100,6 +100,15 @@ def test_a_dry_run_reports_and_deletes_nothing() -> None:
     assert default_storage.exists(row.file.name)
 
 
+def test_a_dry_run_counts_on_the_database_the_run_writes() -> None:
+    _attachment()
+
+    with override_settings(DATABASE_ROUTERS=[ReadsElsewhere()]):
+        output = _run("--dry-run")
+
+    assert "Would delete 1 attachment row(s) and 1 stored file(s), freeing 5 byte(s)." in output
+
+
 def test_an_unreadable_threshold_is_refused() -> None:
     with pytest.raises(CommandError, match="Could not read --older-than"):
         _run("--older-than", "soon")
