@@ -10,7 +10,7 @@ from tests.widgets.record.testapp.models import TeamWidget, TeamWidgetProxy
 
 LABEL = "django_spec_agents_store"
 
-# The eighteen models that own a table. ``StoredConversation.attachments`` goes
+# The nineteen models that own a table. ``StoredConversation.attachments`` goes
 # through ``ConversationAttachment``, so Django creates no extra table for it.
 MODELS = (
     "storedconversation",
@@ -21,6 +21,7 @@ MODELS = (
     "storedstepevent",
     "storedsnapshot",
     "storedtooleffect",
+    "storedapprovalclaim",
     "storedmemory",
     "storedmemoryoperation",
     "storedthreadrun",
@@ -40,30 +41,30 @@ def test_the_app_is_labelled_after_the_package() -> None:
     assert config.verbose_name == "django-spec-agents stores"
 
 
-def test_the_eighteen_tables_are_named_from_the_label() -> None:
+def test_the_nineteen_tables_are_named_from_the_label() -> None:
     config = apps.get_app_config(LABEL)
     tables = sorted(model._meta.db_table for model in config.get_models())
     assert tables == sorted(f"{LABEL}_{model}" for model in MODELS)
 
 
-def test_the_fifteen_constraints_carry_the_packages_prefix() -> None:
+def test_the_seventeen_constraints_carry_the_packages_prefix() -> None:
     names = [
         constraint.name
         for model in apps.get_app_config(LABEL).get_models()
         for constraint in model._meta.constraints
     ]
-    assert len(names) == 15
+    assert len(names) == 17
     assert all(name.startswith("django_spec_agents_") for name in names), names
 
 
-def test_the_ten_named_indexes_are_derived_from_the_new_tables() -> None:
+def test_the_nine_named_indexes_are_derived_from_the_new_tables() -> None:
     # Django truncates an index name to its first eleven characters, so the name is ``django_spec``.
     names = [
         index.name
         for model in apps.get_app_config(LABEL).get_models()
         for index in model._meta.indexes
     ]
-    assert len(names) == 10
+    assert len(names) == 9
     assert all(name.startswith("django_spec_") for name in names), names
 
 

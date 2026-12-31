@@ -6,7 +6,8 @@ from typing import cast
 
 from asgiref.sync import sync_to_async
 from django.db import router, transaction
-from django.db.models import QuerySet
+from django.db.models import Max, QuerySet
+from django.db.models.functions import Left
 from django.http import HttpRequest
 from django.utils import timezone
 from pydantic_ai.messages import ModelMessagesTypeAdapter
@@ -21,17 +22,15 @@ from pydantic_ai_harness.step_persistence import (
 )
 
 from django_spec_agents.contrib.store.models import (
+    StoredApprovalClaim,
     StoredRun,
     StoredSnapshot,
     StoredStepEvent,
     StoredToolEffect,
 )
 from django_spec_agents.contrib.store.superseded_snapshots import superseded_snapshots
+from django_spec_agents.contrib.store.types.listed_run import ListedRun
 from django_spec_agents.contrib.store.utils import check_column_widths, owner_or_none
-
-# A claim's ``StoredToolEffect.status``; an effect's own is one of ``ToolEffectStatus``.
-_CLAIMED = "approval_claimed"
-_SETTLED = "approval_settled"
 
 
 class DefaultStepStore:
@@ -64,9 +63,9 @@ class DefaultStepStore:
 
     **It hands an approval to one run**, as an
     [`ApprovalClaiming`][django_spec_agents.ApprovalClaiming] store. The claim is a
-    ``StoredToolEffect`` row under a key of its own, which no read of effects returns. An
-    anonymous request that records nothing is answered ``True`` by each of its methods, so
-    its approval still runs, and two sent at the same moment both do.
+    ``StoredApprovalClaim`` row, so deleting tool effects frees no approval. An anonymous
+    request that records nothing is answered ``True`` by each of its methods, so its approval
+    still runs, and two sent at the same moment both do.
 
     Add ``"django_spec_agents.contrib.store"`` to ``INSTALLED_APPS`` and run
     ``migrate`` for the backing tables. Requires the
@@ -98,7 +97,13 @@ class DefaultStepStore:
             "parent_run_id": parent_run_id,
             "tool_call_id": tool_call_id,
         }
-        for model in (StoredRun, StoredStepEvent, StoredSnapshot, StoredToolEffect):
+        for model in (
+            StoredRun,
+            StoredStepEvent,
+            StoredSnapshot,
+            StoredToolEffect,
+            StoredApprovalClaim,
+        ):
             kept = {field.name for field in model._meta.get_fields()}
             check_column_widths(model, **{name: ids[name] for name in ids if name in kept})
 
@@ -124,6 +129,18 @@ class DefaultStepStore:
         runs first is a reading order, and belongs where the list is rendered.
         """
         return await sync_to_async(self._list_runs)(parent_run_id, conversation_id)
+
+    async def list_newest_runs(self, *, limit: int, run_id_prefix: str = "") -> list[ListedRun]:
+        """The owner's ``limit`` newest runs, **newest first**, each with its resume point.
+
+        Not in harness's ``StepStore``: a store may leave it out, so a caller checks
+        ``callable(getattr(store, "list_newest_runs", None))`` and reads ``list_runs``
+        instead. It takes two queries and returns at most two rows a run. ``run_id_prefix``
+        is matched as written, case included, before the limit applies; with one that few runs
+        have, the database searches all of the owner's. ``limit`` is a count, so ``0``
+        answers no run.
+        """
+        return await sync_to_async(self._list_newest_runs)(limit, run_id_prefix)
 
     # -- Events ---------------------------------------------------------------
 
@@ -211,6 +228,28 @@ class DefaultStepStore:
             rows = rows.filter(conversation_id=conversation_id)
         return [self._run_from_row(row) for row in rows.order_by("started_at")]
 
+    def _list_newest_runs(self, limit: int, run_id_prefix: str) -> list[ListedRun]:
+        owner = self._owner()
+        if owner is None:
+            return []
+        rows = StoredRun.objects.filter(owner_id=owner)
+        if run_id_prefix:
+            # Not startswith: SQLite's ignores case, so a scope would match its other spellings.
+            head = Left("run_id", len(run_id_prefix))
+            rows = rows.alias(head=head).filter(head=run_id_prefix)
+        records = [self._run_from_row(row) for row in rows.order_by("-started_at", "-id")[:limit]]
+        snapshots = self._complete_snapshots(owner, [record.run_id for record in records])
+        return [ListedRun(record, snapshots.get(record.run_id)) for record in records]
+
+    def _complete_snapshots(self, owner: str, run_ids: list[str]) -> dict[str, ContinuableSnapshot]:
+        """Each run's newest complete snapshot: a run saved before the store pruned has several."""
+        complete = StoredSnapshot.objects.filter(
+            owner_id=owner, run_id__in=run_ids, state="complete"
+        )
+        newest = complete.values("run_id").annotate(newest=Max("id")).values("newest")
+        rows = StoredSnapshot.objects.filter(pk__in=newest)
+        return {row.run_id: self._snapshot_from_row(row) for row in rows}
+
     def _append_event(self, event: StepEvent) -> None:
         owner = self._owner()
         if owner is None:
@@ -283,18 +322,7 @@ class DefaultStepStore:
         if not include_interrupted:
             rows = rows.filter(state="complete")
         row = rows.first()
-        if row is None:
-            return None
-        return ContinuableSnapshot(
-            run_id=row.run_id,
-            step_index=row.step_index,
-            messages=ModelMessagesTypeAdapter.validate_python(row.messages),
-            conversation_id=row.conversation_id,
-            parent_run_id=row.parent_run_id,
-            agent_name=row.agent_name,
-            timestamp=row.timestamp,
-            state=cast("SnapshotState", row.state),
-        )
+        return None if row is None else self._snapshot_from_row(row)
 
     def _record_tool_effect(self, record: ToolEffectRecord) -> None:
         owner = self._owner()
@@ -344,43 +372,40 @@ class DefaultStepStore:
         owner = self._owner()
         if owner is None:
             return True
-        check_column_widths(
-            StoredToolEffect, owner_id=owner, run_id=run_id, tool_call_id=tool_call_id
-        )
+        check_column_widths(StoredApprovalClaim, owner_id=owner, run_id=run_id)
+        # A digest fits any id, but the call's own effect could not be recorded.
+        check_column_widths(StoredToolEffect, tool_call_id=tool_call_id)
         now = timezone.now()
-        held = {"idempotency_key": claimed_by, "started_at": now, "ended_at": now + lease}
-        StoredToolEffect.objects.get_or_create(
-            owner_id=owner,
-            run_id=run_id,
-            tool_call_id=_claim_key(tool_call_id),
-            defaults={**held, "status": _CLAIMED},
+        held = {"claimed_by": claimed_by, "claimed_at": now, "lease_expires_at": now + lease}
+        StoredApprovalClaim.objects.get_or_create(
+            owner_id=owner, run_id=run_id, tool_call_digest=_digest(tool_call_id), defaults=held
         )
-        claims = _claims(owner, run_id, tool_call_id).filter(status=_CLAIMED)
-        if claims.filter(idempotency_key=claimed_by).update(ended_at=now + lease):
+        claims = _claims(owner, run_id, tool_call_id).filter(settled_at=None)
+        if claims.filter(claimed_by=claimed_by).update(lease_expires_at=now + lease):
             return True
-        return bool(claims.filter(ended_at__lt=now).update(**held))
+        return bool(claims.filter(lease_expires_at__lt=now).update(**held))
 
     def _release_approval(self, run_id: str, tool_call_id: str, claimed_by: str) -> bool:
         owner = self._owner()
         if owner is None:
             return True
-        claims = _claims(owner, run_id, tool_call_id).filter(status=_CLAIMED)
-        released, _ = claims.filter(idempotency_key=claimed_by).delete()
+        claims = _claims(owner, run_id, tool_call_id).filter(settled_at=None)
+        released, _ = claims.filter(claimed_by=claimed_by).delete()
         return bool(released)
 
     def _settle_approval(self, run_id: str, tool_call_id: str, claimed_by: str) -> bool:
         owner = self._owner()
         if owner is None:
             return True
-        claims = _claims(owner, run_id, tool_call_id).filter(idempotency_key=claimed_by)
-        return bool(claims.update(status=_SETTLED, ended_at=timezone.now()))
+        claims = _claims(owner, run_id, tool_call_id).filter(claimed_by=claimed_by)
+        return bool(claims.update(settled_at=timezone.now()))
 
     def _reopen_approval(self, run_id: str, tool_call_id: str, claimed_by: str) -> bool:
         owner = self._owner()
         if owner is None:
             return True
-        # Any status: a settle still being written finds no row of this run's to change.
-        claims = _claims(owner, run_id, tool_call_id).filter(idempotency_key=claimed_by)
+        # Settled or not: a settle still being written finds no row of this run's to change.
+        claims = _claims(owner, run_id, tool_call_id).filter(claimed_by=claimed_by)
         reopened, _ = claims.delete()
         return bool(reopened)
 
@@ -393,6 +418,19 @@ class DefaultStepStore:
             agent_name=row.agent_name,
             metadata=dict(row.metadata),
             started_at=row.started_at,
+        )
+
+    @staticmethod
+    def _snapshot_from_row(row: StoredSnapshot) -> ContinuableSnapshot:
+        return ContinuableSnapshot(
+            run_id=row.run_id,
+            step_index=row.step_index,
+            messages=ModelMessagesTypeAdapter.validate_python(row.messages),
+            conversation_id=row.conversation_id,
+            parent_run_id=row.parent_run_id,
+            agent_name=row.agent_name,
+            timestamp=row.timestamp,
+            state=cast("SnapshotState", row.state),
         )
 
     @staticmethod
@@ -426,14 +464,13 @@ class DefaultStepStore:
         )
 
 
-def _claim_key(tool_call_id: str) -> str:
-    """A claim's ``tool_call_id``: apart from the call's own row, and hashed to fit the column."""
-    return f"approval:{hashlib.sha256(tool_call_id.encode()).hexdigest()}"
+def _digest(tool_call_id: str) -> str:
+    return hashlib.sha256(tool_call_id.encode()).hexdigest()
 
 
-def _claims(owner: str, run_id: str, tool_call_id: str) -> QuerySet[StoredToolEffect]:
-    return StoredToolEffect.objects.filter(
-        owner_id=owner, run_id=run_id, tool_call_id=_claim_key(tool_call_id)
+def _claims(owner: str, run_id: str, tool_call_id: str) -> QuerySet[StoredApprovalClaim]:
+    return StoredApprovalClaim.objects.filter(
+        owner_id=owner, run_id=run_id, tool_call_digest=_digest(tool_call_id)
     )
 
 

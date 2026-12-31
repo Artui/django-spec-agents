@@ -10,6 +10,8 @@ from pydantic_ai.exceptions import ToolFailed
 from pydantic_ai.messages import ToolCallPart
 from pydantic_ai.tools import ToolDefinition
 
+from django_spec_agents.policy.connector_marker import connector_marker
+from django_spec_agents.policy.failure.describe_failure import describe_failure
 from django_spec_agents.policy.failure.types.tool_failure_config import ToolFailureConfig
 from django_spec_agents.policy.failure.utils import PolicyToolFailed, is_vouched_for_the_caller
 
@@ -51,6 +53,14 @@ class ToolFailurePolicy(AbstractCapability[Any]):
     recovered or answered for, not a refusal passing through, and not an
     exception pydantic-ai never hands to an error hook, such as a tool's own
     ``ToolFailed``, or its ``ModelRetry`` while it has retries left.
+
+    **A connector's failure is logged without its message or traceback**, since either can
+    quote a URL that holds a key. The line, still an error that names the tool, ends with
+    the exception's class names and where it was raised, and the failed result carries no
+    cause, so what logs that result later prints neither, unless ``include_detail`` put the
+    message in it. A connector's tool is known by
+    the ``CONNECTOR_METADATA_KEY`` marker on its definition, which a toolset wrapped
+    around the connector's has to keep.
 
     **It converts last.** Pinned outermost, and placed first by ``build_agent``,
     so its ``on_tool_execute_error`` is the last of every capability's to run
@@ -126,6 +136,13 @@ class ToolFailurePolicy(AbstractCapability[Any]):
                 tool_def.name,
             )
             raise PolicyToolFailed(f"The {tool_def.name} tool refused the call: {error}") from error
+        if connector_marker(tool_def) is not None:
+            _logger.error(
+                "django-spec-agents: tool %r failed; the run continues with a failed result: %s",
+                tool_def.name,
+                describe_failure(error),
+            )
+            raise PolicyToolFailed(self._message(tool_def.name, error)) from None
         _logger.exception(
             "django-spec-agents: tool %r failed; the run continues with a failed result",
             tool_def.name,

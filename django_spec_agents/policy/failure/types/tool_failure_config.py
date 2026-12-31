@@ -19,7 +19,9 @@ class ToolFailureConfig:
     credential, and whatever the model sees also reaches whatever renders the
     transcript. The policy never redacts the operator's copy, whichever way
     ``include_detail`` is set: the full exception goes to the audit logger, and
-    to the Python logger whenever the policy converts it. A capability that sorts
+    to the Python logger whenever the policy converts it, except for a
+    connector's tool, whose log line has the error's class names and where it was
+    raised, with no message or traceback. A capability that sorts
     after audit can still change what audit records; the
     [`AuditCapability`][django_spec_agents.AuditCapability] states that
     exception.

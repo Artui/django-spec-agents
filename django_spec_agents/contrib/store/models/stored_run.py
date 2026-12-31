@@ -22,7 +22,10 @@ class StoredRun(models.Model):
                 fields=["owner_id", "run_id"], name="django_spec_agents_run_owner_run_unique"
             ),
         )
-        indexes = (models.Index(fields=["owner_id", "started_at"]),)
+        indexes = (
+            models.Index(fields=["owner_id", "started_at"]),
+            models.Index(fields=["owner_id", "conversation_id", "started_at"]),
+        )
 
     def __str__(self) -> str:
         return self.run_id

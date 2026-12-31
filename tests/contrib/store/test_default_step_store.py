@@ -33,6 +33,7 @@ from pydantic_ai_harness.step_persistence import (
 
 from django_spec_agents.contrib.store.default_step_store import DefaultStepStore
 from django_spec_agents.contrib.store.models import (
+    StoredApprovalClaim,
     StoredRun,
     StoredSnapshot,
     StoredStepEvent,
@@ -129,6 +130,122 @@ async def test_list_runs_filters_and_orders_by_started_at() -> None:
     assert [r.run_id for r in await store.list_runs(parent_run_id="p1", conversation_id="c1")] == [
         "r1"
     ]
+
+
+# -- The newest runs ----------------------------------------------------------
+
+
+async def _register(store: DefaultStepStore, *run_ids: str) -> None:
+    """Runs a minute apart, the first the oldest."""
+    for minute, run_id in enumerate(run_ids):
+        started_at = _T0 + timedelta(minutes=minute)
+        await store.register_run(
+            RunRecord(run_id=run_id, conversation_id=f"c-{run_id}", started_at=started_at)
+        )
+
+
+async def _newest(store: DefaultStepStore, **asked: Any) -> list[str]:
+    return [listed.record.run_id for listed in await store.list_newest_runs(**asked)]
+
+
+async def test_the_newest_runs_come_newest_first_up_to_the_limit() -> None:
+    store = _store()
+    await _register(store, "r1", "r2", "r3")
+    await _register(_store("8"), "theirs-1", "theirs-2", "theirs-3", "theirs-4")
+
+    assert await _newest(store, limit=2) == ["r3", "r2"]
+    assert await _newest(store, limit=10) == ["r3", "r2", "r1"]
+    assert await _newest(store, limit=0) == []
+    [newest] = await store.list_newest_runs(limit=1)
+    assert newest.record == await store.get_run(run_id="r3")
+
+
+def test_of_runs_started_at_one_moment_the_last_registered_is_newest() -> None:
+    for run_id in ("r1", "r2", "r3"):
+        _store()._register_run(RunRecord(run_id=run_id, started_at=_T0))
+
+    with CaptureQueriesContext(connection) as ran:
+        listed = _store()._list_newest_runs(2, "")
+
+    assert [run.record.run_id for run in listed] == ["r3", "r2"]
+    # Read off the query: an index scan happens to answer in this order without it.
+    assert '"id" DESC' in ran[0]["sql"]
+
+
+async def test_each_of_the_newest_runs_carries_what_latest_snapshot_answers() -> None:
+    store = _store()
+    await _register(store, "none", "interrupted", "both", "complete")
+    await _save(store, "interrupted", 1, "interrupted")
+    await _save(store, "both", 1)
+    await _save(store, "both", 2, "interrupted")
+    await _save(store, "complete", 3)
+    await _save(_store("8"), "none", 9)
+
+    listed = {run.record.run_id: run.snapshot for run in await store.list_newest_runs(limit=10)}
+
+    assert {name: snapshot and snapshot.step_index for name, snapshot in listed.items()} == {
+        "none": None,
+        "interrupted": None,
+        "both": 1,
+        "complete": 3,
+    }
+    for run_id, snapshot in listed.items():
+        assert snapshot == await store.latest_snapshot(run_id=run_id)
+
+
+@pytest.mark.parametrize("runs", [3, 30])
+def test_the_newest_runs_cost_the_same_however_many_the_owner_has(runs: int) -> None:
+    StoredRun.objects.bulk_create(
+        StoredRun(owner_id="7", run_id=f"r{n:02}", started_at=_T0 + timedelta(minutes=n))
+        for n in range(runs)
+    )
+    # Several complete rows a run, as a release that did not prune left them.
+    StoredSnapshot.objects.bulk_create(
+        StoredSnapshot(owner_id="7", run_id=f"r{n:02}", step_index=step, timestamp=_T0)
+        for n in range(runs)
+        for step in range(4)
+    )
+    with CaptureQueriesContext(connection) as ran:
+        listed = _store()._list_newest_runs(2, "")
+
+    assert [run.record.run_id for run in listed] == [f"r{runs - 1:02}", f"r{runs - 2:02}"]
+    assert [run.snapshot and run.snapshot.step_index for run in listed] == [3, 3]
+    fetched = []
+    with connection.cursor() as cursor:
+        for query in ran.captured_queries:
+            cursor.execute(query["sql"])
+            fetched.append(len(cursor.fetchall()))
+    assert fetched == [2, 2]
+
+
+async def test_a_run_id_prefix_is_applied_before_the_limit() -> None:
+    store = _store()
+    await _register(store, "public:1", "public:2", "internal:1", "internal:2", "internal:3")
+    await _save(store, "public:2", 5)
+    await _save(store, "internal:3", 6)
+
+    listed = await store.list_newest_runs(limit=2, run_id_prefix="public:")
+
+    assert [run.record.run_id for run in listed] == ["public:2", "public:1"]
+    assert [run.snapshot and run.snapshot.step_index for run in listed] == [5, None]
+    assert await _newest(store, limit=2, run_id_prefix="internal:") == ["internal:3", "internal:2"]
+
+
+@pytest.mark.parametrize(
+    ("prefix", "other"),
+    [
+        pytest.param("a%:", "abc:", id="percent"),
+        pytest.param("a_:", "ab:", id="underscore"),
+        pytest.param("a\\:", "a:", id="backslash"),
+        pytest.param("Shop:", "shop:", id="case"),
+        pytest.param("shop:", "a-shop:", id="not at the start"),
+    ],
+)
+async def test_a_run_id_prefix_is_matched_as_written(prefix: str, other: str) -> None:
+    store = _store()
+    await _register(store, f"{prefix}1", f"{other}1", f"{other}2")
+
+    assert await _newest(store, limit=2, run_id_prefix=prefix) == [f"{prefix}1"]
 
 
 # -- Events -------------------------------------------------------------------
@@ -455,6 +572,7 @@ async def test_anonymous_disallowed_no_ops_every_method() -> None:
 
     assert await store.get_run(run_id="r1") is None
     assert await store.list_runs() == []
+    assert await store.list_newest_runs(limit=5) == []
     assert await store.list_events(run_id="r1") == []
     assert await store.latest_snapshot(run_id="r1") is None
     assert await store.get_tool_effect(run_id="r1", tool_call_id="c1") is None
@@ -537,10 +655,10 @@ async def test_an_approval_is_claimed_by_one_run() -> None:
 @pytest.mark.parametrize("left", ["free", "lapsed", "reopened"])
 def test_of_runs_claiming_at_the_same_moment_one_wins(left: str) -> None:
     for _ in range(20):
-        StoredToolEffect.objects.all().delete()
+        StoredApprovalClaim.objects.all().delete()
         if left == "lapsed":
             assert async_to_sync(_claim)(_store(), "dead") is True
-            StoredToolEffect.objects.update(ended_at=_T0)
+            StoredApprovalClaim.objects.update(lease_expires_at=_T0)
         if left == "reopened":
             async_to_sync(_settled)(_store(), "stopped")
             assert async_to_sync(_store().reopen_approval)(**_asked("stopped")) is True
@@ -555,9 +673,9 @@ def test_taking_over_a_claim_is_a_conditional_update() -> None:
         assert async_to_sync(_claim)(_store(), "r2") is False
 
     updates = [q["sql"] for q in queries.captured_queries if q["sql"].startswith("UPDATE")]
-    assert len(updates) == 2 and all('"status" = ' in update for update in updates)
-    assert '"idempotency_key" = ' in updates[0].partition(" WHERE ")[2]
-    assert '"ended_at" < ' in updates[1].partition(" WHERE ")[2]
+    assert len(updates) == 2 and all('"settled_at" IS NULL' in update for update in updates)
+    assert '"claimed_by" = ' in updates[0].partition(" WHERE ")[2]
+    assert '"lease_expires_at" < ' in updates[1].partition(" WHERE ")[2]
 
 
 async def test_a_claim_given_back_can_be_taken_again() -> None:
@@ -651,11 +769,11 @@ async def test_a_settle_that_lands_after_the_reopen_changes_nothing(taken: bool)
     assert await store.reopen_approval(**_asked("r1")) is True
     if taken:
         assert await _claim(store, "r2") is True
-    before = [row async for row in StoredToolEffect.objects.values()]
+    before = [row async for row in StoredApprovalClaim.objects.values()]
 
     assert await store.settle_approval(**_asked("r1")) is False
 
-    assert [row async for row in StoredToolEffect.objects.values()] == before
+    assert [row async for row in StoredApprovalClaim.objects.values()] == before
     assert await _claim(store, "r2") is True
 
 
@@ -735,6 +853,18 @@ async def test_a_claim_is_not_read_as_a_tool_effect() -> None:
     assert await _claim(store, "r2") is False
 
 
+async def test_deleting_tool_effects_frees_no_approval() -> None:
+    store = _store()
+    await _claim(store, "r1")
+    await _claim(store, "r1", call="c2")
+    assert await store.settle_approval(**_asked("r1", call="c2")) is True
+
+    await StoredToolEffect.objects.all().adelete()
+
+    assert [await _claim(store, "r2", call=call) for call in ("c1", "c2")] == [False, False]
+    assert await store.settle_approval(**_asked("r1")) is True
+
+
 async def test_a_claim_is_owner_scoped() -> None:
     assert await _claim(_store("7"), "r1") is True
     assert await _claim(_store("8"), "r2") is True
@@ -752,7 +882,7 @@ async def test_an_anonymous_approval_the_store_records_nothing_for_still_runs() 
     assert await store.settle_approval(**_asked("r1")) is True
     assert await store.release_approval(**_asked("r2")) is True
     assert await store.reopen_approval(**_asked("r1")) is True
-    assert await StoredToolEffect.objects.acount() == 0
+    assert await StoredApprovalClaim.objects.acount() == 0
 
 
 @override_settings(SESSION_ENGINE="django.contrib.sessions.backends.cache")
@@ -765,18 +895,18 @@ async def test_an_anonymous_approval_kept_under_a_session_is_claimed_once() -> N
 
 
 async def test_a_claim_takes_ids_as_wide_as_their_columns_and_refuses_longer_ones() -> None:
-    run, call = at_limit(StoredToolEffect, "run_id"), at_limit(StoredToolEffect, "tool_call_id")
+    run, call = at_limit(StoredApprovalClaim, "run_id"), at_limit(StoredToolEffect, "tool_call_id")
     assert await _claim(_store(), run, run_id=run, call=call) is True
 
     for ids in (
-        {"run_id": too_long(StoredToolEffect, "run_id")},
+        {"run_id": too_long(StoredApprovalClaim, "run_id")},
         {"call": too_long(StoredToolEffect, "tool_call_id")},
     ):
         with pytest.raises(IdentifierTooLongError):
             await _claim(_store(), "r1", **ids)
     with pytest.raises(IdentifierTooLongError):
-        await _claim(_store(too_long(StoredToolEffect, "owner_id")), "r1")
-    assert await StoredToolEffect.objects.acount() == 1
+        await _claim(_store(too_long(StoredApprovalClaim, "owner_id")), "r1")
+    assert await StoredApprovalClaim.objects.acount() == 1
 
 
 # -- Identifier widths ---------------------------------------------------------

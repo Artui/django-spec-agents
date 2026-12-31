@@ -293,6 +293,107 @@ class ThreadNote(models.Model):
 That also covers a thread deleted without the store, such as through a queryset, where the hooks
 are not called.
 
+## What deleting a conversation removes
+
+`DefaultConversationStore.delete` removes the conversation and what its runs stored, in one
+transaction:
+
+| Table | What a delete does |
+| --- | --- |
+| `StoredConversation`, `StoredMessage` | The row and its messages go. |
+| `StoredAttachment` | Goes when no other conversation and no saved widget refers to it; see [Attachment lifecycle](#attachment-lifecycle). |
+| `StoredRun`, `StoredSnapshot`, `StoredStepEvent`, `StoredToolEffect` | The rows of the thread's runs go. |
+| `StoredRunLog`, `StoredRunEvent` | The logs of the thread's runs go. |
+| `StoredInboundMessage` | The messages still queued for the thread go. |
+| `StoredThreadRun` | The row stays, and the call it waited on is cleared. It then holds only ids, statuses and times. |
+| `StoredApprovalClaim`, `StoredInboxClaim` | They stay. They hold no text, and an approval claim [stops a call running twice](#one-run-answers-an-approval). |
+| `StoredMemory` | Stays: a memory is the person's, not a thread's; see [Erasure](#erasure). |
+
+**What the runs stored goes with the last conversation that has the id.** A run's row names the
+thread by the id its client sent, and no scope. So while the owner has another conversation with
+that id, in a `scope=` or under a `ScopedConversationStore` prefix, every row below the first two
+lines of the table stays, the text of the deleted conversation's runs included, and it goes when
+the last of them is deleted. In a store with no `scope`, an id with a `:` may be a
+`ScopedConversationStore` key, so the rows of the whole id and of the part after its first `:`
+both go, each by this rule. A saved key also counts for the part after its first `:`, whatever its
+scope, so a thread saved as `x:t1` keeps the rows of a thread `t1`. In a `scope=`, deleting `x:t1`
+later does not remove them: the [clean-up loop](#cleaning-up-after-threads-already-deleted) does.
+
+**Only a conversation saved in `StoredConversation` is counted.** A thread with that id that is not
+saved there, because it is kept elsewhere or because its first run has not saved it yet, is not
+counted, so its run rows, its run logs and its queued messages are deleted too, and the call it
+waits on is cleared; a live run under a `DefaultRunStore` lease keeps its own rows and its log, but
+not the messages queued for it. In a store with no
+`scope`, this also holds for the part after the `:` of an id that has one (deleting `order:42`
+clears an unsaved thread `42`).
+
+**A `ScopedConversationStore` over a store with a `scope=`** files a thread `t1` under a key such
+as `b:t1`. That store does not take the part after the `:` for the thread's id, since it could be
+another mount's thread, so deleting the thread leaves what its runs stored. The
+[clean-up loop](#cleaning-up-after-threads-already-deleted) removes it, for a thread with a run
+row, a snapshot, a step event or a queued message older than the loop's age.
+
+**A run that is live goes on**, and keeps its own rows and its log, which also hold the messages it
+was given. A `DefaultRunStore` lease says which run is live. When your transport saves the thread
+again as that run ends, deleting it again removes them. Otherwise they stay until you
+[clean up](#cleaning-up-after-threads-already-deleted), and the log until it is pruned. Without a
+`DefaultRunStore` no run is known to be live: all of the thread's rows go, and what the run stores
+afterwards stays in the same way.
+
+**No run of a deleted thread can be resumed or forked from.** Its `latest_snapshot` is `None`, as
+for a run that never existed. A fork made before the delete has runs under its own thread, so it
+can still be resumed, even if its first run was killed before its conversation was saved.
+
+**A child session is a thread of its own** and stays with everything its runs stored, the task its
+parent wrote for it included. Delete it as a thread to remove that.
+
+**A run recorded under another id is not found.** A sub-agent that you give a step recorder of its
+own files its rows under a conversation id of its own, unless you pass it the thread's. They stay
+until you clean up.
+
+Deleting `StoredConversation` rows without the store, such as through a queryset, removes none of
+the runs' rows.
+
+### Cleaning up after threads already deleted
+
+Before 0.77 a delete left the rows of the runs behind. `delete_thread_records` removes them for one
+thread, by the rules above, and does nothing while the owner has a conversation with that id. Run
+this once in `manage.py shell` after you upgrade, and again whenever live runs may have left rows:
+
+```python
+from datetime import timedelta
+
+from django.utils import timezone
+
+from django_spec_agents.contrib.store.delete_thread_records import delete_thread_records
+from django_spec_agents.contrib.store.models import (
+    StoredInboundMessage,
+    StoredRun,
+    StoredSnapshot,
+    StoredStepEvent,
+)
+
+before = timezone.now() - timedelta(days=7)
+runs = StoredRun.objects.filter(started_at__lt=before)
+snapshots = StoredSnapshot.objects.filter(timestamp__lt=before)
+events = StoredStepEvent.objects.filter(timestamp__lt=before)
+queued = StoredInboundMessage.objects.filter(created_at__lt=before)
+threads = runs.values_list("owner_id", "conversation_id").union(
+    snapshots.values_list("owner_id", "conversation_id"),
+    events.values_list("owner_id", "conversation_id"),
+    queued.values_list("owner_id", "thread_id"),
+)
+for owner_id, thread_id in list(threads):
+    if thread_id is not None:
+        delete_thread_records(thread_id, owner_id)
+```
+
+**Run it only if every thread is saved in `StoredConversation`.** It takes any other thread for a
+deleted one. If one of your mounts records steps here and keeps its conversations elsewhere, or
+keeps none, leave its threads out of the loop, or its runs can no longer be resumed. The same goes
+for a fork whose first run was killed before its conversation was saved. Set the age to longer than
+such a thread may wait.
+
 ## What ships
 
 | Implementation | Use it when |
@@ -861,14 +962,47 @@ if not await step_store.claim_approval(**approval, lease=timedelta(minutes=10)):
   approval still runs, and two sent at the same moment both run the call. With
   `allow_anonymous=True` the claim is kept under the session, as the rest of the store is.
 
-The claim is a row of the tool effects table under a key of its own, so it needs no migration.
-`get_tool_effect` and `list_unresolved_tool_effects` never return it. A query of your own on
-`StoredToolEffect` does: its `status` is `approval_claimed` or `approval_settled`.
+The claim is a `StoredApprovalClaim` row, one per owner, run that asked and call:
+
+| Column | What it holds |
+| --- | --- |
+| `owner_id`, `run_id` | whose approval it is, and the run that asked for it |
+| `tool_call_digest` | the SHA-256 of the call's id, in hex |
+| `claimed_by`, `claimed_at` | the run that holds it, and since when |
+| `lease_expires_at` | when another run may take it, unless it is settled |
+| `settled_at` | when it was answered, empty until then |
+
+Deleting `StoredToolEffect` rows frees no approval. Keep a claim when you delete its thread: it holds
+no text of the conversation, and without it a call that is still running could be approved again.
 
 A step store of your own may leave these methods out. A transport checks
 `callable(getattr(store, "claim_approval", None))` first, and checks `reopen_approval` the same way
 on its own, because a store may have only the other three. A store that wraps another one has to
 forward all four.
+
+#### Upgrading to 0.77
+
+Before 0.77 a claim was a `StoredToolEffect` row whose `status` was `approval_claimed` or
+`approval_settled`. Migration `0016_approval_claims` moves those rows, and adds a check constraint
+that refuses a new one, so no call runs twice while two releases serve side by side. Run `migrate`
+first, then replace the old processes. Until the last one is gone:
+
+- **An approval sent to an old process fails.** The database refuses its claim with an
+  `IntegrityError`, whether the approval is free or a new process holds it. The call does not run and
+  nothing is recorded, so the person can approve again, and a new process takes it.
+- **A claim an old process held when it moved is no longer that process's.** Its `settle_approval`
+  answers `False`, so an approved call that had not started does not run, and it cannot release the
+  claim: the approval, or a denial it had not settled, can be answered again once the lease has
+  passed.
+- **An old process cannot reopen what it settled before the move.** If that call never started,
+  delete its `StoredApprovalClaim` row to let the person approve again.
+
+Everything else an old process does is unchanged, its tool effects included. A new process started
+before `migrate` finds no table, so its approvals fail too. On PostgreSQL the migration locks the
+tool effects table while it moves the claims and checks the other rows.
+
+`migrate django_spec_agents_store 0015` moves the claims back. Run it before you start an old
+release again, or every approval sent to that release fails.
 
 ### `list_runs` answers oldest first
 
@@ -878,6 +1012,36 @@ rather than serving the order a list happens to want to display. A UI showing
 recent runs first sorts where it renders; a store that reversed the contract
 would hand that idiom the oldest run instead, silently, and only where more than
 one run exists.
+
+### Only an owner's newest runs
+
+`list_runs` has no limit, so it loads every run the owner ever had. For a page that shows a few,
+`DefaultStepStore` has `list_newest_runs`, which is not part of harness's protocol:
+
+```python
+for listed in await step_store.list_newest_runs(limit=50):
+    listed.record  # the RunRecord
+    listed.snapshot  # what latest_snapshot(run_id=...) answers, None where nothing can resume
+```
+
+It answers **newest first**, the opposite of `list_runs`. It takes two queries and returns at most
+two rows for each run, however many the owner has, and without a prefix what it reads does not grow
+with them either. The snapshot comes with its messages, so a list can show what a run was asked
+without another query. `limit` is a count, so `0` answers no run: to list them all, call
+`list_runs`.
+
+Where several mounts share a store under a run-id prefix, pass it as `run_id_prefix="internal:"`. It
+is applied before the limit, so another mount's newer runs take none of the places. It is compared
+as written: `%` and `_` stand for themselves, and case counts on every database. With a prefix that
+few or no runs have, PostgreSQL searches all of the owner's runs to find them.
+
+It cannot tell you when each conversation began: a thread's first run may be older than the
+owner's newest ones. Use `list_runs(conversation_id=...)` for that.
+
+A step store of your own may leave the method out. A transport checks
+`callable(getattr(store, "list_newest_runs", None))` first and reads `list_runs` where it is
+missing. A store that wraps another one forwards the method only if the inner one has it, and puts
+its own prefix in front of the one it is given.
 
 Full signatures in the [persistence reference](reference/persistence.md).
 
@@ -1075,23 +1239,13 @@ So **a thread nobody answers keeps its logs until it is deleted.** Nothing in th
 package expires a wait. Allow for those rows in the size of the log tables and in
 how long you hold what runs said.
 
-**Deleting a conversation ends its thread's wait.** `DefaultConversationStore.delete`
-makes the thread's row `idle` in the same transaction, so the logs are pruned by age
-again, and a call the thread held can no longer be approved: `claim(..., resumes=...)`
-raises `RunNotParkedError`. A run that is live at the time goes on, and its `release`
-does not put the wait back.
-
-- **The last copy ends it.** The run store is keyed by the client's thread id, not its
-  scope, so while the owner has another conversation with that id, in a `scope=` or
-  under a `ScopedConversationStore` prefix, the wait and its logs stay.
-- **A conversation that was never saved here is not counted.** If another scope's thread
-  with the same id waits and has no row in this table, deleting this one ends that wait
-  too.
-- **In a store with no `scope`, an id with a `:` is read as `scope:id`**, the way a
-  `ScopedConversationStore` writes it. Deleting a thread saved under such an id ends the
-  wait of the part after the first `:`, not its own.
-- **Only a delete through the store does this**, and only for a `DefaultRunStore`'s rows. A
-  queryset delete, or another conversation store, leaves the wait and its logs.
+**Deleting a conversation ends its thread's wait and deletes its logs.**
+`DefaultConversationStore.delete` makes the thread's row `idle` in the same transaction, so a call
+the thread held can no longer be approved: `claim(..., resumes=...)` raises `RunNotParkedError`. A
+run that is live at the time goes on with its log, and its `release` does not put the wait back.
+Both follow [the rules of the other rows](#what-deleting-a-conversation-removes): they stay while
+the owner has another conversation with the id, and a queryset delete, or another conversation
+store, leaves them.
 
 **Waiting on a log.** A reader that follows a live run, as a reattached
 browser does, asks the store to tell it when there is more rather than

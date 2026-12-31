@@ -7,6 +7,75 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.77.0] — 2026-12-31
+
+### Added
+
+- **`DefaultStepStore.list_newest_runs(limit=..., run_id_prefix="")` returns only an owner's newest
+  runs**, newest first, each as a `ListedRun` of its record and the snapshot a resume would start
+  from. It takes two queries and returns at most two rows a run. Without a prefix, what it reads no
+  longer grows with the owner's runs, as it does with `list_runs`, which is unchanged. The prefix,
+  for a store that several mounts share, is applied before the limit; with one that few or no runs
+  have, PostgreSQL searches all of the owner's runs. It is not in harness's `StepStore`, so a store
+  of your own may leave it out.
+  See [Only an owner's newest
+  runs](https://artui.github.io/django-spec-agents/storage/#only-an-owners-newest-runs).
+
+### Changed
+
+- **An approval claim has a table of its own, `StoredApprovalClaim`.** It was a `StoredToolEffect`
+  row, so deleting old tool effects could let an approved call run twice. **Run `migrate`, then
+  replace the old processes**: `0016_approval_claims` moves the claims and makes the database refuse
+  one in the old table, so an approval sent to a process still on 0.76 fails without running its
+  call, and can be sent again. The four `ApprovalClaiming` methods are unchanged. A query of your own
+  for `approval_claimed` or `approval_settled` reads the new table instead. `migrate
+  django_spec_agents_store 0015` goes back. See [Upgrading to
+  0.77](https://artui.github.io/django-spec-agents/storage/#upgrading-to-077).
+- **A connector's call that fails, in a run or a widget replay, is logged without its message or
+  traceback**, since either can quote a URL that holds a key. In a run, the
+  `django_pydantic_agent.failure` line is still an error that names the tool, and now ends with the
+  error's class names and where it was raised. The failed result no longer has the error as its
+  `__cause__`. An audit logger that raises over a connector's call, and a widget replay that fails
+  to open, call, list or close a connector's toolset, log the same, with no message or traceback.
+  Any other tool keeps its full traceback, and an audit record still holds the message. See [What
+  is written about a
+  failure](https://artui.github.io/django-spec-agents/connectors/#what-is-written-about-a-failure).
+- **The store's indexes match its queries** (`0017_indexes_match_queries`). A thread's runs are
+  found by a new index on `StoredRun (owner_id, conversation_id, started_at)`, not by reading all of
+  the owner's runs. Dropped, each covered by a unique constraint that starts with the same columns:
+  the foreign key indexes of `StoredMessage.conversation`, `StoredRunEvent.log` and
+  `ConversationAttachment.conversation`, and `StoredToolEffect (owner_id, run_id)`. Also dropped:
+  `StoredAttachment (owner_id, -created_at)`, which no query of this package uses; if a query of
+  yours does, add the index back. **`migrate` takes locks**: building an index on a large table
+  blocks writes to it, as adding a dropped one back does. On PostgreSQL the three foreign keys are
+  also re-created, which reads every row, and the tables the migration changes can be neither read
+  nor written until it commits.
+- **The conversation list's index is on `(owner_id, scope, -updated_at)`**, since every list
+  filters on both, and `0017_indexes_match_queries` drops the one on `(owner_id, -updated_at)`.
+
+### Fixed
+
+- **Deleting a conversation also deletes what its runs stored.** `DefaultConversationStore.delete`
+  left the text of the thread in the snapshots, step events, tool effects, run rows, run logs and
+  queued messages. They now go in the same transaction, with the last conversation the owner has
+  with that id in any scope, so a run of a deleted thread can no longer be resumed. A run that is
+  live goes on and keeps its own rows, approval claims stay, and a fork keeps its runs. Only a
+  conversation saved in `StoredConversation` is counted: a thread with that id that is not saved
+  there, because it is kept elsewhere or because its first run has not saved it yet, is not
+  counted, so its run rows, its run logs and its queued messages are deleted too, and the call it
+  waits on is cleared; a live run under a `DefaultRunStore` lease keeps its own rows and its log,
+  but not the messages queued for it. In a store with
+  no `scope`, this also holds for the part after the `:` of an id that has one (deleting `order:42`
+  clears an unsaved thread `42`). A `ScopedConversationStore` over a store with a `scope=` leaves
+  what its threads' runs stored to the loop below. A thread whose id has a `:`, in a store with no
+  `scope`, now ends its own wait too. **Rows of threads deleted before this release stay until you
+  remove them**: the page has a loop for it over the new `delete_thread_records`. See [What
+  deleting a conversation
+  removes](https://artui.github.io/django-spec-agents/storage/#what-deleting-a-conversation-removes).
+- **`StoredMemory.updated_at` moves when a memory is rewritten.** `DefaultMemoryStore` rewrote the
+  row without setting it, so it kept the time the memory was created. A row rewritten before this
+  release keeps the old date until its next write.
+
 ## [0.76.0] — 2026-12-30
 
 ### Changed
@@ -3564,7 +3633,8 @@ starts at [Moving from the old packages](https://artui.github.io/django-spec-age
   and `UrlKwarg` from `rest_framework_services`; the `spec_tools.types` modules for
   them are gone.
 
-[Unreleased]: https://github.com/Artui/django-spec-agents/compare/v0.76.0...HEAD
+[Unreleased]: https://github.com/Artui/django-spec-agents/compare/v0.77.0...HEAD
+[0.77.0]: https://github.com/Artui/django-spec-agents/compare/v0.76.0...v0.77.0
 [0.76.0]: https://github.com/Artui/django-spec-agents/compare/v0.75.0...v0.76.0
 [0.75.0]: https://github.com/Artui/django-spec-agents/compare/v0.74.0...v0.75.0
 [0.74.0]: https://github.com/Artui/django-spec-agents/compare/v0.73.0...v0.74.0

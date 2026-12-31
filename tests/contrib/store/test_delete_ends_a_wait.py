@@ -2,16 +2,24 @@ from __future__ import annotations
 
 import threading
 from datetime import timedelta
+from typing import Any
 
 import pytest
 from asgiref.sync import async_to_sync
 from django.db import connection, transaction
+from django.db.models import Model
 from django.utils import timezone
 
 from django_spec_agents import ScopedConversationStore
 from django_spec_agents.contrib.store.default_conversation_store import DefaultConversationStore
 from django_spec_agents.contrib.store.default_run_store import DefaultRunStore
-from django_spec_agents.contrib.store.models import StoredRunLog
+from django_spec_agents.contrib.store.models import (
+    StoredInboundMessage,
+    StoredRun,
+    StoredRunLog,
+    StoredSnapshot,
+    StoredStepEvent,
+)
 from django_spec_agents.persistence.run_not_parked_error import RunNotParkedError
 from django_spec_agents.persistence.types.conversation import Conversation
 from django_spec_agents.persistence.types.conversation_store import ConversationStore
@@ -24,6 +32,11 @@ from tests.request_helpers import authed_request
 pytestmark = pytest.mark.django_db(transaction=True)
 
 _LEASE = timedelta(minutes=5)
+_TWO_WRITERS = pytest.mark.skipif(
+    connection.vendor != "postgresql", reason="SQLite serialises its writers"
+)
+_NOW = timezone.now()
+_RUN = {"run_id": "r1", "conversation_id": "t1"}
 _WAITING = (
     RunWaiting(kind="approval", summary="delete_thing", tool_call_id="c1", destructive=True),
 )
@@ -74,7 +87,6 @@ async def test_deleting_the_only_copy_ends_the_wait(store: ConversationStore) ->
 
     state = await _state()
     assert (state.status, state.reason, state.waiting) == (ThreadRunStatus.IDLE, None, ())
-    assert await _prune_in_two_days() == 1
     assert not await StoredRunLog.objects.aexists()
 
 
@@ -115,12 +127,11 @@ async def test_only_the_last_copy_of_a_thread_ends_its_wait(
     await last.delete("t1", request=authed_request())
 
     assert (await _state()).status is ThreadRunStatus.IDLE
-    assert await _prune_in_two_days() == 1
+    assert not await StoredRunLog.objects.aexists()
 
 
 async def test_a_thread_whose_id_only_ends_the_same_is_not_a_copy() -> None:
     await _save(_plain(), "not-t1")
-    await _save(_column("a"), "x:t1")
     await _save(_plain())
     await _park()
 
@@ -129,7 +140,7 @@ async def test_a_thread_whose_id_only_ends_the_same_is_not_a_copy() -> None:
     assert (await _state()).status is ThreadRunStatus.IDLE
 
 
-async def test_with_no_scope_an_id_with_a_colon_ends_the_wait_of_what_follows_it() -> None:
+async def test_with_no_scope_an_id_with_a_colon_ends_its_wait_and_that_of_what_follows_it() -> None:
     await _save(_plain(), "x:t1")
     await _park("x:t1", run_id="r1")
     await _park("t1", run_id="r2")
@@ -137,7 +148,7 @@ async def test_with_no_scope_an_id_with_a_colon_ends_the_wait_of_what_follows_it
     await _plain().delete("x:t1", request=authed_request())
 
     assert (await _state("t1")).status is ThreadRunStatus.IDLE
-    assert (await _state("x:t1")).waiting == _WAITING
+    assert (await _state("x:t1")).status is ThreadRunStatus.IDLE
 
 
 async def test_another_owners_thread_with_the_same_id_is_untouched() -> None:
@@ -173,7 +184,7 @@ async def test_a_release_after_the_delete_does_not_put_the_wait_back() -> None:
     assert await runs.release("t1", "r2", request=request)
     state = await _state()
     assert (state.status, state.waiting, state.last_run_id) == (ThreadRunStatus.IDLE, (), "r1")
-    assert await _prune_in_two_days() == 1
+    assert not await StoredRunLog.objects.aexists()
 
 
 async def test_a_delete_that_matches_no_thread_ends_no_wait() -> None:
@@ -225,11 +236,10 @@ class _Slow(DefaultConversationStore):
             assert self.resume.wait(timeout=10)
 
 
-@pytest.mark.skipif(connection.vendor != "postgresql", reason="SQLite serialises its writers")
-def test_two_copies_deleted_at_once_end_the_wait() -> None:
-    for scope in ("a", "b"):
-        async_to_sync(_save)(_column(scope))
-    async_to_sync(_park)()
+def _delete_two_copies_at_once() -> None:
+    """The second delete starts while the first is done and not committed, and has to wait."""
+    _Slow.reached.clear()
+    _Slow.resume.clear()
     failures: list[BaseException] = []
 
     def remove(store: DefaultConversationStore) -> None:
@@ -252,4 +262,58 @@ def test_two_copies_deleted_at_once_end_the_wait() -> None:
     second.join()
 
     assert (waited, failures) == (True, [])
+
+
+@_TWO_WRITERS
+def test_two_copies_deleted_at_once_end_the_wait() -> None:
+    for scope in ("a", "b"):
+        async_to_sync(_save)(_column(scope))
+    async_to_sync(_park)()
+
+    _delete_two_copies_at_once()
+
     assert async_to_sync(_state)().status is ThreadRunStatus.IDLE
+
+
+@_TWO_WRITERS
+@pytest.mark.parametrize("with_run_store", [True, False])
+def test_two_copies_deleted_at_once_leave_no_step(with_run_store: bool) -> None:
+    for scope in ("a", "b"):
+        async_to_sync(_save)(_column(scope))
+    if with_run_store:
+        runs, request = DefaultRunStore(), authed_request()
+        async_to_sync(runs.claim)("t1", "r1", request=request, lease=_LEASE)
+        async_to_sync(runs.finish)("t1", "r1", RunOutcome.COMPLETED, request=request)
+    now = timezone.now()
+    for run_id in ("r1", "r2"):
+        ids = {"owner_id": "7", "run_id": run_id, "conversation_id": "t1"}
+        StoredRun.objects.create(**ids, started_at=now)
+        StoredSnapshot.objects.create(**ids, step_index=0, timestamp=now)
+
+    _delete_two_copies_at_once()
+
+    assert not StoredRun.objects.exists()
+    assert not StoredSnapshot.objects.exists()
+
+
+@_TWO_WRITERS
+@pytest.mark.parametrize(
+    ("model", "fields"),
+    [
+        (StoredRun, {**_RUN, "started_at": _NOW}),
+        (StoredSnapshot, {**_RUN, "step_index": 0, "timestamp": _NOW}),
+        (StoredStepEvent, {**_RUN, "step_index": 0, "timestamp": _NOW}),
+        (StoredRunLog, {"run_id": "r1", "thread_id": "t1", "started_at": _NOW, "updated_at": _NOW}),
+        (StoredInboundMessage, {"thread_id": "t1", "kind": "user"}),
+    ],
+)
+def test_two_copies_deleted_at_once_leave_no_row_of_a_thread_with_one_kind_of_row(
+    model: type[Model], fields: dict[str, Any]
+) -> None:
+    for scope in ("a", "b"):
+        async_to_sync(_save)(_column(scope))
+    model.objects.create(owner_id="7", **fields)
+
+    _delete_two_copies_at_once()
+
+    assert not model.objects.exists()

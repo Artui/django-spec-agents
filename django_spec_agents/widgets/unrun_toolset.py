@@ -11,7 +11,7 @@ from pydantic_ai.tools import ToolDefinition
 from pydantic_ai.toolsets import AbstractToolset, ToolsetTool, WrapperToolset
 
 from django_spec_agents.widgets.unrun_hooks import UnrunHooks
-from django_spec_agents.widgets.utils import own_copy
+from django_spec_agents.widgets.utils import own_copy, warn_of_failure
 
 logger = logging.getLogger(__name__)
 
@@ -21,8 +21,14 @@ class UnrunToolset:
     then the capabilities' wrappers. A wrapper can refuse the tool and never permit it."""
 
     def __init__(
-        self, toolset: AbstractToolset[Any], hooks: UnrunHooks, ctx: RunContext[Any]
+        self,
+        toolset: AbstractToolset[Any],
+        hooks: UnrunHooks,
+        ctx: RunContext[Any],
+        *,
+        from_connector: bool = False,
     ) -> None:
+        self.from_connector = from_connector
         self._hooks = hooks
         self._ctx = hooks.seen(ctx)
         self._met = _Met(ctx, known=[toolset])
@@ -37,8 +43,13 @@ class UnrunToolset:
         except BaseException as error:
             try:
                 await self._met.close(type(error), error, error.__traceback__)
-            except Exception:
-                logger.warning("Could not close a toolset after it failed to open", exc_info=True)
+            except Exception as unclosed:
+                warn_of_failure(
+                    logger,
+                    unclosed,
+                    "Could not close a toolset after it failed to open",
+                    from_connector=self.from_connector,
+                )
             raise
         return self
 
@@ -49,10 +60,15 @@ class UnrunToolset:
                 await self._outer.__aexit__(*error)
             finally:
                 await self._met.close(*error)
-        except Exception:
+        except Exception as unclosed:
             if error[0] is None:
                 raise
-            logger.warning("Could not close a toolset after the call failed", exc_info=True)
+            warn_of_failure(
+                logger,
+                unclosed,
+                "Could not close a toolset after the call failed",
+                from_connector=self.from_connector,
+            )
 
     @property
     def source(self) -> AbstractToolset[Any] | None:

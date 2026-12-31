@@ -921,7 +921,14 @@ def test_a_wake_that_waits_still_marks_its_prompt(
 async def test_a_refusal_told_from_a_loop_that_stays_waits_for_no_reply(
     runner: JobRunner, queue: Any, ana: Any
 ) -> None:
+    left: list[asyncio.Task[Any]] = []
+    token = JOB.set(left)
     await report_refusal(queue, CHAT, ThreadRef("c1", "support"), ana, "No longer allowed.")
+    JOB.reset(token)
 
     assert [start["thread_id"] for start in runner.started] == ["chat"]
     assert runner.replies == []
+
+    # A write still in its thread when the test ends commits after the flush.
+    await asyncio.gather(*left)
+    assert runner.replies == ["chat"]

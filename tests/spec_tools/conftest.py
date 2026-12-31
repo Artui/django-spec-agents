@@ -52,12 +52,13 @@ def _assert_nothing_outlived(config: pytest.Config, nodeid: str) -> None:
         if count != expected.get(table, 0)
     }
     raise AssertionError(
-        f"{nodeid} left rows committed in the test database -- table: (before, after) "
-        f"{changed}. pytest-django rolls back the connection belonging to the test's own "
-        "thread and nothing else, so a write that ran anywhere else -- anything reached "
-        "through sync_to_async, which is every dispatch this package makes -- committed, "
-        "and a later test will read it as though that test were broken. Mark this test "
-        "@pytest.mark.django_db(transaction=True), whose teardown truncates."
+        f"{nodeid}, or a test outside this folder that ran since the last check, left rows "
+        f"committed in the test database -- table: (before, after) {changed}. pytest-django "
+        "rolls back the connection belonging to the test's own thread and nothing else, so a "
+        "write that ran anywhere else -- anything reached through sync_to_async, which is "
+        "every dispatch this package makes -- committed, "
+        "and a later test will read it as though that test were broken. Mark the test that "
+        "wrote them @pytest.mark.django_db(transaction=True), whose teardown truncates."
     )
 
 

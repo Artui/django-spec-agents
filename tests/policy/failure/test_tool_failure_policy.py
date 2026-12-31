@@ -39,6 +39,7 @@ from django_spec_agents.policy.failure.types.tool_failure_config import ToolFail
 from django_spec_agents.policy.failure.utils import PolicyToolFailed, vouch_for_the_caller
 from django_spec_agents.registry.decorator import tool
 from django_spec_agents.registry.tool_registry import ToolRegistry
+from django_spec_agents.types.connector_metadata_key import CONNECTOR_METADATA_KEY
 from tests.policy.audit.capturing_audit_logger import CapturingAuditLogger
 from tests.request_helpers import authed_request
 from tests.tool_retries import tool_answers, tool_retries
@@ -508,6 +509,27 @@ async def test_the_failure_is_logged_with_its_traceback(
         await _agent().run("go", deps=AgentDeps(user=None))
 
     assert any(record.exc_info is not None for record in caplog.records)
+
+
+@pytest.mark.parametrize("metadata", [None, {}, {CONNECTOR_METADATA_KEY: "a value of its own"}])
+async def test_a_tool_no_connector_marked_keeps_its_traceback(
+    metadata: dict[str, Any] | None, caplog: pytest.LogCaptureFixture
+) -> None:
+    error = RuntimeError("credentials=hunter2")
+
+    with pytest.raises(PolicyToolFailed) as info:
+        await ToolFailurePolicy().on_tool_execute_error(
+            mock.Mock(),
+            call=ToolCallPart("boom"),
+            tool_def=ToolDefinition(name="boom", metadata=metadata),
+            args={},
+            error=error,
+        )
+
+    [record] = [r for r in caplog.records if r.name == "django_pydantic_agent.failure"]
+    assert record.levelno == logging.ERROR
+    assert record.exc_info is not None and record.exc_info[1] is error
+    assert info.value.__cause__ is error
 
 
 async def test_a_model_retry_still_reaches_the_model_as_a_retry() -> None:
