@@ -8,7 +8,7 @@ from typing import Any
 
 from asgiref.sync import sync_to_async
 from django.http import HttpRequest
-from pydantic_ai import Agent, DeferredToolRequests
+from pydantic_ai import Agent, DeferredToolRequests, DeferredToolResults
 from pydantic_ai.models.function import FunctionModel
 from pydantic_ai.toolsets import FunctionToolset
 
@@ -45,6 +45,7 @@ class StoreRunner:
     acts: bool = True
     composes: bool = True
     mounted: Sequence[Any] = ()
+    mentioned: tuple[str, ...] = ()
     on_claim: Callable[[], Any] = lambda: None
     holds: bool = True
     quiet: bool = False
@@ -53,6 +54,7 @@ class StoreRunner:
     seen: list[AgentDeps] = field(default_factory=list)
     cancelled: list[str] = field(default_factory=list)
     started: list[dict[str, Any]] = field(default_factory=list)
+    histories: dict[str, list[Any]] = field(default_factory=dict)
 
     def store(self, agent_id: str) -> DefaultConversationStore:
         return DefaultConversationStore(scope=agent_id, agent_model=TeamAgent)
@@ -89,8 +91,28 @@ class StoreRunner:
         )
         return await self.run(agent_id, thread_id, principal, capabilities)
 
+    async def approve(self, agent_id: str, thread_id: str, user: Any) -> RunStop:
+        """The run that resumes a parked thread once ``user`` approved its last call."""
+        history = self.histories[thread_id]
+        approvals = {part.tool_call_id: True for part in history[-1].tool_calls}
+        return await self.run(
+            agent_id,
+            thread_id,
+            user,
+            prompt=None,
+            message_history=history,
+            deferred_tool_results=DeferredToolResults(approvals=approvals),
+        )
+
     async def run(
-        self, agent_id: str, thread_id: str, user: Any, capabilities: Sequence[Any] = ()
+        self,
+        agent_id: str,
+        thread_id: str,
+        user: Any,
+        capabilities: Sequence[Any] = (),
+        *,
+        prompt: str | None = "go",
+        **resumed: Any,
     ) -> RunStop:
         """One run of a stored thread as ``user``, as a transport opens and runs it."""
         request, runs = request_of(user), DefaultRunStore()
@@ -103,7 +125,9 @@ class StoreRunner:
             owner=str(user.pk),
             queue=DefaultInboundQueue(),
         )
-        deps = AgentDeps(user=user, call_context={"request": request})
+        deps = AgentDeps(
+            user=user, call_context={"request": request}, mentioned_agents=self.mentioned
+        )
         run_id = f"r{next(self.numbers)}-{thread_id}"
         await runs.claim(thread_id, run_id, request=request, lease=timedelta(minutes=1))
         await sync_to_async(self.on_claim)()
@@ -124,12 +148,14 @@ class StoreRunner:
                 capabilities=self.mounted,
             )
             result = await agent.run(
-                "go",
+                prompt,
                 deps=deps,
                 conversation_id=thread_id,
                 timeout=self.limit,
                 capabilities=[*capabilities, *(rebuilt if self.composes else [])],
+                **resumed,
             )
+            self.histories[thread_id] = result.all_messages()
             outcome = RunOutcome.COMPLETED
             if isinstance(result.output, DeferredToolRequests):
                 [call] = [*result.output.approvals, *result.output.calls]

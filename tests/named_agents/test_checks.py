@@ -1,11 +1,17 @@
 from __future__ import annotations
 
+from dataclasses import replace
+from typing import Any
+
+import pytest
 from django.apps import apps
 from django.conf import settings
 from django.core import checks
 from django.test import override_settings
 
 from django_spec_agents.checks import check_configured_models
+from django_spec_agents.work_items import WorkQueue
+from tests.named_agents.testapp.models import QUEUES, STORES, TeamWork
 
 WITH_UNGUARDED = [*settings.INSTALLED_APPS, "tests.named_agents.unguarded"]
 
@@ -45,3 +51,40 @@ def test_a_work_item_model_is_refused_for_each_thing_it_leaves_out() -> None:
     ]
     assert "named_agent_model()" in (errors[0].hint or "")
     assert "work_queue()" in (errors[1].hint or "")
+
+
+@pytest.mark.parametrize(
+    ("enforced", "store", "ids"),
+    [
+        (True, None, ["django_spec_agents.E011"]),
+        (True, object(), []),
+        (False, None, []),
+    ],
+    ids=["nowhere-to-count", "a-store", "not-enforced"],
+)
+def test_a_work_item_model_that_enforces_budgets_needs_a_spend_store(
+    monkeypatch: pytest.MonkeyPatch, enforced: bool, store: Any, ids: list[str]
+) -> None:
+    queue: Any = WorkQueue(queue=None, spec_name="work")  # ty: ignore[invalid-argument-type]
+    monkeypatch.setitem(QUEUES, "team", replace(queue, enforce_budget=enforced))
+    monkeypatch.setitem(STORES, "team", store)
+
+    errors = check_configured_models()
+
+    assert [error.id for error in errors] == ids
+    for error in errors:
+        assert (error.level, error.obj) == (checks.ERROR, TeamWork)
+        assert "spend_store()" in (error.hint or "")
+
+
+@override_settings(INSTALLED_APPS=WITH_UNGUARDED)
+def test_a_model_that_enforces_budgets_with_no_agents_is_told_of_the_agents_alone(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    unguarded = apps.get_model("named_agents_unguarded", "UnguardedWork")
+    queue: Any = WorkQueue(queue=None, spec_name="work", enforce_budget=True)  # ty: ignore[invalid-argument-type]
+    monkeypatch.setattr(unguarded, "work_queue", lambda: queue)
+
+    errors = [e.id for e in check_configured_models() if e.obj is unguarded]
+
+    assert errors == ["django_spec_agents.E008"]

@@ -3,6 +3,8 @@ from __future__ import annotations
 import asyncio
 from collections.abc import Iterator
 from dataclasses import KW_ONLY, dataclass, replace
+from decimal import Decimal
+from functools import partial
 from importlib.util import find_spec
 from typing import Any
 
@@ -21,6 +23,7 @@ from pydantic_ai.run import AgentRunResult
 from pydantic_ai.tools import DeferredToolRequests, RunContext, ToolDefinition
 
 from django_spec_agents.policy.charter.types.agent_charter import AgentCharter
+from django_spec_agents.policy.charter.utils import WORK_BUDGET, spent_work_budget
 from django_spec_agents.policy.loops.build_detect_loops import build_detect_loops
 from django_spec_agents.policy.loops.types.loop_detection_config import LoopDetectionConfig
 from django_spec_agents.utils import is_standing_duty
@@ -32,12 +35,13 @@ _BUDGET = "named_agent"
 class CharterGuard(AbstractCapability[Any]):
     """Holds a named agent's run to its charter, which it reads from ``ctx.deps.charter``.
 
-    In any run of a named agent it counts the spend against the agent's own ceilings. In a
+    In any run of a named agent it counts the spend against the agent's own ceilings and, where a
+    work item's budget is enforced, against that: whichever is spent first ends the run. In a
     standing duty, a run for no person, it also offers and runs only the tools the charter names,
-    ends a run that loops, and disables the agent after a limit, a loop or too many failed runs
-    in a row. ``loop_detection`` sets the thresholds of that loop check, whose action is always
-    ``error``; a run for a person has only the mount's own. A standing duty whose deps carry no
-    charter, or without the ``[harness]`` extra, is refused with ``ImproperlyConfigured``.
+    ends a run that loops, and disables the agent after a limit of its own, a loop or too many
+    failed runs in a row. ``loop_detection`` sets the thresholds of that loop check, whose action is
+    always ``error``; a run for a person has only the mount's own. A standing duty whose deps carry
+    no charter, or without the ``[harness]`` extra, is refused with ``ImproperlyConfigured``.
 
     ``build_agent`` and ``child_lineage_for`` compose it. Add it to an ``Agent`` you build
     yourself; more than one on a run counts once. A run of no named agent is left alone.
@@ -127,8 +131,8 @@ class _Settled(AbstractCapability[Any]):
             raise
         except Exception as error:
             stop = _stops(error)
-            # People may have spent the day's money: a duty refused at once did not run away.
-            if not stop or ctx.usage.requests:
+            # Earlier runs may have spent the money: a duty refused at once did not run away.
+            if ctx.usage.requests or not (stop or spent_work_budget(error)):
                 await self._settle(_reason_for(error, stop), stop)
             raise
         if not isinstance(result.output, DeferredToolRequests):
@@ -140,26 +144,35 @@ class _Settled(AbstractCapability[Any]):
 
 
 def _spend(charter: AgentCharter) -> Iterator[AbstractCapability[Any]]:
-    ceilings = {"run": charter.run_usd, "day": charter.day_usd}
-    if all(usd is None for usd in ceilings.values()):
+    ceilings: list[tuple[str, Any, str, Decimal | None]] = [
+        (_BUDGET, "run", charter.handle, charter.run_usd),
+        (_BUDGET, "day", charter.handle, charter.day_usd),
+    ]
+    if charter.work is not None:
+        ceilings.append((WORK_BUDGET, "total", charter.work.thread_id, charter.work.usd))
+    if all(usd is None for *_, usd in ceilings):
         return
     if charter.store is None:
         raise ImproperlyConfigured(
-            f"The named agent {charter.handle!r} has a spend limit and nowhere to count it. "
-            "Return a store from spend_store() on its model."
+            f"The named agent {charter.handle!r} has a spend limit, or work with a budget, and "
+            "nowhere to count it. Return a store from spend_store() on its model."
         )
     _need_harness()
     from pydantic_ai_harness.spend_limits import Budget, SpendLimits  # noqa: PLC0415 - the [harness] extra
 
     yield SpendLimits(
         budgets=[
-            Budget(name=_BUDGET, usd=usd, window=window, scope=lambda _: charter.handle)  # ty: ignore[invalid-argument-type]
-            for window, usd in ceilings.items()
+            Budget(name=name, usd=usd, window=window, scope=partial(_scope, scope))
+            for name, window, scope, usd in ceilings
             if usd is not None
         ],
         store=charter.store,
         id="named_agent_spend",
     )
+
+
+def _scope(key: str, _: RunContext[Any]) -> str:
+    return key
 
 
 def _loops(agent: Any) -> AbstractCapability[Any]:

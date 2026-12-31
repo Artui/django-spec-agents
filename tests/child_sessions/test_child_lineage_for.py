@@ -1,5 +1,7 @@
 from __future__ import annotations
 
+import json
+from dataclasses import asdict, replace
 from typing import Any
 
 import pytest
@@ -8,6 +10,7 @@ from django_spec_agents.child_sessions.acting_chain import ActingChain
 from django_spec_agents.child_sessions.child_lineage import ChildLineage
 from django_spec_agents.child_sessions.child_lineage_for import child_lineage_for
 from django_spec_agents.child_sessions.child_report import ChildReport
+from django_spec_agents.headless.types.headless_firing import HeadlessFiring
 from django_spec_agents.persistence.types.child_lineage_record import ChildLineageRecord
 from django_spec_agents.persistence.types.conversation import Conversation
 from django_spec_agents.persistence.types.thread_ref import ThreadRef
@@ -50,6 +53,16 @@ def test_a_child_the_user_joined_reports_that_it_did() -> None:
 
 
 _CHAIN = [["agent", "triage"], ["user", "7"]]
+
+
+def test_a_budget_crosses_a_queue_and_a_store_and_is_stored_only_when_set() -> None:
+    record = replace(_RECORD, chain=_CHAIN, budget="4.0000")
+
+    crossed = json.loads(json.dumps(asdict(HeadlessFiring("a", "Go.", 1.0, lineage=record))))
+
+    assert crossed["lineage"]["budget"] == "4.0000"
+    assert ChildLineageRecord.from_json(record.to_json()) == record
+    assert "budget" not in _RECORD.to_json()
 
 
 @pytest.mark.parametrize("parent", [_PARENT, None])
