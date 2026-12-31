@@ -933,6 +933,10 @@ another `registration_id`, or under none, is not registered again: `register_run
 **A write with no key is stored each time**: two events are two rows, a snapshot supersedes the ones
 before it, and a run is overwritten but keeps the `registration_id` it has.
 
+**A record you read back carries its key.** To change a snapshot you read and save it again, give the
+copy `idempotency_key=None`, or it is dropped as a repeat of the first:
+`dataclasses.replace(snapshot, messages=..., idempotency_key=None)`. The same goes for an event.
+
 The key of an event or a registration is on its row. A snapshot's is also kept as a
 `StoredSnapshotKey` row, a digest of the key, because the snapshot itself is deleted as soon as a
 newer one replaces it. Deleting the thread deletes the keys with
