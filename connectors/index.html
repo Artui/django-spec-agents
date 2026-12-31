@@ -939,6 +939,17 @@
   
 </li>
         
+          <li class="md-nav__item">
+  <a href="#what-the-http-library-logs" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        What the HTTP library logs
+      
+    </span>
+  </a>
+  
+</li>
+        
       </ul>
     </nav>
   
@@ -2119,6 +2130,17 @@
   
 </li>
         
+          <li class="md-nav__item">
+  <a href="#what-the-http-library-logs" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        What the HTTP library logs
+      
+    </span>
+  </a>
+  
+</li>
+        
       </ul>
     </nav>
   
@@ -2607,6 +2629,12 @@ A failure is logged as a warning on <code>django_spec_agents.connectors.connecto
 with the connector's id and host and <a href="#what-is-written-about-a-failure">what was raised</a>; a
 member who has not connected, at info. A cancelled run stays cancelled. A connector's tools
 are listed once per run.</p>
+<p><strong>A server that dies later does not end the run either.</strong> The model may retry a call it leaves
+unanswered while the tool has a retry left, and then the <a href="../policy/#what-a-raising-tool-costs">tool failure
+policy</a> hands it a failed result. The session then fails
+again as it closes, and that is logged as a warning on the same logger, never raised. An error the
+run was already raising is the one you see, and a cancellation still ends the run. The toolset of a
+<a href="#views">view</a> closes the same way.</p>
 <p>pydantic-ai's <code>MCPToolset</code> never closes a client it is given, so the library closes each
 one it builds: a run's when the run's toolset exits, a view load's when its toolset exits.
 A toolset you build yourself with <code>connector_server_toolset</code> takes <code>http_client=</code>: pass
@@ -3122,9 +3150,10 @@ handled when another was raised is named too, unless that one was raised <code>f
 <code>from None</code>.</p>
 <div class="language-text highlight"><pre><span></span><code><span id="__span-16-1"><a id="__codelineno-16-1" name="__codelineno-16-1" href="#__codelineno-16-1"></a>Connector 4 (mcp.example.com) left the run: connecting failed: RuntimeError, ConnectError (raised at client.py:41).
 </span><span id="__span-16-2"><a id="__codelineno-16-2" name="__codelineno-16-2" href="#__codelineno-16-2"></a>Whether connector 4 (mcp.example.com) may still be called could not be checked: OperationalError (raised at utils.py:98).
-</span><span id="__span-16-3"><a id="__codelineno-16-3" name="__codelineno-16-3" href="#__codelineno-16-3"></a>audit logger 'DatabaseAuditLogger' raised while recording 'linear__search'; event dropped: OperationalError (raised at utils.py:98)
+</span><span id="__span-16-3"><a id="__codelineno-16-3" name="__codelineno-16-3" href="#__codelineno-16-3"></a>Connector 4 (mcp.example.com) did not close cleanly: ConnectError, OSError (raised at default.py:115).
+</span><span id="__span-16-4"><a id="__codelineno-16-4" name="__codelineno-16-4" href="#__codelineno-16-4"></a>audit logger 'DatabaseAuditLogger' raised while recording 'linear__search'; event dropped: OperationalError (raised at utils.py:98)
 </span></code></pre></div>
-<p>The first two are warnings and the third an error. A view's failed call carries the same in
+<p>The first three are warnings and the last an error. A view's failed call carries the same in
 <code>AuditEvent.error</code>, such as <code>McpError (raised at session.py:312)</code>, so an audit logger that looks
 for words in the server's message finds none. A call this library refused itself keeps its own
 words: <code>ConnectorViewRefusedError: 'save' is not one this connector allows.</code> The route that
@@ -3140,18 +3169,43 @@ the failure is logged with its message and traceback.</p>
 <ul>
 <li>An <a href="../policy/#audit">audit logger</a> that raises while recording a connector's call, in a run or
   from a <a href="../widgets/">widget</a>. Its own error is not quoted, since it can quote the record.</li>
-<li>A <a href="../widgets/#replaying-one-call">widget's replay</a>: a call that fails, and a toolset that cannot
-  be listed or closed. A replay also knows a connector by the <code>ConnectorToolset</code> around the
+<li>A <a href="../widgets/#replaying-one-call">widget's replay</a>: a call that fails, a toolset that cannot be
+  listed, and one of yours around a connector's that cannot be closed. A replay also knows a connector by the <code>ConnectorToolset</code> around the
   toolset, for what fails before there is a tool.</li>
 </ul>
+<p><code>LoggingAuditLogger</code> writes less than the record it is given. For an event with a <code>connector_id</code>
+it writes the class names that <code>error</code> starts with, after the status a replay's starts with, and
+no message: <code>error=McpError</code>, or <code>error=failed: McpError</code>. It writes <code>error=withheld</code> when <code>error</code>
+starts with no name. Any other tool's failure keeps its message there.</p>
 <p>This covers these log lines and a view's records only:</p>
 <ul>
-<li>The audit record of a model's call, or of a replay, holds the message, as any tool's does, and
-  <code>LoggingAuditLogger</code> writes that record, message and all, to its log.</li>
+<li>The audit record of a model's call, or of a replay, holds the message, as any tool's does. An
+  audit logger of your own is given all of it, so leave <code>error</code> out of what it prints when
+  <code>connector_id</code> is set.</li>
 <li>An exception that ends the run is your transport's to log. One that <code>reraise</code> names does, and so
   does any with the policy off.</li>
 <li><code>ToolFailureConfig(include_detail=True)</code> puts the message in the failed result the model reads.</li>
+<li>The HTTP library is not this package's to configure, as the next section says.</li>
 </ul>
+<h3 id="what-the-http-library-logs">What the HTTP library logs<a class="headerlink" href="#what-the-http-library-logs" title="Permanent link">&para;</a></h3>
+<div class="admonition warning">
+<p class="admonition-title">Warning</p>
+<p><code>httpx2</code>, which sends every connector's requests, logs each answered one at <code>INFO</code> on the
+logger <code>httpx2</code>, with the whole URL. A key in a connector's URL is then in your log, on calls
+that succeed too:</p>
+<div class="language-text highlight"><pre><span></span><code><span id="__span-18-1"><a id="__codelineno-18-1" name="__codelineno-18-1" href="#__codelineno-18-1"></a>HTTP Request: POST https://mcp.example.com/mcp/?key=... "HTTP/1.1 200 OK"
+</span></code></pre></div>
+</div>
+<p>This package does not change your logging. If yours lets <code>INFO</code> through, as a root logger set to
+<code>INFO</code> does, raise that one logger in your settings:</p>
+<div class="language-python highlight"><pre><span></span><code><span id="__span-19-1"><a id="__codelineno-19-1" name="__codelineno-19-1" href="#__codelineno-19-1"></a><span class="n">LOGGING</span> <span class="o">=</span> <span class="p">{</span>
+</span><span id="__span-19-2"><a id="__codelineno-19-2" name="__codelineno-19-2" href="#__codelineno-19-2"></a>    <span class="s2">"version"</span><span class="p">:</span> <span class="mi">1</span><span class="p">,</span>
+</span><span id="__span-19-3"><a id="__codelineno-19-3" name="__codelineno-19-3" href="#__codelineno-19-3"></a>    <span class="s2">"disable_existing_loggers"</span><span class="p">:</span> <span class="kc">False</span><span class="p">,</span>
+</span><span id="__span-19-4"><a id="__codelineno-19-4" name="__codelineno-19-4" href="#__codelineno-19-4"></a>    <span class="s2">"loggers"</span><span class="p">:</span> <span class="p">{</span><span class="s2">"httpx2"</span><span class="p">:</span> <span class="p">{</span><span class="s2">"level"</span><span class="p">:</span> <span class="s2">"WARNING"</span><span class="p">}},</span>
+</span><span id="__span-19-5"><a id="__codelineno-19-5" name="__codelineno-19-5" href="#__codelineno-19-5"></a><span class="p">}</span>
+</span></code></pre></div>
+<p>This turns the line off for every use of <code>httpx2</code> in the process. At <code>DEBUG</code>, the MCP client
+writes the URL too, on <code>mcp.client.streamable_http</code>, so keep <code>mcp</code> above <code>DEBUG</code> in production.</p>
 
 
 

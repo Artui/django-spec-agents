@@ -2207,7 +2207,10 @@ redacted. A logger of your own can do that:</p>
 </span><span id="__span-1-7"><a id="__codelineno-1-7" name="__codelineno-1-7" href="#__codelineno-1-7"></a>    <span class="k">def</span><span class="w"> </span><span class="nf">record</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">event</span><span class="p">:</span> <span class="n">AuditEvent</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="kc">None</span><span class="p">:</span>
 </span><span id="__span-1-8"><a id="__codelineno-1-8" name="__codelineno-1-8" href="#__codelineno-1-8"></a>        <span class="nb">super</span><span class="p">()</span><span class="o">.</span><span class="n">record</span><span class="p">(</span><span class="n">replace</span><span class="p">(</span><span class="n">event</span><span class="p">,</span> <span class="n">arguments_repr</span><span class="o">=</span><span class="s2">"[redacted]"</span><span class="p">))</span>
 </span></code></pre></div>
-<p><code>error</code> is the tool's own message, and it can quote an argument too.</p>
+<p><code>error</code> is the tool's own message, and it can quote an argument too. <code>LoggingAuditLogger</code> prints it
+whole, except for a <a href="../connectors/#what-is-written-about-a-failure">connector's</a> call: there it
+prints the error's class names only, since the message can quote a URL that holds a key. The record
+your own logger is given keeps the message.</p>
 <p><code>organization_id</code> and <code>target_type</code> exist on the shape but are <code>None</code> at this
 layer — tool arguments are domain-opaque here. A custom <code>AuditLogger</code> fills them
 from its own tenancy, looked up by <code>user_id</code>, and its domain model.</p>

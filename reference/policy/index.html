@@ -4672,7 +4672,8 @@ which <code>settle</code> ignores: the error hook settled the call first.</p>
 
         <p>Writes audit events to the Python <code>logging</code> framework.</p>
 <p>Successful invocations log at <code>INFO</code>; failures log at <code>WARNING</code>
-with the error message included.</p>
+with the error message included. A connector's failed call logs only the
+error's class names: its message can quote a URL that holds a key.</p>
 
 
 
