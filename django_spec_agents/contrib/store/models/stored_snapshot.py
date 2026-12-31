@@ -19,6 +19,7 @@ class StoredSnapshot(models.Model):
         default="complete",
         choices=[("complete", "complete"), ("interrupted", "interrupted")],
     )
+    idempotency_key = models.TextField(null=True, blank=True, default=None)
 
     class Meta:
         indexes = (models.Index(fields=["owner_id", "run_id"]),)

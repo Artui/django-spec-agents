@@ -3,13 +3,17 @@ from __future__ import annotations
 import contextlib
 import threading
 import time
+from collections.abc import Callable
+from dataclasses import replace
 from datetime import UTC, datetime, timedelta
+from functools import partial
 from typing import Any
 
 import pytest
 from asgiref.sync import async_to_sync, sync_to_async
+from django.apps import apps
 from django.contrib.sessions.backends.cache import SessionStore
-from django.db import connection, transaction
+from django.db import IntegrityError, connection, transaction
 from django.db.models import Model
 from django.db.models.signals import pre_delete
 from django.test import override_settings
@@ -27,6 +31,7 @@ from pydantic_ai_harness.step_persistence import (
     RunRecord,
     SnapshotState,
     StepEvent,
+    StepPersistence,
     StepStore,
     ToolEffectRecord,
 )
@@ -909,6 +914,260 @@ async def test_a_claim_takes_ids_as_wide_as_their_columns_and_refuses_longer_one
     assert await StoredApprovalClaim.objects.acount() == 1
 
 
+# -- Writes sent twice ---------------------------------------------------------
+
+_LATER = _T0 + timedelta(minutes=1)
+_needs_two_writers = pytest.mark.skipif(
+    connection.vendor == "sqlite", reason="SQLite serialises its writers"
+)
+
+
+def _event(key: str | None = "0:1:run_started:", **fields: Any) -> StepEvent:
+    kept = {"run_id": "r1", "kind": "run_started", "step_index": 1, "timestamp": _T0, **fields}
+    return StepEvent(idempotency_key=key, **kept)
+
+
+def _snapshot(key: str | None = "0:1:complete", **fields: Any) -> ContinuableSnapshot:
+    kept = {"run_id": "r1", "step_index": 1, "timestamp": _T0, "messages": _messages(), **fields}
+    return ContinuableSnapshot(idempotency_key=key, **kept)
+
+
+def _run(registration_id: str | None = "first", **fields: Any) -> RunRecord:
+    kept = {"run_id": "r1", "agent_name": "one", "started_at": _T0, **fields}
+    return RunRecord(registration_id=registration_id, **kept)
+
+
+async def test_an_event_sent_twice_is_stored_once() -> None:
+    store = _store()
+    await store.append_event(_event())
+    await store.append_event(_event(timestamp=_LATER))
+
+    assert await store.list_events(run_id="r1") == [_event()]
+
+
+async def test_an_event_key_counts_as_written_for_one_run_of_one_owner() -> None:
+    for pk, run_id, key in (("7", "r1", "a"), ("7", "r1", "A"), ("7", "r2", "a"), ("8", "r1", "a")):
+        await _store(pk).append_event(_event(key, run_id=run_id))
+
+    assert [event.idempotency_key for event in await _store().list_events(run_id="r1")] == [
+        "a",
+        "A",
+    ]
+    assert len(await _store().list_events(run_id="r2")) == 1
+    assert len(await _store("8").list_events(run_id="r1")) == 1
+
+
+async def test_an_event_key_may_be_longer_than_an_id() -> None:
+    store, call = _store(), at_limit(StoredStepEvent, "tool_call_id")
+    events = [_event(f"{n}:1:tool_call_started:{call}", tool_call_id=call) for n in (0, 1, 0)]
+    for event in events:
+        await store.append_event(event)
+
+    assert await store.list_events(run_id="r1") == events[:2]
+
+
+async def test_events_with_no_key_are_all_stored() -> None:
+    store = _store()
+    await store.append_event(_event(None))
+    await store.append_event(_event(None))
+
+    assert await store.list_events(run_id="r1") == [_event(None), _event(None)]
+
+
+async def test_an_event_the_database_refuses_for_another_reason_is_not_taken_for_a_repeat() -> None:
+    await _store().append_event(_event("another"))
+    await _store().append_event(_event(run_id="r2"))
+    await _store("8").append_event(_event())
+
+    with pytest.raises(IntegrityError):
+        await _store().append_event(_event(kind=None))
+
+
+async def test_a_snapshot_sent_twice_is_stored_once() -> None:
+    store = _store()
+    await store.save_snapshot(_snapshot())
+    await store.save_snapshot(_snapshot(timestamp=_LATER))
+
+    stored = await store.latest_snapshot(run_id="r1")
+    assert stored is not None
+    assert (stored.timestamp, stored.idempotency_key) == (_T0, "0:1:complete")
+    assert await StoredSnapshot.objects.acount() == 1
+
+
+@pytest.mark.parametrize("state", ["complete", "interrupted"])
+async def test_a_snapshot_sent_again_after_a_newer_one_does_not_come_back(
+    state: SnapshotState,
+) -> None:
+    store = _store()
+    older = _snapshot(f"0:1:{state}", state=state)
+    await store.save_snapshot(older)
+    await store.save_snapshot(_snapshot("1:2:complete", step_index=2))
+    await store.save_snapshot(older)
+
+    assert await sync_to_async(_rows)() == [(2, "complete")]
+    assert await _reads(store) == (2, 2)
+
+
+async def test_a_snapshot_key_counts_as_written_for_one_run_of_one_owner() -> None:
+    await _store().save_snapshot(_snapshot("a"))
+    await _store().save_snapshot(_snapshot("A", step_index=2))
+    await _store().save_snapshot(_snapshot("a", run_id="r2", step_index=3))
+    await _store("8").save_snapshot(_snapshot("a", step_index=4))
+
+    assert await _reads(_store()) == (2, 2)
+    assert await _reads(_store(), "r2") == (3, 3)
+    assert await _reads(_store("8")) == (4, 4)
+
+
+async def test_a_snapshot_with_no_key_supersedes_one_with_a_key() -> None:
+    store = _store()
+    await store.save_snapshot(_snapshot())
+    await store.save_snapshot(_snapshot(None, step_index=2))
+    await store.save_snapshot(_snapshot(None, step_index=3))
+
+    assert await _reads(store) == (3, 3)
+
+
+def test_a_snapshot_that_could_not_be_saved_can_be_sent_again() -> None:
+    _save_now(0)
+
+    def refuse(**kwargs: Any) -> None:
+        raise RuntimeError("no delete")
+
+    pre_delete.connect(refuse, sender=StoredSnapshot)
+    try:
+        with pytest.raises(RuntimeError, match="no delete"):
+            _store()._save_snapshot(_snapshot())
+    finally:
+        pre_delete.disconnect(refuse, sender=StoredSnapshot)
+    _store()._save_snapshot(_snapshot())
+
+    assert _rows() == [(1, "complete")]
+
+
+async def test_a_run_registered_twice_keeps_its_first_registration() -> None:
+    store = _store()
+    await store.register_run(_run())
+    await store.register_run(_run(agent_name="two", started_at=_LATER))
+
+    assert await store.get_run(run_id="r1") == _run()
+
+
+@pytest.mark.parametrize("held", ["first", None])
+async def test_a_run_is_not_registered_again_by_another_registration(held: str | None) -> None:
+    store = _store()
+    await store.register_run(_run(held))
+
+    with pytest.raises(ValueError, match="run_id 'r1' is already in the store"):
+        await store.register_run(_run("second", agent_name="two"))
+
+    assert await store.get_run(run_id="r1") == _run(held)
+
+
+async def test_a_registration_with_no_id_overwrites_the_run_and_leaves_its_id() -> None:
+    store = _store()
+    await store.register_run(_run())
+    await store.register_run(_run(None, agent_name="two"))
+
+    assert await store.get_run(run_id="r1") == _run(agent_name="two")
+
+
+async def test_the_harness_can_retry_a_registration_and_not_take_the_run() -> None:
+    harness = StepPersistence(store=_store(), run_id="r1")
+    asked = {"run_id": "r1", "conversation_id": "t1", "parent_run_id": None, "agent_name": None}
+    await harness._register_run(**asked, metadata={}, registration_id="first")
+    await harness._register_run(**asked, metadata={}, registration_id="first")
+
+    with pytest.raises(ValueError, match="'r1' is already in the store"):
+        await harness._register_run(**asked, metadata={}, registration_id="second")
+
+
+def test_a_write_sent_twice_leaves_the_callers_transaction_usable() -> None:
+    store = _store()
+    with transaction.atomic():
+        for _ in range(2):
+            store._append_event(_event())
+            store._save_snapshot(_snapshot())
+            store._register_run(_run())
+        store._append_event(_event("1:2:run_completed:", kind="run_completed"))
+
+    assert [event.kind for event in store._list_events("r1")] == ["run_started", "run_completed"]
+    assert _rows() == [(1, "complete")]
+
+
+def _at_once(*writes: Callable[[], None]) -> list[Exception]:
+    """What the writes raise when each is sent at one moment on a connection of its own."""
+    start, raised = threading.Barrier(len(writes)), []
+
+    def send(write: Callable[[], None]) -> None:
+        with contextlib.closing(connection):
+            start.wait(timeout=30)
+            try:
+                write()
+            except Exception as error:
+                raised.append(error)
+
+    senders = [threading.Thread(target=send, args=(write,)) for write in writes]
+    for sender in senders:
+        sender.start()
+    for sender in senders:
+        sender.join()
+    return raised
+
+
+@_needs_two_writers
+def test_of_two_retries_at_the_same_moment_one_is_stored() -> None:
+    for number in range(20):
+        run_id = f"r{number}"
+        for method, record in (
+            ("_append_event", _event(run_id=run_id)),
+            ("_save_snapshot", _snapshot(run_id=run_id)),
+            ("_register_run", _run(run_id=run_id)),
+        ):
+            write = partial(getattr(_store(), method), record)
+            assert _at_once(write, write) == []
+
+        assert len(_store()._list_events(run_id)) == 1
+        assert _rows(run_id) == [(1, "complete")]
+
+
+@_needs_two_writers
+def test_of_two_registrations_at_the_same_moment_one_takes_the_run() -> None:
+    for number in range(20):
+        runs = [_run(name, run_id=f"r{number}") for name in ("first", "second")]
+        [refused] = _at_once(*(partial(_store()._register_run, run) for run in runs))
+
+        assert isinstance(refused, ValueError)
+
+
+@_needs_two_writers
+@pytest.mark.parametrize(
+    ("method", "record"), [("_append_event", _event()), ("_save_snapshot", _snapshot())]
+)
+@pytest.mark.parametrize("commits", [True, False])
+def test_a_retry_waits_for_the_write_under_way(method: str, record: Any, commits: bool) -> None:
+    """It is a repeat of a write that commits, and the only copy of one that does not."""
+    written, retried = threading.Event(), threading.Event()
+
+    def write_and_hold() -> None:
+        with contextlib.closing(connection), transaction.atomic():
+            getattr(_store(), method)(record)
+            written.set()
+            assert not retried.wait(timeout=0.5), "the retry did not wait"
+            transaction.set_rollback(not commits)
+
+    holder = threading.Thread(target=write_and_hold)
+    holder.start()
+    assert written.wait(timeout=30)
+    with transaction.atomic():
+        getattr(_store(), method)(replace(record, timestamp=_LATER))
+        retried.set()
+    holder.join()
+
+    stored = StoredStepEvent if method == "_append_event" else StoredSnapshot
+    assert [row.timestamp for row in stored.objects.all()] == [_T0 if commits else _LATER]
+
+
 # -- Identifier widths ---------------------------------------------------------
 
 
@@ -1028,3 +1287,12 @@ def test_check_identifiers_reads_each_model_that_keeps_the_id(
     monkeypatch.setattr(model._meta.get_field(field), "max_length", 10)
     with pytest.raises(IdentifierTooLongError, match="over its 10-character limit"):
         DefaultStepStore(authed_request("7")).check_identifiers(**{field: "x" * 11})
+
+
+def test_check_identifiers_reads_the_model_that_keeps_the_snapshot_keys(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    keys = apps.get_model("django_spec_agents_store", "StoredSnapshotKey")
+    monkeypatch.setattr(keys._meta.get_field("run_id"), "max_length", 10)
+    with pytest.raises(IdentifierTooLongError, match="over its 10-character limit"):
+        DefaultStepStore(authed_request("7")).check_identifiers(run_id="x" * 11)
