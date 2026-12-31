@@ -4312,8 +4312,11 @@ pydantic-ai-harness's tool guardrail and tool-call judge are innermost,
 so either may sort after audit.</p>
 <p>Recording is <strong>non-raising</strong>. A sink that throws is caught and logged to the
 <code>django_pydantic_agent.audit</code> Python logger, so a broken audit backend
-costs audit records rather than the run. Audit's own error hook re-raises
-what it is handed, and the exception the run sees is never changed by it.</p>
+costs audit records rather than the run. For a connector's tool that line has
+the error's class names and where it was raised, with no message or
+traceback, since either can quote a URL that holds a key. Audit's own error
+hook re-raises what it is handed, and the exception the run sees is never
+changed by it.</p>
 
 
 <p><span class="doc-section-title">Parameters:</span></p>
@@ -5521,7 +5524,9 @@ the model is disclosure, since a message can carry a query, a path or a
 credential, and whatever the model sees also reaches whatever renders the
 transcript. The policy never redacts the operator's copy, whichever way
 <code>include_detail</code> is set: the full exception goes to the audit logger, and
-to the Python logger whenever the policy converts it. A capability that sorts
+to the Python logger whenever the policy converts it, except for a
+connector's tool, whose log line has the error's class names and where it was
+raised, with no message or traceback. A capability that sorts
 after audit can still change what audit records; the
 <a class="autorefs autorefs-internal" title="AuditCapability" href="#django_spec_agents.AuditCapability"><code>AuditCapability</code></a> states that
 exception.</p>
@@ -5713,6 +5718,13 @@ logger hears only about what this converts: not a call another capability
 recovered or answered for, not a refusal passing through, and not an
 exception pydantic-ai never hands to an error hook, such as a tool's own
 <code>ToolFailed</code>, or its <code>ModelRetry</code> while it has retries left.</p>
+<p><strong>A connector's failure is logged without its message or traceback</strong>, since either can
+quote a URL that holds a key. The line, still an error that names the tool, ends with
+the exception's class names and where it was raised, and the failed result carries no
+cause, so what logs that result later prints neither, unless <code>include_detail</code> put the
+message in it. A connector's tool is known by
+the <code>CONNECTOR_METADATA_KEY</code> marker on its definition, which a toolset wrapped
+around the connector's has to keep.</p>
 <p><strong>It converts last.</strong> Pinned outermost, and placed first by <code>build_agent</code>,
 so its <code>on_tool_execute_error</code> is the last of every capability's to run
 (pydantic-ai runs that hook innermost first). Every other capability's error

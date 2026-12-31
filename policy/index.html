@@ -2192,7 +2192,9 @@ record belongs to whatever executes it, as a record of what was refused
 belongs to whatever refused it.</p>
 <p>Audit never changes what the run sees. Its error hook re-raises what it is
 handed, and a sink that raises is caught and logged to the
-<code>django_pydantic_agent.audit</code> logger, costing the record rather than the run.</p>
+<code>django_pydantic_agent.audit</code> logger, costing the record rather than the run.
+For a <a href="../connectors/#what-is-written-about-a-failure">connector's</a> tool that line has
+the sink error's class names and where it was raised, with no message or traceback.</p>
 <p>Arguments are stored <strong>as a string</strong> (typically JSON-encoded), deliberately: it
 keeps records cheap to serialize and discourages retaining raw sensitive values. They are not
 redacted. A logger of your own can do that:</p>
@@ -2393,7 +2395,10 @@ the transcript. The policy never redacts the operator's copy. Audit records the
 exception it is handed in full (<a href="#what-lands-in-a-record">what lands in a record</a>),
 unless a capability <a href="#a-capability-that-sorts-after-audit">sorts after audit</a> and
 changes it, and whenever the policy converts a failure it first logs the
-exception, with its traceback, to the <code>django_pydantic_agent.failure</code> logger.
+exception, with its traceback, to the <code>django_pydantic_agent.failure</code> logger. A
+<a href="../connectors/#what-is-written-about-a-failure">connector's</a> tool is the exception:
+its error can quote a URL that holds a key, so the log line has the error's class
+names and where it was raised, and no message or traceback.
 That logger hears only about the failures the policy converts: nothing when
 another capability recovered the call or answered for the model with its own
 <code>ModelRetry</code> or <code>ToolFailed</code>, when an authorization refusal passes through, or

@@ -3013,8 +3013,41 @@
   
 </li>
         
+          <li class="md-nav__item">
+  <a href="#django_spec_agents.contrib.store.default_step_store.DefaultStepStore.list_newest_runs" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        list_newest_runs
+      
+    </span>
+  </a>
+  
+</li>
+        
       </ul>
     </nav>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#django_spec_agents.contrib.store.types.listed_run.ListedRun" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        ListedRun
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#django_spec_agents.contrib.store.delete_thread_records.delete_thread_records" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        delete_thread_records
+      
+    </span>
+  </a>
   
 </li>
       
@@ -5762,8 +5795,41 @@
   
 </li>
         
+          <li class="md-nav__item">
+  <a href="#django_spec_agents.contrib.store.default_step_store.DefaultStepStore.list_newest_runs" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        list_newest_runs
+      
+    </span>
+  </a>
+  
+</li>
+        
       </ul>
     </nav>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#django_spec_agents.contrib.store.types.listed_run.ListedRun" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        ListedRun
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#django_spec_agents.contrib.store.delete_thread_records.delete_thread_records" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        delete_thread_records
+      
+    </span>
+  </a>
   
 </li>
       
@@ -9788,9 +9854,10 @@ chain keeps its lineage, or its next run would act as the person alone.</p>
 <p>Override <code>conversation_deleted</code> and <code>conversation_unlinked</code> to change rows of your
 own in the same transaction. A deleted thread's attachments go when the outermost
 transaction commits, so a delete that is rolled back keeps them.</p>
-<p>Deleting the owner's last thread with an id, in any scope, also ends the wait a
-<a class="autorefs autorefs-internal" title="DefaultRunStore" href="#django_spec_agents.contrib.store.default_run_store.DefaultRunStore"><code>DefaultRunStore</code></a>
-holds for that id: its run can no longer be resumed, and its logs are pruned by age.</p>
+<p>Deleting the owner's last thread with an id, in any scope, also deletes what the runs of
+that id stored: their steps, their logs, the wait of a parked one, and the messages queued
+for the thread. None can be resumed afterwards. A run that is live goes on and keeps its
+own rows, and approval claims stay.</p>
 <p>It is a <a class="autorefs autorefs-internal" title="SearchableConversationStore" href="#django_spec_agents.SearchableConversationStore"><code>SearchableConversationStore</code></a>
 too: <code>list_by_ids</code> and <code>list_by_title</code> are one query each, however many threads the
 owner has. A title is matched ignoring case as the database folds it, which on SQLite
@@ -10047,9 +10114,9 @@ table holds a run's resume point, not its history, and each save is still writte
 full: this saves disk, not write volume.</p>
 <p><strong>It hands an approval to one run</strong>, as an
 <a class="autorefs autorefs-internal" title="ApprovalClaiming" href="#django_spec_agents.ApprovalClaiming"><code>ApprovalClaiming</code></a> store. The claim is a
-<code>StoredToolEffect</code> row under a key of its own, which no read of effects returns. An
-anonymous request that records nothing is answered <code>True</code> by each of its methods, so
-its approval still runs, and two sent at the same moment both do.</p>
+<code>StoredApprovalClaim</code> row, so deleting tool effects frees no approval. An anonymous
+request that records nothing is answered <code>True</code> by each of its methods, so its approval
+still runs, and two sent at the same moment both do.</p>
 <p>Add <code>"django_spec_agents.contrib.store"</code> to <code>INSTALLED_APPS</code> and run
 <code>migrate</code> for the backing tables. Requires the
 <code>django-spec-agents[harness]</code> extra.</p>
@@ -10134,9 +10201,111 @@ runs first is a reading order, and belongs where the list is rendered.</p>
 
 </div>
 
+<div class="doc doc-object doc-function">
+
+
+<h3 id="django_spec_agents.contrib.store.default_step_store.DefaultStepStore.list_newest_runs" class="doc doc-heading">
+            <span class="doc doc-object-name doc-function-name">list_newest_runs</span>
+
+
+  <span class="doc doc-labels">
+      <small class="doc doc-label doc-label-async"><code>async</code></small>
+  </span>
+
+<a href="#django_spec_agents.contrib.store.default_step_store.DefaultStepStore.list_newest_runs" class="headerlink" title="Permanent link">&para;</a></h3>
+<div class="language-python doc-signature highlight"><pre><span></span><code><span id="__span-0-1"><a id="__codelineno-0-1" name="__codelineno-0-1" href="#__codelineno-0-1"></a><span class="nf">list_newest_runs</span><span class="p">(</span><span class="o">*</span><span class="p">,</span> <span class="n">limit</span><span class="p">:</span> <span class="nb">int</span><span class="p">,</span> <span class="n">run_id_prefix</span><span class="p">:</span> <span class="nb">str</span> <span class="o">=</span> <span class="s1">''</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">list</span><span class="p">[</span><span class="n">ListedRun</span><span class="p">]</span>
+</span></code></pre></div>
+
+    <div class="doc doc-contents ">
+
+        <p>The owner's <code>limit</code> newest runs, <strong>newest first</strong>, each with its resume point.</p>
+<p>Not in harness's <code>StepStore</code>: a store may leave it out, so a caller checks
+<code>callable(getattr(store, "list_newest_runs", None))</code> and reads <code>list_runs</code>
+instead. It takes two queries and returns at most two rows a run. <code>run_id_prefix</code>
+is matched as written, case included, before the limit applies; with one that few runs
+have, the database searches all of the owner's. <code>limit</code> is a count, so <code>0</code>
+answers no run.</p>
+
+
+    </div>
+
+</div>
+
 
 
   </div>
+
+    </div>
+
+</div>
+
+<div class="doc doc-object doc-class">
+
+
+
+<h2 id="django_spec_agents.contrib.store.types.listed_run.ListedRun" class="doc doc-heading">
+            <span class="doc doc-object-name doc-class-name">ListedRun</span>
+
+
+  <span class="doc doc-labels">
+      <small class="doc doc-label doc-label-dataclass"><code>dataclass</code></small>
+  </span>
+
+<a href="#django_spec_agents.contrib.store.types.listed_run.ListedRun" class="headerlink" title="Permanent link">&para;</a></h2>
+
+
+    <div class="doc doc-contents first">
+
+
+
+        <p>One row of a runs list: the run, and the snapshot a resume of it would start from.</p>
+<p><code>snapshot</code> is what <code>latest_snapshot(run_id=...)</code> answers: the newest complete one, or
+<code>None</code> where the run has none to resume.</p>
+
+
+
+
+
+
+
+
+
+
+
+<div class="doc doc-children">
+
+
+
+
+
+
+
+
+
+
+
+
+  </div>
+
+    </div>
+
+</div>
+
+<div class="doc doc-object doc-function">
+
+
+<h2 id="django_spec_agents.contrib.store.delete_thread_records.delete_thread_records" class="doc doc-heading">
+            <span class="doc doc-object-name doc-function-name">delete_thread_records</span>
+
+
+<a href="#django_spec_agents.contrib.store.delete_thread_records.delete_thread_records" class="headerlink" title="Permanent link">&para;</a></h2>
+<div class="language-python doc-signature highlight"><pre><span></span><code><span id="__span-0-1"><a id="__codelineno-0-1" name="__codelineno-0-1" href="#__codelineno-0-1"></a><span class="nf">delete_thread_records</span><span class="p">(</span><span class="n">thread_id</span><span class="p">:</span> <span class="nb">str</span><span class="p">,</span> <span class="n">owner_id</span><span class="p">:</span> <span class="nb">str</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="kc">None</span>
+</span></code></pre></div>
+
+    <div class="doc doc-contents first">
+
+        <p>Delete what a thread's runs stored, once no conversation of the owner has its id.</p>
+
 
     </div>
 

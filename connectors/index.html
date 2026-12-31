@@ -3129,9 +3129,29 @@ handled when another was raised is named too, unless that one was raised <code>f
 for words in the server's message finds none. A call this library refused itself keeps its own
 words: <code>ConnectorViewRefusedError: 'save' is not one this connector allows.</code> The route that
 called <code>call_tool_for_view</code> still gets the exception itself.</p>
-<p>This covers these log lines and a view's records only. A model's call that raises is logged and
-audited as any tool's is, by the <a href="../policy/">tool failure policy</a> and the audit logger, which can
-include the message.</p>
+<p>The <a href="../policy/">tool failure policy</a> writes the same for a model's call that raises, as an error on
+<code>django_pydantic_agent.failure</code>, where any other tool's failure has its full traceback:</p>
+<div class="language-text highlight"><pre><span></span><code><span id="__span-17-1"><a id="__codelineno-17-1" name="__codelineno-17-1" href="#__codelineno-17-1"></a>django-spec-agents: tool 'linear__search' failed; the run continues with a failed result: McpError (raised at session.py:312)
+</span></code></pre></div>
+<p>It knows the tool by <code>CONNECTOR_METADATA_KEY</code> in its <code>metadata</code>. A toolset you wrap around a
+connector's can rename its tools, but one that replaces their <code>metadata</code> has to keep that key, or
+the failure is logged with its message and traceback.</p>
+<p>Two more places write the same for a connector, where any other tool's line has its traceback:</p>
+<ul>
+<li>An <a href="../policy/#audit">audit logger</a> that raises while recording a connector's call, in a run or
+  from a <a href="../widgets/">widget</a>. Its own error is not quoted, since it can quote the record.</li>
+<li>A <a href="../widgets/#replaying-one-call">widget's replay</a>: a call that fails, and a toolset that cannot
+  be listed or closed. A replay also knows a connector by the <code>ConnectorToolset</code> around the
+  toolset, for what fails before there is a tool.</li>
+</ul>
+<p>This covers these log lines and a view's records only:</p>
+<ul>
+<li>The audit record of a model's call, or of a replay, holds the message, as any tool's does, and
+  <code>LoggingAuditLogger</code> writes that record, message and all, to its log.</li>
+<li>An exception that ends the run is your transport's to log. One that <code>reraise</code> names does, and so
+  does any with the policy off.</li>
+<li><code>ToolFailureConfig(include_detail=True)</code> puts the message in the failed result the model reads.</li>
+</ul>
 
 
 
