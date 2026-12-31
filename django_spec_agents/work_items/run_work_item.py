@@ -4,7 +4,7 @@ import asyncio
 import logging
 from collections.abc import Awaitable, Mapping
 from contextlib import suppress
-from dataclasses import KW_ONLY, dataclass
+from dataclasses import KW_ONLY, dataclass, replace
 from typing import Any
 
 from asgiref.sync import sync_to_async
@@ -28,8 +28,10 @@ from django_spec_agents.child_sessions.report_refusal import report_refusal
 from django_spec_agents.child_sessions.types.inbound_queue import InboundQueue
 from django_spec_agents.headless.types.headless_runner import HeadlessRunner
 from django_spec_agents.headless.types.run_stop import RunStop
+from django_spec_agents.persistence.types.child_lineage_record import ChildLineageRecord
 from django_spec_agents.persistence.types.run_outcome import RunOutcome
 from django_spec_agents.policy.charter.charter_guard import CharterGuard
+from django_spec_agents.policy.charter.utils import spent_work_budget
 from django_spec_agents.utils import chain_pairs, chain_requester, is_standing_duty
 from django_spec_agents.work_items.abstract_work_item import AbstractWorkItem
 from django_spec_agents.work_items.types.work_dispatch import WorkDispatch
@@ -61,6 +63,7 @@ _NONE_DONE = "None of it was done."
 _RUN_FAILED = "This work's run failed."
 _OUT_OF_TIME = "This work ran out of time."
 _TIMED_OUT = f"{_OUT_OF_TIME} {_IN_PART}"
+_SPENT = f"This work spent its budget. {_IN_PART}"
 _CANCELLED = (WorkState.CANCELLED, "")
 _LAST_WRITE_SECONDS = 5.0
 
@@ -97,7 +100,7 @@ class _ItemRun(AbstractCapability[Any]):
     recorded: WorkState = WorkState.RUNNING
     tried: bool = False
     passed: bool = False
-    refused: bool = False
+    explained: bool = False
     told_by_job: bool = False
     writing: asyncio.Future[bool | None] | None = None
     ending: asyncio.Future[Any] | None = None
@@ -113,7 +116,7 @@ class _ItemRun(AbstractCapability[Any]):
         return CapabilityOrdering(wrapped_by=[ChildReport])
 
     async def for_run(self, ctx: RunContext[Any]) -> AbstractCapability[Any]:
-        self.tried, self.refused = True, False
+        self.tried, self.explained = True, False
         self.stopped = not await self.unsettled.filter(cancel_requested_at__isnull=True).aexists()
         if self.stopped:
             raise _WorkEnded("This work was cancelled or settled before its run began.")
@@ -131,7 +134,8 @@ class _ItemRun(AbstractCapability[Any]):
             await self._stops(*((WorkState.FAILED, _TIMED_OUT) if timed_out else _CANCELLED))
             raise
         except Exception as error:
-            await self._stops(WorkState.FAILED, _reason_for(error))
+            spent = spent_work_budget(error)
+            await self._stops(WorkState.FAILED, _SPENT if spent else _reason_for(error), spent)
             raise
         parked = isinstance(result.output, DeferredToolRequests)
         await self._stops(WorkState.WAITING if parked else WorkState.DONE, "")
@@ -143,14 +147,14 @@ class _ItemRun(AbstractCapability[Any]):
             return True
         self.tried = True
         if self.ending is None:
-            written = await self._stops(WorkState.FAILED, _reason_for(error), refused=True)
+            written = await self._stops(WorkState.FAILED, _reason_for(error), explained=True)
             return written is not False
         ended = None
         with suppress(Exception):
             ended = await asyncio.wait_for(asyncio.shield(self.ending), _LAST_WRITE_SECONDS)
         if ended is None:
             self.told_by_job = False
-            await self._stops(WorkState.FAILED, _reason_for(error), refused=True)
+            await self._stops(WorkState.FAILED, _reason_for(error), explained=True)
         return ended != 0 and not self.told_by_job
 
     async def ends(self, write: Awaitable[Any]) -> Any:
@@ -158,8 +162,8 @@ class _ItemRun(AbstractCapability[Any]):
         self.ending = asyncio.ensure_future(write)
         return await asyncio.shield(self.ending)
 
-    async def _stops(self, state: WorkState, reason: str, refused: bool = False) -> bool | None:
-        self.writing = asyncio.ensure_future(self._write(state, reason, refused))
+    async def _stops(self, state: WorkState, reason: str, explained: bool = False) -> bool | None:
+        self.writing = asyncio.ensure_future(self._write(state, reason, explained))
         return await asyncio.shield(self.writing)
 
     async def left(self) -> Any:
@@ -168,10 +172,10 @@ class _ItemRun(AbstractCapability[Any]):
             await asyncio.shield(self.writing)
         return self.unsettled
 
-    async def _write(self, state: WorkState, reason: str, refused: bool) -> bool | None:
+    async def _write(self, state: WorkState, reason: str, explained: bool) -> bool | None:
         written = await _record(self.unsettled, state, reason)
         if written:
-            self.recorded, self.refused = state, refused
+            self.recorded, self.explained = state, explained
         return written
 
 
@@ -202,6 +206,10 @@ def run_work_item(
     With `queue`, the child sessions' inbound queue, the item's parent thread is told of a refusal
     and of either failure, save a run that fails while it is being prepared. An item cancelled
     before its run's first step presents `cancelled`.
+
+    When the model's `WorkQueue` has `enforce_budget`, the item's `budget` goes into the lineage the
+    runner saves, so that its thread's runs spend from it together. An item whose budget is zero or
+    less is refused.
 
     A run may fail before it has begun: the `runner` raises first, as on a transport's throttle,
     or says it failed without having run it. The item is `failed`, its `reason` says none of it
@@ -256,7 +264,7 @@ def run_work_item(
             await report_refusal(queue, item.parent, item.thread, user, reason, loop_closes=True)
 
         try:
-            await sync_to_async(_check)(model, item)
+            lineage = await sync_to_async(_check)(model, item)
         except Exception as error:
             state, reason = WorkState.FAILED, UNCHECKED
             if isinstance(error, WorkRefusedError):
@@ -278,7 +286,7 @@ def run_work_item(
                 timeout=timeout,
                 thread_id=item.thread_id,
                 parent=item.parent,
-                lineage=item.get_lineage(),
+                lineage=lineage,
                 capabilities=[acting, CharterGuard(id="work_item_charter"), ended],
                 parent_run_id=item.parent_run_id,
                 routine_id=None,
@@ -286,7 +294,7 @@ def run_work_item(
         except BaseException as error:
             if not ended.stopped:
                 rows = await ended.left()
-                if not ended.refused:
+                if not ended.explained:
                     reason = _reason_for(error, _IN_PART if ended.tried else _NONE_DONE)
                     ended.told_by_job = (
                         queue is not None and not ended.tried and isinstance(error, Exception)
@@ -305,7 +313,7 @@ def run_work_item(
         if ended.stopped:
             state = WorkState.CANCELLED
         rows = await ended.left()
-        if ended.refused and state == WorkState.FAILED:
+        if ended.explained and state == WorkState.FAILED:
             settled = await rows.aexists()
         else:
             if state == WorkState.FAILED:
@@ -360,7 +368,8 @@ def _ending(item: AbstractWorkItem) -> RunStop:
     return RunStop(item.thread_id, "", outcome)
 
 
-def _check(model: type[AbstractWorkItem], item: AbstractWorkItem) -> None:
+def _check(model: type[AbstractWorkItem], item: AbstractWorkItem) -> ChildLineageRecord:
+    """What the item's thread keeps, once its run may start."""
     chain = chain_pairs(item.chain)
     duty = is_standing_duty(chain)
     if chain_requester(chain) is None and not duty:
@@ -368,4 +377,10 @@ def _check(model: type[AbstractWorkItem], item: AbstractWorkItem) -> None:
     _, answers = authorize_chain(model, chain, item.agent_id)
     if duty and str(answers.pk) != item.requester_id:
         raise WorkRefusedError("principal", f"{item.agent!r} has another sponsor now.")
-    item.get_lineage()
+    work_queue = model.work_queue()
+    assert work_queue is not None
+    if not work_queue.enforce_budget or item.budget is None:
+        return replace(item.get_lineage(), budget=None)
+    if item.budget <= 0:
+        raise WorkRefusedError("budget", "This work's budget allows no spending.")
+    return replace(item.get_lineage(), budget=str(item.budget))

@@ -5,7 +5,7 @@ from datetime import timedelta
 from typing import cast
 
 from asgiref.sync import sync_to_async
-from django.db import router, transaction
+from django.db import IntegrityError, router, transaction
 from django.db.models import Max, QuerySet
 from django.db.models.functions import Left
 from django.http import HttpRequest
@@ -25,6 +25,7 @@ from django_spec_agents.contrib.store.models import (
     StoredApprovalClaim,
     StoredRun,
     StoredSnapshot,
+    StoredSnapshotKey,
     StoredStepEvent,
     StoredToolEffect,
 )
@@ -60,6 +61,11 @@ class DefaultStepStore:
     rows and keeps the newest complete one, so no ``latest_snapshot`` read changes. The
     table holds a run's resume point, not its history, and each save is still written in
     full: this saves disk, not write volume.
+
+    **A write sent twice is stored once.** An event or a snapshot whose ``idempotency_key`` its
+    run already stored is dropped, a superseded snapshot's too, and so is a run registered
+    again with its ``registration_id``. Another registration of that run is a ``ValueError``.
+    With no key, each write counts.
 
     **It hands an approval to one run**, as an
     [`ApprovalClaiming`][django_spec_agents.ApprovalClaiming] store. The claim is a
@@ -101,6 +107,7 @@ class DefaultStepStore:
             StoredRun,
             StoredStepEvent,
             StoredSnapshot,
+            StoredSnapshotKey,
             StoredToolEffect,
             StoredApprovalClaim,
         ):
@@ -198,17 +205,24 @@ class DefaultStepStore:
             conversation_id=record.conversation_id,
             parent_run_id=record.parent_run_id,
         )
-        StoredRun.objects.update_or_create(
-            owner_id=owner,
-            run_id=record.run_id,
-            defaults={
-                "conversation_id": record.conversation_id,
-                "parent_run_id": record.parent_run_id,
-                "agent_name": record.agent_name,
-                "metadata": dict(record.metadata),
-                "started_at": record.started_at,
-            },
+        fields = {
+            "conversation_id": record.conversation_id,
+            "parent_run_id": record.parent_run_id,
+            "agent_name": record.agent_name,
+            "metadata": dict(record.metadata),
+            "started_at": record.started_at,
+        }
+        if record.registration_id is None:
+            StoredRun.objects.update_or_create(
+                owner_id=owner, run_id=record.run_id, defaults=fields
+            )
+            return
+        fields["registration_id"] = record.registration_id
+        row, _ = StoredRun.objects.get_or_create(
+            owner_id=owner, run_id=record.run_id, defaults=fields
         )
+        if row.registration_id != record.registration_id:
+            raise ValueError(f"run_id {record.run_id!r} is already in the store")
 
     def _get_run(self, run_id: str) -> RunRecord | None:
         owner = self._owner()
@@ -262,7 +276,8 @@ class DefaultStepStore:
             parent_run_id=event.parent_run_id,
             tool_call_id=event.tool_call_id,
         )
-        StoredStepEvent.objects.create(
+        key = event.idempotency_key
+        row = StoredStepEvent(
             owner_id=owner,
             run_id=event.run_id,
             kind=event.kind,
@@ -275,7 +290,13 @@ class DefaultStepStore:
             tool_name=event.tool_name,
             error=event.error,
             metadata=dict(event.metadata),
+            idempotency_key=key,
+            idempotency_digest=None if key is None else _digest(key),
         )
+        if key is None:
+            row.save()
+        else:
+            _insert_once(row)
 
     def _list_events(self, run_id: str) -> list[StepEvent]:
         owner = self._owner()
@@ -295,7 +316,14 @@ class DefaultStepStore:
             conversation_id=snapshot.conversation_id,
             parent_run_id=snapshot.parent_run_id,
         )
+        key = snapshot.idempotency_key
         with transaction.atomic(using=router.db_for_write(StoredSnapshot)):
+            if key is not None and not _insert_once(
+                StoredSnapshotKey(
+                    owner_id=owner, run_id=snapshot.run_id, idempotency_digest=_digest(key)
+                )
+            ):
+                return
             StoredSnapshot.objects.create(
                 owner_id=owner,
                 run_id=snapshot.run_id,
@@ -306,6 +334,7 @@ class DefaultStepStore:
                 agent_name=snapshot.agent_name,
                 timestamp=snapshot.timestamp,
                 state=snapshot.state,
+                idempotency_key=key,
             )
             run_rows = StoredSnapshot.objects.filter(owner_id=owner, run_id=snapshot.run_id)
             superseded = superseded_snapshots(run_rows).values("pk")
@@ -418,6 +447,7 @@ class DefaultStepStore:
             agent_name=row.agent_name,
             metadata=dict(row.metadata),
             started_at=row.started_at,
+            registration_id=row.registration_id,
         )
 
     @staticmethod
@@ -431,6 +461,7 @@ class DefaultStepStore:
             agent_name=row.agent_name,
             timestamp=row.timestamp,
             state=cast("SnapshotState", row.state),
+            idempotency_key=row.idempotency_key,
         )
 
     @staticmethod
@@ -448,6 +479,7 @@ class DefaultStepStore:
             tool_name=row.tool_name,
             error=row.error,
             metadata=dict(row.metadata),
+            idempotency_key=row.idempotency_key,
         )
 
     @staticmethod
@@ -464,8 +496,25 @@ class DefaultStepStore:
         )
 
 
-def _digest(tool_call_id: str) -> str:
-    return hashlib.sha256(tool_call_id.encode()).hexdigest()
+def _digest(value: str) -> str:
+    return hashlib.sha256(value.encode()).hexdigest()
+
+
+def _insert_once(row: StoredStepEvent | StoredSnapshotKey) -> bool:
+    # Not ``get_or_create``: SQLite can refuse a write after a read in one transaction.
+    model = type(row)
+    database = router.db_for_write(model)
+    try:
+        with transaction.atomic(using=database):
+            row.save(using=database, force_insert=True)
+    except IntegrityError:
+        repeated = model._default_manager.using(database).filter(
+            owner_id=row.owner_id, run_id=row.run_id, idempotency_digest=row.idempotency_digest
+        )
+        if not repeated.exists():
+            raise
+        return False
+    return True
 
 
 def _claims(owner: str, run_id: str, tool_call_id: str) -> QuerySet[StoredApprovalClaim]:

@@ -303,6 +303,7 @@ transaction:
 | `StoredConversation`, `StoredMessage` | The row and its messages go. |
 | `StoredAttachment` | Goes when no other conversation and no saved widget refers to it; see [Attachment lifecycle](#attachment-lifecycle). |
 | `StoredRun`, `StoredSnapshot`, `StoredStepEvent`, `StoredToolEffect` | The rows of the thread's runs go. |
+| `StoredSnapshotKey` | The [keys](#a-write-sent-twice-is-stored-once) of the thread's runs go. |
 | `StoredRunLog`, `StoredRunEvent` | The logs of the thread's runs go. |
 | `StoredInboundMessage` | The messages still queued for the thread go. |
 | `StoredThreadRun` | The row stays, and the call it waited on is cleared. It then holds only ids, statuses and times. |
@@ -576,9 +577,9 @@ so a transport can build its own answer; each is `None` on an error raised witho
 them.
 
 The descriptive columns no index reads are `TextField`s and take any length: an
-attachment's `name` and `mime`, `agent_name`, `tool_name`, a tool effect's
-`idempotency_key` and a memory operation's `fingerprint`. Migration
-`0002_text_columns` widens them.
+attachment's `name` and `mime`, `agent_name`, `tool_name`, the `idempotency_key` of a
+tool effect, a step event or a snapshot, a run's `registration_id` and a memory
+operation's `fingerprint`. Migration `0002_text_columns` widens those that are older.
 
 ### The app label, and upgrading from django-pydantic-agent
 
@@ -788,7 +789,7 @@ stranded permanently; the prune command is exactly what collects them.
 
 ## Maintenance commands
 
-The `contrib.store` app ships six, all of them opt-in and none of them
+The `contrib.store` app ships seven, all of them opt-in and none of them
 scheduled for you:
 
 | Command | What it does |
@@ -799,10 +800,11 @@ scheduled for you:
 | `agent_store_purge_memory` | Erase every stored memory file for one owner. |
 | `agent_store_prune_snapshots` | Delete the step snapshots no resume or fork can read any more; see [Only the newest snapshot is kept](#only-the-newest-snapshot-is-kept). |
 | `agent_store_prune_run_logs` | Delete the event logs of runs that ended over `--older-than` ago (default `24h`), never a live run's or a waiting thread's; see [Run status and event logs](#run-status-and-event-logs). |
+| `agent_store_prune_runs` | Delete what the runs of a thread stored once its last activity is over `--older-than` ago (required), and memory receipts of that age; see [Pruning the runs of old threads](#pruning-the-runs-of-old-threads). |
 
-All six take `--dry-run`.
+All seven take `--dry-run`.
 
-**`--older-than` is why the prune command is safe to run.** References alone
+**`--older-than` is why `agent_store_prune_attachments` is safe to run.** References alone
 cannot tell an upload abandoned last month from one sitting in a composer right
 now — both have zero. The threshold is the floor on how long an upload must
 survive before it counts as abandoned, so set it to comfortably more than the
@@ -912,6 +914,94 @@ python manage.py agent_store_prune_snapshots --dry-run
 python manage.py agent_store_prune_snapshots
 ```
 
+### Pruning the runs of old threads
+
+A run's rows are kept until its thread is deleted, and its last snapshot holds the whole message
+history. To delete those of threads nobody uses any more, schedule the command with an age of your
+own. It has no default, because of [what is lost](#what-a-pruned-thread-can-no-longer-do):
+
+```bash
+python manage.py agent_store_prune_runs --older-than 90d --dry-run
+python manage.py agent_store_prune_runs --older-than 90d
+```
+
+It deletes the `StoredRun`, `StoredSnapshot`, `StoredSnapshotKey`, `StoredStepEvent` and
+`StoredToolEffect` rows, and prints how many. `--dry-run` prints the same counts and deletes nothing.
+
+**A thread's runs go together or not at all**, since a later run reads the earlier ones. The age is
+that of the thread's last activity: the newest of its runs, snapshots, events, tool effects, run logs
+and queued messages, the last change of its run status, and the last save of a conversation with its
+id, in any scope. Each owner's threads are judged apart.
+
+**What is kept, however old:**
+
+- every run of a thread that waits for an approval or an answer, by the rule the
+  [run logs](#run-status-and-event-logs) go by, and of a thread with a live run. Both are read from
+  `DefaultRunStore`. Without it no thread is known to wait, so choose an age longer than a person may
+  take to answer.
+- every run of a thread where a call's [approval claim](#one-run-answers-an-approval) is live, and
+  every approval claim, live or not: a settled one stops the call running twice.
+- the conversation with its messages, its run status and its run logs, which have
+  [a command of their own](#run-status-and-event-logs).
+- what a [work item](work-items.md#hold-the-work-to-its-budget) has spent, so its budget does not
+  start again.
+
+**A run whose conversation was deleted or never saved** is pruned too, by the age of the runs that
+name the same thread. One that names no thread goes by its own age.
+
+A run that starts while the command works loses nothing it writes: each thread is locked and checked
+again before its rows go, in one transaction for each thread, and a row newer than the age is never
+deleted.
+
+**Memory receipts** (`StoredMemoryOperation`) older than the age go as well, whatever their thread. A
+receipt lets a memory write that is sent again answer without a second effect, so choose an age longer
+than any retry of yours. The memories stay.
+
+#### What a pruned thread can no longer do
+
+The thread still opens, and a new message starts a new run in it. But for its pruned runs:
+
+- **No run can be resumed**, as `latest_snapshot` is `None`. An approval that is still on a screen but
+  no longer waited for cannot be answered.
+- **No run can be forked from.** A fork made earlier has runs of its own and still works.
+- **A surface drawn earlier cannot be saved as a widget** by a transport that finds it in the thread's
+  events and snapshots, as django-ag-ui does. This includes one that a fork took over from the pruned
+  thread. A widget already saved stays.
+
+### A write sent twice is stored once
+
+`pydantic-ai-harness` sends a key with each step event, snapshot and run registration, and a retry,
+such as one of a durable engine that lost the answer to the first try, sends the same key. The
+store keeps the first write and drops the repeat without an error, also when the two arrive at the
+same moment:
+
+| Write | Its key | A repeat |
+| --- | --- | --- |
+| `append_event` | `idempotency_key` | Adds no event. |
+| `save_snapshot` | `idempotency_key` | Changes nothing, even when a newer snapshot has replaced the first one. |
+| `register_run` | `registration_id` | Leaves the run as first registered. |
+
+A key counts for one run of one owner, and as written, case included. A run that is stored under
+another `registration_id`, or under none, is not registered again: `register_run` raises a
+`ValueError`, as harness's own PostgreSQL store does.
+
+**A write with no key is stored each time**: two events are two rows, a snapshot supersedes the ones
+before it, and a run is overwritten but keeps the `registration_id` it has.
+
+**A record you read back carries its key.** To change a snapshot you read and save it again, give the
+copy `idempotency_key=None`, or it is dropped as a repeat of the first:
+`dataclasses.replace(snapshot, messages=..., idempotency_key=None)`. The same goes for an event.
+
+The key of an event or a registration is on its row. A snapshot's is also kept as a
+`StoredSnapshotKey` row, a digest of the key, because the snapshot itself is deleted as soon as a
+newer one replaces it. Deleting the thread deletes the keys with
+[the rest of what its runs stored](#what-deleting-a-conversation-removes), and
+[pruning its runs](#pruning-the-runs-of-old-threads) deletes them too, so a write that is retried
+after that is stored as new.
+
+Keys are kept from migration `0018_step_retry_keys` on. What an earlier release stored has none, so
+a retry of a write from before the upgrade is not recognised.
+
 ### One run answers an approval
 
 Two requests that approve the same waiting call at the same moment would each run it.
@@ -1003,6 +1093,18 @@ tool effects table while it moves the claims and checks the other rows.
 
 `migrate django_spec_agents_store 0015` moves the claims back. Run it before you start an old
 release again, or every approval sent to that release fails.
+
+#### Upgrading to 0.78
+
+Run `migrate`, then replace the workers, and only then the processes that queue work. Stop every old
+worker before the first new one starts, since a worker queues starts too, for a child session or a
+wake. A start queued by 0.78 for a thread that has a lineage, such as a child session's or a wake of
+one, names a field that an older worker does not know. `run_headless` there refuses it, and the run
+never starts, also when no work item has a budget.
+
+On PostgreSQL `0018_step_retry_keys` locks the run, snapshot and step event tables for reads and
+writes until it commits, and `0019_index_steps_by_conversation` lets the last two be read but not
+written while it builds their indexes. A run that saves a step waits meanwhile.
 
 ### `list_runs` answers oldest first
 

@@ -11,6 +11,7 @@ from django_spec_agents.contrib.store.models.stored_run import StoredRun
 from django_spec_agents.contrib.store.models.stored_run_event import StoredRunEvent
 from django_spec_agents.contrib.store.models.stored_run_log import StoredRunLog
 from django_spec_agents.contrib.store.models.stored_snapshot import StoredSnapshot
+from django_spec_agents.contrib.store.models.stored_snapshot_key import StoredSnapshotKey
 from django_spec_agents.contrib.store.models.stored_spend_counter import StoredSpendCounter
 from django_spec_agents.contrib.store.models.stored_spend_marker import StoredSpendMarker
 from django_spec_agents.contrib.store.models.stored_step_event import StoredStepEvent
@@ -32,6 +33,7 @@ __all__ = [
     "StoredRunEvent",
     "StoredRunLog",
     "StoredSnapshot",
+    "StoredSnapshotKey",
     "StoredSpendCounter",
     "StoredSpendMarker",
     "StoredStepEvent",

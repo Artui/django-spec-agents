@@ -15,6 +15,7 @@ class StoredRun(models.Model):
     agent_name = models.TextField(null=True, blank=True, default=None)
     metadata = models.JSONField(default=dict)
     started_at = models.DateTimeField()
+    registration_id = models.TextField(null=True, blank=True, default=None)
 
     class Meta:
         constraints = (

@@ -491,6 +491,60 @@ async def test_a_childs_rows_stay_when_its_parent_is_deleted() -> None:
     assert await _holding("child") == _EVERY_TABLE
 
 
+async def _keyed(run_id: str, thread_id: str, *, pk: str = "7", key: str = "0") -> None:
+    """The run row, the event and two snapshots of a run, each sent with its key."""
+    steps = DefaultStepStore(authed_request(pk))
+    record = RunRecord(run_id=run_id, conversation_id=thread_id, registration_id=key)
+    await steps.register_run(record)
+    named = {"run_id": run_id, "conversation_id": thread_id, "step_index": 1}
+    await steps.append_event(StepEvent(kind="run_started", idempotency_key=key, **named))
+    for save in (key, f"{key}+"):
+        await steps.save_snapshot(ContinuableSnapshot(messages=[], idempotency_key=save, **named))
+
+
+_KEYED = {"StoredRun", "StoredSnapshot", "StoredSnapshotKey", "StoredStepEvent"}
+
+
+async def test_the_keys_of_a_run_go_with_its_thread_and_no_others() -> None:
+    await _save(_plain(), "asked")
+    await _keyed("run-gone", "t1")
+    await _keyed("run-kept", "t2")
+    await _keyed("run-gone", "t1", pk="8")
+    assert await _holding("run-gone") == await _holding("run-kept") == _KEYED
+
+    await _plain().delete("t1", request=authed_request("7"))
+
+    assert await _holding("run-kept") == _KEYED
+    await _save(_plain(), "asked", pk="8")
+    await _plain().delete("t1", request=authed_request("8"))
+    assert await _holding("run-gone") == set()
+
+    await _keyed("run-gone", "t1")
+    assert await _holding("run-gone") == _KEYED
+
+
+async def test_a_live_run_keeps_its_keys() -> None:
+    await _save(_plain(), "asked")
+    lease = {"request": authed_request(), "lease": _LEASE}
+    await DefaultRunStore().claim("t1", "run-live", **lease)
+    await _keyed("run-live", "t1")
+
+    await _plain().delete("t1", request=authed_request())
+
+    assert await _holding("run-live") == _KEYED | {"StoredRunLog", "StoredThreadRun"}
+
+
+async def test_the_keys_of_a_run_another_thread_has_since_registered_stay() -> None:
+    await _save(_plain(), "asked")
+    await _keyed("run-moved", "t1")
+    record = RunRecord(run_id="run-moved", conversation_id="t2")
+    await DefaultStepStore(authed_request()).register_run(record)
+
+    await _plain().delete("t1", request=authed_request())
+
+    assert await _holding("run-moved") == {"StoredRun", "StoredSnapshotKey"}
+
+
 async def test_an_approval_claim_outlives_its_thread() -> None:
     steps = DefaultStepStore(authed_request())
     await _save(_plain(), "secret")

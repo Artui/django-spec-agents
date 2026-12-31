@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 from dataclasses import replace
+from decimal import Decimal
 from typing import Any, TypeVar
 
 from asgiref.sync import sync_to_async
@@ -11,6 +12,7 @@ from django_spec_agents.child_sessions.report_refusal import report_refusal
 from django_spec_agents.child_sessions.types.inbound_queue import InboundQueue
 from django_spec_agents.persistence.types.conversation import Conversation
 from django_spec_agents.persistence.types.thread_ref import ThreadRef
+from django_spec_agents.policy.charter.types.work_budget import WorkBudget
 from django_spec_agents.types.agent_principal_kind import AGENT_PRINCIPAL_KIND
 from django_spec_agents.utils import chain_pairs, chain_requester, is_standing_duty
 
@@ -38,7 +40,8 @@ async def act_as_stored_chain(
     [`act_as_named_agent`][django_spec_agents.named_agents.act_as_named_agent.act_as_named_agent]
     sets them, ``charter`` is what bounds the agent, and ``user`` is unchanged. A named agent
     alone, a standing duty, is run by its sponsor: ``principal`` is then the agent's own and
-    ``user`` becomes ``None``. ``principals`` is the kernel's ``PrincipalResolvers``,
+    ``user`` becomes ``None``. A budget in the lineage, a work item's, goes into that ``charter``
+    for the thread's runs to spend together. ``principals`` is the kernel's ``PrincipalResolvers``,
     from
     [`named_agent_principals`][django_spec_agents.named_agents.named_agent_principals.named_agent_principals]
     or a work item model's ``principal_resolvers()``. ``agent_id`` and ``queue`` are the ones
@@ -49,8 +52,8 @@ async def act_as_stored_chain(
     leaves out, and when a link may no longer act; that last refusal, or any other failed lookup,
     is first reported to the thread's parent as ``failed``. On a work item's first run the item is
     recorded as failed before that report, and one already settled or ``cancelled`` sends none.
-    Raises ``ValueError`` for a chain with no ``principals``, and for an agent alone whose
-    ``principals`` did not come from ``named_agent_principals``. Never run the thread after a
+    Raises ``ValueError`` for a chain with no ``principals``, and for an agent alone, or a budget,
+    whose ``principals`` did not come from ``named_agent_principals``. Never run the thread after a
     refusal. A thread with a chain needs the ``[specs]`` extra.
     """
     record = conversation.lineage
@@ -66,8 +69,11 @@ async def act_as_stored_chain(
     chain = chain_pairs(record.chain)
     agents = dict(principals.resolvers).get(AGENT_PRINCIPAL_KIND)
     duty = is_standing_duty(chain)
-    if duty and not hasattr(agents, "charter"):
-        raise ValueError("A named agent alone needs principals= from named_agent_principals().")
+    if (duty or record.budget is not None) and not hasattr(agents, "charter"):
+        raise ValueError(
+            "A named agent alone, or one whose work has a budget, needs principals= from "
+            "named_agent_principals()."
+        )
     await sync_to_async(_refuse_others)(deps, chain, agents)
     try:
         principal, charter = await sync_to_async(_look_up)(chain, principals, agents)
@@ -79,6 +85,9 @@ async def act_as_stored_chain(
         if first is None or first[0] != child or await first[1](error):
             await report_refusal(queue, conversation.parent, child, deps.user, reason)
         raise
+    if record.budget is not None:
+        work = WorkBudget(conversation.thread_id, Decimal(record.budget))
+        charter = replace(charter, work=work)
     user = None if duty else deps.user
     return replace(deps, user=user, principal=principal, chain=chain, charter=charter)
 

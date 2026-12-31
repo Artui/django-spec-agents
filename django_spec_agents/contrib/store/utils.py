@@ -2,7 +2,8 @@ from __future__ import annotations
 
 import hashlib
 import json
-from collections.abc import Iterable
+from collections import Counter
+from collections.abc import Collection, Iterable
 from datetime import datetime, timedelta
 from typing import Any, cast
 
@@ -10,13 +11,20 @@ from django.apps import apps
 from django.core.files.base import File
 from django.core.management.base import CommandError
 from django.db import router, transaction
-from django.db.models import Exists, Field, Model, OuterRef, Q, QuerySet
+from django.db.models import Exists, F, Field, Model, OuterRef, Q, QuerySet
 from django.http import HttpRequest
 
 from django_spec_agents.contrib.store.models import (
     StoredAttachment,
+    StoredConversation,
+    StoredInboundMessage,
+    StoredRun,
     StoredRunLog,
+    StoredSnapshot,
+    StoredSnapshotKey,
+    StoredStepEvent,
     StoredThreadRun,
+    StoredToolEffect,
     WidgetAttachment,
 )
 from django_spec_agents.contrib.store.types.attachment_deletion import AttachmentDeletion
@@ -28,6 +36,8 @@ from django_spec_agents.persistence.utils import resolve_owner_id
 
 # 64 KiB: Django's own default read size for a ``File``.
 _CHUNK_SIZE = 64 * 1024
+# How many ids one statement names, below the parameter limit of every database.
+RUN_BATCH = 500
 # Age units, as seconds. Hours are the unit a bare number is read in.
 _UNITS = {"s": 1.0, "m": 60.0, "h": 3600.0, "d": 86400.0}
 
@@ -181,6 +191,13 @@ def unkey_thread(key: str) -> ThreadRef:
     return ThreadRef(thread_id, scope) if separator else ThreadRef(key)
 
 
+def thread_waits(now: datetime) -> Q:
+    """``StoredThreadRun`` rows that wait on an answer, or that a live run may put back to it."""
+    return Q(status=ThreadRunStatus.WAITING) | Q(
+        prior_status=ThreadRunStatus.WAITING, lease_expires_at__gte=now
+    )
+
+
 def stale_run_logs(now: datetime, retention: timedelta) -> QuerySet[StoredRunLog]:
     """Logs idle past ``retention``, bar a live run's, or of a thread that waits or may again."""
     live = StoredThreadRun.objects.filter(
@@ -189,8 +206,7 @@ def stale_run_logs(now: datetime, retention: timedelta) -> QuerySet[StoredRunLog
         lease_expires_at__gte=now,
     )
     waiting = StoredThreadRun.objects.filter(
-        Q(status=ThreadRunStatus.WAITING)
-        | Q(prior_status=ThreadRunStatus.WAITING, lease_expires_at__gte=now),
+        thread_waits(now),
         owner_id=OuterRef("owner_id"),
         thread_id=OuterRef("thread_id"),
     )
@@ -199,15 +215,113 @@ def stale_run_logs(now: datetime, retention: timedelta) -> QuerySet[StoredRunLog
     return stale.exclude(Exists(live)).exclude(Exists(waiting))
 
 
+def owner_rows(model: type[Model], owner_id: str) -> QuerySet[Any]:
+    """The owner's rows where they are written: a replica behind would mislead a delete."""
+    manager = model._default_manager.using(router.db_for_write(model))
+    return manager.filter(owner_id=owner_id)
+
+
+def lock_thread(thread_id: str, owner_id: str) -> None:
+    """Before any check: two deletes at once would each see the conversation of the other."""
+    threads = owner_rows(StoredThreadRun, owner_id).filter(thread_id=thread_id)
+    if threads.update(updated_at=F("updated_at")):
+        return
+    for model, thread, at in (
+        (StoredRun, "conversation_id", "started_at"),
+        (StoredSnapshot, "conversation_id", "timestamp"),
+        (StoredStepEvent, "conversation_id", "timestamp"),
+        (StoredRunLog, "thread_id", "started_at"),
+        (StoredInboundMessage, "thread_id", "created_at"),
+    ):
+        rows = owner_rows(model, owner_id).filter(**{thread: thread_id})
+        oldest = rows.order_by(at, "pk").values_list("pk", flat=True).first()
+        if rows.filter(pk=oldest).update(**{at: F(at)}):
+            return
+
+
+def saved_conversations(thread_id: str, owner_id: str) -> QuerySet[StoredConversation]:
+    """The owner's conversations a client may call ``thread_id``, in any scope or behind a key."""
+    rows = owner_rows(StoredConversation, owner_id)
+    keys = rows.filter(thread_id__endswith=thread_id).values_list("pk", "thread_id")
+    named = [pk for pk, key in keys if thread_id in (key, unkey_thread(key).thread_id)]
+    return rows.filter(pk__in=named)
+
+
+def step_rows(owner_id: str, conversation_id: str | None, **named: str) -> list[QuerySet[Any]]:
+    """The snapshots, events and run rows filed under a conversation, or under none."""
+    return [
+        owner_rows(model, owner_id).filter(conversation_id=conversation_id, **named)
+        for model in (StoredSnapshot, StoredStepEvent, StoredRun)
+    ]
+
+
+def run_ids_in(tables: Iterable[QuerySet[Any]]) -> list[str]:
+    """Not from ``StoredRun`` alone: a run that outlived a delete has later rows and no run row."""
+    return sorted(
+        {name for rows in tables for name in rows.values_list("run_id", flat=True).distinct()}
+    )
+
+
+def delete_steps(
+    run_ids: Collection[str],
+    owner_id: str,
+    conversation_id: str | None,
+    *,
+    before: datetime | None = None,
+    dry_run: bool = False,
+) -> Counter[str]:
+    """Effects and keys name no conversation, so they stay while another one has the run."""
+    names = sorted(run_ids)
+    counts: Counter[str] = Counter()
+    for start in range(0, len(names), RUN_BATCH):
+        batch = names[start : start + RUN_BATCH]
+        runs = owner_rows(StoredRun, owner_id).filter(run_id__in=batch)
+        moved = runs.exclude(conversation_id=conversation_id).values_list("run_id", flat=True)
+        kept = list(moved)
+        for rows in step_rows(owner_id, conversation_id):
+            at = "started_at" if rows.model is StoredRun else "timestamp"
+            old = rows.filter(run_id__in=batch)
+            if before is not None:
+                old = old.filter(**{f"{at}__lt": before})
+            counts[rows.model.__name__] += _delete(old, dry_run)
+        effects = owner_rows(StoredToolEffect, owner_id).filter(run_id__in=batch)
+        effects = effects.exclude(run_id__in=kept)
+        if before is not None:
+            effects = effects.filter(started_at__lt=before).exclude(ended_at__gte=before)
+        counts[StoredToolEffect.__name__] += _delete(effects, dry_run)
+        if not dry_run:
+            keys = owner_rows(StoredSnapshotKey, owner_id).filter(run_id__in=batch)
+            _delete_keys(keys.exclude(run_id__in=kept))
+    return counts
+
+
+def _delete_keys(keys: QuerySet[StoredSnapshotKey]) -> None:
+    """In one statement: a save commits a key with its snapshot, so it sees both or neither."""
+    saved = StoredSnapshot.objects.filter(owner_id=OuterRef("owner_id"), run_id=OuterRef("run_id"))
+    keys.exclude(Exists(saved)).delete()
+
+
+def _delete(rows: QuerySet[Any], dry_run: bool) -> int:
+    return rows.count() if dry_run else rows.only("pk").delete()[0]
+
+
 __all__ = [
+    "RUN_BATCH",
     "check_column_widths",
     "delete_attachments",
+    "delete_steps",
     "delete_unreferenced",
     "hash_file",
+    "lock_thread",
     "orphaned_widget_links",
+    "owner_rows",
     "parse_age",
     "preview_attachment_deletion",
+    "run_ids_in",
+    "saved_conversations",
     "stale_run_logs",
+    "step_rows",
+    "thread_waits",
     "unkey_thread",
     "unreferenced_attachments",
     "widget_key",

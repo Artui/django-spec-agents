@@ -7,6 +7,67 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.78.0] — 2026-12-31
+
+### Added
+
+- **`WorkQueue(enforce_budget=True)` holds a work item to its `budget`.** It is off by default, and
+  the amount then stays a value you only read. On, all runs of the item's thread share one total, a
+  run after an approval and one the person types included, and `charter_run_usd` still bounds each
+  run. A first run that spends it ends the item `failed` with a `reason`, and the parent thread is
+  told. An item whose budget is zero or less is refused, with the new `WorkRefusedError` code
+  `budget`. The total is counted in the named agent model's `spend_store()`, and `manage.py check`
+  reports the new `django_spec_agents.E011` when there is none. The thread's stored lineage holds the
+  budget, so there is no migration, and a transport that calls `act_as_stored_chain` on every run, as
+  django-ag-ui does, needs no change. Turn it on once every process runs this release: an older one
+  does not count its runs, and can save a thread's lineage without the budget. See [Hold the work to its
+  budget](https://artui.github.io/django-spec-agents/work-items/#hold-the-work-to-its-budget).
+- **`agent_store_prune_runs --older-than 90d` deletes what the runs of old threads stored**: their
+  run rows, snapshots with their retry keys, step events and tool effects, which were kept until the
+  thread was deleted. A thread's runs go together, once its last activity is older than the age, and
+  never while it waits for an answer, has a live run or has a live approval claim. Memory receipts
+  older than the age go too. Conversations, run logs and approval claims stay. The age is required,
+  `--dry-run` prints the same counts, and nothing is pruned unless you run it. No run of a pruned
+  thread can be resumed or forked, and a surface it drew can no longer be saved. See [Pruning the runs
+  of old threads](https://artui.github.io/django-spec-agents/storage/#pruning-the-runs-of-old-threads).
+
+### Changed
+
+- **`DefaultStepStore.register_run` raises `ValueError` for a record whose `registration_id` is not
+  the stored run's**, where it overwrote the run. harness already refused such a run when it saw it
+  stored; now two that start at the same moment under one `run_id` cannot both take it. A record
+  with no `registration_id` still overwrites.
+- **A snapshot or an event you read from `DefaultStepStore` carries its `idempotency_key`**, which was
+  `None`. Code that changes one it read and saves it again must set `idempotency_key=None` on the
+  copy, or the store drops it as a repeat. harness's own stores do the same.
+- **Replace the workers before the processes that queue work**, and stop every old worker before the
+  first new one starts, since a worker queues starts too. A start queued by this release for a
+  thread with a lineage, such as a child session's, is refused by an older worker, also with
+  `enforce_budget` off: `ChildLineageRecord` has a new field, `budget`, that it does not know. See
+  [Upgrading to 0.78](https://artui.github.io/django-spec-agents/storage/#upgrading-to-078).
+- **Run `migrate` before you start the new processes**: `0018_step_retry_keys` adds columns to
+  `StoredRun`, `StoredStepEvent` and `StoredSnapshot`, and the table `StoredSnapshotKey`. A process
+  of the old release works on the new schema, without the fix below. A unique constraint on
+  `StoredStepEvent (owner_id, run_id, idempotency_digest)` replaces its index on
+  `(owner_id, run_id)`. Building it reads every row, and on PostgreSQL the three tables can be
+  neither read nor written until the migration commits.
+- **`StoredStepEvent` and `StoredSnapshot` have an index on `(owner_id, conversation_id, run_id)`**,
+  added by `0019_index_steps_by_conversation`. Pruning or deleting a thread read every step event and
+  snapshot of its owner to find the thread's own. On PostgreSQL neither table can be written while its
+  index is built.
+
+### Fixed
+
+- **A step event, a snapshot or a run registration sent twice is stored once.** harness sends a key
+  with each, so that a retry has one effect, and `DefaultStepStore` dropped the key. A retried event
+  was a second row, a retried snapshot could replace a newer one, and a retried registration failed
+  with `run_id ... is already in the store`, which stopped a run under a durable engine. The store
+  now keeps `StepEvent.idempotency_key`, `ContinuableSnapshot.idempotency_key` and
+  `RunRecord.registration_id`, and returns them when it reads. A snapshot's key outlives the
+  snapshot, and deleting a thread deletes the keys of its runs. A write with no key is stored as
+  before. See [A write sent twice is stored
+  once](https://artui.github.io/django-spec-agents/storage/#a-write-sent-twice-is-stored-once).
+
 ## [0.77.0] — 2026-12-31
 
 ### Added
@@ -3633,7 +3694,8 @@ starts at [Moving from the old packages](https://artui.github.io/django-spec-age
   and `UrlKwarg` from `rest_framework_services`; the `spec_tools.types` modules for
   them are gone.
 
-[Unreleased]: https://github.com/Artui/django-spec-agents/compare/v0.77.0...HEAD
+[Unreleased]: https://github.com/Artui/django-spec-agents/compare/v0.78.0...HEAD
+[0.78.0]: https://github.com/Artui/django-spec-agents/compare/v0.77.0...v0.78.0
 [0.77.0]: https://github.com/Artui/django-spec-agents/compare/v0.76.0...v0.77.0
 [0.76.0]: https://github.com/Artui/django-spec-agents/compare/v0.75.0...v0.76.0
 [0.75.0]: https://github.com/Artui/django-spec-agents/compare/v0.74.0...v0.75.0

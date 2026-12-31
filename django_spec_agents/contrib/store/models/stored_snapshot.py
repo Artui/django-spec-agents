@@ -19,9 +19,13 @@ class StoredSnapshot(models.Model):
         default="complete",
         choices=[("complete", "complete"), ("interrupted", "interrupted")],
     )
+    idempotency_key = models.TextField(null=True, blank=True, default=None)
 
     class Meta:
-        indexes = (models.Index(fields=["owner_id", "run_id"]),)
+        indexes = (
+            models.Index(fields=["owner_id", "run_id"]),
+            models.Index(fields=["owner_id", "conversation_id", "run_id"]),
+        )
 
     def __str__(self) -> str:
         return f"{self.run_id}@{self.step_index}"

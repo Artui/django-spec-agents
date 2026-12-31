@@ -42,6 +42,7 @@ DROPPED_SINCE = {
     "django_spec_owner_i_173ba7_idx",
     "django_spec_owner_i_d45445_idx",
     "django_spec_owner_i_0b5512_idx",
+    "django_spec_owner_i_6c7e72_idx",
 }
 
 
@@ -78,7 +79,7 @@ def test_an_installed_store_comes_across_with_its_rows(tmp_path: pathlib.Path) -
     after = _ran(_step(database, "new"))
 
     assert [table for table in after["tables"] if table.startswith(OLD_LABEL)] == []
-    assert len([table for table in after["tables"] if table.startswith(LABEL)]) == 19
+    assert len([table for table in after["tables"] if table.startswith(LABEL)]) == 20
     assert after["recorded"] == [
         [LABEL, "0001_initial"],
         [LABEL, "0002_text_columns"],
@@ -97,6 +98,8 @@ def test_an_installed_store_comes_across_with_its_rows(tmp_path: pathlib.Path) -
         [LABEL, "0015_widget_attachment"],
         [LABEL, "0016_approval_claims"],
         [LABEL, "0017_indexes_match_queries"],
+        [LABEL, "0018_step_retry_keys"],
+        [LABEL, "0019_index_steps_by_conversation"],
     ]
     # The same rows, moved rather than recreated, so whatever points at them by key still does.
     moved = {model: after["content_types"][model] for model in before["content_types"]}
@@ -112,6 +115,7 @@ def test_an_installed_store_comes_across_with_its_rows(tmp_path: pathlib.Path) -
         "widgetattachment",
         "storedmessage",
         "storedapprovalclaim",
+        "storedsnapshotkey",
     }
     assert after["old_content_types"] == 0
     assert after["view_permissions"] == 1
