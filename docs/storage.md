@@ -789,7 +789,7 @@ stranded permanently; the prune command is exactly what collects them.
 
 ## Maintenance commands
 
-The `contrib.store` app ships six, all of them opt-in and none of them
+The `contrib.store` app ships seven, all of them opt-in and none of them
 scheduled for you:
 
 | Command | What it does |
@@ -800,10 +800,11 @@ scheduled for you:
 | `agent_store_purge_memory` | Erase every stored memory file for one owner. |
 | `agent_store_prune_snapshots` | Delete the step snapshots no resume or fork can read any more; see [Only the newest snapshot is kept](#only-the-newest-snapshot-is-kept). |
 | `agent_store_prune_run_logs` | Delete the event logs of runs that ended over `--older-than` ago (default `24h`), never a live run's or a waiting thread's; see [Run status and event logs](#run-status-and-event-logs). |
+| `agent_store_prune_runs` | Delete what the runs of a thread stored once its last activity is over `--older-than` ago (required), and memory receipts of that age; see [Pruning the runs of old threads](#pruning-the-runs-of-old-threads). |
 
-All six take `--dry-run`.
+All seven take `--dry-run`.
 
-**`--older-than` is why the prune command is safe to run.** References alone
+**`--older-than` is why `agent_store_prune_attachments` is safe to run.** References alone
 cannot tell an upload abandoned last month from one sitting in a composer right
 now — both have zero. The threshold is the floor on how long an upload must
 survive before it counts as abandoned, so set it to comfortably more than the
@@ -913,6 +914,60 @@ python manage.py agent_store_prune_snapshots --dry-run
 python manage.py agent_store_prune_snapshots
 ```
 
+### Pruning the runs of old threads
+
+A run's rows are kept until its thread is deleted, and its last snapshot holds the whole message
+history. To delete those of threads nobody uses any more, schedule the command with an age of your
+own. It has no default, because of [what is lost](#what-a-pruned-thread-can-no-longer-do):
+
+```bash
+python manage.py agent_store_prune_runs --older-than 90d --dry-run
+python manage.py agent_store_prune_runs --older-than 90d
+```
+
+It deletes the `StoredRun`, `StoredSnapshot`, `StoredSnapshotKey`, `StoredStepEvent` and
+`StoredToolEffect` rows, and prints how many. `--dry-run` prints the same counts and deletes nothing.
+
+**A thread's runs go together or not at all**, since a later run reads the earlier ones. The age is
+that of the thread's last activity: the newest of its runs, snapshots, events, tool effects, run logs
+and queued messages, the last change of its run status, and the last save of a conversation with its
+id, in any scope. Each owner's threads are judged apart.
+
+**What is kept, however old:**
+
+- every run of a thread that waits for an approval or an answer, by the rule the
+  [run logs](#run-status-and-event-logs) go by, and of a thread with a live run. Both are read from
+  `DefaultRunStore`. Without it no thread is known to wait, so choose an age longer than a person may
+  take to answer.
+- every run of a thread where a call's [approval claim](#one-run-answers-an-approval) is live, and
+  every approval claim, live or not: a settled one stops the call running twice.
+- the conversation with its messages, its run status and its run logs, which have
+  [a command of their own](#run-status-and-event-logs).
+- what a [work item](work-items.md#hold-the-work-to-its-budget) has spent, so its budget does not
+  start again.
+
+**A run whose conversation was deleted or never saved** is pruned too, by the age of the runs that
+name the same thread. One that names no thread goes by its own age.
+
+A run that starts while the command works loses nothing it writes: each thread is locked and checked
+again before its rows go, in one transaction for each thread, and a row newer than the age is never
+deleted.
+
+**Memory receipts** (`StoredMemoryOperation`) older than the age go as well, whatever their thread. A
+receipt lets a memory write that is sent again answer without a second effect, so choose an age longer
+than any retry of yours. The memories stay.
+
+#### What a pruned thread can no longer do
+
+The thread still opens, and a new message starts a new run in it. But for its pruned runs:
+
+- **No run can be resumed**, as `latest_snapshot` is `None`. An approval that is still on a screen but
+  no longer waited for cannot be answered.
+- **No run can be forked from.** A fork made earlier has runs of its own and still works.
+- **A surface drawn earlier cannot be saved as a widget** by a transport that finds it in the thread's
+  events and snapshots, as django-ag-ui does. This includes one that a fork took over from the pruned
+  thread. A widget already saved stays.
+
 ### A write sent twice is stored once
 
 `pydantic-ai-harness` sends a key with each step event, snapshot and run registration, and a retry,
@@ -940,8 +995,9 @@ copy `idempotency_key=None`, or it is dropped as a repeat of the first:
 The key of an event or a registration is on its row. A snapshot's is also kept as a
 `StoredSnapshotKey` row, a digest of the key, because the snapshot itself is deleted as soon as a
 newer one replaces it. Deleting the thread deletes the keys with
-[the rest of what its runs stored](#what-deleting-a-conversation-removes), so a write that is
-retried after that is stored as new.
+[the rest of what its runs stored](#what-deleting-a-conversation-removes), and
+[pruning its runs](#pruning-the-runs-of-old-threads) deletes them too, so a write that is retried
+after that is stored as new.
 
 Keys are kept from migration `0018_step_retry_keys` on. What an earlier release stored has none, so
 a retry of a write from before the upgrade is not recognised.
