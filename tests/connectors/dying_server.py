@@ -12,15 +12,19 @@ from django.core.handlers.asgi import ASGIHandler
 
 
 class DyingServer(ThreadingHTTPServer):
-    """The test project's MCP server on a real port, until it dies: every connection is cut and
-    none is accepted again. `die_on` cuts the request whose body holds it, unanswered."""
+    """The test project's MCP server on a real port, until it dies: every connection is cut.
+    `die_on` cuts the request whose body holds it. `hold_close` answers as an older server, which
+    opens a session, and leaves the request that ends it waiting."""
 
     daemon_threads = True
 
-    def __init__(self, *, die_on: bytes | None = None) -> None:
+    def __init__(self, *, die_on: bytes | None = None, hold_close: bool = False) -> None:
         super().__init__(("127.0.0.1", 0), _Handler)
         self.die_on = die_on
         self.dead = False
+        self.hold_close = hold_close
+        self.closing = threading.Event()
+        self.released = threading.Event()
         self.handlers: list[_Handler] = []
         self._thread = threading.Thread(target=self.serve_forever, args=(0.01,))
 
@@ -36,6 +40,7 @@ class DyingServer(ThreadingHTTPServer):
         if self.dead:
             return
         self.dead = True
+        self.released.set()
         self.shutdown()
         self.server_close()
         for handler in self.handlers:
@@ -66,6 +71,9 @@ class _Handler(BaseHTTPRequestHandler):
         if self.server.die_on is not None and self.server.die_on in body:
             self.server.die()
             return
+        if self.server.hold_close and b"server/discover" in body:
+            self.send_error(404)
+            return
         answer = asyncio.run(self._answer(body))
         self.send_response(answer.status_code)
         for name, value in answer.headers.items():
@@ -75,7 +83,13 @@ class _Handler(BaseHTTPRequestHandler):
         self.end_headers()
         self.wfile.write(answer.content)
 
-    do_GET = do_POST = do_DELETE = _relay
+    do_GET = do_POST = _relay
+
+    def do_DELETE(self) -> None:
+        self.server.closing.set()
+        if self.server.hold_close:
+            self.server.released.wait(60)
+        self._relay()
 
     async def _answer(self, body: bytes) -> httpx2.Response:
         transport = httpx2.ASGITransport(app=ASGIHandler())

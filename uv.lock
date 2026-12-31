@@ -820,7 +820,7 @@ requires-dist = [
     { name = "django-service-specs", marker = "extra == 'mcp'", specifier = ">=0.53.0" },
     { name = "django-service-specs", marker = "extra == 'specs'", specifier = ">=0.53.0" },
     { name = "django-spec-mcp", marker = "extra == 'mcp'", specifier = ">=0.25.0" },
-    { name = "fastmcp-slim", extras = ["client"], marker = "extra == 'connectors'", specifier = ">=4.0.0,<5" },
+    { name = "fastmcp-slim", extras = ["client"], marker = "extra == 'connectors'", specifier = ">=4.0.6,<5" },
     { name = "jsonata-python", specifier = ">=0.7.2" },
     { name = "pydantic", specifier = ">=2.12" },
     { name = "pydantic-ai-harness", extras = ["code-mode"], marker = "extra == 'harness'", specifier = ">=0.69" },

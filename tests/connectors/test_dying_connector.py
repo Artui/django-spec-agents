@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import asyncio
 import logging
 from typing import Any
 
@@ -91,3 +92,27 @@ async def test_a_server_that_dies_around_a_call_leaves_the_run_able_to_finish(
         assert message not in line
     log_the_key = {r.name for r in caplog.records if KEY in logging.Formatter().format(r)}
     assert log_the_key == {"httpx2"}
+
+
+@pytest.mark.django_db(transaction=True)
+async def test_a_run_cancelled_while_its_connector_closes_stays_cancelled(
+    member: Any, monkeypatch: pytest.MonkeyPatch, caplog: pytest.LogCaptureFixture
+) -> None:
+    await _approved(["echo"], always_allowed_tools=["echo"])
+    with DyingServer(hold_close=True) as server:
+        client = lambda policy: connector_http_client(policy, server.transport)  # noqa: E731
+        monkeypatch.setattr(server_module, "connector_http_client", client)
+        build = lambda: connector_toolsets(_Rows(), request_as(member), _Store(), claimed=())  # noqa: E731
+        config = AgentConfig(
+            model=FunctionModel(_Script(_CALL)), toolsets=await sync_to_async(build)()
+        )
+        agent = build_agent(ToolRegistry(), config)
+        run = asyncio.ensure_future(agent.run("go", deps=AgentDeps(user=member)))
+        assert await asyncio.to_thread(server.closing.wait, 30)
+
+        run.cancel()
+        with pytest.raises(asyncio.CancelledError):
+            await run
+
+    assert CALLS == ["hi"]
+    assert "did not close cleanly" not in caplog.text
