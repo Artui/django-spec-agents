@@ -1096,10 +1096,11 @@ release again, or every approval sent to that release fails.
 
 #### Upgrading to 0.78
 
-Run `migrate`, then replace the workers, and only then the processes that queue work. A start queued
-by 0.78 for a thread that has a lineage, such as a child session's or a wake of one, names a field
-that an older worker does not know. `run_headless` there refuses it, and the run never starts, also
-when no work item has a budget.
+Run `migrate`, then replace the workers, and only then the processes that queue work. Stop every old
+worker before the first new one starts, since a worker queues starts too, for a child session or a
+wake. A start queued by 0.78 for a thread that has a lineage, such as a child session's or a wake of
+one, names a field that an older worker does not know. `run_headless` there refuses it, and the run
+never starts, also when no work item has a budget.
 
 On PostgreSQL `0018_step_retry_keys` locks the run, snapshot and step event tables for reads and
 writes until it commits, and `0019_index_steps_by_conversation` lets the last two be read but not

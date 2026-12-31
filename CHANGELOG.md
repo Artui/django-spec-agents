@@ -38,7 +38,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **A snapshot or an event you read from `DefaultStepStore` carries its `idempotency_key`**, which was
   `None`. Code that changes one it read and saves it again must set `idempotency_key=None` on the
   copy, or the store drops it as a repeat. harness's own stores do the same.
-- **Replace the workers before the processes that queue work.** A start queued by this release for a
+- **Replace the workers before the processes that queue work**, and stop every old worker before the
+  first new one starts, since a worker queues starts too. A start queued by this release for a
   thread with a lineage, such as a child session's, is refused by an older worker, also with
   `enforce_budget` off: `ChildLineageRecord` has a new field, `budget`, that it does not know. See
   [Upgrading to 0.78](https://artui.github.io/django-spec-agents/storage/#upgrading-to-078).
