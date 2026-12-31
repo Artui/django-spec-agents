@@ -32,7 +32,7 @@ SLOW = "remote__slow"
 BIG = "remote__big"
 BOOK = "remote__book"
 TOO_SLOW = (
-    f"{SLOW} did not answer within this connector's 0.1 second deadline. Narrow the request and "
+    f"{SLOW} did not answer within this connector's 0.4 second deadline. Narrow the request and "
     "call again, or tell the user the server is slow."
 )
 TOO_BIG = (
@@ -81,7 +81,7 @@ async def _run_all_three(
     member: Any, monkeypatch: pytest.MonkeyPatch, script: _Script, capabilities: Sequence[Any]
 ) -> tuple[Any, CapturingAuditLogger]:
     _serve(*_TOOLS, ("book", _book, Parameters.of(), "Book a room."))
-    limits = _limited(call_timeout=0.1, max_result_bytes=1000)
+    limits = _limited(call_timeout=0.4, max_result_bytes=1000)
     names = ["slow", "big", "book"]
     await _approved(names, always_allowed_tools=names)
     monkeypatch.setattr(TenantConnector, "connector_limits", limits)

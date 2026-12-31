@@ -27,6 +27,7 @@ from tests.policy.audit.capturing_audit_logger import CapturingAuditLogger
 
 _REPLAY = "django_spec_agents.widgets.replay_tool_call"
 _UNRUN = "django_spec_agents.widgets.unrun_toolset"
+_CONNECTOR = "django_spec_agents.connectors.connector_toolset"
 _OFFERED = "django_spec_agents.widgets.offered_tools"
 _MARKER = {"id": "7", "prefix": "remote", "host": "mcp.example.com"}
 _DROPPED = "audit logger '_QuotingAudit' raised while recording 'remote__echo'; event dropped"
@@ -44,6 +45,14 @@ class _Unclosable(FunctionToolset[Any]):
     """Answers, then raises quoting a key as it closes."""
 
     async def __aexit__(self, *args: Any) -> bool | None:
+        raise_quoting_a_key()
+
+
+class _UnclosableAround(WrapperToolset[Any]):
+    """Closes what it wraps, then fails, quoting a key."""
+
+    async def __aexit__(self, *args: Any) -> bool | None:
+        await super().__aexit__(*args)
         raise_quoting_a_key()
 
 
@@ -193,7 +202,28 @@ async def test_another_toolset_that_cannot_be_opened_is_logged_in_full(
         pytest.param(CombinedToolset([_connectors(_served(answer, _Unclosable))]), id="combined"),
     ],
 )
-async def test_a_connector_that_fails_to_close_after_a_replay_is_logged_without_the_error(
+async def test_a_connector_that_fails_to_close_after_a_replay_says_so_itself(
+    toolset: AbstractToolset[Any], caplog: pytest.LogCaptureFixture
+) -> None:
+    result = await _replay(toolset)
+
+    assert result.status == ReplayStatus.OK
+    assert _keyless(caplog, _CONNECTOR, "close") == (
+        f"Connector 7 (mcp.example.com) did not close cleanly: {DESCRIBED}."
+    )
+    assert not [r for r in caplog.records if r.name == _REPLAY]
+
+
+@pytest.mark.parametrize(
+    "toolset",
+    [
+        pytest.param(_UnclosableAround(_connectors(_served(answer))), id="bare"),
+        pytest.param(
+            CombinedToolset([_UnclosableAround(_connectors(_served(answer)))]), id="combined"
+        ),
+    ],
+)
+async def test_a_wrapper_that_fails_to_close_around_a_connector_is_logged_without_the_error(
     toolset: AbstractToolset[Any], caplog: pytest.LogCaptureFixture
 ) -> None:
     result = await _replay(toolset)
@@ -240,7 +270,9 @@ async def test_a_sink_that_raises_over_another_tools_replay_is_logged_in_full(
 async def test_a_connector_left_open_by_a_failed_open_is_logged_without_the_error(
     caplog: pytest.LogCaptureFixture,
 ) -> None:
-    await _replay(_connectors(_served(answer, _Unclosable)), capabilities=[_Unopening()])
+    toolset = _UnclosableAround(_connectors(_served(answer)))
+
+    await _replay(toolset, capabilities=[_Unopening()])
 
     assert _keyless(caplog, _UNRUN, "failed to open").startswith(
         "Could not close a toolset after it failed to open: RuntimeError, ValueError"
@@ -273,7 +305,7 @@ async def test_a_connectors_replay_that_fails_before_its_tool_is_found_is_logged
 async def test_a_connector_that_cannot_be_listed_or_closed_is_logged_without_the_errors(
     caplog: pytest.LogCaptureFixture,
 ) -> None:
-    toolset = _connectors(_served(answer, _Unclosable))
+    toolset = _UnclosableAround(_connectors(_served(answer)))
 
     found = await offered_tools(
         [toolset], [PrepareTools(_refuse)], {"remote__echo"}, AgentDeps(user=None)

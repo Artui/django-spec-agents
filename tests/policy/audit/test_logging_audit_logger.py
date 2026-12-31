@@ -3,8 +3,11 @@ from __future__ import annotations
 import logging
 from typing import Any
 
+import pytest
+
 from django_spec_agents.policy.audit.logging_audit_logger import LoggingAuditLogger
 from django_spec_agents.policy.audit.types.audit_event import AuditEvent
+from django_spec_agents.widgets.types.replay_status import ReplayStatus
 
 
 def _event(**fields: Any) -> AuditEvent:
@@ -103,3 +106,47 @@ def test_the_user_and_how_the_call_was_cleared_ride_the_log_line_when_set(caplog
     done, failed = (record.message for record in caplog.records)
     assert done.endswith(" args={} user=7 clearance=approved answered_by=routine:3")
     assert failed.endswith(" error=E: no args={} user=7")
+
+
+@pytest.mark.parametrize(
+    ("error", "logged"),
+    [
+        pytest.param("HTTPStatusError: 401 for https://x/?key=s3cret", "HTTPStatusError", id="run"),
+        pytest.param("ToolFailedError: no: s3cret, really", "ToolFailedError", id="colons"),
+        pytest.param("ToolFailedError: two\nlines: s3cret", "ToolFailedError", id="lines"),
+        pytest.param("CancelledError: ", "CancelledError", id="no-message"),
+        pytest.param(
+            "RuntimeError, ConnectError (raised at client.py:41)",
+            "RuntimeError, ConnectError",
+            id="view",
+        ),
+        pytest.param("failed: RuntimeError: s3cret", "failed: RuntimeError", id="replay"),
+        pytest.param("unavailable: s3cret is gone", "unavailable", id="replay-status-only"),
+        pytest.param("s3cret is no class name", "withheld", id="unnamed"),
+        pytest.param("s3cret", "withheld", id="one-word"),
+        pytest.param("the key s3cret: denied", "withheld", id="unnamed-with-a-colon"),
+        pytest.param(None, "None", id="is-error-result"),
+    ],
+)
+def test_a_connectors_failure_is_logged_by_class_name_alone(
+    error: str | None, logged: str, caplog: pytest.LogCaptureFixture
+) -> None:
+    logger = LoggingAuditLogger("test_logger.connector")
+    logger.record(_event(success=False, error=error, connector_id="4"))
+    assert caplog.messages == [f"tool=ping duration_ms=1.00 error={logged} args={{}} connector=4"]
+
+
+@pytest.mark.parametrize("status", [s for s in ReplayStatus if s != ReplayStatus.OK])
+def test_every_status_a_failed_replay_is_recorded_with_is_kept_beside_the_class_name(
+    status: ReplayStatus, caplog: pytest.LogCaptureFixture
+) -> None:
+    logger = LoggingAuditLogger("test_logger.replay")
+    logger.record(_event(success=False, error=f"{status}: McpError: s3cret", connector_id="4"))
+    assert f"error={status}: McpError args=" in caplog.messages[0]
+
+
+def test_another_tools_failure_is_logged_with_its_message(
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    LoggingAuditLogger("test_logger.own").record(_event(success=False, error="ValueError: a: b"))
+    assert caplog.messages == ["tool=ping duration_ms=1.00 error=ValueError: a: b args={}"]

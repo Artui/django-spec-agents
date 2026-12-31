@@ -57,16 +57,23 @@ class ClientOwningToolset(ConnectorToolset):
         try:
             return await super().__aenter__()
         except BaseException:
-            if self.client is not None:
-                with anyio.CancelScope(shield=True):
-                    await self.client.aclose()
+            await self._close_client()
             raise
 
     async def __aexit__(self, *args: Any) -> bool | None:
-        """Closes the client after the session exits, even when that exit raises."""
+        """Closes the client after the session exits, even when that exit fails or is cancelled."""
         try:
             return await super().__aexit__(*args)
         finally:
-            if not self._entries and self.client is not None:
-                with anyio.CancelScope(shield=True):
-                    await self.client.aclose()
+            if not self._entries:
+                await self._close_client()
+
+    async def _close_client(self) -> None:
+        """A failure is logged, so it never replaces what the entry or the exit is raising."""
+        if self.client is None:
+            return
+        with anyio.CancelScope(shield=True):
+            try:
+                await self.client.aclose()
+            except Exception as error:
+                self._unclosed(error)

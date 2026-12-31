@@ -387,5 +387,5 @@ async def test_a_replay_over_the_wire_that_fails_logs_no_key(
         .getMessage()
         .startswith("Replaying tool 'remote__echo' failed: ")
     )
-    closing = [r.getMessage() for r in caplog.records if "Closing toolset" in r.getMessage()]
+    closing = [r for r in caplog.records if "did not close cleanly" in r.getMessage()]
     assert bool(closing) is (transport is _Cut)

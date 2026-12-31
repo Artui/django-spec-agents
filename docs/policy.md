@@ -167,7 +167,10 @@ class RedactingAuditLogger(LoggingAuditLogger):
         super().record(replace(event, arguments_repr="[redacted]"))
 ```
 
-`error` is the tool's own message, and it can quote an argument too.
+`error` is the tool's own message, and it can quote an argument too. `LoggingAuditLogger` prints it
+whole, except for a [connector's](connectors.md#what-is-written-about-a-failure) call: there it
+prints the error's class names only, since the message can quote a URL that holds a key. The record
+your own logger is given keeps the message.
 
 `organization_id` and `target_type` exist on the shape but are `None` at this
 layer — tool arguments are domain-opaque here. A custom `AuditLogger` fills them
