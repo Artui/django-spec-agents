@@ -7,6 +7,31 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Changed
+
+- **`DefaultStepStore.register_run` raises `ValueError` for a record whose `registration_id` is not
+  the stored run's**, where it overwrote the run. harness already refused such a run when it saw it
+  stored; now two that start at the same moment under one `run_id` cannot both take it. A record
+  with no `registration_id` still overwrites.
+- **Run `migrate` before you start the new processes**: `0018_step_retry_keys` adds columns to
+  `StoredRun`, `StoredStepEvent` and `StoredSnapshot`, and the table `StoredSnapshotKey`. A process
+  of the old release works on the new schema, without the fix below. A unique constraint on
+  `StoredStepEvent (owner_id, run_id, idempotency_digest)` replaces its index on
+  `(owner_id, run_id)`. Building it reads every row, and on PostgreSQL the three tables can be
+  neither read nor written until the migration commits.
+
+### Fixed
+
+- **A step event, a snapshot or a run registration sent twice is stored once.** harness sends a key
+  with each, so that a retry has one effect, and `DefaultStepStore` dropped the key. A retried event
+  was a second row, a retried snapshot could replace a newer one, and a retried registration failed
+  with `run_id ... is already in the store`, which stopped a run under a durable engine. The store
+  now keeps `StepEvent.idempotency_key`, `ContinuableSnapshot.idempotency_key` and
+  `RunRecord.registration_id`, and returns them when it reads. A snapshot's key outlives the
+  snapshot, and deleting a thread deletes the keys of its runs. A write with no key is stored as
+  before. See [A write sent twice is stored
+  once](https://artui.github.io/django-spec-agents/storage/#a-write-sent-twice-is-stored-once).
+
 ## [0.77.0] — 2026-12-31
 
 ### Added

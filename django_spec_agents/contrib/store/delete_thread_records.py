@@ -13,6 +13,7 @@ from django_spec_agents.contrib.store.models import (
     StoredRun,
     StoredRunLog,
     StoredSnapshot,
+    StoredSnapshotKey,
     StoredStepEvent,
     StoredThreadRun,
     StoredToolEffect,
@@ -85,8 +86,8 @@ def _delete_steps(thread_id: str, owner_id: str, live: Collection[str]) -> None:
         batch = gone[start : start + _BATCH]
         elsewhere = _rows(StoredRun, owner_id).filter(run_id__in=batch)
         others = list(elsewhere.exclude(conversation_id=thread_id).values_list("run_id", flat=True))
-        effects = _rows(StoredToolEffect, owner_id).filter(run_id__in=batch)
-        effects.exclude(run_id__in=others).delete()
+        for model in (StoredToolEffect, StoredSnapshotKey):
+            _rows(model, owner_id).filter(run_id__in=batch).exclude(run_id__in=others).delete()
         for rows in tables:
             rows.filter(run_id__in=batch).only("pk").delete()
 

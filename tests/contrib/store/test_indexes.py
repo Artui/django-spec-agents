@@ -17,6 +17,8 @@ from django_spec_agents.contrib.store.models import (
     StoredMessage,
     StoredRun,
     StoredRunEvent,
+    StoredSnapshotKey,
+    StoredStepEvent,
     StoredToolEffect,
 )
 from tests.request_helpers import authed_request
@@ -37,6 +39,8 @@ INDEXED_COLUMNS: dict[type[Model], set[tuple[str, ...]]] = {
     StoredMessage: {("conversation_id", "position")},
     StoredRunEvent: {("log_id", "seq")},
     ConversationAttachment: {("conversation_id", "attachment_id"), ("attachment_id",)},
+    StoredStepEvent: {("owner_id", "run_id", "idempotency_digest")},
+    StoredSnapshotKey: {("owner_id", "run_id", "idempotency_digest")},
     StoredToolEffect: {("owner_id", "run_id", "tool_call_id")},
     StoredAttachment: {("owner_id", "attachment_id"), ("owner_id", "sha256"), ("file",)},
 }
