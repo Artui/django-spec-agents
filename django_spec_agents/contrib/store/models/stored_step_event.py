@@ -23,6 +23,7 @@ class StoredStepEvent(models.Model):
     idempotency_digest = models.CharField(max_length=64, null=True, blank=True, default=None)
 
     class Meta:
+        indexes = (models.Index(fields=["owner_id", "conversation_id", "run_id"]),)
         # Unconditional, as NULL never equals NULL, since MySQL has no conditional constraint.
         constraints = (
             models.UniqueConstraint(

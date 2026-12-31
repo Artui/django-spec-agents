@@ -19,7 +19,6 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   budget, so there is no migration, and a transport that calls `act_as_stored_chain` on every run, as
   django-ag-ui does, needs no change. See [Hold the work to its
   budget](https://artui.github.io/django-spec-agents/work-items/#hold-the-work-to-its-budget).
-
 - **`agent_store_prune_runs --older-than 90d` deletes what the runs of old threads stored**: their
   run rows, snapshots with their retry keys, step events and tool effects, which were kept until the
   thread was deleted. A thread's runs go together, once its last activity is older than the age, and
@@ -44,6 +43,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   `StoredStepEvent (owner_id, run_id, idempotency_digest)` replaces its index on
   `(owner_id, run_id)`. Building it reads every row, and on PostgreSQL the three tables can be
   neither read nor written until the migration commits.
+- **`StoredStepEvent` and `StoredSnapshot` have an index on `(owner_id, conversation_id, run_id)`**,
+  added by `0019_index_steps_by_conversation`. Pruning or deleting a thread read every step event and
+  snapshot of its owner to find the thread's own.
 
 ### Fixed
 

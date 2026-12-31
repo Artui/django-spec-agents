@@ -17,10 +17,12 @@ from django_spec_agents.contrib.store.models import (
     StoredMessage,
     StoredRun,
     StoredRunEvent,
+    StoredSnapshot,
     StoredSnapshotKey,
     StoredStepEvent,
     StoredToolEffect,
 )
+from django_spec_agents.contrib.store.utils import run_ids_in, step_rows
 from tests.request_helpers import authed_request
 
 pytestmark = pytest.mark.django_db
@@ -39,7 +41,11 @@ INDEXED_COLUMNS: dict[type[Model], set[tuple[str, ...]]] = {
     StoredMessage: {("conversation_id", "position")},
     StoredRunEvent: {("log_id", "seq")},
     ConversationAttachment: {("conversation_id", "attachment_id"), ("attachment_id",)},
-    StoredStepEvent: {("owner_id", "run_id", "idempotency_digest")},
+    StoredStepEvent: {
+        ("owner_id", "run_id", "idempotency_digest"),
+        ("owner_id", "conversation_id", "run_id"),
+    },
+    StoredSnapshot: {("owner_id", "run_id"), ("owner_id", "conversation_id", "run_id")},
     StoredSnapshotKey: {("owner_id", "run_id", "idempotency_digest")},
     StoredToolEffect: {("owner_id", "run_id", "tool_call_id")},
     StoredAttachment: {("owner_id", "attachment_id"), ("owner_id", "sha256"), ("file",)},
@@ -78,6 +84,16 @@ def test_the_runs_of_a_thread_are_found_by_the_thread() -> None:
 
     assert "(owner_id=? AND conversation_id=?)" in plan, plan
     assert "TEMP B-TREE" not in plan, plan
+
+
+@pytest.mark.skipif(connection.vendor != "sqlite", reason="reads SQLite's query plan")
+@pytest.mark.parametrize("model", [StoredSnapshot, StoredStepEvent, StoredRun])
+def test_pruning_a_thread_reads_no_other_thread_of_its_owner(model: type[Model]) -> None:
+    (rows,) = (rows for rows in step_rows("7", "t1") if rows.model is model)
+
+    plan = _plan(lambda: run_ids_in([rows]))
+
+    assert "(owner_id=? AND conversation_id=?)" in plan, plan
 
 
 @pytest.mark.skipif(connection.vendor != "sqlite", reason="reads SQLite's query plan")

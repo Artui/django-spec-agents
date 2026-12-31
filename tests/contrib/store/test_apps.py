@@ -58,14 +58,14 @@ def test_the_nineteen_constraints_carry_the_packages_prefix() -> None:
     assert all(name.startswith("django_spec_agents_") for name in names), names
 
 
-def test_the_eight_named_indexes_are_derived_from_the_new_tables() -> None:
+def test_the_named_indexes_are_derived_from_the_new_tables() -> None:
     # Django truncates an index name to its first eleven characters, so the name is ``django_spec``.
     names = [
         index.name
         for model in apps.get_app_config(LABEL).get_models()
         for index in model._meta.indexes
     ]
-    assert len(names) == 8
+    assert len(names) == 10
     assert all(name.startswith("django_spec_") for name in names), names
 
 
