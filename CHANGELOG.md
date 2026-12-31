@@ -7,6 +7,19 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- **`WorkQueue(enforce_budget=True)` holds a work item to its `budget`.** It is off by default, and
+  the amount then stays a value you only read. On, all runs of the item's thread share one total, a
+  run after an approval and one the person types included, and `charter_run_usd` still bounds each
+  run. A first run that spends it ends the item `failed` with a `reason`, and the parent thread is
+  told. An item whose budget is zero or less is refused, with the new `WorkRefusedError` code
+  `budget`. The total is counted in the named agent model's `spend_store()`, and `manage.py check`
+  reports the new `django_spec_agents.E011` when there is none. The thread's stored lineage holds the
+  budget, so there is no migration, and a transport that calls `act_as_stored_chain` on every run, as
+  django-ag-ui does, needs no change. See [Hold the work to its
+  budget](https://artui.github.io/django-spec-agents/work-items/#hold-the-work-to-its-budget).
+
 ## [0.77.0] — 2026-12-31
 
 ### Added

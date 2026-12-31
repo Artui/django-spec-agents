@@ -27,6 +27,14 @@ class _GuardedBase:
     brings: str = "policy"
 
 
+def _counts_budgets(model: type[AbstractWorkItem]) -> object:
+    """`None` for a model that enforces budgets and has nowhere to count them."""
+    queue, agents = model.work_queue(), model.named_agent_model()
+    if queue is None or not queue.enforce_budget or agents is None:
+        return True
+    return agents.spend_store()
+
+
 _GUARDED_BASES = (
     _GuardedBase(
         base=AbstractSkill,
@@ -85,6 +93,14 @@ _GUARDED_BASES = (
         hint="Override work_queue() on the model to return its WorkQueue.",
         check_id="django_spec_agents.E009",
         brings="work queue",
+    ),
+    _GuardedBase(
+        base=AbstractWorkItem,
+        value=_counts_budgets,
+        hint="Override spend_store() on its named agent model to return a store every worker "
+        "shares, or leave enforce_budget off on its WorkQueue.",
+        check_id="django_spec_agents.E011",
+        brings="spend store to count the budgets it enforces",
     ),
 )
 

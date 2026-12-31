@@ -39,7 +39,7 @@ class WorkItem(AbstractWorkItem):
 | `cancel_requested_at` | when its run was asked to stop |
 | `thread_id` | the thread it runs in, under the scope `agent_id` |
 | `parent_thread_id`, `parent_scope` | the thread its report goes to, when there is one |
-| `budget` | an amount in dollars, for you to read: **nothing in the package enforces it** |
+| `budget` | an amount in dollars, for you to read; [turn on `enforce_budget`](#hold-the-work-to-its-budget) to hold the work to it |
 | `dedupe_key` | yours, to queue a thing once |
 | `created_at` | when it was queued |
 
@@ -50,7 +50,8 @@ keeps how it ended. [When its end is recorded](#when-an-items-end-is-recorded) s
 `running` stops.
 
 With `django_spec_agents` in `INSTALLED_APPS`, `manage.py check` refuses a concrete model that
-brings no named agent model (`django_spec_agents.E008`) or no queue (`E009`). A `Meta` of your
+brings no named agent model (`django_spec_agents.E008`) or no queue (`E009`), or that [enforces budgets](#hold-the-work-to-its-budget) and has
+nowhere to count them (`E011`). A `Meta` of your
 own should inherit `AbstractWorkItem.Meta`, which holds the constraint behind `dedupe_key`.
 
 ### Settings
@@ -60,9 +61,73 @@ own should inherit `AbstractWorkItem.Meta`, which holds the constraint behind `d
 | `queue` | required | your `FiringQueue`, the one [routines](routines.md) use |
 | `spec_name` | required | the name that queue's registry holds the spec below under |
 | `max_chain_length` | `4` | how many **agents** one piece of work may pass through |
+| `enforce_budget` | `False` | whether an item's `budget` [stops its runs](#hold-the-work-to-its-budget) |
 
 People are not counted by `max_chain_length`. Work that would pass it is refused and not queued,
 whichever way it was handed on.
+
+### Hold the work to its budget
+
+By default `budget` is only a value you read. To have it stop the work, turn it on for the queue, and
+give the named agent model a [spend store](named-agents.md#its-charter):
+
+```python
+from decimal import Decimal
+
+from django_spec_agents.contrib.store.default_spend_store import DefaultSpendStore
+
+
+class NamedAgent(AbstractNamedAgent):
+    ...
+
+    @classmethod
+    def spend_store(cls):
+        return DefaultSpendStore()
+
+
+class WorkItem(AbstractWorkItem):
+    ...
+
+    @classmethod
+    def work_queue(cls):
+        return WorkQueue(firing_queue, "run_work_item", enforce_budget=True)
+
+
+enqueue_work(WorkItem, "triage", "Sort the inbox.", [("user", ana.pk)], budget=Decimal("2.50"))
+```
+
+**A budget covers the item's whole work, not one run.** Its first run and every later run of its
+thread count against one total: one after an approval, one a reply wakes, and one the person types.
+An agent run inside one of them counts too.
+
+**The agent's own amounts still hold.** `charter_run_usd` starts again with each run and the budget
+does not, so a run may spend the lower of `charter_run_usd` and what the thread's earlier runs left
+of the budget. With a budget of $10 and a `charter_run_usd` of $4, a first run that spends $3 leaves
+$7, so the next may spend $4. Once $8 is spent, the next may spend $2. An item with no budget has
+only the agent's amounts.
+
+A run that reaches the budget is ended at its next request to the model. On the item's first run the
+item is `failed`, with the `reason` "This work spent its budget. Part of it may have been done.", and
+the parent thread gets a report with the outcome `budget`. A later run ends the same way and its
+parent is told, but the item keeps the state its first run gave it. Mind these:
+
+- **The request that crosses the amount is still paid**, and a model with no known price counts as
+  nothing, as with [spend limits](policy.md#spend-limits). If it was the run's last request, the run
+  ends well and the next one is refused at once.
+- **The budget is fixed when the item's first run starts.** An item still queued when you turn this on
+  is held to its budget. One that has started keeps what it started with: changing its `budget`, or
+  the setting, changes nothing for its thread.
+- **Work handed on has a budget of its own**, or none. It does not draw on the budget of the work
+  that handed it on, and `delegate_to` and child sessions set none.
+- **A budget of zero or less** refuses the item.
+- **In a standing duty** a run ended by the budget counts as a failed one for
+  `charter_max_failures`, and does not disable the agent at once as the agent's own amounts do. A run
+  refused before its first request does not count.
+- **Every worker must share the store.** `DefaultSpendStore` keeps one row per item it counted, which
+  never expires.
+
+It needs the `[harness]` extra. With `enforce_budget` on and no `spend_store()`, `manage.py check`
+reports `django_spec_agents.E011`.
 
 ## Run them
 
@@ -150,6 +215,7 @@ to the worker, whose log has the rest:
 | --- | --- |
 | `ImproperlyConfigured` or an `ImportError`, such as a missing extra | the server is not set up for this work, and the error's class |
 | `TimeoutError`, or a run that stopped as `timed_out` | it ran out of time |
+| the [budget](#hold-the-work-to-its-budget) was spent | the work spent its budget |
 | any other error | the error's class, such as `ValueError` |
 | the worker's task was cancelled | it was stopped before it ended |
 | the runner says the run failed, and raises nothing | the run failed |

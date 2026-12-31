@@ -30,6 +30,7 @@ from django_spec_agents.agent.types.agent_config import AgentConfig
 from django_spec_agents.agent.types.agent_deps import AgentDeps
 from django_spec_agents.policy.charter.charter_guard import CharterGuard
 from django_spec_agents.policy.charter.types.agent_charter import AgentCharter
+from django_spec_agents.policy.charter.types.work_budget import WorkBudget
 from django_spec_agents.policy.loops.types.loop_detection_config import LoopDetectionConfig
 from django_spec_agents.registry.decorator import tool
 from django_spec_agents.registry.tool_registry import ToolRegistry
@@ -478,6 +479,33 @@ async def test_an_agent_a_duty_runs_inside_it_is_bounded_and_does_not_settle_it(
 
     assert seen == [([], [])]
     assert charter.ended == [("RuntimeError", False)]
+
+
+async def test_an_agent_run_inside_work_with_a_budget_spends_from_it_too() -> None:
+    inner = _agent(lambda *_: _costly(TextPart("done")))
+
+    def respond(messages: list[ModelMessage], _: AgentInfo) -> ModelResponse:
+        return _costly(TextPart("done") if len(messages) > 1 else ToolCallPart("look_deeper", {}))
+
+    outer = _agent(respond)
+
+    @outer.tool
+    async def look_deeper(ctx: RunContext[Any]) -> str:
+        return (await inner.run("Go.", deps=ctx.deps)).output
+
+    charter = _Charter()
+    charter.work = WorkBudget("t1", Decimal("4"))
+
+    with pytest.raises(SpendLimitExceeded, match=r"'work_item' .* spent \$5"):
+        await outer.run("Go.", deps=_deps(charter, FOR_ANA))
+
+
+async def test_a_budget_with_no_store_refuses_the_run() -> None:
+    charter = _Charter()
+    charter.store, charter.work = None, WorkBudget("t1", Decimal("4"))
+
+    with pytest.raises(ImproperlyConfigured, match="work with a budget"):
+        await _agent(_looks_once).run("Go.", deps=_deps(charter, FOR_ANA))
 
 
 async def test_every_built_agent_is_guarded() -> None:

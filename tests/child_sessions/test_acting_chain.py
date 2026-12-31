@@ -78,6 +78,23 @@ async def test_a_chain_with_no_principals_raises_and_never_runs_as_the_person() 
         )
 
 
+async def test_a_budget_whose_principals_know_no_charter_is_refused_and_not_dropped(
+    ana: Any,  # noqa: F811
+) -> None:
+    thread = _thread(("agent", "triage"), ("user", str(ana.pk)))
+    assert thread.lineage is not None
+    thread = replace(thread, lineage=replace(thread.lineage, budget="4"))
+
+    with pytest.raises(ValueError, match="work has a budget"):
+        await act_as_stored_chain(
+            AgentDeps(user=ana),
+            thread,
+            agent_id="support",
+            queue=QUEUE,
+            principals=PrincipalResolvers().extend(agent=lambda _: ana),
+        )
+
+
 @pytest.mark.parametrize("named", [True, False])
 async def test_a_principal_the_chain_leaves_out_is_never_dropped(
     triage: Any,

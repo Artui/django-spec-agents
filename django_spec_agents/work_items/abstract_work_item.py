@@ -23,7 +23,8 @@ class AbstractWorkItem(models.Model):
     standing duty the chain is the agent alone, and `requester_id` is its sponsor's id.
     `agent_id` is the configuration it was queued for, and with `thread_id` names its thread.
     `parent_thread_id` and `parent_scope` are the thread its report goes to, when there is one.
-    `budget` is yours to read, in dollars: nothing in the package enforces it.
+    `budget` is in dollars: yours to read, or what the runs of its thread may spend together when
+    its `WorkQueue` has `enforce_budget`.
     `started_at` is when a worker took it, and `cancel_requested_at` when its run was asked to stop.
     """
 
