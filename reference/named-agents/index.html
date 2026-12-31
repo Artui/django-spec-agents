@@ -3158,12 +3158,13 @@ already refused each time it would act. Needs the <code>[specs]</code> extra.</p
 
 
         <p>Holds a named agent's run to its charter, which it reads from <code>ctx.deps.charter</code>.</p>
-<p>In any run of a named agent it counts the spend against the agent's own ceilings. In a
+<p>In any run of a named agent it counts the spend against the agent's own ceilings and, where a
+work item's budget is enforced, against that: whichever is spent first ends the run. In a
 standing duty, a run for no person, it also offers and runs only the tools the charter names,
-ends a run that loops, and disables the agent after a limit, a loop or too many failed runs
-in a row. <code>loop_detection</code> sets the thresholds of that loop check, whose action is always
-<code>error</code>; a run for a person has only the mount's own. A standing duty whose deps carry no
-charter, or without the <code>[harness]</code> extra, is refused with <code>ImproperlyConfigured</code>.</p>
+ends a run that loops, and disables the agent after a limit of its own, a loop or too many
+failed runs in a row. <code>loop_detection</code> sets the thresholds of that loop check, whose action is
+always <code>error</code>; a run for a person has only the mount's own. A standing duty whose deps carry
+no charter, or without the <code>[harness]</code> extra, is refused with <code>ImproperlyConfigured</code>.</p>
 <p><code>build_agent</code> and <code>child_lineage_for</code> compose it. Add it to an <code>Agent</code> you build
 yourself; more than one on a run counts once. A run of no named agent is left alone.</p>
 

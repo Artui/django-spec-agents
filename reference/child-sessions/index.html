@@ -3487,7 +3487,8 @@ has no chain gets <code>deps</code> back as they are.</p>
 <a class="autorefs autorefs-internal" title="act_as_named_agent" href="../named-agents/#django_spec_agents.named_agents.act_as_named_agent.act_as_named_agent"><code>act_as_named_agent</code></a>
 sets them, <code>charter</code> is what bounds the agent, and <code>user</code> is unchanged. A named agent
 alone, a standing duty, is run by its sponsor: <code>principal</code> is then the agent's own and
-<code>user</code> becomes <code>None</code>. <code>principals</code> is the kernel's <code>PrincipalResolvers</code>,
+<code>user</code> becomes <code>None</code>. A budget in the lineage, a work item's, goes into that <code>charter</code>
+for the thread's runs to spend together. <code>principals</code> is the kernel's <code>PrincipalResolvers</code>,
 from
 <a class="autorefs autorefs-internal" title="named_agent_principals" href="../named-agents/#django_spec_agents.named_agents.named_agent_principals.named_agent_principals"><code>named_agent_principals</code></a>
 or a work item model's <code>principal_resolvers()</code>. <code>agent_id</code> and <code>queue</code> are the ones
@@ -3497,8 +3498,8 @@ works for, or the sponsor of an agent alone, when the deps already act as someon
 leaves out, and when a link may no longer act; that last refusal, or any other failed lookup,
 is first reported to the thread's parent as <code>failed</code>. On a work item's first run the item is
 recorded as failed before that report, and one already settled or <code>cancelled</code> sends none.
-Raises <code>ValueError</code> for a chain with no <code>principals</code>, and for an agent alone whose
-<code>principals</code> did not come from <code>named_agent_principals</code>. Never run the thread after a
+Raises <code>ValueError</code> for a chain with no <code>principals</code>, and for an agent alone, or a budget,
+whose <code>principals</code> did not come from <code>named_agent_principals</code>. Never run the thread after a
 refusal. A thread with a chain needs the <code>[specs]</code> extra.</p>
 
 
@@ -3704,7 +3705,9 @@ its agent's charter.</p>
 tools and the ones the parent gated, as sorted lists so the record crosses a queue.
 <code>tools</code> is <code>None</code> for work handed to a named agent, which its own mount bounds.
 <code>chain</code> is whom the thread's runs act as, as <code>(kind, identifier)</code> pairs with the acting
-agent first and the person it works for last; empty for a child that runs as its user alone.</p>
+agent first and the person it works for last; empty for a child that runs as its user alone.
+<code>budget</code> is what all runs of a work item's thread may spend together, in dollars, as text for
+the same reason; <code>None</code> unless its queue enforces budgets.</p>
 
 
 
@@ -3740,7 +3743,7 @@ agent first and the person it works for last; empty for a child that runs as its
 
     <div class="doc doc-contents ">
 
-        <p>The record as the JSON a store keeps; <code>chain</code> is in it only when there is one.</p>
+        <p>The record as the JSON a store keeps; <code>chain</code> and <code>budget</code> only when set.</p>
 
 
     </div>

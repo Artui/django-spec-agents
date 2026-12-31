@@ -829,6 +829,17 @@
   
 </li>
         
+          <li class="md-nav__item">
+  <a href="#hold-the-work-to-its-budget" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Hold the work to its budget
+      
+    </span>
+  </a>
+  
+</li>
+        
       </ul>
     </nav>
   
@@ -1819,6 +1830,17 @@
   
 </li>
         
+          <li class="md-nav__item">
+  <a href="#hold-the-work-to-its-budget" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Hold the work to its budget
+      
+    </span>
+  </a>
+  
+</li>
+        
       </ul>
     </nav>
   
@@ -2062,7 +2084,7 @@ standing duties the <code>[harness]</code> extra too.</p>
 </tr>
 <tr>
 <td><code>budget</code></td>
-<td>an amount in dollars, for you to read: <strong>nothing in the package enforces it</strong></td>
+<td>an amount in dollars, for you to read; <a href="#hold-the-work-to-its-budget">turn on <code>enforce_budget</code></a> to hold the work to it</td>
 </tr>
 <tr>
 <td><code>dedupe_key</code></td>
@@ -2080,7 +2102,8 @@ one belong to your transport, so read the thread's run state for those. An item 
 keeps how it ended. <a href="#when-an-items-end-is-recorded">When its end is recorded</a> says at what moment
 <code>running</code> stops.</p>
 <p>With <code>django_spec_agents</code> in <code>INSTALLED_APPS</code>, <code>manage.py check</code> refuses a concrete model that
-brings no named agent model (<code>django_spec_agents.E008</code>) or no queue (<code>E009</code>). A <code>Meta</code> of your
+brings no named agent model (<code>django_spec_agents.E008</code>) or no queue (<code>E009</code>), or that <a href="#hold-the-work-to-its-budget">enforces budgets</a> and has
+nowhere to count them (<code>E011</code>). A <code>Meta</code> of your
 own should inherit <code>AbstractWorkItem.Meta</code>, which holds the constraint behind <code>dedupe_key</code>.</p>
 <h3 id="settings">Settings<a class="headerlink" href="#settings" title="Permanent link">&para;</a></h3>
 <table>
@@ -2107,17 +2130,80 @@ own should inherit <code>AbstractWorkItem.Meta</code>, which holds the constrain
 <td><code>4</code></td>
 <td>how many <strong>agents</strong> one piece of work may pass through</td>
 </tr>
+<tr>
+<td><code>enforce_budget</code></td>
+<td><code>False</code></td>
+<td>whether an item's <code>budget</code> <a href="#hold-the-work-to-its-budget">stops its runs</a></td>
+</tr>
 </tbody>
 </table>
 <p>People are not counted by <code>max_chain_length</code>. Work that would pass it is refused and not queued,
 whichever way it was handed on.</p>
+<h3 id="hold-the-work-to-its-budget">Hold the work to its budget<a class="headerlink" href="#hold-the-work-to-its-budget" title="Permanent link">&para;</a></h3>
+<p>By default <code>budget</code> is only a value you read. To have it stop the work, turn it on for the queue, and
+give the named agent model a <a href="../named-agents/#its-charter">spend store</a>:</p>
+<div class="language-python highlight"><pre><span></span><code><span id="__span-1-1"><a id="__codelineno-1-1" name="__codelineno-1-1" href="#__codelineno-1-1"></a><span class="kn">from</span><span class="w"> </span><span class="nn">decimal</span><span class="w"> </span><span class="kn">import</span> <span class="n">Decimal</span>
+</span><span id="__span-1-2"><a id="__codelineno-1-2" name="__codelineno-1-2" href="#__codelineno-1-2"></a>
+</span><span id="__span-1-3"><a id="__codelineno-1-3" name="__codelineno-1-3" href="#__codelineno-1-3"></a><span class="kn">from</span><span class="w"> </span><span class="nn">django_spec_agents.contrib.store.default_spend_store</span><span class="w"> </span><span class="kn">import</span> <span class="n">DefaultSpendStore</span>
+</span><span id="__span-1-4"><a id="__codelineno-1-4" name="__codelineno-1-4" href="#__codelineno-1-4"></a>
+</span><span id="__span-1-5"><a id="__codelineno-1-5" name="__codelineno-1-5" href="#__codelineno-1-5"></a>
+</span><span id="__span-1-6"><a id="__codelineno-1-6" name="__codelineno-1-6" href="#__codelineno-1-6"></a><span class="k">class</span><span class="w"> </span><span class="nc">NamedAgent</span><span class="p">(</span><span class="n">AbstractNamedAgent</span><span class="p">):</span>
+</span><span id="__span-1-7"><a id="__codelineno-1-7" name="__codelineno-1-7" href="#__codelineno-1-7"></a>    <span class="o">...</span>
+</span><span id="__span-1-8"><a id="__codelineno-1-8" name="__codelineno-1-8" href="#__codelineno-1-8"></a>
+</span><span id="__span-1-9"><a id="__codelineno-1-9" name="__codelineno-1-9" href="#__codelineno-1-9"></a>    <span class="nd">@classmethod</span>
+</span><span id="__span-1-10"><a id="__codelineno-1-10" name="__codelineno-1-10" href="#__codelineno-1-10"></a>    <span class="k">def</span><span class="w"> </span><span class="nf">spend_store</span><span class="p">(</span><span class="bp">cls</span><span class="p">):</span>
+</span><span id="__span-1-11"><a id="__codelineno-1-11" name="__codelineno-1-11" href="#__codelineno-1-11"></a>        <span class="k">return</span> <span class="n">DefaultSpendStore</span><span class="p">()</span>
+</span><span id="__span-1-12"><a id="__codelineno-1-12" name="__codelineno-1-12" href="#__codelineno-1-12"></a>
+</span><span id="__span-1-13"><a id="__codelineno-1-13" name="__codelineno-1-13" href="#__codelineno-1-13"></a>
+</span><span id="__span-1-14"><a id="__codelineno-1-14" name="__codelineno-1-14" href="#__codelineno-1-14"></a><span class="k">class</span><span class="w"> </span><span class="nc">WorkItem</span><span class="p">(</span><span class="n">AbstractWorkItem</span><span class="p">):</span>
+</span><span id="__span-1-15"><a id="__codelineno-1-15" name="__codelineno-1-15" href="#__codelineno-1-15"></a>    <span class="o">...</span>
+</span><span id="__span-1-16"><a id="__codelineno-1-16" name="__codelineno-1-16" href="#__codelineno-1-16"></a>
+</span><span id="__span-1-17"><a id="__codelineno-1-17" name="__codelineno-1-17" href="#__codelineno-1-17"></a>    <span class="nd">@classmethod</span>
+</span><span id="__span-1-18"><a id="__codelineno-1-18" name="__codelineno-1-18" href="#__codelineno-1-18"></a>    <span class="k">def</span><span class="w"> </span><span class="nf">work_queue</span><span class="p">(</span><span class="bp">cls</span><span class="p">):</span>
+</span><span id="__span-1-19"><a id="__codelineno-1-19" name="__codelineno-1-19" href="#__codelineno-1-19"></a>        <span class="k">return</span> <span class="n">WorkQueue</span><span class="p">(</span><span class="n">firing_queue</span><span class="p">,</span> <span class="s2">"run_work_item"</span><span class="p">,</span> <span class="n">enforce_budget</span><span class="o">=</span><span class="kc">True</span><span class="p">)</span>
+</span><span id="__span-1-20"><a id="__codelineno-1-20" name="__codelineno-1-20" href="#__codelineno-1-20"></a>
+</span><span id="__span-1-21"><a id="__codelineno-1-21" name="__codelineno-1-21" href="#__codelineno-1-21"></a>
+</span><span id="__span-1-22"><a id="__codelineno-1-22" name="__codelineno-1-22" href="#__codelineno-1-22"></a><span class="n">enqueue_work</span><span class="p">(</span><span class="n">WorkItem</span><span class="p">,</span> <span class="s2">"triage"</span><span class="p">,</span> <span class="s2">"Sort the inbox."</span><span class="p">,</span> <span class="p">[(</span><span class="s2">"user"</span><span class="p">,</span> <span class="n">ana</span><span class="o">.</span><span class="n">pk</span><span class="p">)],</span> <span class="n">budget</span><span class="o">=</span><span class="n">Decimal</span><span class="p">(</span><span class="s2">"2.50"</span><span class="p">))</span>
+</span></code></pre></div>
+<p><strong>A budget covers the item's whole work, not one run.</strong> Its first run and every later run of its
+thread count against one total: one after an approval, one a reply wakes, and one the person types.
+An agent run inside one of them counts too.</p>
+<p><strong>The agent's own amounts still hold.</strong> <code>charter_run_usd</code> starts again with each run and the budget
+does not, so a run may spend the lower of <code>charter_run_usd</code> and what the thread's earlier runs left
+of the budget. With a budget of $10 and a <code>charter_run_usd</code> of $4, a first run that spends $3 leaves
+$7, so the next may spend $4. Once $8 is spent, the next may spend $2. An item with no budget has
+only the agent's amounts.</p>
+<p>A run that reaches the budget is ended at its next request to the model. On the item's first run the
+item is <code>failed</code>, with the <code>reason</code> "This work spent its budget. Part of it may have been done.", and
+the parent thread gets a report with the outcome <code>budget</code>. A later run ends the same way and its
+parent is told, but the item keeps the state its first run gave it. Mind these:</p>
+<ul>
+<li><strong>The request that crosses the amount is still paid</strong>, and a model with no known price counts as
+  nothing, as with <a href="../policy/#spend-limits">spend limits</a>. If it was the run's last request, the run
+  ends well and the next one is refused at once.</li>
+<li><strong>The budget is fixed when the item's first run starts.</strong> An item still queued when you turn this on
+  is held to its budget. One that has started keeps what it started with: changing its <code>budget</code>, or
+  the setting, changes nothing for its thread.</li>
+<li><strong>Work handed on has a budget of its own</strong>, or none. It does not draw on the budget of the work
+  that handed it on, and <code>delegate_to</code> and child sessions set none.</li>
+<li><strong>A budget of zero or less</strong> refuses the item.</li>
+<li><strong>In a standing duty</strong> a run ended by the budget counts as a failed one for
+  <code>charter_max_failures</code>, and does not disable the agent at once as the agent's own amounts do. A run
+  refused before its first request does not count.</li>
+<li><strong>Turn it on once every process runs 0.78 or later.</strong> An older one does not count its runs, and when
+  it wakes a thread it saves the lineage without the budget, so the thread's later runs have none.</li>
+<li><strong>Every worker must share the store.</strong> <code>DefaultSpendStore</code> keeps one row per item it counted, which
+  never expires.</li>
+</ul>
+<p>It needs the <code>[harness]</code> extra. With <code>enforce_budget</code> on and no <code>spend_store()</code>, <code>manage.py check</code>
+reports <code>django_spec_agents.E011</code>.</p>
 <h2 id="run-them">Run them<a class="headerlink" href="#run-them" title="Permanent link">&para;</a></h2>
 <p>Register the spec with the registry your worker reads:</p>
-<div class="language-python highlight"><pre><span></span><code><span id="__span-1-1"><a id="__codelineno-1-1" name="__codelineno-1-1" href="#__codelineno-1-1"></a><span class="kn">from</span><span class="w"> </span><span class="nn">django_spec_agents.work_items.run_work_item</span><span class="w"> </span><span class="kn">import</span> <span class="n">run_work_item</span>
-</span><span id="__span-1-2"><a id="__codelineno-1-2" name="__codelineno-1-2" href="#__codelineno-1-2"></a>
-</span><span id="__span-1-3"><a id="__codelineno-1-3" name="__codelineno-1-3" href="#__codelineno-1-3"></a><span class="n">registry</span><span class="o">.</span><span class="n">register</span><span class="p">(</span>
-</span><span id="__span-1-4"><a id="__codelineno-1-4" name="__codelineno-1-4" href="#__codelineno-1-4"></a>    <span class="s2">"run_work_item"</span><span class="p">,</span> <span class="n">run_work_item</span><span class="p">(</span><span class="n">WorkItem</span><span class="p">,</span> <span class="n">runner</span><span class="p">,</span> <span class="n">timeout</span><span class="o">=</span><span class="mf">600.0</span><span class="p">,</span> <span class="n">queue</span><span class="o">=</span><span class="n">inbound_queue</span><span class="p">)</span>
-</span><span id="__span-1-5"><a id="__codelineno-1-5" name="__codelineno-1-5" href="#__codelineno-1-5"></a><span class="p">)</span>
+<div class="language-python highlight"><pre><span></span><code><span id="__span-2-1"><a id="__codelineno-2-1" name="__codelineno-2-1" href="#__codelineno-2-1"></a><span class="kn">from</span><span class="w"> </span><span class="nn">django_spec_agents.work_items.run_work_item</span><span class="w"> </span><span class="kn">import</span> <span class="n">run_work_item</span>
+</span><span id="__span-2-2"><a id="__codelineno-2-2" name="__codelineno-2-2" href="#__codelineno-2-2"></a>
+</span><span id="__span-2-3"><a id="__codelineno-2-3" name="__codelineno-2-3" href="#__codelineno-2-3"></a><span class="n">registry</span><span class="o">.</span><span class="n">register</span><span class="p">(</span>
+</span><span id="__span-2-4"><a id="__codelineno-2-4" name="__codelineno-2-4" href="#__codelineno-2-4"></a>    <span class="s2">"run_work_item"</span><span class="p">,</span> <span class="n">run_work_item</span><span class="p">(</span><span class="n">WorkItem</span><span class="p">,</span> <span class="n">runner</span><span class="p">,</span> <span class="n">timeout</span><span class="o">=</span><span class="mf">600.0</span><span class="p">,</span> <span class="n">queue</span><span class="o">=</span><span class="n">inbound_queue</span><span class="p">)</span>
+</span><span id="__span-2-5"><a id="__codelineno-2-5" name="__codelineno-2-5" href="#__codelineno-2-5"></a><span class="p">)</span>
 </span></code></pre></div>
 <p><code>runner</code> is your transport's <a href="../reference/persistence/#headlessrunner"><code>HeadlessRunner</code></a> and
 <code>queue</code> the <a href="../child-sessions/#delivery">inbound queue</a> of your child sessions. The package
@@ -2196,6 +2282,10 @@ to the worker, whose log has the rest:</p>
 <td>it ran out of time</td>
 </tr>
 <tr>
+<td>the <a href="#hold-the-work-to-its-budget">budget</a> was spent</td>
+<td>the work spent its budget</td>
+</tr>
+<tr>
 <td>any other error</td>
 <td>the error's class, such as <code>ValueError</code></td>
 </tr>
@@ -2233,9 +2323,9 @@ of it may have been done.", and holds none of the error's text.</p>
 <p>A worker that is killed, or runs out of memory, cannot record how its item ended. The item stays
 <code>running</code> and its parent thread hears nothing. Settle such items from your scheduler, every few
 minutes, with the <code>timeout</code> and <code>queue</code> you gave <code>run_work_item</code>:</p>
-<div class="language-python highlight"><pre><span></span><code><span id="__span-2-1"><a id="__codelineno-2-1" name="__codelineno-2-1" href="#__codelineno-2-1"></a><span class="kn">from</span><span class="w"> </span><span class="nn">django_spec_agents.work_items.settle_stranded_work</span><span class="w"> </span><span class="kn">import</span> <span class="n">settle_stranded_work</span>
-</span><span id="__span-2-2"><a id="__codelineno-2-2" name="__codelineno-2-2" href="#__codelineno-2-2"></a>
-</span><span id="__span-2-3"><a id="__codelineno-2-3" name="__codelineno-2-3" href="#__codelineno-2-3"></a><span class="n">settled</span> <span class="o">=</span> <span class="n">settle_stranded_work</span><span class="p">(</span><span class="n">WorkItem</span><span class="p">,</span> <span class="n">timeout</span><span class="o">=</span><span class="mf">600.0</span><span class="p">,</span> <span class="n">queue</span><span class="o">=</span><span class="n">inbound_queue</span><span class="p">)</span>
+<div class="language-python highlight"><pre><span></span><code><span id="__span-3-1"><a id="__codelineno-3-1" name="__codelineno-3-1" href="#__codelineno-3-1"></a><span class="kn">from</span><span class="w"> </span><span class="nn">django_spec_agents.work_items.settle_stranded_work</span><span class="w"> </span><span class="kn">import</span> <span class="n">settle_stranded_work</span>
+</span><span id="__span-3-2"><a id="__codelineno-3-2" name="__codelineno-3-2" href="#__codelineno-3-2"></a>
+</span><span id="__span-3-3"><a id="__codelineno-3-3" name="__codelineno-3-3" href="#__codelineno-3-3"></a><span class="n">settled</span> <span class="o">=</span> <span class="n">settle_stranded_work</span><span class="p">(</span><span class="n">WorkItem</span><span class="p">,</span> <span class="n">timeout</span><span class="o">=</span><span class="mf">600.0</span><span class="p">,</span> <span class="n">queue</span><span class="o">=</span><span class="n">inbound_queue</span><span class="p">)</span>
 </span></code></pre></div>
 <p>An item that has been <code>running</code> for a minute longer than <code>timeout</code> becomes <code>failed</code> with a
 <code>reason</code>, and its parent thread gets one <code>failed</code> report, however many sweeps race for it. The
@@ -2266,19 +2356,19 @@ no end to present: it raises <code>WorkRefusedError</code> with the code <code>s
 <p>The item's lineage, with its chain, is saved on the thread. Every run of it must act as that
 chain: the first, one the person types, a resume after an approval, a wake. The runner does two
 things on each run, after it claims the thread and before <code>agent.run</code>:</p>
-<div class="language-python highlight"><pre><span></span><code><span id="__span-3-1"><a id="__codelineno-3-1" name="__codelineno-3-1" href="#__codelineno-3-1"></a><span class="kn">from</span><span class="w"> </span><span class="nn">django_spec_agents.child_sessions.act_as_stored_chain</span><span class="w"> </span><span class="kn">import</span> <span class="n">act_as_stored_chain</span>
-</span><span id="__span-3-2"><a id="__codelineno-3-2" name="__codelineno-3-2" href="#__codelineno-3-2"></a>
-</span><span id="__span-3-3"><a id="__codelineno-3-3" name="__codelineno-3-3" href="#__codelineno-3-3"></a><span class="n">deps</span> <span class="o">=</span> <span class="k">await</span> <span class="n">act_as_stored_chain</span><span class="p">(</span>
-</span><span id="__span-3-4"><a id="__codelineno-3-4" name="__codelineno-3-4" href="#__codelineno-3-4"></a>    <span class="n">deps</span><span class="p">,</span>
-</span><span id="__span-3-5"><a id="__codelineno-3-5" name="__codelineno-3-5" href="#__codelineno-3-5"></a>    <span class="n">conversation</span><span class="p">,</span>
-</span><span id="__span-3-6"><a id="__codelineno-3-6" name="__codelineno-3-6" href="#__codelineno-3-6"></a>    <span class="n">agent_id</span><span class="o">=</span><span class="s2">"research"</span><span class="p">,</span>
-</span><span id="__span-3-7"><a id="__codelineno-3-7" name="__codelineno-3-7" href="#__codelineno-3-7"></a>    <span class="n">queue</span><span class="o">=</span><span class="n">inbound_queue</span><span class="p">,</span>
-</span><span id="__span-3-8"><a id="__codelineno-3-8" name="__codelineno-3-8" href="#__codelineno-3-8"></a>    <span class="n">principals</span><span class="o">=</span><span class="n">WorkItem</span><span class="o">.</span><span class="n">principal_resolvers</span><span class="p">(),</span>
-</span><span id="__span-3-9"><a id="__codelineno-3-9" name="__codelineno-3-9" href="#__codelineno-3-9"></a><span class="p">)</span>
-</span><span id="__span-3-10"><a id="__codelineno-3-10" name="__codelineno-3-10" href="#__codelineno-3-10"></a><span class="n">capabilities</span> <span class="o">=</span> <span class="n">child_lineage_for</span><span class="p">(</span>
-</span><span id="__span-3-11"><a id="__codelineno-3-11" name="__codelineno-3-11" href="#__codelineno-3-11"></a>    <span class="n">conversation</span><span class="p">,</span> <span class="n">agent_id</span><span class="o">=</span><span class="s2">"research"</span><span class="p">,</span> <span class="n">owner</span><span class="o">=</span><span class="nb">str</span><span class="p">(</span><span class="n">user</span><span class="o">.</span><span class="n">pk</span><span class="p">),</span> <span class="n">queue</span><span class="o">=</span><span class="n">inbound_queue</span>
-</span><span id="__span-3-12"><a id="__codelineno-3-12" name="__codelineno-3-12" href="#__codelineno-3-12"></a><span class="p">)</span>
-</span><span id="__span-3-13"><a id="__codelineno-3-13" name="__codelineno-3-13" href="#__codelineno-3-13"></a><span class="n">result</span> <span class="o">=</span> <span class="k">await</span> <span class="n">agent</span><span class="o">.</span><span class="n">run</span><span class="p">(</span><span class="n">prompt</span><span class="p">,</span> <span class="n">deps</span><span class="o">=</span><span class="n">deps</span><span class="p">,</span> <span class="n">capabilities</span><span class="o">=</span><span class="n">capabilities</span><span class="p">,</span> <span class="o">...</span><span class="p">)</span>
+<div class="language-python highlight"><pre><span></span><code><span id="__span-4-1"><a id="__codelineno-4-1" name="__codelineno-4-1" href="#__codelineno-4-1"></a><span class="kn">from</span><span class="w"> </span><span class="nn">django_spec_agents.child_sessions.act_as_stored_chain</span><span class="w"> </span><span class="kn">import</span> <span class="n">act_as_stored_chain</span>
+</span><span id="__span-4-2"><a id="__codelineno-4-2" name="__codelineno-4-2" href="#__codelineno-4-2"></a>
+</span><span id="__span-4-3"><a id="__codelineno-4-3" name="__codelineno-4-3" href="#__codelineno-4-3"></a><span class="n">deps</span> <span class="o">=</span> <span class="k">await</span> <span class="n">act_as_stored_chain</span><span class="p">(</span>
+</span><span id="__span-4-4"><a id="__codelineno-4-4" name="__codelineno-4-4" href="#__codelineno-4-4"></a>    <span class="n">deps</span><span class="p">,</span>
+</span><span id="__span-4-5"><a id="__codelineno-4-5" name="__codelineno-4-5" href="#__codelineno-4-5"></a>    <span class="n">conversation</span><span class="p">,</span>
+</span><span id="__span-4-6"><a id="__codelineno-4-6" name="__codelineno-4-6" href="#__codelineno-4-6"></a>    <span class="n">agent_id</span><span class="o">=</span><span class="s2">"research"</span><span class="p">,</span>
+</span><span id="__span-4-7"><a id="__codelineno-4-7" name="__codelineno-4-7" href="#__codelineno-4-7"></a>    <span class="n">queue</span><span class="o">=</span><span class="n">inbound_queue</span><span class="p">,</span>
+</span><span id="__span-4-8"><a id="__codelineno-4-8" name="__codelineno-4-8" href="#__codelineno-4-8"></a>    <span class="n">principals</span><span class="o">=</span><span class="n">WorkItem</span><span class="o">.</span><span class="n">principal_resolvers</span><span class="p">(),</span>
+</span><span id="__span-4-9"><a id="__codelineno-4-9" name="__codelineno-4-9" href="#__codelineno-4-9"></a><span class="p">)</span>
+</span><span id="__span-4-10"><a id="__codelineno-4-10" name="__codelineno-4-10" href="#__codelineno-4-10"></a><span class="n">capabilities</span> <span class="o">=</span> <span class="n">child_lineage_for</span><span class="p">(</span>
+</span><span id="__span-4-11"><a id="__codelineno-4-11" name="__codelineno-4-11" href="#__codelineno-4-11"></a>    <span class="n">conversation</span><span class="p">,</span> <span class="n">agent_id</span><span class="o">=</span><span class="s2">"research"</span><span class="p">,</span> <span class="n">owner</span><span class="o">=</span><span class="nb">str</span><span class="p">(</span><span class="n">user</span><span class="o">.</span><span class="n">pk</span><span class="p">),</span> <span class="n">queue</span><span class="o">=</span><span class="n">inbound_queue</span>
+</span><span id="__span-4-12"><a id="__codelineno-4-12" name="__codelineno-4-12" href="#__codelineno-4-12"></a><span class="p">)</span>
+</span><span id="__span-4-13"><a id="__codelineno-4-13" name="__codelineno-4-13" href="#__codelineno-4-13"></a><span class="n">result</span> <span class="o">=</span> <span class="k">await</span> <span class="n">agent</span><span class="o">.</span><span class="n">run</span><span class="p">(</span><span class="n">prompt</span><span class="p">,</span> <span class="n">deps</span><span class="o">=</span><span class="n">deps</span><span class="p">,</span> <span class="n">capabilities</span><span class="o">=</span><span class="n">capabilities</span><span class="p">,</span> <span class="o">...</span><span class="p">)</span>
 </span></code></pre></div>
 <p>Call both for <strong>every</strong> thread, one with no parent included: work a host enqueued may have none.
 Both do nothing for a thread that stores no lineage.</p>
@@ -2301,9 +2391,9 @@ the person when it is not. Unlinking a thread from its parent
 keeps its chain.</p>
 <h2 id="hand-work-on">Hand work on<a class="headerlink" href="#hand-work-on" title="Permanent link">&para;</a></h2>
 <h3 id="from-your-own-code">From your own code<a class="headerlink" href="#from-your-own-code" title="Permanent link">&para;</a></h3>
-<div class="language-python highlight"><pre><span></span><code><span id="__span-4-1"><a id="__codelineno-4-1" name="__codelineno-4-1" href="#__codelineno-4-1"></a><span class="kn">from</span><span class="w"> </span><span class="nn">django_spec_agents.work_items.enqueue_work</span><span class="w"> </span><span class="kn">import</span> <span class="n">enqueue_work</span>
-</span><span id="__span-4-2"><a id="__codelineno-4-2" name="__codelineno-4-2" href="#__codelineno-4-2"></a>
-</span><span id="__span-4-3"><a id="__codelineno-4-3" name="__codelineno-4-3" href="#__codelineno-4-3"></a><span class="n">item</span> <span class="o">=</span> <span class="n">enqueue_work</span><span class="p">(</span><span class="n">WorkItem</span><span class="p">,</span> <span class="s2">"triage"</span><span class="p">,</span> <span class="s2">"Sort today's inbox."</span><span class="p">,</span> <span class="p">[(</span><span class="s2">"user"</span><span class="p">,</span> <span class="n">ana</span><span class="o">.</span><span class="n">pk</span><span class="p">)])</span>
+<div class="language-python highlight"><pre><span></span><code><span id="__span-5-1"><a id="__codelineno-5-1" name="__codelineno-5-1" href="#__codelineno-5-1"></a><span class="kn">from</span><span class="w"> </span><span class="nn">django_spec_agents.work_items.enqueue_work</span><span class="w"> </span><span class="kn">import</span> <span class="n">enqueue_work</span>
+</span><span id="__span-5-2"><a id="__codelineno-5-2" name="__codelineno-5-2" href="#__codelineno-5-2"></a>
+</span><span id="__span-5-3"><a id="__codelineno-5-3" name="__codelineno-5-3" href="#__codelineno-5-3"></a><span class="n">item</span> <span class="o">=</span> <span class="n">enqueue_work</span><span class="p">(</span><span class="n">WorkItem</span><span class="p">,</span> <span class="s2">"triage"</span><span class="p">,</span> <span class="s2">"Sort today's inbox."</span><span class="p">,</span> <span class="p">[(</span><span class="s2">"user"</span><span class="p">,</span> <span class="n">ana</span><span class="o">.</span><span class="n">pk</span><span class="p">)])</span>
 </span></code></pre></div>
 <p>The chain is whom the agent works for, nearest first: a person, or the <code>AgentDeps.chain</code> of a
 named agent's run. The agent goes in front of it. <code>parent=</code> names the person's thread that gets
@@ -2357,7 +2447,7 @@ read its thread. Name an agent <code>("agent", handle)</code>.</p>
 <h3 id="a-standing-duty">A standing duty<a class="headerlink" href="#a-standing-duty" title="Permanent link">&para;</a></h3>
 <p>An empty chain queues work that no person asked for, which the agent does within its
 <a href="../named-agents/#its-charter">charter</a>:</p>
-<div class="language-python highlight"><pre><span></span><code><span id="__span-5-1"><a id="__codelineno-5-1" name="__codelineno-5-1" href="#__codelineno-5-1"></a><span class="n">item</span> <span class="o">=</span> <span class="n">enqueue_work</span><span class="p">(</span><span class="n">WorkItem</span><span class="p">,</span> <span class="s2">"triage"</span><span class="p">,</span> <span class="s2">"Flag the invoices that are overdue."</span><span class="p">,</span> <span class="p">[])</span>
+<div class="language-python highlight"><pre><span></span><code><span id="__span-6-1"><a id="__codelineno-6-1" name="__codelineno-6-1" href="#__codelineno-6-1"></a><span class="n">item</span> <span class="o">=</span> <span class="n">enqueue_work</span><span class="p">(</span><span class="n">WorkItem</span><span class="p">,</span> <span class="s2">"triage"</span><span class="p">,</span> <span class="s2">"Flag the invoices that are overdue."</span><span class="p">,</span> <span class="p">[])</span>
 </span></code></pre></div>
 <p>The chain is then the agent alone, and its <strong>sponsor</strong> stands where the person would: the thread
 is theirs, they answer its approvals, <code>parent=</code> is a thread of theirs and <code>requester_id</code> is their
@@ -2371,9 +2461,9 @@ A thread that parked before the sponsor changed is refused too, so queue the dut
 check, and leaves only the charter.</p>
 <h3 id="from-a-chat">From a chat<a class="headerlink" href="#from-a-chat" title="Permanent link">&para;</a></h3>
 <p><code>DelegationToolset</code> gives a mount one tool, <code>delegate_to(handle, task)</code>:</p>
-<div class="language-python highlight"><pre><span></span><code><span id="__span-6-1"><a id="__codelineno-6-1" name="__codelineno-6-1" href="#__codelineno-6-1"></a><span class="kn">from</span><span class="w"> </span><span class="nn">django_spec_agents.work_items.delegation_toolset</span><span class="w"> </span><span class="kn">import</span> <span class="n">DelegationToolset</span>
-</span><span id="__span-6-2"><a id="__codelineno-6-2" name="__codelineno-6-2" href="#__codelineno-6-2"></a>
-</span><span id="__span-6-3"><a id="__codelineno-6-3" name="__codelineno-6-3" href="#__codelineno-6-3"></a><span class="n">toolsets</span> <span class="o">=</span> <span class="p">[</span><span class="n">DelegationToolset</span><span class="p">(</span><span class="s2">"support"</span><span class="p">,</span> <span class="n">work_items</span><span class="o">=</span><span class="n">WorkItem</span><span class="p">)]</span>
+<div class="language-python highlight"><pre><span></span><code><span id="__span-7-1"><a id="__codelineno-7-1" name="__codelineno-7-1" href="#__codelineno-7-1"></a><span class="kn">from</span><span class="w"> </span><span class="nn">django_spec_agents.work_items.delegation_toolset</span><span class="w"> </span><span class="kn">import</span> <span class="n">DelegationToolset</span>
+</span><span id="__span-7-2"><a id="__codelineno-7-2" name="__codelineno-7-2" href="#__codelineno-7-2"></a>
+</span><span id="__span-7-3"><a id="__codelineno-7-3" name="__codelineno-7-3" href="#__codelineno-7-3"></a><span class="n">toolsets</span> <span class="o">=</span> <span class="p">[</span><span class="n">DelegationToolset</span><span class="p">(</span><span class="s2">"support"</span><span class="p">,</span> <span class="n">work_items</span><span class="o">=</span><span class="n">WorkItem</span><span class="p">)]</span>
 </span></code></pre></div>
 <p>It is offered only when the run's <code>AgentDeps.mentioned_agents</code> names someone. Your transport
 fills that field with the handles the person mentioned, once it has resolved each one with
@@ -2390,7 +2480,7 @@ as well.</p>
 <h2 id="who-reads-the-thread">Who reads the thread<a class="headerlink" href="#who-reads-the-thread" title="Permanent link">&para;</a></h2>
 <p>A thread belongs to the person at the end of the chain, or to the sponsor in a standing duty. To open it to the others who answer for
 it, tell the store which model your agents are:</p>
-<div class="language-python highlight"><pre><span></span><code><span id="__span-7-1"><a id="__codelineno-7-1" name="__codelineno-7-1" href="#__codelineno-7-1"></a><span class="n">store</span> <span class="o">=</span> <span class="n">DefaultConversationStore</span><span class="p">(</span><span class="n">scope</span><span class="o">=</span><span class="s2">"support"</span><span class="p">,</span> <span class="n">agent_model</span><span class="o">=</span><span class="n">NamedAgent</span><span class="p">)</span>
+<div class="language-python highlight"><pre><span></span><code><span id="__span-8-1"><a id="__codelineno-8-1" name="__codelineno-8-1" href="#__codelineno-8-1"></a><span class="n">store</span> <span class="o">=</span> <span class="n">DefaultConversationStore</span><span class="p">(</span><span class="n">scope</span><span class="o">=</span><span class="s2">"support"</span><span class="p">,</span> <span class="n">agent_model</span><span class="o">=</span><span class="n">NamedAgent</span><span class="p">)</span>
 </span></code></pre></div>
 <p><code>load</code> then also answers every person in the thread's chain, and the sponsor of the agent it runs
 as, while <code>sponsor_valid</code> holds and the agent's <code>agent_id</code> is still the store's <code>scope</code>. The

@@ -10112,6 +10112,10 @@ complete one leaves the run's only row, an interrupted one replaces earlier inte
 rows and keeps the newest complete one, so no <code>latest_snapshot</code> read changes. The
 table holds a run's resume point, not its history, and each save is still written in
 full: this saves disk, not write volume.</p>
+<p><strong>A write sent twice is stored once.</strong> An event or a snapshot whose <code>idempotency_key</code> its
+run already stored is dropped, a superseded snapshot's too, and so is a run registered
+again with its <code>registration_id</code>. Another registration of that run is a <code>ValueError</code>.
+With no key, each write counts.</p>
 <p><strong>It hands an approval to one run</strong>, as an
 <a class="autorefs autorefs-internal" title="ApprovalClaiming" href="#django_spec_agents.ApprovalClaiming"><code>ApprovalClaiming</code></a> store. The claim is a
 <code>StoredApprovalClaim</code> row, so deleting tool effects frees no approval. An anonymous

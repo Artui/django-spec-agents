@@ -2324,7 +2324,8 @@ pairs, <code>agent</code> first and the person last, whose id <code>requester_id
 standing duty the chain is the agent alone, and <code>requester_id</code> is its sponsor's id.
 <code>agent_id</code> is the configuration it was queued for, and with <code>thread_id</code> names its thread.
 <code>parent_thread_id</code> and <code>parent_scope</code> are the thread its report goes to, when there is one.
-<code>budget</code> is yours to read, in dollars: nothing in the package enforces it.
+<code>budget</code> is in dollars: yours to read, or what the runs of its thread may spend together when
+its <code>WorkQueue</code> has <code>enforce_budget</code>.
 <code>started_at</code> is when a worker took it, and <code>cancel_requested_at</code> when its run was asked to stop.</p>
 
 
@@ -2523,7 +2524,9 @@ kind. Pass it to <code>act_as_stored_chain</code> as <code>principals=</code>. N
 <p><code>spec_name</code> is the name the queue's registry holds the
 <a class="autorefs autorefs-internal" title="run_work_item" href="#django_spec_agents.work_items.run_work_item.run_work_item"><code>run_work_item</code></a> spec under.
 <code>max_chain_length</code> is how many agents one piece of work may pass through, the people it
-is for not counted: work that would make a longer chain is refused and not queued.</p>
+is for not counted: work that would make a longer chain is refused and not queued.
+<code>enforce_budget</code> ends a run of an item's thread once all of them together have spent the
+item's <code>budget</code>; off, that amount is only yours to read.</p>
 
 
 
@@ -2696,6 +2699,7 @@ is for not counted: work that would make a longer chain is refused and not queue
 <li><code>agent</code>: the agent runs another configuration than the one asked for;</li>
 <li><code>can_delegate</code>: the agent's policy refuses work from this chain;</li>
 <li><code>charter</code>: the agent was asked to work for no one, and its charter permits no tool;</li>
+<li><code>budget</code>: the queue enforces budgets, and the item's is zero or less;</li>
 <li><code>dedupe_key</code>: the key already names work for the same agent and person through another chain;</li>
 <li><code>started</code>: the item was delivered again, and its run may be alive or waits for an answer.</li>
 </ul>
@@ -2834,6 +2838,9 @@ fails: its <code>reason</code> names the kind of error, never its text, which ma
 With <code>queue</code>, the child sessions' inbound queue, the item's parent thread is told of a refusal
 and of either failure, save a run that fails while it is being prepared. An item cancelled
 before its run's first step presents <code>cancelled</code>.</p>
+<p>When the model's <code>WorkQueue</code> has <code>enforce_budget</code>, the item's <code>budget</code> goes into the lineage the
+runner saves, so that its thread's runs spend from it together. An item whose budget is zero or
+less is refused.</p>
 <p>A run may fail before it has begun: the <code>runner</code> raises first, as on a transport's throttle,
 or says it failed without having run it. The item is <code>failed</code>, its <code>reason</code> says none of it
 was done, and the job tells the parent, except of an error that is no <code>Exception</code>, as when the
