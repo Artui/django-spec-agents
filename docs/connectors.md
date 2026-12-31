@@ -413,6 +413,12 @@ with the connector's id and host and [what was raised](#what-is-written-about-a-
 member who has not connected, at info. A cancelled run stays cancelled. A connector's tools
 are listed once per run.
 
+**A server that dies later does not end the run either.** The model may retry a call it
+leaves unanswered while the tool has a retry left, and then the [tool failure
+policy](policy.md#what-a-raising-tool-costs) hands it a failed result. The session then fails again as it closes, and that is logged as a warning on the
+same logger, never raised: an error the run was already raising is the one you see, and a
+cancellation still ends the run. The toolset of a [view](#views) closes the same way.
+
 pydantic-ai's `MCPToolset` never closes a client it is given, so the library closes each
 one it builds: a run's when the run's toolset exits, a view load's when its toolset exits.
 A toolset you build yourself with `connector_server_toolset` takes `http_client=`: pass
@@ -869,10 +875,11 @@ handled when another was raised is named too, unless that one was raised `from` 
 ```text
 Connector 4 (mcp.example.com) left the run: connecting failed: RuntimeError, ConnectError (raised at client.py:41).
 Whether connector 4 (mcp.example.com) may still be called could not be checked: OperationalError (raised at utils.py:98).
+Connector 4 (mcp.example.com) did not close cleanly: ConnectError, OSError (raised at default.py:115).
 audit logger 'DatabaseAuditLogger' raised while recording 'linear__search'; event dropped: OperationalError (raised at utils.py:98)
 ```
 
-The first two are warnings and the third an error. A view's failed call carries the same in
+The first three are warnings and the last an error. A view's failed call carries the same in
 `AuditEvent.error`, such as `McpError (raised at session.py:312)`, so an audit logger that looks
 for words in the server's message finds none. A call this library refused itself keeps its own
 words: `ConnectorViewRefusedError: 'save' is not one this connector allows.` The route that
@@ -893,14 +900,46 @@ Two more places write the same for a connector, where any other tool's line has 
 
 - An [audit logger](policy.md#audit) that raises while recording a connector's call, in a run or
   from a [widget](widgets.md). Its own error is not quoted, since it can quote the record.
-- A [widget's replay](widgets.md#replaying-one-call): a call that fails, and a toolset that cannot
-  be listed or closed. A replay also knows a connector by the `ConnectorToolset` around the
+- A [widget's replay](widgets.md#replaying-one-call): a call that fails, a toolset that cannot be
+  listed, and one of yours around a connector's that cannot be closed. A replay also knows a connector by the `ConnectorToolset` around the
   toolset, for what fails before there is a tool.
+
+`LoggingAuditLogger` writes less than the record it is given. For an event with a `connector_id`
+it writes the class names that `error` starts with, after the status a replay's starts with, and
+no message: `error=McpError`, or `error=failed: McpError`. It writes `error=withheld` when `error`
+starts with no name. Any other tool's failure keeps its message there.
 
 This covers these log lines and a view's records only:
 
-- The audit record of a model's call, or of a replay, holds the message, as any tool's does, and
-  `LoggingAuditLogger` writes that record, message and all, to its log.
+- The audit record of a model's call, or of a replay, holds the message, as any tool's does. An
+  audit logger of your own is given all of it, so leave `error` out of what it prints when
+  `connector_id` is set.
 - An exception that ends the run is your transport's to log. One that `reraise` names does, and so
   does any with the policy off.
 - `ToolFailureConfig(include_detail=True)` puts the message in the failed result the model reads.
+- The HTTP library is not this package's to configure, as the next section says.
+
+### What the HTTP library logs
+
+!!! warning
+    `httpx2`, which sends every connector's requests, logs each answered one at `INFO` on the
+    logger `httpx2`, with the whole URL. A key in a connector's URL is then in your log, on calls
+    that succeed too:
+
+    ```text
+    HTTP Request: POST https://mcp.example.com/mcp/?key=... "HTTP/1.1 200 OK"
+    ```
+
+This package does not change your logging. If yours lets `INFO` through, as a root logger set to
+`INFO` does, raise that one logger in your settings:
+
+```python
+LOGGING = {
+    "version": 1,
+    "disable_existing_loggers": False,
+    "loggers": {"httpx2": {"level": "WARNING"}},
+}
+```
+
+This turns the line off for every use of `httpx2` in the process. At `DEBUG`, the MCP client
+writes the URL too, on `mcp.client.streamable_http`, so keep `mcp` above `DEBUG` in production.

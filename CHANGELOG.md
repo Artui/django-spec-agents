@@ -7,6 +7,31 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Changed
+
+- **`LoggingAuditLogger` prints only the error's class names for a connector's failed call**, such as
+  `error=McpError`, where it printed the message, which can quote a URL that holds a key. It goes by
+  the event's `connector_id`, so any other tool's line is as before. The `AuditEvent` keeps the
+  message: read it in an audit logger of your own. An alert that matches a connector's message in
+  this log has to match the class name instead.
+- **A replay logs a connector that fails to close on
+  `django_spec_agents.connectors.connector_toolset`**, as `did not close cleanly`, not as `Closing
+  toolset ... after a replay failed`. `async with` on a toolset from `connector_view_toolset` no
+  longer raises that failure.
+
+### Fixed
+
+- **A connector whose server dies before or during a call no longer ends the run.** The failure
+  policy turned the failed call into a result, but the session failed again as it closed, and that
+  ended the run. A failure to close is now logged as a warning, with class names and no message. It
+  no longer replaces an error the run was already raising, and a cancellation still propagates.
+
+### Documentation
+
+- **The Connectors page warns that `httpx2` logs the whole URL of every request at `INFO`**, a key
+  in it included, and shows the setting that turns it off. See [What the HTTP library
+  logs](https://artui.github.io/django-spec-agents/connectors/#what-the-http-library-logs).
+
 ## [0.78.0] — 2026-12-31
 
 ### Added

@@ -103,7 +103,12 @@ class ConnectorToolset(WrapperToolset[Any]):
         if not self._entries:
             return None
         self._entries -= 1
-        return await self.wrapped.__aexit__(*args)
+        try:
+            return await self.wrapped.__aexit__(*args)
+        except Exception as error:
+            # A dead server's session raises here. An error in the body goes on as it was.
+            self._unclosed(error)
+            return None
 
     async def get_tools(self, ctx: RunContext[Any]) -> dict[str, ToolsetTool[Any]]:
         tools: dict[str, ToolsetTool[Any]] = {}
@@ -379,6 +384,14 @@ class ConnectorToolset(WrapperToolset[Any]):
             self.connector_id,
             self.host,
             during,
+            describe_failure(error),
+        )
+
+    def _unclosed(self, error: Exception) -> None:
+        logger.warning(
+            "Connector %s (%s) did not close cleanly: %s.",
+            self.connector_id,
+            self.host,
             describe_failure(error),
         )
 

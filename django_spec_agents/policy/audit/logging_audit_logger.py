@@ -1,15 +1,23 @@
 from __future__ import annotations
 
 import logging
+import re
 
 from django_spec_agents.policy.audit.types.audit_event import AuditEvent
+
+# The class names `error` opens with, after a replay's status: `ClassName: message` from a run or
+# a replay, `ClassName, CauseName (raised at file:line)` from a view.
+_NAMES = re.compile(
+    r"(?:(?:refused|unavailable|failed|client): )?\w+(?:, \w+)*(?=: | \(raised at )"
+)
 
 
 class LoggingAuditLogger:
     """Writes audit events to the Python ``logging`` framework.
 
     Successful invocations log at ``INFO``; failures log at ``WARNING``
-    with the error message included.
+    with the error message included. A connector's failed call logs only the
+    error's class names: its message can quote a URL that holds a key.
     """
 
     def __init__(self, logger_name: str = "django_pydantic_agent.audit") -> None:
@@ -30,10 +38,17 @@ class LoggingAuditLogger:
                 "tool=%s duration_ms=%.2f error=%s args=%s%s",
                 event.tool_name,
                 event.duration_ms,
-                event.error,
+                _error(event),
                 event.arguments_repr,
                 _context_suffix(event),
             )
+
+
+def _error(event: AuditEvent) -> str | None:
+    if event.connector_id is None or event.error is None:
+        return event.error
+    named = _NAMES.match(event.error)
+    return "withheld" if named is None else named.group()
 
 
 def _context_suffix(event: AuditEvent) -> str:

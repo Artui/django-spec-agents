@@ -571,7 +571,7 @@ async def test_a_view_toolset_that_failed_to_connect_still_closes_its_client(
 
 @pytest.mark.django_db(transaction=True)
 async def test_a_view_toolset_closes_its_client_after_a_session_exit_that_raises(
-    built: list[Any], monkeypatch: pytest.MonkeyPatch
+    built: list[Any], monkeypatch: pytest.MonkeyPatch, caplog: pytest.LogCaptureFixture
 ) -> None:
     seen: list[bool] = []
     toolset = await _view_toolset(await _connector())
@@ -580,10 +580,11 @@ async def test_a_view_toolset_closes_its_client_after_a_session_exit_that_raises
         seen.append(built[0].is_closed)
         raise RuntimeError("teardown")
 
-    with pytest.raises(RuntimeError, match="teardown"):
-        async with toolset:
-            monkeypatch.setattr(MCPToolset, "__aexit__", raising)
+    async with toolset:
+        monkeypatch.setattr(MCPToolset, "__aexit__", raising)
 
+    assert "did not close cleanly: RuntimeError (raised at" in caplog.text
+    assert "teardown" not in caplog.text
     assert seen == [False]
     assert [client.is_closed for client in built] == [True]
 
