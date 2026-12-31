@@ -124,6 +124,7 @@ def test_the_user_and_how_the_call_was_cleared_ride_the_log_line_when_set(caplog
         pytest.param("unavailable: s3cret is gone", "unavailable", id="replay-status-only"),
         pytest.param("s3cret is no class name", "withheld", id="unnamed"),
         pytest.param("s3cret", "withheld", id="one-word"),
+        pytest.param("the key s3cret: denied", "withheld", id="unnamed-with-a-colon"),
         pytest.param(None, "None", id="is-error-result"),
     ],
 )

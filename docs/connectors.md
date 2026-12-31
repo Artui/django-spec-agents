@@ -413,11 +413,13 @@ with the connector's id and host and [what was raised](#what-is-written-about-a-
 member who has not connected, at info. A cancelled run stays cancelled. A connector's tools
 are listed once per run.
 
-**A server that dies later does not end the run either.** The model may retry a call it
-leaves unanswered while the tool has a retry left, and then the [tool failure
-policy](policy.md#what-a-raising-tool-costs) hands it a failed result. The session then fails again as it closes, and that is logged as a warning on the
-same logger, never raised: an error the run was already raising is the one you see, and a
-cancellation still ends the run. The toolset of a [view](#views) closes the same way.
+**A server that dies later does not end the run either.** The model may retry a call it leaves
+unanswered while the tool has a retry left, and then the [tool failure
+policy](policy.md#what-a-raising-tool-costs) hands it a failed result. The session then fails
+again as it closes, and that is logged as a warning on the same logger, never raised. An error the
+run was already raising is the one you see, and a cancellation still ends the run, except that
+`fastmcp-slim` before 4.0.6 can lose one that arrives while the session closes. The toolset of a
+[view](#views) closes the same way.
 
 pydantic-ai's `MCPToolset` never closes a client it is given, so the library closes each
 one it builds: a run's when the run's toolset exits, a view load's when its toolset exits.

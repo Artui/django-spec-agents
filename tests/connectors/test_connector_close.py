@@ -54,6 +54,11 @@ class _Unclosable(httpx2.AsyncBaseTransport):
         raise_quoting_a_key()
 
 
+class _CancelledClosing(httpx2.AsyncBaseTransport):
+    async def aclose(self) -> None:
+        raise asyncio.CancelledError
+
+
 def _toolset(session: _Session, transport: httpx2.AsyncBaseTransport | None = None) -> Any:
     fields: dict[str, Any] = {
         "connector_id": "7",
@@ -127,6 +132,16 @@ async def test_a_client_that_fails_to_close_is_logged_and_does_not_raise(
 
     assert transport.asked
     assert caplog.messages == [_SAID]
+
+
+async def test_a_cancellation_while_the_client_closes_propagates(
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    with pytest.raises(asyncio.CancelledError):
+        async with _toolset(_Session(), _CancelledClosing()):
+            pass
+
+    assert caplog.messages == []
 
 
 async def test_a_client_that_fails_to_close_does_not_replace_a_cancelled_entry(
