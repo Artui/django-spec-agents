@@ -20,6 +20,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   django-ag-ui does, needs no change. See [Hold the work to its
   budget](https://artui.github.io/django-spec-agents/work-items/#hold-the-work-to-its-budget).
 
+- **`agent_store_prune_runs --older-than 90d` deletes what the runs of old threads stored**: their
+  run rows, snapshots with their retry keys, step events and tool effects, which were kept until the
+  thread was deleted. A thread's runs go together, once its last activity is older than the age, and
+  never while it waits for an answer, has a live run or has a live approval claim. Memory receipts
+  older than the age go too. Conversations, run logs and approval claims stay. The age is required,
+  `--dry-run` prints the same counts, and nothing is pruned unless you run it. No run of a pruned
+  thread can be resumed or forked, and a surface it drew can no longer be saved. See [Pruning the runs
+  of old threads](https://artui.github.io/django-spec-agents/storage/#pruning-the-runs-of-old-threads).
+
 ### Changed
 
 - **`DefaultStepStore.register_run` raises `ValueError` for a record whose `registration_id` is not
