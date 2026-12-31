@@ -60,7 +60,7 @@ def _echo(*, word: str) -> dict[str, Any]:
 
 
 def _slow() -> dict[str, Any]:
-    time.sleep(0.5)
+    time.sleep(1)
     return {}
 
 
@@ -366,14 +366,14 @@ def _limited(**limits: Any) -> Any:
 async def test_a_call_past_the_deadline_is_refused_and_the_session_goes_on(
     member: Any, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    monkeypatch.setattr(TenantConnector, "connector_limits", _limited(call_timeout=0.1))
+    monkeypatch.setattr(TenantConnector, "connector_limits", _limited(call_timeout=0.4))
     member.is_staff = True
     await _approved(["slow", "echo"], always_allowed_tools=["slow", "echo"])
     script = _Script([("remote__slow", {})], [("remote__echo", {"word": "after"})])
 
     result = await _run(script, member)
 
-    assert _texts(result).count("did not answer within this connector's 0.1 second deadline") == 1
+    assert _texts(result).count("did not answer within this connector's 0.4 second deadline") == 1
     assert CALLS == ["after"]
     returned = [
         part

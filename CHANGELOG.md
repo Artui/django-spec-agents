@@ -20,8 +20,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   `django_spec_agents.connectors.connector_toolset`**, as `did not close cleanly`, not as `Closing
   toolset ... after a replay failed`. `async with` on a toolset from `connector_view_toolset` no
   longer raises that failure.
-- **The `[connectors]` extra needs `fastmcp-slim` 4.0.6 or later**, where it took 4.0.0. Before it, a
-  run cancelled while a connector's session was closing finished instead of ending as cancelled.
+- **The `[connectors]` extra needs `fastmcp-slim` 4.0.6 or later**, where it took 4.0.0. Before it,
+  beside `pydantic-ai-slim` 2.83 or earlier, a run cancelled while a connector's session was closing
+  finished instead of ending as cancelled.
 
 ### Fixed
 

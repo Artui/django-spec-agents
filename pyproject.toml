@@ -91,7 +91,8 @@ mcp = ["django-spec-mcp>=0.25.0", "django-service-specs>=0.53.0"]
 # Remote MCP servers a user connects (``django_spec_agents.connectors``), through
 # pydantic-ai's ``MCPToolset``: 2.69 has the per-run ``auth`` function. fastmcp 4 is
 # the first built on httpx2, the client the connect-time URL guard is; 3 speaks httpx.
-# 4.0.6 keeps a cancellation that arrives while a session closes; before it, the run finished.
+# 4.0.6 keeps a cancellation that arrives while a session closes. Before it, beside
+# pydantic-ai-slim 2.83 or earlier, the run finished.
 connectors = ["pydantic-ai-slim[mcp]>=2.69,<3", "fastmcp-slim[client]>=4.0.6,<5"]
 # Expose django-service-specs specs directly as agent tools via ``spec_tools``'
 # SpecCapability, with no MCP server in the path. A spec is whatever the
