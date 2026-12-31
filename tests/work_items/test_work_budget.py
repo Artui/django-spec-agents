@@ -15,6 +15,8 @@ from pydantic_ai_harness.spend_limits import SpendLimitExceeded
 
 from django_spec_agents.contrib.store.default_spend_store import DefaultSpendStore
 from django_spec_agents.contrib.store.models import StoredConversation
+from django_spec_agents.persistence.types.child_lineage_record import ChildLineageRecord
+from django_spec_agents.persistence.types.thread_ref import ThreadRef
 from django_spec_agents.work_items.delegation_toolset import DelegationToolset
 from django_spec_agents.work_items.enqueue_work import enqueue_work
 from tests.headless.task_worker import TaskWorker
@@ -91,6 +93,22 @@ def test_by_default_an_item_with_a_budget_is_not_held_to_it(
     assert (item.state, item.reason, item.budget) == ("done", "", Decimal("0.01"))
     assert "budget" not in StoredConversation.objects.get(thread_id=item.thread_id).lineage
     assert _spent(store, item) == 0
+
+
+@pytest.mark.parametrize("on", [False, True], ids=["off", "on"])
+def test_a_budget_in_the_lineage_an_item_is_queued_with_is_not_its_own(
+    worker: TaskWorker, runner: StoreRunner, triage: TeamAgent, ana: Any, on: bool
+) -> None:
+    QUEUES["team"] = replace(QUEUES["team"], enforce_budget=on)
+    _mount(runner, 2)
+    lineage = ChildLineageRecord(ThreadRef("elsewhere"), 1, None, budget="0.01")
+
+    item = _run(
+        worker, enqueue_work(TeamWork, "triage", "Go.", [("user", ana.pk)], lineage=lineage)
+    )
+
+    assert (item.state, item.reason) == ("done", "")
+    assert "budget" not in StoredConversation.objects.get(thread_id=item.thread_id).lineage
 
 
 @pytest.mark.parametrize("quiet", [False, True], ids=["it-raises", "it-returns-failed"])

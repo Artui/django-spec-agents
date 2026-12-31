@@ -123,6 +123,8 @@ parent is told, but the item keeps the state its first run gave it. Mind these:
 - **In a standing duty** a run ended by the budget counts as a failed one for
   `charter_max_failures`, and does not disable the agent at once as the agent's own amounts do. A run
   refused before its first request does not count.
+- **Turn it on once every process runs 0.78 or later.** An older one does not count its runs, and when
+  it wakes a thread it saves the lineage without the budget, so the thread's later runs have none.
 - **Every worker must share the store.** `DefaultSpendStore` keeps one row per item it counted, which
   never expires.
 

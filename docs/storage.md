@@ -1094,6 +1094,17 @@ tool effects table while it moves the claims and checks the other rows.
 `migrate django_spec_agents_store 0015` moves the claims back. Run it before you start an old
 release again, or every approval sent to that release fails.
 
+#### Upgrading to 0.78
+
+Run `migrate`, then replace the workers, and only then the processes that queue work. A start queued
+by 0.78 for a thread that has a lineage, such as a child session's or a wake of one, names a field
+that an older worker does not know. `run_headless` there refuses it, and the run never starts, also
+when no work item has a budget.
+
+On PostgreSQL `0018_step_retry_keys` locks the run, snapshot and step event tables for reads and
+writes until it commits, and `0019_index_steps_by_conversation` lets the last two be read but not
+written while it builds their indexes. A run that saves a step waits meanwhile.
+
 ### `list_runs` answers oldest first
 
 Ascending `started_at` is upstream's documented protocol order — `StepStore`

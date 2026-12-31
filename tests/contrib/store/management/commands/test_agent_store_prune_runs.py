@@ -388,23 +388,25 @@ def test_rows_are_deleted_in_batches() -> None:
         assert len([q for q in ran if q["sql"].startswith(delete)]) == 2
 
 
-def _save_step() -> None:
+def _save_step(thread_id: str | None = "t1") -> None:
     """What a run without a run store writes: its snapshot, with the key in one transaction."""
     snapshot = ContinuableSnapshot(
         run_id="r1",
         step_index=2,
         messages=[],
-        conversation_id="t1",
+        conversation_id=thread_id,
         timestamp=timezone.now(),
         idempotency_key="late",
     )
     DefaultStepStore(authed_request())._save_snapshot(snapshot)
 
 
-def test_a_thread_used_after_it_was_chosen_keeps_everything() -> None:
-    _run("r1")
+@pytest.mark.parametrize("thread_id", ["t1", None], ids=["thread", "run-of-no-thread"])
+def test_a_thread_used_after_it_was_chosen_keeps_everything(thread_id: str | None) -> None:
+    """The first ``UPDATE`` is the lock, so what is checked after it sees the step."""
+    _run("r1", thread_id)
 
-    with _just_before("UPDATE", _save_step) as ran:
+    with _just_before("UPDATE", lambda: _save_step(thread_id)) as ran:
         assert _NOTHING in _prune()
 
     assert ran

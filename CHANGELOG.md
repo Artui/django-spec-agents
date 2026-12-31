@@ -17,7 +17,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   `budget`. The total is counted in the named agent model's `spend_store()`, and `manage.py check`
   reports the new `django_spec_agents.E011` when there is none. The thread's stored lineage holds the
   budget, so there is no migration, and a transport that calls `act_as_stored_chain` on every run, as
-  django-ag-ui does, needs no change. See [Hold the work to its
+  django-ag-ui does, needs no change. Turn it on once every process runs this release: an older one
+  does not count its runs, and can save a thread's lineage without the budget. See [Hold the work to its
   budget](https://artui.github.io/django-spec-agents/work-items/#hold-the-work-to-its-budget).
 - **`agent_store_prune_runs --older-than 90d` deletes what the runs of old threads stored**: their
   run rows, snapshots with their retry keys, step events and tool effects, which were kept until the
@@ -37,6 +38,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **A snapshot or an event you read from `DefaultStepStore` carries its `idempotency_key`**, which was
   `None`. Code that changes one it read and saves it again must set `idempotency_key=None` on the
   copy, or the store drops it as a repeat. harness's own stores do the same.
+- **Replace the workers before the processes that queue work.** A start queued by this release for a
+  thread with a lineage, such as a child session's, is refused by an older worker, also with
+  `enforce_budget` off: `ChildLineageRecord` has a new field, `budget`, that it does not know. See
+  [Upgrading to 0.78](https://artui.github.io/django-spec-agents/storage/#upgrading-to-078).
 - **Run `migrate` before you start the new processes**: `0018_step_retry_keys` adds columns to
   `StoredRun`, `StoredStepEvent` and `StoredSnapshot`, and the table `StoredSnapshotKey`. A process
   of the old release works on the new schema, without the fix below. A unique constraint on
@@ -45,7 +50,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   neither read nor written until the migration commits.
 - **`StoredStepEvent` and `StoredSnapshot` have an index on `(owner_id, conversation_id, run_id)`**,
   added by `0019_index_steps_by_conversation`. Pruning or deleting a thread read every step event and
-  snapshot of its owner to find the thread's own.
+  snapshot of its owner to find the thread's own. On PostgreSQL neither table can be written while its
+  index is built.
 
 ### Fixed
 
