@@ -119,11 +119,11 @@ def test_an_agent_of_another_configuration_is_refused_only_when_one_is_asked_for
 
 
 def test_a_dedupe_key_queues_once_per_agent_and_person(
-    worker: TaskWorker, triage: TeamAgent, ana: Any, sponsor: Any
+    worker: TaskWorker, triage: TeamAgent, ana: Any, steward: Any
 ) -> None:
     first = enqueue_work(TeamWork, "triage", "x", [("user", ana.pk)], dedupe_key="order-1")
     again = enqueue_work(TeamWork, "triage", "y", [("user", ana.pk)], dedupe_key="order-1")
-    other = enqueue_work(TeamWork, "triage", "x", [("user", sponsor.pk)], dedupe_key="order-1")
+    other = enqueue_work(TeamWork, "triage", "x", [("user", steward.pk)], dedupe_key="order-1")
 
     assert (again.pk, again.task) == (first.pk, "x")
     assert other.pk != first.pk

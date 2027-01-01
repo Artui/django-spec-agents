@@ -43,7 +43,7 @@ def enqueue_work(
     name an agent `("agent", handle)`.
 
     An empty chain is a standing duty: the agent works for no one, within its charter. Its
-    sponsor answers the approvals, owns the thread and is the item's `requester_id`, and
+    steward answers the approvals, owns the thread and is the item's `requester_id`, and
     `can_delegate` is not asked.
 
     Raises `WorkRefusedError`, with nothing queued, when a chain that names someone has no person

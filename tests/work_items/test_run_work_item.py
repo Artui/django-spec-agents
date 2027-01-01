@@ -162,13 +162,13 @@ def test_a_spec_runs_in_delegated_work_only_where_every_link_may_run_it(
 
 
 def test_a_person_without_the_right_gains_nothing_from_the_agent(
-    worker: TaskWorker, runner: StoreRunner, triage: TeamAgent, sponsor: Any
+    worker: TaskWorker, runner: StoreRunner, triage: TeamAgent, steward: Any
 ) -> None:
     Bot.objects.update(may_refund=True)
     refunded: list[Any] = []
     runner.mounts["support"] = (tool_calling_model("refund"), [_refunds(refunded)])
 
-    assert _run(worker, _queue(sponsor)).state == "failed"
+    assert _run(worker, _queue(steward)).state == "failed"
     assert refunded == []
 
 
@@ -191,14 +191,14 @@ def test_a_queued_item_whose_link_lost_access_fails_at_its_dispatch(
     triage: TeamAgent,
     research: TeamAgent,
     ana: Any,
-    sponsor: Any,
+    steward: Any,
     lost: str,
 ) -> None:
     item = _queue(ana, ("agent", "triage"), agent="research")
     if lost == "deactivated":
-        type(sponsor).objects.filter(pk=sponsor.pk).update(is_active=False)
+        type(steward).objects.filter(pk=steward.pk).update(is_active=False)
     elif lost == "invalid":
-        type(sponsor).objects.filter(pk=sponsor.pk).update(email="")
+        type(steward).objects.filter(pk=steward.pk).update(email="")
     elif lost == "agent-disabled":
         TeamAgent.objects.filter(handle="triage").update(enabled=False)
     else:
@@ -265,11 +265,11 @@ def test_a_refusal_that_cannot_be_reported_is_logged_and_still_recorded(
 
 
 def test_an_item_for_someone_else_or_that_is_gone_may_not_be_run(
-    worker: TaskWorker, triage: TeamAgent, ana: Any, sponsor: Any
+    worker: TaskWorker, triage: TeamAgent, ana: Any, steward: Any
 ) -> None:
     item = _queue(ana)
 
-    for actor, pk in ((sponsor, item.pk), (ana, item.pk + 1)):
+    for actor, pk in ((steward, item.pk), (ana, item.pk + 1)):
         with pytest.raises(NotPermitted):
             worker.enqueue("work", {"work_item_id": str(pk)}, actor=actor)
 
@@ -346,18 +346,18 @@ def test_an_item_that_needs_an_approval_parks_and_reports_nothing_yet(
     assert _reports(ana) == []
 
 
-def test_a_parked_thread_whose_sponsor_left_does_not_run_again(
-    worker: TaskWorker, runner: StoreRunner, triage: TeamAgent, ana: Any, sponsor: Any
+def test_a_parked_thread_whose_steward_left_does_not_run_again(
+    worker: TaskWorker, runner: StoreRunner, triage: TeamAgent, ana: Any, steward: Any
 ) -> None:
     item = _park(worker, runner, ana)
-    type(sponsor).objects.filter(pk=sponsor.pk).update(email="")
+    type(steward).objects.filter(pk=steward.pk).update(email="")
 
-    with pytest.raises(PrincipalUnavailable, match="no sponsor who may answer"):
+    with pytest.raises(PrincipalUnavailable, match="no steward who may answer"):
         async_to_sync(runner.run)("support", item.thread_id, ana)
 
     [(outcome, reason)] = _reports(ana)
     assert outcome == "failed"
-    assert "no sponsor who may answer" in reason
+    assert "no steward who may answer" in reason
 
 
 def test_a_later_run_whose_lookup_breaks_reports_no_error_text(
@@ -371,7 +371,7 @@ def test_a_later_run_whose_lookup_breaks_reports_no_error_text(
         raise RuntimeError("secret dsn")
 
     item = _park(worker, runner, ana)
-    monkeypatch.setattr(TeamPolicy, "sponsor_valid", breaks)
+    monkeypatch.setattr(TeamPolicy, "steward_valid", breaks)
 
     with pytest.raises(RuntimeError, match="secret dsn"):
         async_to_sync(runner.run)("support", item.thread_id, ana)
@@ -413,7 +413,7 @@ def test_every_run_of_a_chained_thread_writes_the_agents_memory_and_never_the_pe
         time.sleep(0.05)
         return True
 
-    monkeypatch.setattr(TeamPolicy, "sponsor_valid", slowly)
+    monkeypatch.setattr(TeamPolicy, "steward_valid", slowly)
     runner.mounted = [_remembering()]
     runner.mounts["support"] = (tool_calling_model("write_memory", NOTES), ())
 
@@ -569,14 +569,14 @@ def test_an_item_of_a_person_who_may_not_act_is_settled_and_wakes_nothing_of_the
     assert "no one was told" in caplog.text
 
 
-def test_a_duty_whose_worker_died_is_reported_to_its_sponsors_thread(
-    worker: TaskWorker, triage: TeamAgent, sponsor: Any
+def test_a_duty_whose_worker_died_is_reported_to_its_stewards_thread(
+    worker: TaskWorker, triage: TeamAgent, steward: Any
 ) -> None:
     TeamAgent.objects.update(charter_tools=["refund"])
     item = _lose_worker(enqueue_work(TeamWork, "triage", "Go.", [], parent=CHAT))
 
     assert _settle() == [item.pk]
-    assert [outcome for outcome, _ in _reports(sponsor)] == ["failed"]
+    assert [outcome for outcome, _ in _reports(steward)] == ["failed"]
     assert TeamAgent.objects.get().charter_failures == 1
 
 
@@ -932,7 +932,7 @@ class _LeavesBehind:
         return error
 
 
-def _sponsor_left(ana: Any) -> None:
+def _steward_left(ana: Any) -> None:
     """After the worker's checks, so that the lookup on the run's own claim refuses."""
     type(ana).objects.exclude(pk=ana.pk).update(email="")
 
@@ -976,7 +976,7 @@ def test_a_run_left_behind_before_it_began_is_told_of_once(
     refused: bool,
 ) -> None:
     behind, item = _LeavesBehind(runner, ends), _queue(ana)
-    then = (lambda: _sponsor_left(ana)) if refused else (lambda: None)
+    then = (lambda: _steward_left(ana)) if refused else (lambda: None)
 
     told, error = _gives_up(behind, item, ana, DefaultInboundQueue(), then)
 
@@ -1002,7 +1002,7 @@ def test_a_run_left_behind_and_refused_is_told_where_the_job_told_no_one(
     behind, item = _LeavesBehind(runner, ends), _queue(ana)
     queue = DefaultInboundQueue() if queued else None
 
-    told, error = _gives_up(behind, item, ana, queue, lambda: _sponsor_left(ana))
+    told, error = _gives_up(behind, item, ana, queue, lambda: _steward_left(ana))
 
     assert isinstance(error, PrincipalUnavailable)
     assert (told, [outcome for outcome, _ in _reports(ana)]) == ([], ["failed"])
@@ -1027,7 +1027,7 @@ def test_a_run_that_begins_while_the_jobs_end_is_written_is_told_of_once(
         written = await aupdate(rows, **values)
         if values.get("state") == "failed" and behind.left:
             if refused:
-                await sync_to_async(_sponsor_left)(ana)
+                await sync_to_async(_steward_left)(ana)
             errors.append(await behind.begins())
         return written
 
@@ -1047,7 +1047,7 @@ def test_a_refusal_outside_the_context_of_the_call_is_told_by_the_run_and_the_jo
 
     async def refused_first(*args: Any, **kwargs: Any) -> RunStop:
         stop = await _LeavesBehind.run_to_first_stop(behind, *args, **kwargs)
-        await sync_to_async(_sponsor_left)(ana)
+        await sync_to_async(_steward_left)(ana)
         assert isinstance(await behind.begins(), PrincipalUnavailable)
         return stop
 
@@ -1123,7 +1123,7 @@ def test_a_run_left_behind_and_refused_after_a_cancel_tells_no_one(
 
     behind.run_to_first_stop = cancelled_first
 
-    told, error = _gives_up(behind, item, ana, DefaultInboundQueue(), lambda: _sponsor_left(ana))
+    told, error = _gives_up(behind, item, ana, DefaultInboundQueue(), lambda: _steward_left(ana))
 
     item.refresh_from_db()
     assert isinstance(error, PrincipalUnavailable)

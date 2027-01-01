@@ -55,7 +55,7 @@ class OpenPolicy(TeamPolicy):
         self.wrote: list[tuple[Any, str, str]] = []
 
     def new_agent(self, request: HttpRequest) -> TeamAgent | None:
-        return TeamAgent(sponsor=request.user, charter_day_usd=Decimal(2), charter_tools=["refund"])
+        return TeamAgent(steward=request.user, charter_day_usd=Decimal(2), charter_tools=["refund"])
 
     def provision(self, request: HttpRequest, agent: TeamAgent) -> None:
         agent.identity_key = create_agent_user(agent.handle).identity_key
@@ -91,9 +91,9 @@ def _staff(user: Any) -> Any:
 
 
 def test_creating_makes_an_agent_that_runs_and_the_account_it_acts_as(
-    policy: OpenPolicy, sponsor: Any
+    policy: OpenPolicy, steward: Any
 ) -> None:
-    agent = TeamAgent.objects.get(pk=_create(sponsor).pk)
+    agent = TeamAgent.objects.get(pk=_create(steward).pk)
 
     assert re.fullmatch(r"weekly-report-[0-9a-f]{12}", agent.handle)
     assert (agent.name, agent.description, agent.instructions) == (
@@ -101,7 +101,7 @@ def test_creating_makes_an_agent_that_runs_and_the_account_it_acts_as(
         "Sums up the week.",
         "Be brief.",
     )
-    assert (agent.agent_id, agent.sponsor, agent.charter_day_usd) == ("support", sponsor, 2)
+    assert (agent.agent_id, agent.steward, agent.charter_day_usd) == ("support", steward, 2)
     assert agent.charter_tools == []
     account = resolve_named_agent(TeamAgent, agent.handle)
     assert account.username == agent.handle
@@ -109,11 +109,11 @@ def test_creating_makes_an_agent_that_runs_and_the_account_it_acts_as(
 
 
 def test_a_name_used_twice_makes_two_agents_with_accounts_of_their_own(
-    policy: OpenPolicy, sponsor: Any, ana: Any
+    policy: OpenPolicy, steward: Any, ana: Any
 ) -> None:
     ana.email = "ana@example.com"
     ana.save()
-    first, second = _create(sponsor), _create(ana)
+    first, second = _create(steward), _create(ana)
 
     assert first.name == second.name and first.handle != second.handle
     accounts = {resolve_named_agent(TeamAgent, agent.handle) for agent in (first, second)}
@@ -124,38 +124,38 @@ def test_a_name_used_twice_makes_two_agents_with_accounts_of_their_own(
     ("name", "stem"),
     [("週報", "agent"), ("", "agent"), ("_Ünï code!_", "uni-code"), ("x" * 120, "x" * 51)],
 )
-def test_any_name_makes_a_handle(policy: OpenPolicy, sponsor: Any, name: str, stem: str) -> None:
-    handle = _create(sponsor, NamedAgentDraft(name, "", "")).handle
+def test_any_name_makes_a_handle(policy: OpenPolicy, steward: Any, name: str, stem: str) -> None:
+    handle = _create(steward, NamedAgentDraft(name, "", "")).handle
 
     assert re.fullmatch(rf"{stem}-[0-9a-f]{{12}}", handle) and len(handle) <= MAX_HANDLE_LENGTH
 
 
 def test_a_handle_that_is_taken_gets_a_longer_ending(
-    policy: OpenPolicy, sponsor: Any, monkeypatch: pytest.MonkeyPatch
+    policy: OpenPolicy, steward: Any, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     monkeypatch.setattr("secrets.token_hex", lambda size: "7f" * size)
 
-    handles = [_create(sponsor).handle for _ in range(3)]
+    handles = [_create(steward).handle for _ in range(3)]
 
     assert handles == [f"weekly-report-{'7f' * size}" for size in (6, 7, 8)]
 
 
 def test_a_handle_the_host_sets_is_kept_and_refused_once_taken(
-    policy: OpenPolicy, sponsor: Any, monkeypatch: pytest.MonkeyPatch
+    policy: OpenPolicy, steward: Any, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     def helper(request: HttpRequest) -> TeamAgent:
-        return TeamAgent(sponsor=request.user, handle="helper")
+        return TeamAgent(steward=request.user, handle="helper")
 
     monkeypatch.setattr(policy, "new_agent", helper)
-    assert _create(sponsor).handle == "helper"
+    assert _create(steward).handle == "helper"
 
     with pytest.raises(ValidationError) as refused:
-        _create(sponsor)
+        _create(steward)
     assert list(refused.value.message_dict) == ["handle"]
 
 
 def test_an_error_in_the_hosts_hook_leaves_neither_agent_nor_account(
-    policy: OpenPolicy, sponsor: Any, monkeypatch: pytest.MonkeyPatch
+    policy: OpenPolicy, steward: Any, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     def provision(request: HttpRequest, agent: TeamAgent) -> None:
         create_agent_user(agent.handle)
@@ -164,17 +164,17 @@ def test_an_error_in_the_hosts_hook_leaves_neither_agent_nor_account(
     monkeypatch.setattr(policy, "provision", provision)
 
     with pytest.raises(RuntimeError, match="no seat left"):
-        _create(sponsor)
+        _create(steward)
     assert _saved_nothing()
-    assert not get_user_model().objects.exclude(pk=sponsor.pk).exists()
+    assert not get_user_model().objects.exclude(pk=steward.pk).exists()
 
 
 @pytest.mark.parametrize("account", ["missing", "none", "deactivated", "async", "no-resolver"])
 def test_an_agent_whose_account_cannot_act_is_never_saved(
-    policy: OpenPolicy, sponsor: Any, monkeypatch: pytest.MonkeyPatch, account: str
+    policy: OpenPolicy, steward: Any, monkeypatch: pytest.MonkeyPatch, account: str
 ) -> None:
     async def later(agent: Any) -> Any:
-        return sponsor
+        return steward
 
     answers = {
         "none": lambda agent: None,
@@ -189,84 +189,84 @@ def test_an_agent_whose_account_cannot_act_is_never_saved(
         monkeypatch.setattr(TeamAgent, "identity_resolver", classmethod(lambda cls: resolver))
 
     with pytest.raises(ImproperlyConfigured, match="async" if account == "async" else "provision"):
-        _create(sponsor)
+        _create(steward)
     assert _saved_nothing()
 
 
 def test_an_account_that_exists_needs_no_provision(
-    policy: OpenPolicy, sponsor: Any, monkeypatch: pytest.MonkeyPatch
+    policy: OpenPolicy, steward: Any, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     shared = create_agent_user("shared")
 
     def new_agent(request: HttpRequest) -> TeamAgent:
-        return TeamAgent(sponsor=request.user, identity_key="shared")
+        return TeamAgent(steward=request.user, identity_key="shared")
 
     monkeypatch.setattr(policy, "new_agent", new_agent)
     monkeypatch.setattr(policy, "provision", None)
 
-    assert resolve_named_agent(TeamAgent, _create(sponsor).handle) == shared.user
+    assert resolve_named_agent(TeamAgent, _create(steward).handle) == shared.user
 
 
 def test_a_policy_without_the_hooks_lets_nobody_create_or_limit(
-    triage: TeamAgent, sponsor: Any
+    triage: TeamAgent, steward: Any
 ) -> None:
     hooks = (NamedAgentCreating, NamedAgentProvisioning, NamedAgentLimiting, NamedAgentRecording)
     assert not any(isinstance(TeamPolicy(), hook) for hook in hooks)
     assert all(isinstance(OpenPolicy(), hook) for hook in hooks)
 
     with pytest.raises(PermissionDenied, match="may not create"):
-        _create(sponsor)
+        _create(steward)
     with pytest.raises(PermissionDenied, match="may not set the limits"):
-        set_agent_limits(request_as(_staff(sponsor)), triage, LIMITS)
+        set_agent_limits(request_as(_staff(steward)), triage, LIMITS)
 
-    assert update_named_agent(request_as(sponsor), triage, DRAFT).name == "Weekly report"
+    assert update_named_agent(request_as(steward), triage, DRAFT).name == "Weekly report"
     assert TeamAgent.objects.get().charter_tools == []
 
 
 def test_a_caller_the_host_gives_no_agent_or_cannot_write_creates_none(
-    policy: OpenPolicy, sponsor: Any, monkeypatch: pytest.MonkeyPatch
+    policy: OpenPolicy, steward: Any, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     with monkeypatch.context() as patch:
         patch.setattr(policy, "new_agent", lambda request: None)
         with pytest.raises(PermissionDenied, match="may not create"):
-            _create(sponsor)
+            _create(steward)
     monkeypatch.setattr(policy, "can_write", lambda request, agent: agent.name != DRAFT.name)
     with pytest.raises(PermissionDenied, match="may not be written"):
-        _create(sponsor)
+        _create(steward)
     assert _saved_nothing()
 
 
 @pytest.mark.parametrize("hook", ["new_agent", "provision"])
 def test_an_async_hook_fails_and_saves_nothing(
-    policy: OpenPolicy, sponsor: Any, monkeypatch: pytest.MonkeyPatch, hook: str
+    policy: OpenPolicy, steward: Any, monkeypatch: pytest.MonkeyPatch, hook: str
 ) -> None:
     async def later(*args: Any) -> None: ...
 
     monkeypatch.setattr(policy, hook, later)
 
     with pytest.raises(ImproperlyConfigured, match=rf"{hook}\(\) .* is async"):
-        _create(sponsor)
+        _create(steward)
     assert _saved_nothing()
 
 
 @pytest.mark.parametrize("what", ["saved", "another model"])
 def test_a_hook_that_returns_anything_but_an_unsaved_agent_is_refused(
-    policy: OpenPolicy, triage: TeamAgent, sponsor: Any, monkeypatch: pytest.MonkeyPatch, what: str
+    policy: OpenPolicy, triage: TeamAgent, steward: Any, monkeypatch: pytest.MonkeyPatch, what: str
 ) -> None:
     given = triage if what == "saved" else AgentUser()
     monkeypatch.setattr(policy, "new_agent", lambda request: given)
 
     with pytest.raises(ImproperlyConfigured, match="unsaved named_agents_testapp.TeamAgent"):
-        _create(sponsor)
+        _create(steward)
 
 
 def test_a_model_with_no_policy_is_written_by_nobody(
-    triage: TeamAgent, sponsor: Any, monkeypatch: pytest.MonkeyPatch
+    triage: TeamAgent, steward: Any, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     monkeypatch.setattr(TeamAgent, "agent_policy", classmethod(lambda cls: None))
 
     with pytest.raises(ImproperlyConfigured, match="has no agent_policy"):
-        disable_named_agent(request_as(sponsor), triage)
+        disable_named_agent(request_as(steward), triage)
 
 
 def test_an_enabled_agent_nobody_answers_for_is_not_created_and_a_disabled_one_is(
@@ -274,10 +274,10 @@ def test_an_enabled_agent_nobody_answers_for_is_not_created_and_a_disabled_one_i
 ) -> None:
     with pytest.raises(ValidationError) as refused:
         _create(ana)
-    assert refused.value.error_dict["enabled"][0].code == "needs_sponsor"
+    assert refused.value.error_dict["enabled"][0].code == "needs_steward"
     assert _saved_nothing()
 
-    monkeypatch.setattr(policy, "new_agent", lambda request: TeamAgent(sponsor=ana, enabled=False))
+    monkeypatch.setattr(policy, "new_agent", lambda request: TeamAgent(steward=ana, enabled=False))
     assert not _create(ana).enabled
 
 
@@ -293,7 +293,7 @@ def test_an_enabled_agent_nobody_answers_for_is_not_created_and_a_disabled_one_i
 def test_a_broken_draft_names_its_field_and_writes_nothing(
     policy: OpenPolicy,
     triage: TeamAgent,
-    sponsor: Any,
+    steward: Any,
     monkeypatch: pytest.MonkeyPatch,
     draft: NamedAgentDraft,
     field: str,
@@ -304,8 +304,8 @@ def test_a_broken_draft_names_its_field_and_writes_nothing(
     monkeypatch.setattr(policy, "scanner", SimpleNamespace(scan=scan), raising=False)
 
     for write in (
-        lambda: _create(sponsor, draft),
-        lambda: update_named_agent(request_as(sponsor), triage, draft),
+        lambda: _create(steward, draft),
+        lambda: update_named_agent(request_as(steward), triage, draft),
     ):
         with pytest.raises(ValidationError) as refused:
             write()
@@ -314,14 +314,14 @@ def test_a_broken_draft_names_its_field_and_writes_nothing(
 
 
 def test_an_edit_from_an_old_copy_leaves_a_pause_and_everything_else_alone(
-    policy: OpenPolicy, triage: TeamAgent, sponsor: Any
+    policy: OpenPolicy, triage: TeamAgent, steward: Any
 ) -> None:
     TeamAgent.objects.update(
         enabled=False, paused_reason="Too costly.", agent_id="billing", charter_tools=["look_up"]
     )
     draft = NamedAgentDraft(" Weekly\nreport ", " Sums up. ", "\nBe brief.\n")
 
-    update_named_agent(request_as(sponsor), triage, draft)
+    update_named_agent(request_as(steward), triage, draft)
 
     row = TeamAgent.objects.get()
     assert (row.name, row.description, row.instructions) == (
@@ -336,13 +336,13 @@ def test_an_edit_from_an_old_copy_leaves_a_pause_and_everything_else_alone(
 
 
 def test_limits_are_replaced_by_a_caller_the_policy_lets(
-    policy: OpenPolicy, triage: TeamAgent, sponsor: Any
+    policy: OpenPolicy, triage: TeamAgent, steward: Any
 ) -> None:
     with pytest.raises(PermissionDenied, match="may not set the limits"):
-        set_agent_limits(request_as(sponsor), triage, LIMITS)
+        set_agent_limits(request_as(steward), triage, LIMITS)
     TeamAgent.objects.update(charter_day_usd=3, enabled=False, paused_reason="Too costly.")
 
-    set_agent_limits(request_as(_staff(sponsor)), triage, LIMITS)
+    set_agent_limits(request_as(_staff(steward)), triage, LIMITS)
 
     row = TeamAgent.objects.get()
     assert (row.charter_run_usd, row.charter_day_usd) == (Decimal("0.5"), None)
@@ -351,7 +351,7 @@ def test_limits_are_replaced_by_a_caller_the_policy_lets(
 
 
 def test_the_policy_is_asked_about_the_limits_as_they_would_be(
-    policy: OpenPolicy, triage: TeamAgent, sponsor: Any, monkeypatch: pytest.MonkeyPatch
+    policy: OpenPolicy, triage: TeamAgent, steward: Any, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     def no_refunds(request: HttpRequest, agent: TeamAgent) -> bool:
         return "refund" not in agent.charter_tools
@@ -359,7 +359,7 @@ def test_the_policy_is_asked_about_the_limits_as_they_would_be(
     monkeypatch.setattr(policy, "can_set_limits", no_refunds)
 
     with pytest.raises(PermissionDenied, match="may not set the limits"):
-        set_agent_limits(request_as(sponsor), triage, LIMITS)
+        set_agent_limits(request_as(steward), triage, LIMITS)
 
 
 @pytest.mark.parametrize(
@@ -374,69 +374,69 @@ def test_the_policy_is_asked_about_the_limits_as_they_would_be(
     ],
 )
 def test_a_broken_limit_names_its_field(
-    policy: OpenPolicy, triage: TeamAgent, sponsor: Any, limits: AgentLimits, field: str
+    policy: OpenPolicy, triage: TeamAgent, steward: Any, limits: AgentLimits, field: str
 ) -> None:
     with pytest.raises(ValidationError) as refused:
-        set_agent_limits(request_as(_staff(sponsor)), triage, limits)
+        set_agent_limits(request_as(_staff(steward)), triage, limits)
     assert list(refused.value.message_dict) == [field]
 
 
 def test_an_agent_is_turned_off_whatever_its_texts_and_on_again_with_no_reason_left(
-    policy: OpenPolicy, triage: TeamAgent, sponsor: Any, monkeypatch: pytest.MonkeyPatch
+    policy: OpenPolicy, triage: TeamAgent, steward: Any, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     monkeypatch.setattr(policy, "scanner", object(), raising=False)
     TeamAgent.objects.update(instructions="x" * (MAX_INSTRUCTIONS_LENGTH + 1))
 
-    assert not disable_named_agent(request_as(sponsor), triage).enabled
+    assert not disable_named_agent(request_as(steward), triage).enabled
     TeamAgent.objects.update(paused_reason="Too costly.")
-    disable_named_agent(request_as(sponsor), triage)
+    disable_named_agent(request_as(steward), triage)
     assert TeamAgent.objects.get().paused_reason == "Too costly."
 
-    enable_named_agent(request_as(sponsor), triage)
+    enable_named_agent(request_as(steward), triage)
     row = TeamAgent.objects.get()
     assert (row.enabled, row.paused_reason) == (True, "")
 
 
 def test_turning_on_an_agent_nobody_answers_for_takes_a_caller_who_will(
-    policy: OpenPolicy, triage: TeamAgent, sponsor: Any, ana: Any, monkeypatch: pytest.MonkeyPatch
+    policy: OpenPolicy, triage: TeamAgent, steward: Any, ana: Any, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     monkeypatch.setattr(policy, "can_write", lambda request, agent: True)
-    TeamAgent.objects.update(enabled=False, sponsor=None)
+    TeamAgent.objects.update(enabled=False, steward=None)
 
-    for user, answers in ((sponsor, False), (ana, True)):
+    for user, answers in ((steward, False), (ana, True)):
         with pytest.raises(ValidationError) as refused:
             enable_named_agent(request_as(user), triage, answer_for_it=answers)
-        assert refused.value.error_dict["enabled"][0].code == "needs_sponsor"
+        assert refused.value.error_dict["enabled"][0].code == "needs_steward"
     with pytest.raises(PermissionDenied, match="signed-in"):
         enable_named_agent(request_as(AnonymousUser()), triage, answer_for_it=True)
-    assert TeamAgent.objects.get().sponsor is None
+    assert TeamAgent.objects.get().steward is None
 
-    enable_named_agent(request_as(sponsor), triage, answer_for_it=True)
+    enable_named_agent(request_as(steward), triage, answer_for_it=True)
     row = TeamAgent.objects.get()
-    assert (row.enabled, row.sponsor) == (True, sponsor)
+    assert (row.enabled, row.steward) == (True, steward)
 
     TeamAgent.objects.update(enabled=False)
     ana.email = "ana@example.com"
     enable_named_agent(request_as(ana), triage, answer_for_it=True)
-    assert TeamAgent.objects.get().sponsor == sponsor
+    assert TeamAgent.objects.get().steward == steward
 
 
-def test_a_caller_answers_for_an_enabled_agent_whose_sponsor_was_lost(
-    policy: OpenPolicy, triage: TeamAgent, sponsor: Any, ana: Any, monkeypatch: pytest.MonkeyPatch
+def test_a_caller_answers_for_an_enabled_agent_whose_steward_was_lost(
+    policy: OpenPolicy, triage: TeamAgent, steward: Any, ana: Any, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     monkeypatch.setattr(policy, "can_write", lambda request, agent: True)
-    TeamAgent.objects.update(sponsor=None)
+    TeamAgent.objects.update(steward=None)
 
     with pytest.raises(ValidationError) as unanswered:
-        enable_named_agent(request_as(sponsor), triage)
-    assert unanswered.value.error_dict["enabled"][0].code == "needs_sponsor"
+        enable_named_agent(request_as(steward), triage)
+    assert unanswered.value.error_dict["enabled"][0].code == "needs_steward"
     with pytest.raises(ValidationError):
         enable_named_agent(request_as(ana), triage, answer_for_it=True)
-    assert TeamAgent.objects.get().sponsor is None
+    assert TeamAgent.objects.get().steward is None
 
-    enable_named_agent(request_as(sponsor), triage, answer_for_it=True)
+    enable_named_agent(request_as(steward), triage, answer_for_it=True)
 
-    assert TeamAgent.objects.get().sponsor == sponsor
+    assert TeamAgent.objects.get().steward == steward
 
 
 @pytest.mark.parametrize("change", WRITES)
@@ -444,7 +444,7 @@ def test_a_caller_answers_for_an_enabled_agent_whose_sponsor_was_lost(
 def test_each_write_asks_about_the_row_and_the_result(
     policy: OpenPolicy,
     triage: TeamAgent,
-    sponsor: Any,
+    steward: Any,
     monkeypatch: pytest.MonkeyPatch,
     change: str,
     refuses: str,
@@ -463,7 +463,7 @@ def test_each_write_asks_about_the_row_and_the_result(
     monkeypatch.setattr(policy, "can_write", later if refuses == "asynchronously" else can_write)
 
     with pytest.raises(PermissionDenied, match="may not be written"):
-        WRITES[change](request_as(_staff(sponsor)), triage)
+        WRITES[change](request_as(_staff(steward)), triage)
     assert TeamAgent.objects.values().get() == before
     if refuses != "asynchronously":
         assert asked[0] == before
@@ -482,7 +482,7 @@ def test_each_write_asks_about_the_row_and_the_result(
 def test_each_write_saves_its_own_fields_alone(
     policy: OpenPolicy,
     triage: TeamAgent,
-    sponsor: Any,
+    steward: Any,
     monkeypatch: pytest.MonkeyPatch,
     change: str,
     fields: set[str],
@@ -497,55 +497,55 @@ def test_each_write_saves_its_own_fields_alone(
 
     monkeypatch.setattr(TeamAgent, "save", spy)
 
-    WRITES[change](request_as(_staff(sponsor)), triage)
+    WRITES[change](request_as(_staff(steward)), triage)
 
     assert saved == [fields]
 
 
 def test_an_async_yes_lets_nobody_create_or_set_limits(
-    policy: OpenPolicy, triage: TeamAgent, sponsor: Any, monkeypatch: pytest.MonkeyPatch
+    policy: OpenPolicy, triage: TeamAgent, steward: Any, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     async def yes(request: HttpRequest, agent: TeamAgent) -> bool:
         return True
 
     monkeypatch.setattr(policy, "can_set_limits", yes)
     with pytest.raises(PermissionDenied, match="may not set the limits"):
-        set_agent_limits(request_as(_staff(sponsor)), triage, LIMITS)
+        set_agent_limits(request_as(_staff(steward)), triage, LIMITS)
     monkeypatch.setattr(policy, "can_write", yes)
     with pytest.raises(PermissionDenied, match="may not be written"):
-        _create(sponsor)
+        _create(steward)
 
 
 @pytest.mark.parametrize("change", WRITES)
 def test_a_row_that_is_gone_is_said_to_be(
-    policy: OpenPolicy, triage: TeamAgent, sponsor: Any, change: str
+    policy: OpenPolicy, triage: TeamAgent, steward: Any, change: str
 ) -> None:
     TeamAgent.objects.all().delete()
 
     with pytest.raises(TeamAgent.DoesNotExist):
-        WRITES[change](request_as(sponsor), triage)
+        WRITES[change](request_as(steward), triage)
 
 
 @pytest.mark.django_db(transaction=True)
 def test_the_host_hears_of_each_write_once_it_is_committed_and_of_no_other(
-    policy: OpenPolicy, sponsor: Any, monkeypatch: pytest.MonkeyPatch
+    policy: OpenPolicy, steward: Any, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    request = request_as(_staff(sponsor))
-    agent = _create(sponsor)
+    request = request_as(_staff(steward))
+    agent = _create(steward)
     for change in ("updated", "limited", "disabled", "disabled", "enabled", "enabled"):
         WRITES[change](request, agent)
     with pytest.raises(ValidationError):
         update_named_agent(request, agent, NamedAgentDraft("x" * 121, "", ""))
 
     changes = ["created", "updated", "limited", "disabled", "enabled"]
-    assert policy.wrote == [(sponsor, agent.handle, change) for change in changes]
+    assert policy.wrote == [(steward, agent.handle, change) for change in changes]
 
 
 @pytest.mark.django_db(transaction=True)
 def test_a_write_stands_when_what_records_it_is_async(
     policy: OpenPolicy,
     triage: TeamAgent,
-    sponsor: Any,
+    steward: Any,
     monkeypatch: pytest.MonkeyPatch,
     caplog: pytest.LogCaptureFixture,
 ) -> None:
@@ -554,7 +554,7 @@ def test_a_write_stands_when_what_records_it_is_async(
     monkeypatch.setattr(policy, "after_write", later)
 
     with caplog.at_level(logging.ERROR):
-        disable_named_agent(request_as(sponsor), triage)
+        disable_named_agent(request_as(steward), triage)
 
     assert not TeamAgent.objects.get().enabled
     assert "after_write() of named_agents_testapp.TeamAgent's policy is async" in caplog.text
@@ -562,16 +562,16 @@ def test_a_write_stands_when_what_records_it_is_async(
 
 @pytest.mark.django_db(transaction=True)
 @pytest.mark.parametrize("missing", ["name", "description", "instructions"])
-def test_a_model_without_one_of_the_texts_is_written_without_it(sponsor: Any, missing: str) -> None:
+def test_a_model_without_one_of_the_texts_is_written_without_it(steward: Any, missing: str) -> None:
     class HostPolicy(OpenPolicy):
         def new_agent(self, request: HttpRequest) -> Any:
-            return HostAgent(sponsor=request.user)
+            return HostAgent(steward=request.user)
 
     policy = HostPolicy()
     body = {
         "__module__": __name__,
         "Meta": type("Meta", (), {"app_label": "named_agents_testapp"}),
-        "sponsor": models.ForeignKey(
+        "steward": models.ForeignKey(
             get_user_model(), null=True, on_delete=models.SET_NULL, related_name="+"
         ),
         "agent_policy": classmethod(lambda cls: policy),
@@ -581,7 +581,7 @@ def test_a_model_without_one_of_the_texts_is_written_without_it(sponsor: Any, mi
     with isolate_apps():
         HostAgent: Any = type("HostAgent", (AbstractNamedAgent,), body)
     texts = {"name": "Helper", "description": "Helps.", "instructions": "Be brief.", missing: ""}
-    request = request_as(sponsor)
+    request = request_as(steward)
 
     with connection.schema_editor() as editor:
         editor.create_model(HostAgent)

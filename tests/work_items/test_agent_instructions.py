@@ -31,9 +31,9 @@ HOST = "Host rule."
 
 
 @pytest.fixture
-def sent(runner: StoreRunner, triage: TeamAgent, sponsor: Any) -> list[Any]:
+def sent(runner: StoreRunner, triage: TeamAgent, steward: Any) -> list[Any]:
     """The instructions of every request a mount's model got."""
-    named("research", sponsor)
+    named("research", steward)
     for handle in ("triage", "research"):
         TeamAgent.objects.filter(handle=handle).update(instructions=f"Rule of {handle}.")
     requests: list[Any] = []

@@ -198,7 +198,7 @@ def run_work_item(
     Nothing is trusted from when the item was queued. The worker refuses a chain with no
     person at its end, looks every link up again, and asks the agent's `can_delegate` again. A
     standing duty, the agent alone, is refused instead when its charter permits no tool or the
-    agent has another sponsor than when it was queued. An
+    agent has another steward than when it was queued. An
     item refused there becomes `refused` with its `reason`, no run starts, and
     `WorkRefusedError` is raised. A check that raises anything else, as a malformed chain does,
     leaves the item `failed` with a `reason`, and that error is raised. So does a run that
@@ -357,7 +357,7 @@ async def _record(running: Any, state: WorkState, reason: str) -> bool | None:
 
 
 def _reason_for(error: BaseException, done: str = _IN_PART) -> str:
-    """Why, in words for a sponsor: never the error's own, which may hold data or a secret."""
+    """Why, in words for a steward: never the error's own, which may hold data or a secret."""
     if isinstance(error, (ImproperlyConfigured, ImportError)):
         return (
             "The server is not set up for this work: a package or a setting may be missing. "
@@ -385,7 +385,7 @@ def _check(model: type[AbstractWorkItem], item: AbstractWorkItem) -> ChildLineag
         raise WorkRefusedError("chain", "This work names no person it is for.")
     _, answers = authorize_chain(model, chain, item.agent_id)
     if duty and str(answers.pk) != item.requester_id:
-        raise WorkRefusedError("principal", f"{item.agent!r} has another sponsor now.")
+        raise WorkRefusedError("principal", f"{item.agent!r} has another steward now.")
     work_queue = model.work_queue()
     assert work_queue is not None
     if not work_queue.enforce_budget or item.budget is None:

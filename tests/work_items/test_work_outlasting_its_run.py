@@ -412,7 +412,7 @@ def test_a_run_that_ends_otherwise_is_recorded_before_its_job_ends_too(
     assert _reports(ana) == reports
 
 
-def _sponsor_leaves(ana: Any) -> None:
+def _steward_leaves(ana: Any) -> None:
     """After the worker's checks, so that the lookup on the run's own claim refuses."""
     type(ana).objects.exclude(pk=ana.pk).update(email="")
 
@@ -422,7 +422,7 @@ def test_a_refusal_on_the_runs_own_claim_is_told_and_answered_once_whatever_swee
     worker: TaskWorker, runner: JobRunner, queue: Any, triage: TeamAgent, ana: Any, sweeps: str
 ) -> None:
     sweep = _Sweep(queue)
-    runner.on_claim = lambda: _sponsor_leaves(ana)
+    runner.on_claim = lambda: _steward_leaves(ana)
     setattr(runner, sweeps, sweep)
     item = _queue(ana)
 
@@ -464,7 +464,7 @@ def test_a_refusal_on_the_runs_own_claim_is_recorded_once(
     run = runner.run
     if in_a_task:
         monkeypatch.setattr(runner, "run", lambda *given: asyncio.create_task(run(*given)))
-    runner.on_claim, runner.then_says = lambda: _sponsor_leaves(ana), then_says
+    runner.on_claim, runner.then_says = lambda: _steward_leaves(ana), then_says
     item = _queue(ana)
     written = _failures_written(monkeypatch)
 
@@ -485,7 +485,7 @@ def test_a_refusal_whose_record_cannot_be_written_is_still_told(
     ana: Any,
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    runner.on_claim = lambda: _sponsor_leaves(ana)
+    runner.on_claim = lambda: _steward_leaves(ana)
     item = _queue(ana)
     written = _failures_written(monkeypatch, broken=1)
 
@@ -507,7 +507,7 @@ def test_a_refusal_whose_report_fails_is_recorded_and_no_sweep_tells_it(
         raise OperationalError("no inbox")
 
     monkeypatch.setattr(queue.queue, "enqueue", fails)
-    runner.on_claim = lambda: _sponsor_leaves(ana)
+    runner.on_claim = lambda: _steward_leaves(ana)
     runner.once_stopped = sweep = _Sweep(DefaultInboundQueue())
     item = _queue(ana)
 
@@ -525,7 +525,7 @@ def test_a_refusal_of_an_item_that_ended_already_is_not_told_as_well(
 
     def ends_first() -> None:
         sweep() if state == "failed" else TeamWork.objects.update(state="cancelled")
-        _sponsor_leaves(ana)
+        _steward_leaves(ana)
 
     runner.on_claim = ends_first
     item = _queue(ana)
@@ -548,7 +548,7 @@ class _GivesUp:
     async def run_to_first_stop(self, agent_id: str, prompt: str, user: Any, **given: Any) -> Any:
         async def later() -> None:
             await self.may_start.wait()
-            await sync_to_async(_sponsor_leaves)(self.ana)
+            await sync_to_async(_steward_leaves)(self.ana)
             await StoreRunner.run_to_first_stop(self.runner, agent_id, prompt, user, **given)
 
         self.left = asyncio.create_task(later())
@@ -772,14 +772,14 @@ def test_a_later_run_that_is_refused_is_told_and_leaves_the_items_end(
     item = _queue(ana)
 
     def again() -> None:
-        _sponsor_leaves(ana)
+        _steward_leaves(ana)
         with pytest.raises(PrincipalUnavailable):
             async_to_sync(runner.run)("support", item.thread_id, ana)
         states.extend(TeamWork.objects.values_list("state", flat=True))
 
     runner.while_replying = again
     if first == "failed":
-        runner.on_claim = lambda: _sponsor_leaves(ana)
+        runner.on_claim = lambda: _steward_leaves(ana)
     written = _failures_written(monkeypatch)
 
     _dispatch(runner, queue, item, ana)
@@ -795,14 +795,14 @@ def test_a_run_begun_after_a_refusal_in_the_same_call_has_its_own_end(
     queue: Any,
     triage: TeamAgent,
     ana: Any,
-    sponsor: Any,
+    steward: Any,
     fails: bool,
 ) -> None:
     def once() -> None:
         if runner.seen:
-            type(sponsor).objects.filter(pk=sponsor.pk).update(email=sponsor.email)
+            type(steward).objects.filter(pk=steward.pk).update(email=steward.email)
         else:
-            _sponsor_leaves(ana)
+            _steward_leaves(ana)
 
     runner.runs_twice, runner.on_claim = True, once
     runner.then_says = KeyError("the thread was not saved") if fails else None
@@ -820,7 +820,7 @@ def test_a_refused_item_that_is_cancelled_later_says_so(
     worker: TaskWorker, runner: JobRunner, queue: Any, triage: TeamAgent, ana: Any, changed: bool
 ) -> None:
     """By a change of its row, or by what the runner says at last."""
-    runner.on_claim = lambda: _sponsor_leaves(ana)
+    runner.on_claim = lambda: _steward_leaves(ana)
     if changed:
         runner.once_stopped = lambda: TeamWork.objects.update(state="cancelled")
     else:

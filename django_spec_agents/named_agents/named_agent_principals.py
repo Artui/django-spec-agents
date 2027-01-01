@@ -16,7 +16,7 @@ def named_agent_principals(
 
     Pass it to the kernel's `resolve_acting_for` to turn the pairs of `AgentDeps.chain` back
     into principals in a worker. Each agent goes through `resolve_named_agent`, so a disabled
-    agent or a sponsor who lost access refuses there too. `act_as_stored_chain` also reads an
+    agent or a steward who lost access refuses there too. `act_as_stored_chain` also reads an
     agent's charter through it. Needs the `[specs]` extra.
     """
     return principal_resolvers.extend(**{AGENT_PRINCIPAL_KIND: NamedAgentResolver(model)})

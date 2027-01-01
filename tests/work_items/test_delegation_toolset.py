@@ -158,13 +158,13 @@ def test_a_policy_that_refuses_the_delegation_queues_nothing(
 
 @pytest.mark.parametrize("case", ["anonymous", "nobody", "unnamed", "someone-else"])
 def test_a_run_that_does_not_act_for_its_own_signed_in_user_hands_nothing_on(
-    worker: TaskWorker, triage: TeamAgent, ana: Any, sponsor: Any, case: str
+    worker: TaskWorker, triage: TeamAgent, ana: Any, steward: Any, case: str
 ) -> None:
     deps = {
         "anonymous": AgentDeps(user=AnonymousUser()),
         "nobody": AgentDeps(user=None),
-        "unnamed": AgentDeps(user=ana, principal=sponsor),
-        "someone-else": AgentDeps(user=ana, principal=sponsor, chain=(("user", str(sponsor.pk)),)),
+        "unnamed": AgentDeps(user=ana, principal=steward),
+        "someone-else": AgentDeps(user=ana, principal=steward, chain=(("user", str(steward.pk)),)),
     }[case]
     deps.mentioned_agents = ("triage",)
 
@@ -208,7 +208,7 @@ def test_work_a_child_hands_on_keeps_what_its_parent_gated_and_bound(
 
 
 def test_a_named_agent_is_not_offered_in_an_impersonated_run(
-    worker: TaskWorker, triage: TeamAgent, ana: Any, sponsor: Any
+    worker: TaskWorker, triage: TeamAgent, ana: Any, steward: Any
 ) -> None:
     seen: list[list[str]] = []
 
@@ -217,8 +217,8 @@ def test_a_named_agent_is_not_offered_in_an_impersonated_run(
         return ModelResponse([TextPart("ok")])
 
     agent = Agent(FunctionModel(model), toolsets=[DelegationToolset("main", work_items=TeamWork)])
-    principal = Impersonating(sponsor, ana)
-    deps = AgentDeps(user=sponsor, principal=principal, mentioned_agents=("triage",))
+    principal = Impersonating(steward, ana)
+    deps = AgentDeps(user=steward, principal=principal, mentioned_agents=("triage",))
     async_to_sync(agent.run)("go", deps=deps)
 
     assert seen == [[]]

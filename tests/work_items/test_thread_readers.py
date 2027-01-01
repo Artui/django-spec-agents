@@ -45,13 +45,13 @@ def _opened(thread_id: str, user: Any, *, scope: str = "support", on: bool = Tru
     return found is not None
 
 
-def test_the_person_and_the_sponsor_open_a_work_items_thread_and_no_one_else(
-    thread_id: str, ana: Any, sponsor: Any, stranger: Any
+def test_the_person_and_the_steward_open_a_work_items_thread_and_no_one_else(
+    thread_id: str, ana: Any, steward: Any, stranger: Any
 ) -> None:
     assert _opened(thread_id, ana)
-    assert _opened(thread_id, sponsor)
+    assert _opened(thread_id, steward)
     assert not _opened(thread_id, stranger)
-    assert not _opened(thread_id, sponsor, scope="research")
+    assert not _opened(thread_id, steward, scope="research")
 
 
 def test_an_agents_identity_user_does_not_open_it(
@@ -73,41 +73,41 @@ def test_every_person_in_the_chain_opens_it(thread_id: str, stranger: Any, ana: 
 
 
 def test_an_agents_handle_is_never_read_as_a_persons_id(
-    worker: TaskWorker, runner: StoreRunner, ana: Any, sponsor: Any, stranger: Any
+    worker: TaskWorker, runner: StoreRunner, ana: Any, steward: Any, stranger: Any
 ) -> None:
-    named(str(stranger.pk), sponsor, agent_id="support")
+    named(str(stranger.pk), steward, agent_id="support")
     item = enqueue_work(TeamWork, str(stranger.pk), "Go.", [("user", ana.pk)])
     assert item.queue_run_id is not None
     worker.run(item.queue_run_id)
 
-    assert _opened(item.thread_id, sponsor)
+    assert _opened(item.thread_id, steward)
     assert not _opened(item.thread_id, stranger)
 
 
 def test_with_the_option_off_only_the_owner_opens_it(
-    thread_id: str, ana: Any, sponsor: Any
+    thread_id: str, ana: Any, steward: Any
 ) -> None:
     assert _opened(thread_id, ana, on=False)
-    assert not _opened(thread_id, sponsor, on=False)
+    assert not _opened(thread_id, steward, on=False)
 
 
 @pytest.mark.parametrize("lost", ["left", "gone", "replaced"])
-def test_a_sponsor_who_no_longer_answers_for_the_agent_does_not_open_it(
-    thread_id: str, sponsor: Any, stranger: Any, lost: str
+def test_a_steward_who_no_longer_answers_for_the_agent_does_not_open_it(
+    thread_id: str, steward: Any, stranger: Any, lost: str
 ) -> None:
     if lost == "left":
-        type(sponsor).objects.filter(pk=sponsor.pk).update(email="")
+        type(steward).objects.filter(pk=steward.pk).update(email="")
     elif lost == "gone":
         TeamAgent.objects.all().delete()
     else:
-        TeamAgent.objects.update(sponsor=stranger)
+        TeamAgent.objects.update(steward=stranger)
 
-    assert not _opened(thread_id, sponsor)
+    assert not _opened(thread_id, steward)
 
 
 @pytest.mark.parametrize("chain", [[], [["client", "triage"], ["user", "0"]]])
 def test_a_child_that_acts_for_no_named_agent_opens_to_its_owner_alone(
-    triage: TeamAgent, ana: Any, sponsor: Any, chain: list[list[str]]
+    triage: TeamAgent, ana: Any, steward: Any, chain: list[list[str]]
 ) -> None:
     store = DefaultConversationStore(scope="support", agent_model=TeamAgent)
     lineage = ChildLineageRecord(ThreadRef("p"), 1, [], chain=chain)
@@ -115,17 +115,17 @@ def test_a_child_that_acts_for_no_named_agent_opens_to_its_owner_alone(
     async_to_sync(store.save)(child, request=request_of(ana))
 
     assert _opened("c1", ana)
-    assert not _opened("c1", sponsor)
+    assert not _opened("c1", steward)
 
 
 def test_an_ordinary_thread_opens_to_its_owner_alone(
-    triage: TeamAgent, ana: Any, sponsor: Any
+    triage: TeamAgent, ana: Any, steward: Any
 ) -> None:
     store = DefaultConversationStore(scope="support", agent_model=TeamAgent)
     async_to_sync(store.save)(Conversation("c1", []), request=request_of(ana))
 
     assert _opened("c1", ana)
-    assert not _opened("c1", sponsor)
+    assert not _opened("c1", steward)
 
 
 def test_an_anonymous_reader_is_refused_or_finds_nothing(
@@ -146,9 +146,9 @@ def test_an_anonymous_reader_is_refused_or_finds_nothing(
     assert async_to_sync(open_store.load)(thread_id, request=request) is None
 
 
-def test_a_reader_only_opens_it(thread_id: str, ana: Any, sponsor: Any) -> None:
+def test_a_reader_only_opens_it(thread_id: str, ana: Any, steward: Any) -> None:
     store = DefaultConversationStore(scope="support", agent_model=TeamAgent)
-    request = request_of(sponsor)
+    request = request_of(steward)
 
     assert async_to_sync(store.list)(request=request) == []
     assert async_to_sync(store.exists)(thread_id, request=request) is False
@@ -161,24 +161,24 @@ def test_a_reader_only_opens_it(thread_id: str, ana: Any, sponsor: Any) -> None:
     assert row.lineage is not None
 
 
-def test_the_sponsor_cannot_run_anything_in_the_thread_they_can_read(
-    thread_id: str, runner: StoreRunner, triage: TeamAgent, sponsor: Any
+def test_the_steward_cannot_run_anything_in_the_thread_they_can_read(
+    thread_id: str, runner: StoreRunner, triage: TeamAgent, steward: Any
 ) -> None:
     ran = len(runner.seen)
 
     with pytest.raises(PrincipalUnavailable, match="Only the person this thread works for"):
-        async_to_sync(runner.run)("support", thread_id, sponsor)
+        async_to_sync(runner.run)("support", thread_id, steward)
 
     [refused] = runner.seen[ran:]
     assert (refused.principal, refused.chain) == (None, ())
 
 
-def test_a_sponsor_opens_no_thread_of_a_configuration_the_agent_left(
-    thread_id: str, ana: Any, sponsor: Any
+def test_a_steward_opens_no_thread_of_a_configuration_the_agent_left(
+    thread_id: str, ana: Any, steward: Any
 ) -> None:
     TeamAgent.objects.update(agent_id="research")
 
-    assert not _opened(thread_id, sponsor)
+    assert not _opened(thread_id, steward)
     assert _opened(thread_id, ana)
 
 

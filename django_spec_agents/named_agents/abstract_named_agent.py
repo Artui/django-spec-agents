@@ -11,15 +11,15 @@ from django_spec_agents.named_agents.types.max_instructions_length import (
     MAX_INSTRUCTIONS_LENGTH,
 )
 from django_spec_agents.named_agents.types.named_agent_policy import NamedAgentPolicy
-from django_spec_agents.named_agents.utils import require_sponsor
+from django_spec_agents.named_agents.utils import require_steward
 
 _SAVE_ARGUMENTS = ("force_insert", "force_update", "using", "update_fields")
 
 
 class AbstractNamedAgent(models.Model):
-    """A persistent agent that acts as itself: a handle, a configuration, an identity, a sponsor.
+    """A persistent agent that acts as itself: a handle, a configuration, an identity, a steward.
 
-    The consumer subclasses it, declares `sponsor`, a foreign key to whoever answers for the
+    The consumer subclasses it, declares `steward`, a foreign key to whoever answers for the
     agent, and returns its policy from `agent_policy()` and its identities from
     `identity_resolver()`; a system check refuses a model that leaves one out. `agent_id` names
     the configuration it runs, which many named agents may share. `handle` keys its memory, which
@@ -38,7 +38,7 @@ class AbstractNamedAgent(models.Model):
     `charter_failures` counts, it is disabled; `None` never does that.
     """
 
-    sponsor: Any
+    steward: Any
     _read_enabled: bool | None = None
     _read_reason: str | None = ""
     _wrote_over: tuple[tuple[str, Any], ...] = ()
@@ -133,7 +133,7 @@ class AbstractNamedAgent(models.Model):
             self._read_reason = self.paused_reason
 
     def clean(self) -> None:
-        """Refuse enabling a disabled agent whose sponsor may not answer for it."""
+        """Refuse enabling a disabled agent whose steward may not answer for it."""
         super().clean()
         self._enabling(self._rows(router.db_for_write(type(self), instance=self)).first())
 
@@ -165,12 +165,12 @@ class AbstractNamedAgent(models.Model):
     def _enabling(self, row: Any) -> bool:
         if row is None or row.enabled or not self.enabled or self._saw_enabled(row):
             return False
-        require_sponsor(self)
+        require_steward(self)
         return True
 
     def save(self, *args: Any, **kwargs: Any) -> None:
         """Save, refusing with `ValidationError` a malformed `handle`, or to enable a disabled
-        agent whose sponsor may not answer for it. Enabling one clears why it was paused. An
+        agent whose steward may not answer for it. Enabling one clears why it was paused. An
         instance read before the agent was disabled neither enables it again nor changes why it
         was paused, unless a disable it saved was rolled back and another save of the agent
         came before the pause. The row is locked from the check to the end of the transaction,
@@ -209,7 +209,7 @@ class AbstractNamedAgent(models.Model):
             self.paused_reason = self._read_reason = ""
             self.charter_failures = 0
             if fields is not None:
-                kwargs["update_fields"] |= {"paused_reason", "charter_failures", "sponsor"}
+                kwargs["update_fields"] |= {"paused_reason", "charter_failures", "steward"}
         elif row is not None:
             self.charter_failures = row.charter_failures
             if not row.enabled:

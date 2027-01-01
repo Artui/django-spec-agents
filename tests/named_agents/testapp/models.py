@@ -28,9 +28,9 @@ class Bot(models.Model):
 
 
 class TeamAgent(AbstractNamedAgent):
-    """A named agent its sponsor answers for, while the sponsor is on the team."""
+    """A named agent its steward answers for, while the steward is on the team."""
 
-    sponsor = models.ForeignKey(settings.AUTH_USER_MODEL, null=True, on_delete=models.SET_NULL)
+    steward = models.ForeignKey(settings.AUTH_USER_MODEL, null=True, on_delete=models.SET_NULL)
 
     @classmethod
     def agent_policy(cls) -> NamedAgentPolicy[TeamAgent]:
@@ -51,7 +51,7 @@ class BotIdentities:
 
 
 class TeamPolicy:
-    """The team is everyone whose email is set; a sponsor leaves it by losing theirs."""
+    """The team is everyone whose email is set; a steward leaves it by losing theirs."""
 
     def visible(self, request: HttpRequest) -> Iterable[TeamAgent]:
         return TeamAgent.objects.all()
@@ -64,10 +64,10 @@ class TeamPolicy:
         return agent.handle not in CLOSED
 
     def can_write(self, request: HttpRequest, agent: TeamAgent) -> bool:
-        return request.user == agent.sponsor
+        return request.user == agent.steward
 
-    def sponsor_valid(self, agent: TeamAgent) -> bool:
-        return bool(agent.sponsor.email)
+    def steward_valid(self, agent: TeamAgent) -> bool:
+        return bool(agent.steward.email)
 
 
 QUEUES: dict[str, WorkQueue] = {}

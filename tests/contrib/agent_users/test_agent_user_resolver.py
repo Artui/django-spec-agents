@@ -23,9 +23,9 @@ def triage(monkeypatch: pytest.MonkeyPatch) -> TeamAgent:
     monkeypatch.setattr(
         TeamAgent, "identity_resolver", classmethod(lambda cls: AgentUserResolver())
     )
-    sponsor = get_user_model().objects.create_user(username="sponsor", email="s@example.com")
+    steward = get_user_model().objects.create_user(username="steward", email="s@example.com")
     return TeamAgent.objects.create(
-        handle="triage", agent_id="support", identity_key="triage", sponsor=sponsor
+        handle="triage", agent_id="support", identity_key="triage", steward=steward
     )
 
 

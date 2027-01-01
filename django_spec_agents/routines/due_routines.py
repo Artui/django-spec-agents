@@ -137,7 +137,7 @@ def due_routines(
     - `authorize_firing` refuses it otherwise, because a link of its chain may not act or the
       policy's `can_run` says no: it is paused with the reason, and never fires as the rest of
       its chain;
-    - otherwise the spec `sweep.spec_name` is enqueued as the requester, or as the sponsor for a
+    - otherwise the spec `sweep.spec_name` is enqueued as the requester, or as the steward for a
       standing duty, with `{"routine_id": pk, "thread_id": <a fresh uuid hex>}`; the firing spec
       runs into that thread, which becomes `last_thread_id`, and the run id the queue returns
       `last_run_id`.

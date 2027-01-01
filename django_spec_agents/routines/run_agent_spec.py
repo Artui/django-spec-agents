@@ -119,7 +119,7 @@ def run_agent_spec(
     [`act_as_stored_chain`][django_spec_agents.child_sessions.act_as_stored_chain.act_as_stored_chain]
     before this run and every later one. A runner that does not is refused by the
     [`ActingChain`][django_spec_agents.child_sessions.acting_chain.ActingChain] passed to it,
-    rather than run as the requester or the sponsor alone.
+    rather than run as the requester or the steward alone.
 
     The run gets [`GrantedApprovals`][django_spec_agents.GrantedApprovals] over
     [`preapproved_exempt`][django_spec_agents.routines.preapproved_exempt], marked

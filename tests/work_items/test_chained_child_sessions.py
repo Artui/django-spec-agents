@@ -166,10 +166,10 @@ def test_a_chained_run_of_someone_elses_starts_nothing(
     triage: TeamAgent,
     research: TeamAgent,
     ana: Any,
-    sponsor: Any,
+    steward: Any,
 ) -> None:
     deps = _deps(ana)
-    deps.user = sponsor
+    deps.user = steward
 
     assert _call(_toolset(runner), "start_session", START, deps).refused == "principal"
     assert (worker.rows, runner.started) == ({}, [])
@@ -218,11 +218,11 @@ def test_an_item_with_no_parent_or_of_someone_else_holds_no_slot(
     triage: TeamAgent,
     research: TeamAgent,
     ana: Any,
-    sponsor: Any,
+    steward: Any,
 ) -> None:
     limits = ChildSessionLimits(timeout=30.0, max_running_per_user=1, max_running_per_thread=1)
     _queue(ana, None)
-    _queue(sponsor)
+    _queue(steward)
 
     receipt = _call(_toolset(runner, limits=limits), "start_session", START, _deps(ana))
 
@@ -378,9 +378,9 @@ def test_a_child_that_ran_takes_a_message_and_wakes_with_its_chain(
 
 
 def test_a_principal_with_no_chain_starts_no_child(
-    worker: TaskWorker, runner: StoreRunner, ana: Any, sponsor: Any
+    worker: TaskWorker, runner: StoreRunner, ana: Any, steward: Any
 ) -> None:
-    deps = AgentDeps(user=ana, principal=sponsor, call_context={"request": request_of(ana)})
+    deps = AgentDeps(user=ana, principal=steward, call_context={"request": request_of(ana)})
 
     refusal = _call(_toolset(runner), "start_session", START, deps)
 
@@ -398,12 +398,12 @@ def test_items_under_a_thread_of_another_scope_are_not_listed(
 
 @pytest.mark.parametrize("other", ["requester", "agent"])
 def test_only_the_requesters_item_of_that_agent_is_cancelled(
-    worker: TaskWorker, research: TeamAgent, ana: Any, sponsor: Any, other: str
+    worker: TaskWorker, research: TeamAgent, ana: Any, steward: Any, other: str
 ) -> None:
     item, queued = _queue(ana), QueuedChildren(TeamWork)
     thread = ThreadRef(item.thread_id, "support") if other == "agent" else item.thread
 
-    assert not queued.cancel(thread, sponsor if other == "requester" else ana)
+    assert not queued.cancel(thread, steward if other == "requester" else ana)
     item.refresh_from_db()
     assert item.state == "queued"
     assert queued.cancel(item.thread, ana)

@@ -12,7 +12,7 @@ from django_spec_agents.contrib.store.default_inbound_queue import DefaultInboun
 from django_spec_agents.work_items import WorkQueue
 from django_spec_agents.work_items.run_work_item import run_work_item
 from tests.headless.task_worker import TaskWorker
-from tests.named_agents.conftest import ana, bot, sponsor, triage  # noqa: F401
+from tests.named_agents.conftest import ana, bot, steward, triage  # noqa: F401
 from tests.named_agents.testapp.models import ASKED, CLOSED, QUEUES, TeamAgent, TeamWork
 from tests.work_items.runner import StoreRunner, named
 
@@ -36,5 +36,5 @@ def worker(runner: StoreRunner) -> Iterator[TaskWorker]:
 
 
 @pytest.fixture
-def research(sponsor: Any) -> TeamAgent:  # noqa: F811
-    return named("research", sponsor)
+def research(steward: Any) -> TeamAgent:  # noqa: F811
+    return named("research", steward)

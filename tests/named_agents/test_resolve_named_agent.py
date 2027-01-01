@@ -20,18 +20,18 @@ def _disable(agent: TeamAgent) -> None:
     TeamAgent.objects.update(enabled=False)
 
 
-def _unsponsor(agent: TeamAgent) -> None:
-    agent.sponsor.delete()
+def _take_the_steward_off(agent: TeamAgent) -> None:
+    agent.steward.delete()
 
 
-def _deactivate_the_sponsor(agent: TeamAgent) -> None:
-    agent.sponsor.is_active = False
-    agent.sponsor.save()
+def _deactivate_the_steward(agent: TeamAgent) -> None:
+    agent.steward.is_active = False
+    agent.steward.save()
 
 
-def _take_the_sponsor_off_the_team(agent: TeamAgent) -> None:
-    agent.sponsor.email = ""
-    agent.sponsor.save()
+def _take_the_steward_off_the_team(agent: TeamAgent) -> None:
+    agent.steward.email = ""
+    agent.steward.save()
 
 
 def _forget_the_identity(agent: TeamAgent) -> None:
@@ -53,16 +53,16 @@ def _delete(agent: TeamAgent) -> None:
 REFUSALS = [
     (_delete, "No named agent has the handle"),
     (_disable, "is disabled"),
-    (_unsponsor, "has no sponsor who may answer"),
-    (_deactivate_the_sponsor, "has no sponsor who may answer"),
-    (_take_the_sponsor_off_the_team, "has no sponsor who may answer"),
+    (_take_the_steward_off, "has no steward who may answer"),
+    (_deactivate_the_steward, "has no steward who may answer"),
+    (_take_the_steward_off_the_team, "has no steward who may answer"),
     (_forget_the_identity, "has no identity."),
     (_answer_with_no_identity, "has no identity that may act"),
     (_deactivate_the_identity, "has no identity that may act"),
 ]
 
 
-def test_an_enabled_agent_with_a_valid_sponsor_acts_as_its_identity(
+def test_an_enabled_agent_with_a_valid_steward_acts_as_its_identity(
     triage: TeamAgent, bot: Bot
 ) -> None:
     assert resolve_named_agent(TeamAgent, "triage") == bot

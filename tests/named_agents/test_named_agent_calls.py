@@ -166,7 +166,7 @@ async def test_a_run_with_no_named_agent_hands_over_its_user_and_its_very_reques
     assert seen[1] is ana
 
 
-async def test_a_lone_principal_is_dispatched_in_the_users_place(ana: Any, sponsor: Any) -> None:
+async def test_a_lone_principal_is_dispatched_in_the_users_place(ana: Any, steward: Any) -> None:
     request = RequestFactory().get("/")
     request.user = ana
     seen: list[Any] = []
@@ -176,10 +176,10 @@ async def test_a_lone_principal_is_dispatched_in_the_users_place(ana: Any, spons
         seen.extend([request.user, user])
         return {"ok": True}
 
-    deps = AgentDeps(user=ana, principal=sponsor, call_context={"request": request})
+    deps = AgentDeps(user=ana, principal=steward, call_context={"request": request})
     await _call(_toolset(*allow(), service=read), deps)
 
-    assert seen == [sponsor, sponsor]
+    assert seen == [steward, steward]
 
 
 async def test_a_hosts_own_get_user_that_answers_with_a_chain_covers_the_request_too(
@@ -438,9 +438,9 @@ async def test_a_get_user_that_drops_the_agent_is_refused_at_the_listing(
 
 
 async def test_a_get_user_may_answer_with_the_user_beside_a_lone_principal(
-    ana: Any, sponsor: Any
+    ana: Any, steward: Any
 ) -> None:
-    await _call(_answering_the_user(*allow()), AgentDeps(user=ana, principal=sponsor))
+    await _call(_answering_the_user(*allow()), AgentDeps(user=ana, principal=steward))
 
     assert [ana] == SEEN
 
