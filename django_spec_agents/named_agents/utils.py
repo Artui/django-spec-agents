@@ -241,14 +241,15 @@ def require_unflagged(agent: Any) -> None:
 def record_write(policy: Any, request: HttpRequest, agent: Any, change: str, using: str) -> None:
     """Call the policy's `NamedAgentRecording` hook once the transaction on `using` commits."""
     hook = getattr(policy, "after_write", None)
-    if callable(hook):
-        call = partial(_call_after_write, hook, request, agent, change)
-        transaction.on_commit(call, using=using, robust=True)
+    if not callable(hook):
+        return
 
+    # A function, not a partial: Django before 6.1 logs a failed call by its `__qualname__`.
+    def after_write() -> None:
+        _require_sync(
+            hook(request, agent, change),
+            f"The after_write() of {type(agent)._meta.label}'s policy is async, so it recorded "
+            "nothing. Make it a plain def.",
+        )
 
-def _call_after_write(hook: Any, request: HttpRequest, agent: Any, change: str) -> None:
-    _require_sync(
-        hook(request, agent, change),
-        f"The after_write() of {type(agent)._meta.label}'s policy is async, so it recorded "
-        "nothing. Make it a plain def.",
-    )
+    transaction.on_commit(after_write, using=using, robust=True)
