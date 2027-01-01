@@ -60,6 +60,17 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   allow for some tools
   only](https://artui.github.io/django-spec-agents/connectors/#always-allow-for-some-tools-only).
 
+### Fixed
+
+- **The clean-up loop for threads deleted before 0.77 finds a thread with no steps.** The loop on the
+  storage page gathered threads from run rows, snapshots, step events and queued messages only, so a
+  deleted thread that had a run log or a wait and none of those stayed `waiting` and kept its log.
+  It now gathers run logs and waiting `StoredThreadRun` rows too. **If you already ran the loop and
+  keep run logs, run the new one again.** It now also reaches a mount that records runs here and no
+  steps, so if that mount keeps its conversations elsewhere, leave its threads out. See [Cleaning up
+  after threads already
+  deleted](https://artui.github.io/django-spec-agents/storage/#cleaning-up-after-threads-already-deleted).
+
 ### Documentation
 
 - **The Connectors page says which django-ag-ui releases pass your policy's optional methods on**:
