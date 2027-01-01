@@ -22,6 +22,23 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   Agents without instructions run as before. If your model already has an `instructions` of its own,
   yours is kept and its text is now sent to the model: rename it if it holds anything else. See [Its
   instructions](https://artui.github.io/django-spec-agents/named-agents/#its-instructions).
+- **People can create, edit, limit, pause and resume named agents, under your policy.**
+  `create_named_agent(model, request, draft, agent_id=...)`, `update_named_agent`, `set_agent_limits`,
+  `enable_named_agent` and `disable_named_agent` ask `can_write`, and import from
+  `django_spec_agents.named_agents`. Each writes only its own fields, so an old copy never resumes a
+  paused agent. The server makes the handle from the name. **To let people create agents, add to
+  your policy** `new_agent(request)`, which answers an unsaved agent with its sponsor, and
+  `provision(request, agent)`, which makes the account it acts as and sets `identity_key`. The agent and
+  its account are saved together or not at all. With `contrib.agent_users`, call the new
+  `create_agent_user(identity_key)` there: a user with no password and no permissions. Two more methods
+  are optional: `can_set_limits(request, agent)`, without which nobody sets what an agent spends or may
+  use unasked, and `after_write(request, agent, change)`, to record who changed it. A policy without
+  them works as before, and lets nobody create one. If yours has a method of one of these names for
+  something else, rename it. See [Let people create and edit
+  them](https://artui.github.io/django-spec-agents/named-agents/#let-people-create-and-edit-them).
+- **The approval card of a routine that runs as a named agent shows the agent's name**, with its
+  handle beside it: `the named agent 'Weekly report' ('weekly-report-7f3a')`. Without a name, it shows
+  the handle alone, as before.
 
 ### Fixed
 
