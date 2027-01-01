@@ -12,6 +12,7 @@ from django_spec_agents.connectors.connector_unavailable_reason import (
 )
 from django_spec_agents.connectors.types.connector_call_answer import ConnectorCallAnswer
 from django_spec_agents.connectors.types.connector_policy import ConnectorPolicy
+from django_spec_agents.connectors.utils import stored_tool_can_always_allow
 from django_spec_agents.utils import write_database
 
 _HIDDEN = "the user can no longer see it"
@@ -42,7 +43,9 @@ def recheck_call(
             return answer, _REFUSED
         always = always and answer is ConnectorCallAnswer.GO
     elif always:
-        always = policy.can_write(request, row) and policy.can_always_allow(request, row, tool_name)
+        always = policy.can_write(request, row) and stored_tool_can_always_allow(
+            policy, request, row, tool_name
+        )
     return (ConnectorCallAnswer.GO if always else ConnectorCallAnswer.ASK), ""
 
 

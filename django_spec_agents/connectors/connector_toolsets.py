@@ -26,7 +26,11 @@ from django_spec_agents.connectors.types.connector_call_answer import ConnectorC
 from django_spec_agents.connectors.types.connector_policy import ConnectorPolicy
 from django_spec_agents.connectors.types.credential_holder import CredentialHolder
 from django_spec_agents.connectors.types.credential_store import CredentialStore
-from django_spec_agents.connectors.utils import ClientOwningToolset, server_toolset_and_client
+from django_spec_agents.connectors.utils import (
+    ClientOwningToolset,
+    server_toolset_and_client,
+    stored_tool_can_always_allow,
+)
 from django_spec_agents.utils import acting_agent, is_impersonation
 
 _NOT_CONNECTED = "the user has not connected it; they connect it with Connect"
@@ -69,7 +73,8 @@ def connector_toolsets(
     `_<pk>` added while an earlier-saved connector of this call holds it, so the order
     `policy.visible` lists them in never changes a prefix. Every offered tool asks for
     approval on every call, unless its name is in the connector's always-allowed tools, both
-    `policy.can_write` and `policy.can_always_allow` admit it for this request, and it was
+    `policy.can_write` and `policy.can_always_allow` admit it for this request (a policy with
+    `can_always_allow_tool` is asked that instead, by the stored entry), and it was
     approved as writing or is still said to only read. Before each
     call the row is read again, and the policy and `store` are asked again: a connector turned
     off, removed, hidden from the caller, given a reason or signed out of refuses the call, and an
@@ -100,7 +105,9 @@ def connector_toolsets(
                 allowed=connector.get_allowed_tools(),
                 approved=frozenset(connector.get_approved_tools()),
                 always_allowed=frozenset(
-                    name for name in always if policy.can_always_allow(request, connector, name)
+                    name
+                    for name in always
+                    if stored_tool_can_always_allow(policy, request, connector, name)
                 ),
                 claimed=frozenset(claimed),
                 limits=type(connector).connector_limits(),

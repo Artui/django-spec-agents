@@ -36,6 +36,10 @@ imports from `django_spec_agents.connectors`.
 
 ::: django_spec_agents.connectors.connector_unavailable_reason
 
+## `connector_can_always_allow`
+
+::: django_spec_agents.connectors.connector_can_always_allow
+
 ## `connector_auth`
 
 ::: django_spec_agents.connectors.connector_auth
