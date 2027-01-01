@@ -21,8 +21,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Fixed
 
 - **An `async def` optional hook on a skill policy, or `managed` on a widget policy, gets a clear
-  answer.** These hooks are sync and are still not awaited, but each async one is now closed and
-  logged as an error that names it. An async
+  answer.** These hooks are sync, asked during a save or once for each row. Each async one
+  is now closed and logged as an error that names it. An async
   `name_taken` refused every name as taken: the write is now refused with an `InvalidSkillError` that
   says the name cannot be checked. An async `place` saved the skill in another scope than was asked:
   the write is now refused, with field `scope`. An async `scope` labels nothing and moves nothing, and

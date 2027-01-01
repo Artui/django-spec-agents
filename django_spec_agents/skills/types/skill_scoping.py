@@ -19,7 +19,7 @@ class SkillScoping(Protocol, Generic[SkillT]):
     and ``"shared"`` for one a wider scope holds (a tenant's or a company's). A policy without the
     method labels nothing, and a transport leaves the key out. It is a separate protocol because a
     Protocol has no optional members: adding ``scope`` to ``SkillPolicy`` would break
-    every policy written before it. It is sync. An async one is never awaited: an error is logged,
+    every policy written before it. It is sync. For an async one, an error is logged,
     this package labels nothing, and a write that asks for a scope is refused.
     """
 

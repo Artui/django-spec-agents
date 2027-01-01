@@ -22,7 +22,7 @@ class SkillPlacing(SkillScoping[SkillT], Protocol, Generic[SkillT]):
     With ``place``, ``scope`` says where the row is, whoever asks. One that calls a colleague's
     personal skill ``"shared"`` makes sharing that skill do nothing.
 
-    Both are sync. An async one is never awaited: an error is logged, and the write is refused
+    Both are sync. For an async one, an error is logged, and the write is refused
     with an ``InvalidSkillError`` with field ``scope``.
     """
 

@@ -306,9 +306,9 @@ A policy without one of these methods, or where it is `None`, works as it did be
 
 ### Hooks are sync
 
-Write each of these methods with `def`, not `async def`. They are asked from sync code, some
-inside a transaction, and nothing awaits them. They may query the database. An async one gives no
-answer, so the package logs an error that names the method and does what is safe without one:
+These methods are sync: write each with `def`. They are asked during a save, or once for each row,
+and may query the database. For an `async def` one, the package logs an error that names the
+method, and does what is safe without its answer:
 
 | Async hook | What happens |
 | --- | --- |

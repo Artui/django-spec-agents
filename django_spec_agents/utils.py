@@ -50,9 +50,9 @@ def sync_answer(answer: Any) -> Any:
 
 
 def log_async_hook(owner: object, hook: str) -> None:
-    """Tell the developer that `owner`'s `hook` has to be sync, since nothing here awaits it."""
+    """Tell the developer that `owner`'s `hook` has to be sync, so its answer was not used."""
     _logger.error(
-        "%s.%s is async, and it is never awaited: make it a sync method.",
+        "%s.%s is async, and this hook is sync, so its answer was not used: write it with def.",
         type(owner).__qualname__,
         hook,
     )
@@ -195,7 +195,7 @@ def who_manages(policy: object, request: HttpRequest, row: Model) -> Managed | N
 
     Asks the policy's optional `managed`; one without it, or where it is `None`, manages no row.
     It is a label to show and refuses nothing. Ask only about a row `policy.visible` lists. It is
-    sync and may query. An async `managed` is not awaited: the row is an ordinary one, and an
+    sync and may query. With an async `managed` the row is an ordinary one, and an
     error is logged.
 
     Lazily translated texts are read in the language active now. A `link` whose `url` is not an
