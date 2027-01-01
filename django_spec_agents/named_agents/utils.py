@@ -203,13 +203,13 @@ def require_principal(agent: Any) -> None:
 
 
 def claim_handle(agent: Any, using: str) -> None:
-    """Keep the handle the host set, if it is free, or make one from the name that nobody has."""
+    """Keep the host's handle, if free, or make one, long enough not to repeat a deleted agent's."""
     rows = type(agent)._base_manager.using(using)
     if agent.handle:
         if rows.filter(handle=agent.handle).exists():
             raise ValidationError({"handle": f"Another agent has the handle {agent.handle!r}."})
         return
-    stem, size = slugify(agent.name) or "agent", 2
+    stem, size = slugify(agent.name or "") or "agent", 6
     while not agent.handle or rows.filter(handle=agent.handle).exists():
         ending = secrets.token_hex(size)
         kept = stem[: MAX_HANDLE_LENGTH - len(ending) - 1].rstrip("-_")
@@ -217,11 +217,21 @@ def claim_handle(agent: Any, using: str) -> None:
         size += 1
 
 
+def drafted_fields(agent: Any) -> list[str]:
+    """Those of `DRAFTED` that are fields of the model, since a host may leave each out."""
+    fields = {field.name for field in agent._meta.concrete_fields}
+    return [field for field in DRAFTED if field in fields]
+
+
 def apply_draft(agent: Any, draft: NamedAgentDraft) -> None:
-    """Copy `draft` onto `agent`, unsaved, with the name on one line."""
-    agent.name = " ".join(draft.name.split())
-    agent.description = draft.description.strip()
-    agent.instructions = draft.instructions.strip()
+    """Copy `draft` onto `agent`, unsaved, refusing a text that its model has no field for."""
+    texts = (" ".join(draft.name.split()), draft.description.strip(), draft.instructions.strip())
+    held = drafted_fields(agent)
+    for field, text in zip(DRAFTED, texts, strict=True):
+        if field in held:
+            setattr(agent, field, text)
+        elif text:
+            raise ValidationError({field: f"An agent has no {field} here."})
 
 
 def require_valid(agent: Any, *fields: str) -> None:

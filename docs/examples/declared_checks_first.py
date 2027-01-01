@@ -96,7 +96,7 @@ def checked_first(tool: ToolsetTool[Any], checks: SpecToolset) -> ToolsetTool[An
 
 
 # Give this one the served toolset's tool_server_arguments and exception_map.
-checks = SpecToolset({"change_email": check_only(CHANGE_EMAIL)})
+checks = SpecToolset({"change_email": check_only(CHANGE_EMAIL)}, docstring_descriptions=True)
 
 
 class EmailToolset(SpecToolset):

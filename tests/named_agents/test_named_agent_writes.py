@@ -11,7 +11,9 @@ import pytest
 from django.contrib.auth import get_user_model
 from django.contrib.auth.models import AnonymousUser
 from django.core.exceptions import ImproperlyConfigured, PermissionDenied, ValidationError
+from django.db import connection, models
 from django.http import HttpRequest
+from django.test.utils import isolate_apps
 
 from django_spec_agents.contrib.agent_users.agent_user_resolver import AgentUserResolver
 from django_spec_agents.contrib.agent_users.create_agent_user import create_agent_user
@@ -19,6 +21,7 @@ from django_spec_agents.contrib.agent_users.models import AgentUser
 from django_spec_agents.named_agents import (
     MAX_HANDLE_LENGTH,
     MAX_INSTRUCTIONS_LENGTH,
+    AbstractNamedAgent,
     AgentLimits,
     NamedAgentCreating,
     NamedAgentDraft,
@@ -92,7 +95,7 @@ def test_creating_makes_an_agent_that_runs_and_the_account_it_acts_as(
 ) -> None:
     agent = TeamAgent.objects.get(pk=_create(sponsor).pk)
 
-    assert re.fullmatch(r"weekly-report-[0-9a-f]{4}", agent.handle)
+    assert re.fullmatch(r"weekly-report-[0-9a-f]{12}", agent.handle)
     assert (agent.name, agent.description, agent.instructions) == (
         "Weekly report",
         "Sums up the week.",
@@ -119,12 +122,12 @@ def test_a_name_used_twice_makes_two_agents_with_accounts_of_their_own(
 
 @pytest.mark.parametrize(
     ("name", "stem"),
-    [("週報", "agent"), ("", "agent"), ("_Ünï code!_", "uni-code"), ("x" * 120, "x" * 59)],
+    [("週報", "agent"), ("", "agent"), ("_Ünï code!_", "uni-code"), ("x" * 120, "x" * 51)],
 )
 def test_any_name_makes_a_handle(policy: OpenPolicy, sponsor: Any, name: str, stem: str) -> None:
     handle = _create(sponsor, NamedAgentDraft(name, "", "")).handle
 
-    assert re.fullmatch(rf"{stem}-[0-9a-f]{{4}}", handle) and len(handle) <= MAX_HANDLE_LENGTH
+    assert re.fullmatch(rf"{stem}-[0-9a-f]{{12}}", handle) and len(handle) <= MAX_HANDLE_LENGTH
 
 
 def test_a_handle_that_is_taken_gets_a_longer_ending(
@@ -134,7 +137,7 @@ def test_a_handle_that_is_taken_gets_a_longer_ending(
 
     handles = [_create(sponsor).handle for _ in range(3)]
 
-    assert handles == ["weekly-report-7f7f", "weekly-report-7f7f7f", "weekly-report-7f7f7f7f"]
+    assert handles == [f"weekly-report-{'7f' * size}" for size in (6, 7, 8)]
 
 
 def test_a_handle_the_host_sets_is_kept_and_refused_once_taken(
@@ -419,10 +422,17 @@ def test_turning_on_an_agent_nobody_answers_for_takes_a_caller_who_will(
 
 
 def test_a_caller_answers_for_an_enabled_agent_whose_sponsor_was_lost(
-    policy: OpenPolicy, triage: TeamAgent, sponsor: Any, monkeypatch: pytest.MonkeyPatch
+    policy: OpenPolicy, triage: TeamAgent, sponsor: Any, ana: Any, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     monkeypatch.setattr(policy, "can_write", lambda request, agent: True)
     TeamAgent.objects.update(sponsor=None)
+
+    with pytest.raises(ValidationError) as unanswered:
+        enable_named_agent(request_as(sponsor), triage)
+    assert unanswered.value.error_dict["enabled"][0].code == "needs_sponsor"
+    with pytest.raises(ValidationError):
+        enable_named_agent(request_as(ana), triage, answer_for_it=True)
+    assert TeamAgent.objects.get().sponsor is None
 
     enable_named_agent(request_as(sponsor), triage, answer_for_it=True)
 
@@ -548,3 +558,46 @@ def test_a_write_stands_when_what_records_it_is_async(
 
     assert not TeamAgent.objects.get().enabled
     assert "after_write() of named_agents_testapp.TeamAgent's policy is async" in caplog.text
+
+
+@pytest.mark.django_db(transaction=True)
+@pytest.mark.parametrize("missing", ["name", "description", "instructions"])
+def test_a_model_without_one_of_the_texts_is_written_without_it(sponsor: Any, missing: str) -> None:
+    class HostPolicy(OpenPolicy):
+        def new_agent(self, request: HttpRequest) -> Any:
+            return HostAgent(sponsor=request.user)
+
+    policy = HostPolicy()
+    body = {
+        "__module__": __name__,
+        "Meta": type("Meta", (), {"app_label": "named_agents_testapp"}),
+        "sponsor": models.ForeignKey(
+            get_user_model(), null=True, on_delete=models.SET_NULL, related_name="+"
+        ),
+        "agent_policy": classmethod(lambda cls: policy),
+        "identity_resolver": classmethod(lambda cls: AgentUserResolver()),
+        missing: None,
+    }
+    with isolate_apps():
+        HostAgent: Any = type("HostAgent", (AbstractNamedAgent,), body)
+    texts = {"name": "Helper", "description": "Helps.", "instructions": "Be brief.", missing: ""}
+    request = request_as(sponsor)
+
+    with connection.schema_editor() as editor:
+        editor.create_model(HostAgent)
+    try:
+        agent = create_named_agent(HostAgent, request, NamedAgentDraft(**texts), agent_id="support")
+        update_named_agent(request, agent, NamedAgentDraft(**{**texts, missing: " "}))
+        kept = HostAgent.objects.values(*(text for text in texts if text != missing)).get()
+        with pytest.raises(ValidationError) as on_create:
+            create_named_agent(HostAgent, request, DRAFT, agent_id="support")
+        with pytest.raises(ValidationError) as on_update:
+            update_named_agent(request, agent, DRAFT)
+        assert HostAgent.objects.count() == 1
+    finally:
+        with connection.schema_editor() as editor:
+            editor.delete_model(HostAgent)
+
+    assert kept == {text: value for text, value in texts.items() if text != missing}
+    assert agent.handle.startswith("agent-" if missing == "name" else "helper-")
+    assert list(on_create.value.message_dict) == list(on_update.value.message_dict) == [missing]

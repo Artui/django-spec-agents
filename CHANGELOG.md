@@ -37,8 +37,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   something else, rename it. See [Let people create and edit
   them](https://artui.github.io/django-spec-agents/named-agents/#let-people-create-and-edit-them).
 - **The approval card of a routine that runs as a named agent shows the agent's name**, with its
-  handle beside it: `the named agent 'Weekly report' ('weekly-report-7f3a')`. Without a name, it shows
-  the handle alone, as before.
+  handle beside it: `the named agent 'Weekly report' ('weekly-report-7f3a9c21b04e')`. Without a name,
+  it shows the handle alone, as before.
 
 ### Fixed
 

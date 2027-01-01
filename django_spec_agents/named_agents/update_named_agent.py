@@ -8,6 +8,7 @@ from django_spec_agents.named_agents.types.named_agent_policy import NamedAgentT
 from django_spec_agents.named_agents.utils import (
     DRAFTED,
     apply_draft,
+    drafted_fields,
     lock_agent,
     record_write,
     require_unflagged,
@@ -30,6 +31,6 @@ def update_named_agent(
         require_valid(stored, *DRAFTED)
         require_unflagged(stored)
         require_write(policy, request, stored)
-        stored.save(using=using, update_fields=[*DRAFTED, "updated_at"])
+        stored.save(using=using, update_fields=[*drafted_fields(stored), "updated_at"])
         record_write(policy, request, stored, "updated", using)
     return stored

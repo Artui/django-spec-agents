@@ -32,6 +32,7 @@ def enable_named_agent(
             stored.sponsor = user
             written.append("sponsor")
         elif stored.enabled:
+            require_sponsor(stored)
             return stored
         stored.enabled = True
         require_write(policy, request, stored)

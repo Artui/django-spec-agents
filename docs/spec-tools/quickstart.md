@@ -1756,7 +1756,13 @@ A call that passes is shown to the person as before.
   as `get_user` or `unknown_arguments`. Without the first, the check asks the model
   for a value the served tool does not offer; without the second, an exception only
   the map knows ends the run. A handler that returns a value instead of raising
-  lets the call through to the person.
+  lets the call through to the person. A spec with no `permissions` needs
+  `require_permissions=False` on both.
+- **With a `Grant` of your own, grant the check its own.** `SpecToolset` takes no
+  grant, so this is for a project that calls the kernel's `dispatch` itself. A
+  grant covers one spec object, so build `check = check_only(spec)` once and pass
+  `Grant(check, principal)`. The served spec's grant is refused, and with none the
+  check refuses a caller whom only your grant lets in.
 
 As above, the example calls the validator the tool already has before its own.
 

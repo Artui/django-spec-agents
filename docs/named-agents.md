@@ -200,7 +200,8 @@ agent = enable_named_agent(request, agent)
 Each asks `can_write` about the row as it is stored and again about the result, and answers the saved
 agent. The one you pass only names the row, which is read again under a lock. Each writes its own
 fields and no other, so an edit made from an old copy never turns a paused agent on, nor clears why
-it was paused.
+it was paused. Where your model leaves out `name`, `description` or `instructions`, pass `""` for it: a
+text it has no field for is refused.
 
 | Raised | When |
 | --- | --- |
@@ -246,9 +247,11 @@ an agent that is off, does not call it.
 ### What a new agent is
 
 - **Its handle is made for it**: the name in handle form and a random ending, such as
-  `weekly-report-7f3a`, or `agent-7f3a` for a name with no letter a handle takes. Two agents may have
-  one name. Since a handle keys memory and spending, let nobody type one. A handle that `new_agent`
-  sets is kept, and refused if another agent has it.
+  `weekly-report-7f3a9c21b04e`, or `agent-7f3a9c21b04e` for a name with no letter a handle takes. Two
+  agents may have one name. Since a handle keys memory and spending, let nobody type one. The ending is
+  long so that no new agent gets the handle of a deleted one, and with it the old agent's memory. A
+  handle that `new_agent` sets is kept, and refused if another agent has it: a deleted one's is not
+  noticed.
 - **It can run, or it is not saved.** The agent and the account `provision` makes are saved in one
   transaction, so an error in `provision` leaves neither. This holds where both are in one database.
   If `identity_resolver()` then finds no account that may act, nothing is saved and
@@ -263,9 +266,10 @@ an agent that is off, does not call it.
 
 Turning an agent off checks none of its texts, so one whose instructions are flagged or too long can be
 turned off. Turning it on clears `paused_reason`. If nobody may answer for it, that raises a
-`ValidationError` whose `error_dict["enabled"][0].code` is `needs_sponsor`. Ask the person whether they will,
-and call `enable_named_agent(request, agent, answer_for_it=True)`, which makes them the sponsor if
-`sponsor_valid` agrees. A sponsor who may still answer is never replaced.
+`ValidationError` whose `error_dict["enabled"][0].code` is `needs_sponsor`, also where the agent is on
+already. Ask the person whether they will, and call
+`enable_named_agent(request, agent, answer_for_it=True)`, which makes them the sponsor if `sponsor_valid`
+agrees. A sponsor who may still answer is never replaced.
 
 A ceiling in `AgentLimits` needs `spend_store()`: without one, every run of the agent is refused.
 `set_agent_limits` does not check that a tool exists.

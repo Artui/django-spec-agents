@@ -25,5 +25,5 @@ def create_agent_user(identity_key: str, **fields: Any) -> AgentUser:
         setattr(user, flag, False)
     user.set_unusable_password()
     with transaction.atomic(using=router.db_for_write(AgentUser)):
-        user.save()
+        user.save(force_insert=True)
         return AgentUser.objects.create(user=user, identity_key=identity_key)

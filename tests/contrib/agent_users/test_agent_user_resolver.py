@@ -6,7 +6,7 @@ import pytest
 from django.contrib.auth import get_user_model
 from django.core.exceptions import ImproperlyConfigured
 from django.core.management import call_command
-from django.db import IntegrityError
+from django.db import IntegrityError, transaction
 from django_service_specs import PrincipalUnavailable
 
 from django_spec_agents.contrib.agent_users.agent_user_resolver import AgentUserResolver
@@ -90,6 +90,15 @@ def test_a_user_who_has_the_name_already_is_not_taken_over(db: None) -> None:
 
     with pytest.raises(IntegrityError):
         create_agent_user("triage")
+
+
+def test_a_user_named_by_its_key_is_not_taken_over(db: None) -> None:
+    boss = get_user_model().objects.create_user(username="boss")
+
+    with pytest.raises(IntegrityError), transaction.atomic():
+        create_agent_user("triage", pk=boss.pk)
+
+    assert get_user_model().objects.get().username == "boss"
 
 
 def test_a_user_model_people_sign_in_to_by_email_is_given_one(

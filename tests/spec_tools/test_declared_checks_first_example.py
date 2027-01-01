@@ -10,6 +10,7 @@ from django.contrib.auth.models import User
 from django.db.models import Q
 from django_service_specs import (
     Affordance,
+    Grant,
     Impersonating,
     NotPermitted,
     Parameter,
@@ -22,6 +23,7 @@ from django_service_specs import (
     ServerArguments,
     ServiceError,
     ServiceSpec,
+    dispatch,
 )
 from pydantic_ai import Agent, DeferredToolRequests, DeferredToolResults, ToolFailed
 from pydantic_ai.messages import RetryPromptPart, ToolReturnPart
@@ -442,6 +444,18 @@ async def test_the_second_toolset_needs_the_served_one_s_server_arguments(staff:
     first = _parts(unbound, ToolReturnPart | RetryPromptPart)[0]
     assert getattr(first, "outcome", "retried") == "retried"
     assert "username" in str(first.content)
+
+
+def test_a_grant_of_the_project_s_own_has_to_name_the_check_spec(staff: User) -> None:
+    caller, check = User.objects.create(username="caller"), check_only(CHANGE_EMAIL)
+
+    with pytest.raises(PermissionCheckDenied):
+        dispatch(check, principal=caller, arguments=_args())
+    with pytest.raises(NotPermitted, match="grant"):
+        dispatch(check, principal=caller, arguments=_args(), grant=Grant(CHANGE_EMAIL, caller))
+    dispatch(check, principal=caller, arguments=_args(), grant=Grant(check, caller))
+
+    assert User.objects.get(username="ann").email == "ann@example.com"
 
 
 @pytest.mark.parametrize("is_async", [False, True], ids=["sync", "async"])
