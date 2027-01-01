@@ -371,7 +371,8 @@ clears an unsaved thread `42`).
 as `b:t1`. That store does not take the part after the `:` for the thread's id, since it could be
 another mount's thread, so deleting the thread leaves what its runs stored. The
 [clean-up loop](#cleaning-up-after-threads-already-deleted) removes it, for a thread with a run
-row, a snapshot, a step event or a queued message older than the loop's age.
+row, a snapshot, a step event, a queued message, a run log or a waiting `StoredThreadRun` older
+than the loop's age.
 
 **A run that is live goes on**, and keeps its own rows and its log, which also hold the messages it
 was given. A `DefaultRunStore` lease says which run is live. When your transport saves the thread
@@ -409,19 +410,27 @@ from django_spec_agents.contrib.store.delete_thread_records import delete_thread
 from django_spec_agents.contrib.store.models import (
     StoredInboundMessage,
     StoredRun,
+    StoredRunLog,
     StoredSnapshot,
     StoredStepEvent,
+    StoredThreadRun,
 )
+from django_spec_agents.contrib.store.utils import thread_waits
 
-before = timezone.now() - timedelta(days=7)
+now = timezone.now()
+before = now - timedelta(days=7)
 runs = StoredRun.objects.filter(started_at__lt=before)
 snapshots = StoredSnapshot.objects.filter(timestamp__lt=before)
 events = StoredStepEvent.objects.filter(timestamp__lt=before)
 queued = StoredInboundMessage.objects.filter(created_at__lt=before)
+logs = StoredRunLog.objects.filter(updated_at__lt=before)
+waits = StoredThreadRun.objects.filter(thread_waits(now), updated_at__lt=before)
 threads = runs.values_list("owner_id", "conversation_id").union(
     snapshots.values_list("owner_id", "conversation_id"),
     events.values_list("owner_id", "conversation_id"),
     queued.values_list("owner_id", "thread_id"),
+    logs.values_list("owner_id", "thread_id"),
+    waits.values_list("owner_id", "thread_id"),
 )
 for owner_id, thread_id in list(threads):
     if thread_id is not None:
@@ -429,10 +438,10 @@ for owner_id, thread_id in list(threads):
 ```
 
 **Run it only if every thread is saved in `StoredConversation`.** It takes any other thread for a
-deleted one. If one of your mounts records steps here and keeps its conversations elsewhere, or
-keeps none, leave its threads out of the loop, or its runs can no longer be resumed. The same goes
-for a fork whose first run was killed before its conversation was saved. Set the age to longer than
-such a thread may wait.
+deleted one. If one of your mounts records steps or runs here and keeps its conversations
+elsewhere, or keeps none, leave its threads out of the loop, or its runs can no longer be resumed
+and their logs are gone. The same goes for a fork whose first run was killed before its
+conversation was saved. Set the age to longer than such a thread may wait.
 
 ## What ships
 
