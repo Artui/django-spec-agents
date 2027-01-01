@@ -13,6 +13,7 @@ from pydantic_ai.run import AgentRunResult
 from pydantic_ai.tools import RunContext
 
 from django_spec_agents.child_sessions.send_report import send_report
+from django_spec_agents.child_sessions.shown_agent_for import shown_agent_for
 from django_spec_agents.child_sessions.types.inbound_queue import InboundQueue
 from django_spec_agents.child_sessions.types.report_outcome import ReportOutcome
 from django_spec_agents.persistence.types.thread_ref import ThreadRef
@@ -80,6 +81,7 @@ class ChildReport(AbstractCapability[Any]):
                 output=output,
                 outcome=outcome,
                 request=request,
+                shown=await shown_agent_for(ctx.deps),
             )
         except Exception:
             logger.exception("Child %s could not report to %s.", child, self.parent)
