@@ -12,7 +12,7 @@ from django_spec_agents.routines.due_routines import due_routines
 
 class Command(BaseCommand):
     help = (
-        "Disable every named agent whose sponsor is lost, then fire every due routine of each "
+        "Disable every named agent whose steward is lost, then fire every due routine of each "
         "installed routine model whose routine_sweep() names a queue. Schedule it with your own "
         "scheduler, every minute or so."
     )
@@ -23,11 +23,11 @@ class Command(BaseCommand):
     def handle(self, *args: Any, **options: Any) -> None:
         for model in apps.get_models():
             if issubclass(model, AbstractNamedAgent):
-                from django_spec_agents.named_agents.disable_unsponsored_agents import (  # noqa: PLC0415 - the [specs] extra
-                    disable_unsponsored_agents,
+                from django_spec_agents.named_agents.disable_agents_without_steward import (  # noqa: PLC0415 - the [specs] extra
+                    disable_agents_without_steward,
                 )
 
-                if disabled := disable_unsponsored_agents(model):
+                if disabled := disable_agents_without_steward(model):
                     self.stdout.write(f"{model._meta.label}: {len(disabled)} disabled")
         for model in apps.get_models():
             if not issubclass(model, AbstractRoutine) or (sweep := model.routine_sweep()) is None:

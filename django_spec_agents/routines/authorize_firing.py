@@ -13,7 +13,7 @@ from django_spec_agents.utils import sync_answer
 def authorize_firing(policy: RoutinePolicy[Any], routine: AbstractRoutine) -> Any:
     """The user to enqueue `routine`'s firing as, once every link of its chain may act now.
 
-    That is its `thread_owner()`: the requester, or the sponsor of a standing duty's agent. The
+    That is its `thread_owner()`: the requester, or the steward of a standing duty's agent. The
     sweep and the firing spec both call it, and so should anything else that fires a routine.
 
     Raises `RoutineFiringRefusedError` when the routine names neither an actor nor a requester,

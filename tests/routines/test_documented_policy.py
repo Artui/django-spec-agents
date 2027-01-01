@@ -37,11 +37,11 @@ def _duty(**team: Any) -> Any:
 
 
 @pytest.mark.django_db
-def test_the_pages_team_policy_lets_a_standing_duty_fire(triage: TeamAgent, sponsor: Any) -> None:
+def test_the_pages_team_policy_lets_a_standing_duty_fire(triage: TeamAgent, steward: Any) -> None:
     TeamAgent.objects.update(charter_tools=["refund"])
     policy = _documented("TeamRoutinesPolicy")
 
-    assert authorize_firing(policy, _duty(is_active=True)) == sponsor
+    assert authorize_firing(policy, _duty(is_active=True)) == steward
     with pytest.raises(RoutineFiringRefusedError):
         authorize_firing(policy, _duty(is_active=False))
 

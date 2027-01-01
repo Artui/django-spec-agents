@@ -29,21 +29,31 @@ DRAFTED = ("name", "description", "instructions")
 _logger = logging.getLogger(__name__)
 
 
-def sponsor_answers(agent: Any) -> bool:
-    """Whether the agent has a sponsor, still active, whom its policy lets answer for it."""
+def steward_answers(agent: Any) -> bool:
+    """Whether the agent has a steward, still active, whom its policy lets answer for it."""
     from django_service_specs import is_deactivated  # noqa: PLC0415 - the [specs] extra
 
-    policy, sponsor = agent.agent_policy(), agent.sponsor
-    if policy is None or sponsor is None or is_deactivated(sponsor):
+    policy, steward = agent.agent_policy(), agent.steward
+    if policy is None or steward is None or is_deactivated(steward):
         return False
-    return sync_answer(policy.sponsor_valid(agent))
+    return ask_steward_valid(policy, agent)
 
 
-def require_sponsor(agent: Any) -> None:
-    """Raise `ValidationError` on `enabled`, code `needs_sponsor`, when nobody answers for it."""
-    if not sponsor_answers(agent):
-        message = "Name a sponsor who may answer for this agent to enable it."
-        raise ValidationError({"enabled": ValidationError(message, code="needs_sponsor")})
+def ask_steward_valid(policy: Any, agent: Any) -> bool:
+    """What `steward_valid` answers; a server that ran no check still refuses its old name."""
+    if hasattr(policy, "sponsor_valid"):
+        raise ImproperlyConfigured(
+            f"{type(policy).__name__}.sponsor_valid is called steward_valid now, and would not be "
+            "asked. Rename it."
+        )
+    return sync_answer(policy.steward_valid(agent))
+
+
+def require_steward(agent: Any) -> None:
+    """Raise `ValidationError` on `enabled`, code `needs_steward`, when nobody answers for it."""
+    if not steward_answers(agent):
+        message = "Name a steward who may answer for this agent to enable it."
+        raise ValidationError({"enabled": ValidationError(message, code="needs_steward")})
 
 
 def _require_sync(answer: Any, asynchronous: str) -> Any:

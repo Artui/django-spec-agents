@@ -75,10 +75,20 @@ _GUARDED_BASES = (
     ),
     _GuardedBase(
         base=AbstractNamedAgent,
-        value=lambda model: getattr(model, "sponsor", None),
-        hint="Declare sponsor on the model, a foreign key to whoever answers for the agent.",
+        value=lambda model: getattr(model, "steward", None),
+        hint="Declare steward on the model, a foreign key to whoever answers for the agent. If the "
+        "model has it as sponsor, the name before 0.83.0, rename the field with a RenameField "
+        "migration: removing and adding it loses who answers for each agent.",
         check_id="django_spec_agents.E007",
-        brings="sponsor",
+        brings="steward",
+    ),
+    _GuardedBase(
+        base=AbstractNamedAgent,
+        value=lambda model: None if hasattr(model.agent_policy(), "sponsor_valid") else True,
+        hint="Rename sponsor_valid on the policy to steward_valid. The old name is not asked, and "
+        "every agent of the model is refused until it is gone.",
+        check_id="django_spec_agents.E012",
+        brings="policy free of sponsor_valid, which is called steward_valid now",
     ),
     _GuardedBase(
         base=AbstractWorkItem,

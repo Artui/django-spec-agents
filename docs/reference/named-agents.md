@@ -96,9 +96,9 @@ These need the `[specs]` extra, so each is imported from its module, never from 
 
 ::: django_spec_agents.named_agents.named_agent_principals.named_agent_principals
 
-### `disable_unsponsored_agents`
+### `disable_agents_without_steward`
 
-::: django_spec_agents.named_agents.disable_unsponsored_agents.disable_unsponsored_agents
+::: django_spec_agents.named_agents.disable_agents_without_steward.disable_agents_without_steward
 
 ### `CharterGuard`
 

@@ -44,24 +44,24 @@ def _reports(user: Any) -> list[str]:
     return [message.body["outcome"] for message in pending]
 
 
-def test_a_duty_runs_as_the_agent_alone_in_its_sponsors_thread(
-    worker: TaskWorker, runner: StoreRunner, duty: TeamAgent, bot: Bot, sponsor: Any
+def test_a_duty_runs_as_the_agent_alone_in_its_stewards_thread(
+    worker: TaskWorker, runner: StoreRunner, duty: TeamAgent, bot: Bot, steward: Any
 ) -> None:
     item = _run(worker, enqueue_work(TeamWork, "triage", "Tidy up.", [], parent=HOME))
 
     assert (item.state, item.reason) == ("done", "")
-    assert (item.chain, item.requester_id) == ([["agent", "triage"]], str(sponsor.pk))
+    assert (item.chain, item.requester_id) == ([["agent", "triage"]], str(steward.pk))
     [deps] = runner.seen
     assert (deps.user, deps.principal, deps.chain) == (None, bot, (("agent", "triage"),))
-    assert _reports(sponsor) == ["ok"]
+    assert _reports(steward) == ["ok"]
     assert ASKED == []
 
 
 @pytest.mark.parametrize("may", [True, False])
-def test_a_spec_in_a_duty_answers_for_the_agent_and_never_for_its_sponsor(
-    worker: TaskWorker, runner: StoreRunner, duty: TeamAgent, bot: Bot, sponsor: Any, may: bool
+def test_a_spec_in_a_duty_answers_for_the_agent_and_never_for_its_steward(
+    worker: TaskWorker, runner: StoreRunner, duty: TeamAgent, bot: Bot, steward: Any, may: bool
 ) -> None:
-    get_user_model().objects.filter(pk=sponsor.pk).update(username="ana")
+    get_user_model().objects.filter(pk=steward.pk).update(username="ana")
     Bot.objects.update(may_refund=may)
     ran: list[Any] = []
     runner.mounts["support"] = (tool_calling_model("refund"), [_refunds(ran)])
@@ -100,7 +100,7 @@ def test_a_runner_that_rebuilds_nothing_still_holds_a_duty_to_its_charter(
 
 
 def test_an_empty_charter_permits_no_duty(
-    worker: TaskWorker, runner: StoreRunner, duty: TeamAgent, sponsor: Any
+    worker: TaskWorker, runner: StoreRunner, duty: TeamAgent, steward: Any
 ) -> None:
     item = enqueue_work(TeamWork, "triage", "Tidy up.", [], parent=HOME)
     TeamAgent.objects.update(charter_tools=[])
@@ -113,7 +113,7 @@ def test_an_empty_charter_permits_no_duty(
     assert _run(worker, item).state == "refused"
     assert "permits no tool" in item.reason
     assert runner.seen == []
-    assert _reports(sponsor) == ["failed"]
+    assert _reports(steward) == ["failed"]
 
 
 def test_a_duty_whose_agent_changed_hands_is_refused(
@@ -121,10 +121,10 @@ def test_a_duty_whose_agent_changed_hands_is_refused(
 ) -> None:
     item = enqueue_work(TeamWork, "triage", "Tidy up.", [])
     other = get_user_model().objects.create_user(username="o", email="o@example.com")
-    TeamAgent.objects.update(sponsor=other)
+    TeamAgent.objects.update(steward=other)
 
     assert _run(worker, item).state == "refused"
-    assert "another sponsor" in item.reason
+    assert "another steward" in item.reason
     assert runner.seen == []
 
 
@@ -138,13 +138,13 @@ def _park(worker: TaskWorker, runner: StoreRunner) -> TeamWork:
     return _run(worker, enqueue_work(TeamWork, "triage", "Tidy up.", []))
 
 
-def test_a_gated_tool_in_a_duty_parks_and_only_the_sponsor_goes_on(
-    worker: TaskWorker, runner: StoreRunner, duty: TeamAgent, bot: Bot, sponsor: Any, ana: Any
+def test_a_gated_tool_in_a_duty_parks_and_only_the_steward_goes_on(
+    worker: TaskWorker, runner: StoreRunner, duty: TeamAgent, bot: Bot, steward: Any, ana: Any
 ) -> None:
     item = _park(worker, runner)
     assert item.state == "waiting"
 
-    async_to_sync(runner.run)("support", item.thread_id, sponsor)
+    async_to_sync(runner.run)("support", item.thread_id, steward)
 
     assert [(deps.user, deps.principal) for deps in runner.seen] == [(None, bot)] * 2
     assert (
@@ -152,25 +152,25 @@ def test_a_gated_tool_in_a_duty_parks_and_only_the_sponsor_goes_on(
     )
 
 
-def test_a_parked_duty_whose_sponsor_was_replaced_is_not_the_old_ones_to_run(
-    worker: TaskWorker, runner: StoreRunner, duty: TeamAgent, sponsor: Any, ana: Any
+def test_a_parked_duty_whose_steward_was_replaced_is_not_the_old_ones_to_run(
+    worker: TaskWorker, runner: StoreRunner, duty: TeamAgent, steward: Any, ana: Any
 ) -> None:
     item = _park(worker, runner)
 
     for heir in (ana, None):
-        TeamAgent.objects.update(sponsor=heir)
+        TeamAgent.objects.update(steward=heir)
         with pytest.raises(PrincipalUnavailable, match="Only the person"):
-            async_to_sync(runner.run)("support", item.thread_id, sponsor)
+            async_to_sync(runner.run)("support", item.thread_id, steward)
 
 
 def test_principals_that_know_no_charter_never_run_a_duty(
-    worker: TaskWorker, runner: StoreRunner, duty: TeamAgent, sponsor: Any
+    worker: TaskWorker, runner: StoreRunner, duty: TeamAgent, steward: Any
 ) -> None:
     item = _park(worker, runner)
     runner.principals = PrincipalResolvers().extend(agent=lambda _: object())
 
     with pytest.raises(ValueError, match="named_agent_principals"):
-        async_to_sync(runner.run)("support", item.thread_id, sponsor)
+        async_to_sync(runner.run)("support", item.thread_id, steward)
 
 
 def test_a_duty_that_runs_away_disables_its_agent_and_the_next_is_refused(
@@ -190,12 +190,12 @@ def test_a_duty_that_runs_away_disables_its_agent_and_the_next_is_refused(
         enqueue_work(TeamWork, "triage", "Again.", [])
 
 
-def test_one_key_queues_one_duty(worker: TaskWorker, duty: TeamAgent, sponsor: Any) -> None:
+def test_one_key_queues_one_duty(worker: TaskWorker, duty: TeamAgent, steward: Any) -> None:
     first = enqueue_work(TeamWork, "triage", "Tidy up.", [], dedupe_key="daily")
 
     assert enqueue_work(TeamWork, "triage", "Tidy up.", [], dedupe_key="daily") == first
     with pytest.raises(WorkRefusedError, match="another chain"):
-        enqueue_work(TeamWork, "triage", "x", [("user", sponsor.pk)], dedupe_key="daily")
+        enqueue_work(TeamWork, "triage", "x", [("user", steward.pk)], dedupe_key="daily")
 
 
 def _never(*_: Any) -> ModelResponse:

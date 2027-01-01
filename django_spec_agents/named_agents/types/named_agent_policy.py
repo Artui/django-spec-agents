@@ -10,7 +10,7 @@ NamedAgentT = TypeVar("NamedAgentT", bound=models.Model)
 
 
 class NamedAgentPolicy(Protocol[NamedAgentT]):
-    """Who sees, addresses and edits which named agents, and whose sponsor still counts."""
+    """Who sees, addresses and edits which named agents, and whose steward still counts."""
 
     def visible(self, request: HttpRequest) -> Iterable[NamedAgentT]:
         """Every named agent the caller may see, disabled ones too."""
@@ -28,10 +28,10 @@ class NamedAgentPolicy(Protocol[NamedAgentT]):
         """Whether the caller may save `agent`, a new unsaved one or an existing row."""
         ...
 
-    def sponsor_valid(self, agent: NamedAgentT) -> bool:
-        """Whether `agent.sponsor` may still answer for it; `False` stops the agent.
+    def steward_valid(self, agent: NamedAgentT) -> bool:
+        """Whether `agent.steward` may still answer for it; `False` stops the agent.
 
-        Asked each time the agent is resolved, once its sponsor is known to be active, so it is
+        Asked each time the agent is resolved, once its steward is known to be active, so it is
         where the host says what losing access means, such as leaving the team.
         """
         ...

@@ -191,9 +191,9 @@ async def in_chat(
     ]
 
 
-def named(handle: str, sponsor: Any, *, agent_id: str | None = None, **bot: Any) -> TeamAgent:
+def named(handle: str, steward: Any, *, agent_id: str | None = None, **bot: Any) -> TeamAgent:
     """A named agent with an identity of its own."""
     Bot.objects.create(key=f"{handle}-bot", **bot)
     return TeamAgent.objects.create(
-        handle=handle, agent_id=agent_id or handle, identity_key=f"{handle}-bot", sponsor=sponsor
+        handle=handle, agent_id=agent_id or handle, identity_key=f"{handle}-bot", steward=steward
     )

@@ -39,7 +39,7 @@ async def act_as_stored_chain(
     ``chain`` the stored links, as
     [`act_as_named_agent`][django_spec_agents.named_agents.act_as_named_agent.act_as_named_agent]
     sets them, ``charter`` is what bounds the agent, and ``user`` is unchanged. A named agent
-    alone, a standing duty, is run by its sponsor: ``principal`` is then the agent's own and
+    alone, a standing duty, is run by its steward: ``principal`` is then the agent's own and
     ``user`` becomes ``None``. A budget in the lineage, a work item's, goes into that ``charter``
     for the thread's runs to spend together. ``principals`` is the kernel's ``PrincipalResolvers``,
     from
@@ -48,7 +48,7 @@ async def act_as_stored_chain(
     [`child_lineage_for`][django_spec_agents.child_lineage_for] takes.
 
     Raises the kernel's ``PrincipalUnavailable`` when ``deps.user`` is not the person the chain
-    works for, or the sponsor of an agent alone, when the deps already act as someone the chain
+    works for, or the steward of an agent alone, when the deps already act as someone the chain
     leaves out, and when a link may no longer act; that last refusal, or any other failed lookup,
     is first reported to the thread's parent as ``failed``. On a work item's first run the item is
     recorded as failed before that report, and one already settled or ``cancelled`` sends none.
@@ -115,7 +115,7 @@ def _look_up(chain: tuple[tuple[str, str], ...], principals: Any, agents: Any) -
 def _refuse_others(deps: AgentDeps, chain: tuple[tuple[str, str], ...], agents: Any) -> None:
     from django_service_specs import PrincipalUnavailable  # noqa: PLC0415 - the [specs] extra
 
-    person = agents.sponsor_id(chain[0][1]) if is_standing_duty(chain) else chain_requester(chain)
+    person = agents.steward_id(chain[0][1]) if is_standing_duty(chain) else chain_requester(chain)
     if str(getattr(deps.user, "pk", None)) != person:
         raise PrincipalUnavailable("Only the person this thread works for may run it.")
     if deps.principal is not None:

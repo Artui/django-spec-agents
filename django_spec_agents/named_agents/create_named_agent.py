@@ -13,7 +13,7 @@ from django_spec_agents.named_agents.utils import (
     provision,
     record_write,
     require_principal,
-    require_sponsor,
+    require_steward,
     require_unflagged,
     require_valid,
     require_write,
@@ -38,7 +38,7 @@ def create_named_agent(
         require_unflagged(agent)
         require_write(policy, request, agent)
         if agent.enabled:
-            require_sponsor(agent)
+            require_steward(agent)
         provision(policy, request, agent)
         agent.save(force_insert=True, using=using)
         require_principal(agent)

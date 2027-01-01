@@ -69,19 +69,19 @@ def _duty(**changes: Any) -> TeamRoutine:
 
 
 @pytest.mark.parametrize("policy", SILENT)
-def test_a_silent_policy_leaves_a_standing_duty_to_its_agents_sponsor_alone(
+def test_a_silent_policy_leaves_a_standing_duty_to_its_agents_steward_alone(
     triage: TeamAgent,
-    sponsor: Any,
+    steward: Any,
     ana: Any,
     staff: Any,
     guard: ToolGuard,
     policy: Any,
 ) -> None:
     named("research", ana)
-    duty, own = _duty(enabled=False), routine(sponsor, None)
+    duty, own = _duty(enabled=False), routine(steward, None)
 
-    assert list_routines(policy(), request_as(sponsor)) == [own, duty]
-    asked = request_as(sponsor)
+    assert list_routines(policy(), request_as(steward)) == [own, duty]
+    asked = request_as(steward)
     update_routine(
         policy(), asked, duty, draft(agent_id="support", name="Mine"), guard=guard, tool_defs=[]
     )
@@ -98,9 +98,9 @@ def test_a_silent_policy_leaves_a_standing_duty_to_its_agents_sponsor_alone(
             update_routine(policy(), asked, duty, draft(), guard=guard, tool_defs=[])
 
 
-def test_a_policy_that_decides_is_asked_and_the_sponsor_has_no_say(
+def test_a_policy_that_decides_is_asked_and_the_steward_has_no_say(
     triage: TeamAgent,
-    sponsor: Any,
+    steward: Any,
     staff: Any,
     ana: Any,
 ) -> None:
@@ -113,15 +113,15 @@ def test_a_policy_that_decides_is_asked_and_the_sponsor_has_no_say(
     with pytest.raises(RoutineWriteRefusedError):
         pause_routine(StaffDecide(), request_as(staff), elsewhere)
 
-    assert list_routines(StaffDecide(), request_as(sponsor)) == []
+    assert list_routines(StaffDecide(), request_as(steward)) == []
     with pytest.raises(RoutineWriteRefusedError):
-        pause_routine(StaffDecide(), request_as(sponsor), duty)
+        pause_routine(StaffDecide(), request_as(steward), duty)
 
 
 @pytest.mark.parametrize("policy", [OwnRoutinesPolicy, StaffDecide])
-def test_a_routine_with_a_requester_and_an_actor_is_the_policys_and_not_the_sponsors(
+def test_a_routine_with_a_requester_and_an_actor_is_the_policys_and_not_the_stewards(
     triage: TeamAgent,
-    sponsor: Any,
+    steward: Any,
     ana: Any,
     staff: Any,
     policy: Any,
@@ -129,67 +129,67 @@ def test_a_routine_with_a_requester_and_an_actor_is_the_policys_and_not_the_spon
     both = _duty(requester=ana)
 
     assert list_routines(policy(), request_as(ana)) == [both]
-    assert list_routines(policy(), request_as(sponsor)) == []
-    assert not may_write_routine(policy(), request_as(sponsor), both)
+    assert list_routines(policy(), request_as(steward)) == []
+    assert not may_write_routine(policy(), request_as(steward), both)
     assert may_write_routine(policy(), request_as(staff), both)
 
 
-def test_a_sponsor_who_may_no_longer_answer_sees_no_duty(
+def test_a_steward_who_may_no_longer_answer_sees_no_duty(
     triage: TeamAgent,
-    sponsor: Any,
+    steward: Any,
 ) -> None:
     duty = _duty()
-    type(sponsor).objects.filter(pk=sponsor.pk).update(email="")
+    type(steward).objects.filter(pk=steward.pk).update(email="")
 
-    assert list_routines(OwnRoutinesPolicy(), request_as(sponsor)) == []
-    assert not may_write_routine(OwnRoutinesPolicy(), request_as(sponsor), duty)
+    assert list_routines(OwnRoutinesPolicy(), request_as(steward)) == []
+    assert not may_write_routine(OwnRoutinesPolicy(), request_as(steward), duty)
 
 
 @pytest.mark.parametrize("caller", [None, AnonymousUser()])
-def test_an_agent_with_no_sponsor_has_not_an_anonymous_one(
+def test_an_agent_with_no_steward_has_not_an_anonymous_one(
     triage: TeamAgent,
     caller: Any,
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    monkeypatch.setattr("django_spec_agents.routines.utils.sponsor_answers", lambda agent: True)
-    TeamAgent.objects.update(sponsor=None)
+    monkeypatch.setattr("django_spec_agents.routines.utils.steward_answers", lambda agent: True)
+    TeamAgent.objects.update(steward=None)
 
     assert not may_write_routine(OwnRoutinesPolicy(), request_as(caller), _duty())
 
 
 def test_a_model_with_no_named_agents_shows_no_duty(
     triage: TeamAgent,
-    sponsor: Any,
+    steward: Any,
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     monkeypatch.delattr(TeamRoutine, "named_agent_model")
     duty = _duty()
 
-    assert list_routines(ShowsAllAdmitsNoRequester(), request_as(sponsor)) == []
-    assert not may_write_routine(ShowsAllAdmitsNoRequester(), request_as(sponsor), duty)
+    assert list_routines(ShowsAllAdmitsNoRequester(), request_as(steward)) == []
+    assert not may_write_routine(ShowsAllAdmitsNoRequester(), request_as(steward), duty)
 
 
 @pytest.mark.django_db(transaction=True)
-async def test_the_toolset_shows_the_sponsor_a_duty_and_its_card_names_the_agent(
+async def test_the_toolset_shows_the_steward_a_duty_and_its_card_names_the_agent(
     triage: TeamAgent,
-    sponsor: Any,
+    steward: Any,
     ana: Any,
 ) -> None:
     await TeamAgent.objects.aupdate(agent_id="assistant")
     duty = await sync_to_async(_duty)(agent_id="assistant")
 
-    listed = await _call(sponsor, "list_routines", {})
+    listed = await _call(steward, "list_routines", {})
     [part] = [p for m in listed.all_messages() for p in m.parts if p.part_kind == "tool-return"]
     assert [(r["id"], r["actor"], r["standing_duty"]) for r in part.content] == [
         (str(duty.pk), "triage", True)
     ]
 
-    waiting = await _call(sponsor, "update_routine", _update_args(duty.pk))
+    waiting = await _call(steward, "update_routine", _update_args(duty.pk))
     assert _card(waiting).splitlines()[0] == (
         f"Update the routine 'Overdue digest' (id {duty.pk}), run as the named agent 'triage', "
         "on its own, on the agent 'assistant'?"
     )
-    await _approve(sponsor, waiting)
+    await _approve(steward, waiting)
     await duty.arefresh_from_db()
     assert (duty.name, duty.requester_id) == ("Digest", None)
 
@@ -222,13 +222,13 @@ async def test_a_create_whose_policy_names_an_actor_says_so_on_its_card(
 @pytest.mark.django_db(transaction=True)
 @pytest.mark.parametrize("has_agents", [True, False])
 async def test_a_card_says_the_handle_of_an_agent_that_is_gone(
-    triage: TeamAgent, sponsor: Any, monkeypatch: pytest.MonkeyPatch, has_agents: bool
+    triage: TeamAgent, steward: Any, monkeypatch: pytest.MonkeyPatch, has_agents: bool
 ) -> None:
-    duty = await sync_to_async(_duty)(agent_id="assistant", requester=sponsor)
+    duty = await sync_to_async(_duty)(agent_id="assistant", requester=steward)
     await TeamAgent.objects.all().adelete()
     if not has_agents:
         monkeypatch.setattr(TeamRoutine, "named_agent_model", classmethod(lambda cls: None))
 
-    waiting = await _call(sponsor, "pause_routine", {"routine_id": str(duty.pk)})
+    waiting = await _call(steward, "pause_routine", {"routine_id": str(duty.pk)})
 
-    assert "which runs as the named agent 'triage', for sponsor, on" in _card(waiting)
+    assert "which runs as the named agent 'triage', for steward, on" in _card(waiting)

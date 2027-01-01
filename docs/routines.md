@@ -141,16 +141,16 @@ create, in your own code or your admin: no function here makes one.
 A firing never drops a link. The sweep, and the worker again, look every link up, and refuse the
 firing when:
 
-- the agent does not exist, is disabled, or has no valid sponsor or identity;
+- the agent does not exist, is disabled, or has no valid steward or identity;
 - the requester may no longer act;
 - the agent runs another configuration than the routine's `agent_id`;
 - the agent's policy `can_delegate` refuses the requester, or a standing duty's charter is empty.
 
 The routine is then paused with that reason. It does not run as the requester, nor as the
-sponsor. A model with no `named_agent_model()` cannot fire a routine with an `actor`: the sweep
+steward. A model with no `named_agent_model()` cannot fire a routine with an `actor`: the sweep
 logs it and counts it as failed.
 
-The thread of a standing duty belongs to the agent's sponsor, who answers its approvals. A routine
+The thread of a standing duty belongs to the agent's steward, who answers its approvals. A routine
 with an `actor` needs the `[specs]` extra, and a standing duty the `[harness]` extra too.
 
 ### Who sees and edits a standing duty
@@ -180,11 +180,11 @@ class TeamRoutinesPolicy(OwnRoutinesPolicy):
         return super().can_run(chain, routine)
 ```
 
-`can_run` has to admit a standing duty too, or the sweep pauses it. The agent, its sponsor and its
+`can_run` has to admit a standing duty too, or the sweep pauses it. The agent, its steward and its
 charter were checked before it is asked, so it answers only for your project: here, a team that is
 still active.
 
-**A policy without it leaves each standing duty to its agent's sponsor alone**, while they are a
+**A policy without it leaves each standing duty to its agent's steward alone**, while they are a
 valid one. What `visible` and `can_write` answer about it does not count, so a policy that shows the whole
 team, or that admits a routine with no requester, still shows and gives it to no one else.
 
@@ -423,7 +423,7 @@ management command every minute or so, from cron, a systemd timer or its task sc
 and each run fires the routines that have come due since the last. It needs
 `django_spec_agents` in `INSTALLED_APPS`.
 
-First it disables each [named agent](named-agents.md#when-its-sponsor-is-lost) whose sponsor is
+First it disables each [named agent](named-agents.md#when-its-steward-is-lost) whose steward is
 lost, of every named agent model installed.
 
 The command sweeps every installed routine model whose `routine_sweep()` returns a
@@ -448,7 +448,7 @@ class Routine(AbstractRoutine):
   list can tell a firing that failed, was cancelled, timed out or waits for an answer from one
   that completed. A queue without it works as before.
 - `spec_name` is the name your queue's registry holds the firing spec under. The sweep
-  enqueues it as the routine's requester, or as the sponsor for a standing duty, with
+  enqueues it as the routine's requester, or as the steward for a standing duty, with
   `{"routine_id": <pk>, "thread_id": <id>}`,
   a fresh thread id per firing, which the spec runs into.
 - `grace` is how late a missed firing may still run. Leave it `None` for one schedule
@@ -507,7 +507,7 @@ class Routine(AbstractRoutine):
 `thread_waits(thread_id, principal)` is asked about `last_thread_id`, as the thread's
 owner, and a `True` skips this firing. The hook is synchronous and the run store is
 async and scoped by the owner a request carries, so it builds a request for that user
-and bridges the call. The owner is the requester, or a standing duty's sponsor
+and bridges the call. The owner is the requester, or a standing duty's steward
 (`routine.thread_owner()`). The default returns `False`, so a project that
 does not fill it fires on schedule whatever its last thread is doing.
 
@@ -606,7 +606,7 @@ Then change your policy:
 - `can_run(principal, routine)` is `can_run(chain, routine)`. With no `actor`, `chain[0]` is the
   user you were given before.
 - Read `requester` where you read `principal`, in `visible` and `can_write` too.
-- Set `decides_standing_duties` only when you want someone other than the sponsor to see standing
+- Set `decides_standing_duties` only when you want someone other than the steward to see standing
   duties.
 
 django-ag-ui reads the new fields from 0.118.0.

@@ -20,7 +20,7 @@ class AbstractWorkItem(models.Model):
     its queue from `work_queue()`; a system check refuses a model that leaves one out. Create
     one only with `enqueue_work`, which checks the chain. `chain` holds `[kind, identifier]`
     pairs, `agent` first and the person last, whose id `requester_id` repeats for queries. In a
-    standing duty the chain is the agent alone, and `requester_id` is its sponsor's id.
+    standing duty the chain is the agent alone, and `requester_id` is its steward's id.
     `agent_id` is the configuration it was queued for, and with `thread_id` names its thread.
     `parent_thread_id` and `parent_scope` are the thread its report goes to, when there is one.
     `budget` is in dollars: yours to read, or what the runs of its thread may spend together when

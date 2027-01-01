@@ -21,7 +21,7 @@ class NamedAgentResolver:
     def charter(self, handle: str) -> AgentCharter:
         return charter_of(self.model, handle)
 
-    def sponsor_id(self, handle: str) -> str | None:
-        """The id of whoever answers for the agent, `None` with no agent or no sponsor."""
+    def steward_id(self, handle: str) -> str | None:
+        """The id of whoever answers for the agent, `None` with no agent or no steward."""
         agent = written_agents(self.model).filter(handle=handle).first()
-        return None if agent is None or agent.sponsor is None else str(agent.sponsor.pk)
+        return None if agent is None or agent.steward is None else str(agent.steward.pk)

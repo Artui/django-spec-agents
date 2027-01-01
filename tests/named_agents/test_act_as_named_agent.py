@@ -32,11 +32,11 @@ def test_the_agent_acts_first_and_the_person_stays_the_user(
 
 
 def test_a_second_agent_goes_in_front_and_drops_no_link(
-    triage: TeamAgent, bot: Bot, ana: Any, sponsor: Any
+    triage: TeamAgent, bot: Bot, ana: Any, steward: Any
 ) -> None:
     research = Bot.objects.create(key="research-bot")
     TeamAgent.objects.create(
-        handle="research", agent_id="r", identity_key="research-bot", sponsor=sponsor
+        handle="research", agent_id="r", identity_key="research-bot", steward=steward
     )
 
     first = act_as_named_agent(AgentDeps(user=ana), TeamAgent, "triage")
@@ -47,20 +47,20 @@ def test_a_second_agent_goes_in_front_and_drops_no_link(
 
 
 def test_a_lone_principal_with_a_name_is_kept_behind_the_agent(
-    triage: TeamAgent, bot: Bot, ana: Any, sponsor: Any
+    triage: TeamAgent, bot: Bot, ana: Any, steward: Any
 ) -> None:
-    given = AgentDeps(user=ana, principal=sponsor, chain=(("user", sponsor.pk),))
+    given = AgentDeps(user=ana, principal=steward, chain=(("user", steward.pk),))
 
     deps = act_as_named_agent(given, TeamAgent, "triage")
 
-    assert deps.principal == ActingFor((bot, sponsor))
-    assert deps.chain == (("agent", "triage"), ("user", sponsor.pk))
+    assert deps.principal == ActingFor((bot, steward))
+    assert deps.chain == (("agent", "triage"), ("user", steward.pk))
 
 
 def test_a_principal_whose_links_have_no_names_is_refused(
-    triage: TeamAgent, ana: Any, sponsor: Any
+    triage: TeamAgent, ana: Any, steward: Any
 ) -> None:
-    given = AgentDeps(user=ana, principal=sponsor)
+    given = AgentDeps(user=ana, principal=steward)
 
     with pytest.raises(ValueError, match="a principal with no chain"):
         act_as_named_agent(given, TeamAgent, "triage")

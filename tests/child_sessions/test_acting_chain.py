@@ -19,7 +19,7 @@ from django_spec_agents.named_agents.named_agent_principals import named_agent_p
 from django_spec_agents.persistence.types.child_lineage_record import ChildLineageRecord
 from django_spec_agents.persistence.types.conversation import Conversation
 from django_spec_agents.persistence.types.thread_ref import ThreadRef
-from tests.named_agents.conftest import ana, bot, sponsor, triage  # noqa: F401
+from tests.named_agents.conftest import ana, bot, steward, triage  # noqa: F401
 from tests.named_agents.testapp.models import TeamAgent
 from tests.request_helpers import authed_request
 
@@ -99,11 +99,11 @@ async def test_a_budget_whose_principals_know_no_charter_is_refused_and_not_drop
 async def test_a_principal_the_chain_leaves_out_is_never_dropped(
     triage: Any,
     ana: Any,
-    sponsor: Any,
+    steward: Any,
     named: bool,  # noqa: F811
 ) -> None:
-    chain = (("user", sponsor.pk),) if named else ()
-    held = AgentDeps(user=ana, principal=sponsor, chain=chain)
+    chain = (("user", steward.pk),) if named else ()
+    held = AgentDeps(user=ana, principal=steward, chain=chain)
 
     with pytest.raises(PrincipalUnavailable, match="leaves out"):
         await _act(held, ("agent", "triage"), ("user", str(ana.pk)))
@@ -113,10 +113,10 @@ async def test_a_principal_the_chain_leaves_out_is_never_dropped(
 async def test_only_the_person_it_works_for_runs_a_stored_chain(
     triage: Any,
     ana: Any,
-    sponsor: Any,  # noqa: F811
+    steward: Any,  # noqa: F811
 ) -> None:
     person = ("user", str(ana.pk))
-    for user, chain in ((None, (person,)), (None, ()), (sponsor, (person,)), (ana, ())):
+    for user, chain in ((None, (person,)), (None, ()), (steward, (person,)), (ana, ())):
         with pytest.raises(PrincipalUnavailable, match="Only the person"):
             await _act(AgentDeps(user=user), ("agent", "triage"), *chain)
     assert await _reports(ana) == []
@@ -213,7 +213,7 @@ async def test_the_guard_lets_deps_that_act_as_the_chain_through_unchanged() -> 
 @pytest.mark.parametrize(
     ("principal", "user", "acts"),
     [("bot", None, True), (None, None, False), (BOTH, None, False), ("bot", ANA, False)],
-    ids=["the-agent-alone", "no-principal", "for-someone", "as-its-sponsor"],
+    ids=["the-agent-alone", "no-principal", "for-someone", "as-its-steward"],
 )
 async def test_the_guard_of_a_duty_wants_the_agent_and_no_one_else(
     principal: Any, user: Any, acts: bool

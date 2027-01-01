@@ -10,6 +10,6 @@ class AgentIdentityResolver(Protocol):
         """The principal `agent.identity_key` names, which permission checks are asked about.
 
         Return `None`, or let a lookup's `DoesNotExist` propagate, when it names no one: the
-        agent then does not act. Never answer with someone else, such as the sponsor.
+        agent then does not act. Never answer with someone else, such as the steward.
         """
         ...

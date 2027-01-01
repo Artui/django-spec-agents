@@ -90,9 +90,9 @@ def people(db: None) -> Any:
     users = get_user_model().objects
     ana = users.create_user(username="ana")
     bot = Bot.objects.create(key="triage-bot")
-    sponsor = users.create_user(username="sponsor", email="s@example.com")
+    steward = users.create_user(username="steward", email="s@example.com")
     TeamAgent.objects.create(
-        handle="triage", agent_id="support", identity_key="triage-bot", sponsor=sponsor
+        handle="triage", agent_id="support", identity_key="triage-bot", steward=steward
     )
     deps = act_as_named_agent(AgentDeps(user=ana), TeamAgent, "triage")
     customer = users.create_user(username="customer")

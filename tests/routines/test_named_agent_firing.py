@@ -75,12 +75,12 @@ def _fire(worker: TaskWorker, fired: TeamRoutine) -> None:
     worker.run(fired.last_run_id)
 
 
-def test_a_routine_with_no_requester_fires_as_the_agent_alone_in_its_sponsors_thread(
+def test_a_routine_with_no_requester_fires_as_the_agent_alone_in_its_stewards_thread(
     worker: TaskWorker,
     runner: StoreRunner,
     chartered: TeamAgent,
     bot: Bot,
-    sponsor: Any,
+    steward: Any,
 ) -> None:
     fired = _named(None)
 
@@ -92,7 +92,7 @@ def test_a_routine_with_no_requester_fires_as_the_agent_alone_in_its_sponsors_th
     assert (deps.user, deps.principal, deps.chain) == (None, bot, (("agent", "triage"),))
     assert fired.last_thread_id is not None
     load = async_to_sync(runner.store("support").load)
-    stored = load(fired.last_thread_id, request=request_of(sponsor))
+    stored = load(fired.last_thread_id, request=request_of(steward))
     assert stored is not None and stored.lineage is not None
     assert stored.lineage.chain == [["agent", "triage"]]
     assert (stored.lineage.root.thread_id, stored.lineage.root.scope) == (
@@ -140,7 +140,7 @@ def test_a_spec_in_a_firing_needs_the_right_of_every_link(
     runner: StoreRunner,
     triage: TeamAgent,
     ana: Any,
-    sponsor: Any,
+    steward: Any,
     person: bool,
     agent: bool,
 ) -> None:
@@ -149,7 +149,7 @@ def test_a_spec_in_a_firing_needs_the_right_of_every_link(
     runner.mounts["support"] = (tool_calling_model("refund"), [_refunds(ran)])
     runner.quiet = True
 
-    _fire(worker, _named(ana if person else sponsor))
+    _fire(worker, _named(ana if person else steward))
 
     assert len(ran) == (1 if person and agent else 0)
 
@@ -157,7 +157,7 @@ def test_a_spec_in_a_firing_needs_the_right_of_every_link(
 REFUSALS: list[tuple[str, dict[str, Any], str]] = [
     ("missing", {"handle": "gone"}, "No named agent has the handle"),
     ("disabled", {"enabled": False}, "is disabled"),
-    ("orphan", {"sponsor": None}, "has no sponsor"),
+    ("orphan", {"steward": None}, "has no steward"),
     ("nobody", {"identity_key": "nobody"}, "has no identity"),
     ("reconfigured", {"agent_id": "research"}, "does not run 'support'"),
 ]
@@ -234,13 +234,13 @@ def test_a_routine_that_names_no_one_is_paused(worker: TaskWorker) -> None:
 
 def test_a_firing_whose_routine_lost_every_link_runs_as_no_one(
     runner: StoreRunner,
-    sponsor: Any,
+    steward: Any,
 ) -> None:
     emptied = _named(None, actor="")
     service = run_agent_spec(TeamRoutine, runner, timeout=5.0).service
 
     with pytest.raises(RoutineFiringRefusedError, match="neither"):
-        async_to_sync(service)(sponsor, RoutineFiring(emptied.pk, "t"))
+        async_to_sync(service)(steward, RoutineFiring(emptied.pk, "t"))
     assert runner.seen == []
 
 
@@ -294,7 +294,7 @@ def test_a_duty_whose_agent_changed_hands_lapses(
     _named(None)
     _sweep(worker)
     heir = get_user_model().objects.create_user(username="heir", email="h@example.com")
-    TeamAgent.objects.update(sponsor=heir)
+    TeamAgent.objects.update(steward=heir)
 
     worker.run("1")
 
@@ -302,7 +302,7 @@ def test_a_duty_whose_agent_changed_hands_lapses(
     assert runner.seen == []
 
 
-def test_only_the_sponsor_may_enqueue_a_standing_duty(
+def test_only_the_steward_may_enqueue_a_standing_duty(
     worker: TaskWorker,
     chartered: TeamAgent,
     ana: Any,
@@ -356,10 +356,10 @@ def test_an_actor_on_a_model_with_no_named_agents_is_a_failure_and_not_a_firing(
     assert _named(None).thread_owner() is None
 
 
-def test_a_parked_duty_is_asked_about_as_its_sponsors_thread(
+def test_a_parked_duty_is_asked_about_as_its_stewards_thread(
     worker: TaskWorker,
     chartered: TeamAgent,
-    sponsor: Any,
+    steward: Any,
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     asked: list[Any] = []
@@ -372,9 +372,9 @@ def test_a_parked_duty_is_asked_about_as_its_sponsors_thread(
     parked = _named(None, last_thread_id="t-1")
 
     assert _sweep(worker).busy == [parked.pk]
-    assert asked == [("t-1", sponsor)]
+    assert asked == [("t-1", steward)]
 
-    TeamAgent.objects.update(sponsor=None)
+    TeamAgent.objects.update(steward=None)
     TeamRoutine.objects.update(next_fire_at=DUE)
     assert _sweep(worker).paused == [parked.pk]
     assert len(asked) == 1

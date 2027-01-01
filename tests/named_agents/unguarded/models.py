@@ -5,7 +5,7 @@ from django_spec_agents.work_items import AbstractWorkItem
 
 
 class UnguardedAgent(AbstractNamedAgent):
-    """Installed with no policy, identity resolver or sponsor: the system checks refuse it."""
+    """Installed with no policy, identity resolver or steward: the system checks refuse it."""
 
 
 class UnguardedWork(AbstractWorkItem):

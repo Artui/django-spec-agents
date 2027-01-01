@@ -14,7 +14,7 @@ class RoutinePolicy(Protocol, Generic[RoutineT]):
 
     Set `decides_standing_duties = True` on the policy once its `visible` and `can_write` answer
     for standing duties too, the routines with no requester. A policy without it states no rule
-    for them: each is then seen and written by its agent's sponsor alone, whatever the two
+    for them: each is then seen and written by its agent's steward alone, whatever the two
     methods answer.
     """
 

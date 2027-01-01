@@ -9,8 +9,8 @@ from tests.named_agents.testapp.models import Bot, TeamAgent
 
 
 @pytest.fixture
-def sponsor(db: None) -> Any:
-    return get_user_model().objects.create_user(username="sponsor", email="s@example.com")
+def steward(db: None) -> Any:
+    return get_user_model().objects.create_user(username="steward", email="s@example.com")
 
 
 @pytest.fixture
@@ -24,7 +24,7 @@ def bot(db: None) -> Bot:
 
 
 @pytest.fixture
-def triage(sponsor: Any, bot: Bot) -> TeamAgent:
+def triage(steward: Any, bot: Bot) -> TeamAgent:
     return TeamAgent.objects.create(
-        handle="triage", agent_id="support", identity_key="triage-bot", sponsor=sponsor
+        handle="triage", agent_id="support", identity_key="triage-bot", steward=steward
     )

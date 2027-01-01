@@ -93,13 +93,13 @@ class AbstractRoutine(models.Model):
     def thread_owner(self) -> Any:
         """The user a firing's thread belongs to, who answers its approvals.
 
-        The requester, or for a standing duty the actor's sponsor; `None` when there is none.
+        The requester, or for a standing duty the actor's steward; `None` when there is none.
         """
         agents = self.named_agent_model()
         if self.requester_id is not None or agents is None:
             return self.requester
         agent = agents._default_manager.filter(handle=self.actor).first()
-        return None if agent is None else agent.sponsor
+        return None if agent is None else agent.steward
 
     @classmethod
     def named_agent_model(cls) -> type[AbstractNamedAgent] | None:

@@ -58,7 +58,7 @@ def authorize_chain(
     if is_standing_duty(chain):
         if not agent.charter_tools:
             raise WorkRefusedError("charter", f"The charter of {agent.handle!r} permits no tool.")
-        return agent.agent_id, agent.sponsor
+        return agent.agent_id, agent.steward
     policy = agents.agent_policy()
     assert policy is not None
     if not sync_answer(policy.can_delegate(principals[1:], agent)):

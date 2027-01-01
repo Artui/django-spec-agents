@@ -11,8 +11,8 @@ from tests.named_agents.testapp.models import TeamAgent
 
 
 @pytest.mark.parametrize("handle", ["triage", "ana-assistant", "bot_2", "7", "a" * 64])
-def test_a_segment_safe_handle_is_saved(sponsor: Any, handle: str) -> None:
-    TeamAgent.objects.create(handle=handle, agent_id="a", identity_key="k", sponsor=sponsor)
+def test_a_segment_safe_handle_is_saved(steward: Any, handle: str) -> None:
+    TeamAgent.objects.create(handle=handle, agent_id="a", identity_key="k", steward=steward)
 
     assert TeamAgent.objects.get().handle == handle
 
@@ -21,9 +21,9 @@ def test_a_segment_safe_handle_is_saved(sponsor: Any, handle: str) -> None:
     "handle",
     ["", "Triage", "tri age", "a/b", "a.b", "-a", "tria\u00e9", "triage\n", "a" * 65],
 )
-def test_a_handle_that_is_not_one_is_refused_on_save(sponsor: Any, handle: str) -> None:
+def test_a_handle_that_is_not_one_is_refused_on_save(steward: Any, handle: str) -> None:
     with pytest.raises(ValidationError):
-        TeamAgent.objects.create(handle=handle, agent_id="a", identity_key="k", sponsor=sponsor)
+        TeamAgent.objects.create(handle=handle, agent_id="a", identity_key="k", steward=steward)
 
     assert not TeamAgent.objects.exists()
 

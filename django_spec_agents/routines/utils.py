@@ -9,7 +9,7 @@ from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 from django.http import HttpRequest
 from pydantic_ai.tools import ToolDefinition
 
-from django_spec_agents.named_agents.utils import sponsor_answers
+from django_spec_agents.named_agents.utils import steward_answers
 from django_spec_agents.policy.guard.tool_guard import ToolGuard
 from django_spec_agents.routines.abstract_routine import AbstractRoutine
 from django_spec_agents.routines.invalid_routine_error import InvalidRoutineError
@@ -90,13 +90,13 @@ def decides_duties(policy: RoutinePolicy[Any]) -> bool:
     return getattr(policy, "decides_standing_duties", False) is True
 
 
-def sponsored_handles(model: type[AbstractRoutine], user: Any) -> list[str]:
+def stewarded_handles(model: type[AbstractRoutine], user: Any) -> list[str]:
     """The agents `user` may still answer for; an anonymous user would match every orphan."""
     agents = model.named_agent_model()
     if agents is None or user is None or not user.is_authenticated:
         return []
-    sponsored = agents._default_manager.filter(sponsor=user.pk)
-    return [agent.handle for agent in sponsored if sponsor_answers(agent)]
+    stewarded = agents._default_manager.filter(steward=user.pk)
+    return [agent.handle for agent in stewarded if steward_answers(agent)]
 
 
 def apply_draft(

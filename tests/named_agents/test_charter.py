@@ -13,7 +13,9 @@ from django.utils import timezone
 from django_spec_agents import AgentDeps
 from django_spec_agents.named_agents.abstract_named_agent import AbstractNamedAgent
 from django_spec_agents.named_agents.act_as_named_agent import act_as_named_agent
-from django_spec_agents.named_agents.disable_unsponsored_agents import disable_unsponsored_agents
+from django_spec_agents.named_agents.disable_agents_without_steward import (
+    disable_agents_without_steward,
+)
 from django_spec_agents.named_agents.utils import charter_of
 from tests.named_agents.testapp.models import STORES, TeamAgent, TeamPolicy
 
@@ -78,39 +80,39 @@ def test_a_stop_disables_the_agent_at_once_and_keeps_an_earlier_reason(triage: T
 
 @pytest.mark.parametrize(
     ("change", "says"),
-    [({"email": ""}, "sponsor is its sponsor."), ({"is_active": False}, "sponsor is its sponsor.")],
+    [({"email": ""}, "steward is its steward."), ({"is_active": False}, "steward is its steward.")],
     ids=["left-the-team", "deactivated"],
 )
-def test_the_sweep_disables_an_agent_whose_sponsor_is_lost(
-    triage: TeamAgent, sponsor: Any, change: dict[str, Any], says: str
+def test_the_sweep_disables_an_agent_whose_steward_is_lost(
+    triage: TeamAgent, steward: Any, change: dict[str, Any], says: str
 ) -> None:
-    assert disable_unsponsored_agents(TeamAgent) == []
-    type(sponsor).objects.filter(pk=sponsor.pk).update(**change)
+    assert disable_agents_without_steward(TeamAgent) == []
+    type(steward).objects.filter(pk=steward.pk).update(**change)
 
-    assert disable_unsponsored_agents(TeamAgent) == ["triage"]
-    assert disable_unsponsored_agents(TeamAgent) == []
+    assert disable_agents_without_steward(TeamAgent) == ["triage"]
+    assert disable_agents_without_steward(TeamAgent) == []
 
     assert _row() == (False, f"{says} No one may answer for it now.", 0)
 
 
-def test_the_sweep_disables_an_agent_whose_sponsor_is_gone(triage: TeamAgent, sponsor: Any) -> None:
-    sponsor.delete()
+def test_the_sweep_disables_an_agent_whose_steward_is_gone(triage: TeamAgent, steward: Any) -> None:
+    steward.delete()
 
-    assert disable_unsponsored_agents(TeamAgent) == ["triage"]
-    assert _row()[1] == "It has no sponsor. No one may answer for it now."
+    assert disable_agents_without_steward(TeamAgent) == ["triage"]
+    assert _row()[1] == "It has no steward. No one may answer for it now."
 
 
 def test_a_check_that_raises_stops_neither_the_sweep_nor_that_agent(
     triage: TeamAgent, ana: Any, monkeypatch: pytest.MonkeyPatch, caplog: pytest.LogCaptureFixture
 ) -> None:
-    TeamAgent.objects.create(handle="other", agent_id="a", identity_key="k", sponsor=None)
+    TeamAgent.objects.create(handle="other", agent_id="a", identity_key="k", steward=None)
 
     def breaks(*_: Any) -> bool:
         raise RuntimeError
 
-    monkeypatch.setattr(TeamPolicy, "sponsor_valid", breaks)
+    monkeypatch.setattr(TeamPolicy, "steward_valid", breaks)
 
-    assert disable_unsponsored_agents(TeamAgent) == ["other"]
+    assert disable_agents_without_steward(TeamAgent) == ["other"]
     assert "'triage' could not be checked" in caplog.text
 
 
@@ -121,14 +123,14 @@ def test_an_agent_disabled_during_the_sweep_is_not_named(
         TeamAgent.objects.update(enabled=False, paused_reason="by hand")
         return False
 
-    monkeypatch.setattr(TeamPolicy, "sponsor_valid", disabled_meanwhile)
+    monkeypatch.setattr(TeamPolicy, "steward_valid", disabled_meanwhile)
 
-    assert disable_unsponsored_agents(TeamAgent) == []
+    assert disable_agents_without_steward(TeamAgent) == []
     assert _row()[1] == "by hand"
 
 
-def test_the_command_disables_them_too(triage: TeamAgent, sponsor: Any) -> None:
-    sponsor.delete()
+def test_the_command_disables_them_too(triage: TeamAgent, steward: Any) -> None:
+    steward.delete()
     out = StringIO()
 
     call_command("run_due_routines", stdout=out)
@@ -137,19 +139,19 @@ def test_the_command_disables_them_too(triage: TeamAgent, sponsor: Any) -> None:
     assert not _row()[0]
 
 
-@pytest.mark.parametrize("fields", [None, ["enabled", "sponsor"]])
-def test_only_a_valid_sponsor_enables_an_agent_again(
-    triage: TeamAgent, ana: Any, sponsor: Any, fields: Any
+@pytest.mark.parametrize("fields", [None, ["enabled", "steward"]])
+def test_only_a_valid_steward_enables_an_agent_again(
+    triage: TeamAgent, ana: Any, steward: Any, fields: Any
 ) -> None:
-    TeamAgent.objects.update(enabled=False, paused_reason="why", charter_failures=3, sponsor=ana)
+    TeamAgent.objects.update(enabled=False, paused_reason="why", charter_failures=3, steward=ana)
     agent = TeamAgent.objects.get()
     agent.enabled = True
     for refused in (agent.save, agent.full_clean):
-        with pytest.raises(ValidationError, match="Name a sponsor"):
+        with pytest.raises(ValidationError, match="Name a steward"):
             refused()
     assert _row() == (False, "why", 3)
 
-    agent.sponsor = sponsor
+    agent.steward = steward
     agent.full_clean()
     agent.save(update_fields=fields)
 
@@ -159,7 +161,7 @@ def test_only_a_valid_sponsor_enables_an_agent_again(
 def test_another_write_to_a_disabled_agent_changes_neither_flag_nor_reason(
     triage: TeamAgent, ana: Any
 ) -> None:
-    TeamAgent.objects.update(enabled=False, paused_reason="why", sponsor=ana)
+    TeamAgent.objects.update(enabled=False, paused_reason="why", steward=ana)
     agent = TeamAgent.objects.get()
     agent.agent_id = "other"
     agent.save()
@@ -246,23 +248,23 @@ def test_a_save_leaves_the_failure_count_to_the_duties(triage: TeamAgent) -> Non
 
 def test_another_disabled_agent_does_not_disable_this_one(triage: TeamAgent, ana: Any) -> None:
     TeamAgent.objects.update(enabled=False)
-    other = TeamAgent.objects.create(handle="new", agent_id="a", identity_key="k", sponsor=ana)
+    other = TeamAgent.objects.create(handle="new", agent_id="a", identity_key="k", steward=ana)
 
     other.save()
 
     assert TeamAgent.objects.get(pk=other.pk).enabled
 
 
-def test_enabling_by_name_writes_the_sponsor_that_was_asked(
-    triage: TeamAgent, ana: Any, sponsor: Any
+def test_enabling_by_name_writes_the_steward_that_was_asked(
+    triage: TeamAgent, ana: Any, steward: Any
 ) -> None:
-    TeamAgent.objects.update(enabled=False, sponsor=ana)
+    TeamAgent.objects.update(enabled=False, steward=ana)
     agent = TeamAgent.objects.get()
-    agent.enabled, agent.sponsor = True, sponsor
+    agent.enabled, agent.steward = True, steward
 
     agent.save(update_fields=["enabled"])
 
-    assert TeamAgent.objects.get().sponsor == sponsor
+    assert TeamAgent.objects.get().steward == steward
 
 
 def _undone(agent: TeamAgent, times: int = 1, **kwargs: Any) -> None:
@@ -289,16 +291,16 @@ def test_an_enable_that_was_rolled_back_can_be_done_again(
     assert _row() == (True, "", 0)
 
 
-def test_an_enable_that_was_rolled_back_still_needs_a_valid_sponsor(
+def test_an_enable_that_was_rolled_back_still_needs_a_valid_steward(
     triage: TeamAgent, ana: Any
 ) -> None:
     TeamAgent.objects.update(enabled=False, paused_reason="why")
     agent = TeamAgent.objects.get()
     _undone(agent)
 
-    agent.sponsor = ana
+    agent.steward = ana
     for refused in (agent.save, agent.full_clean):
-        with pytest.raises(ValidationError, match="Name a sponsor"):
+        with pytest.raises(ValidationError, match="Name a steward"):
             refused()
 
 

@@ -3,14 +3,14 @@
 An ordinary run acts as the person in front of it: its tools run with that person's
 permissions, and its memory is theirs. A **named agent** is a persistent participant with an
 identity of its own. It has a handle, a configuration it runs, a principal it acts as, a
-memory, and a **sponsor**, the person who answers for it.
+memory, and a **steward**, the person who answers for it.
 
 It never gains anything from the person it works for, nor they from it: a spec runs only
 where **both** may run it. The package ships no user interface and assumes no user model.
 
 ## Declare one
 
-Subclass `AbstractNamedAgent`, add the `sponsor` foreign key, and return the policy and the
+Subclass `AbstractNamedAgent`, add the `steward` foreign key, and return the policy and the
 identities:
 
 ```python
@@ -21,7 +21,7 @@ from django_spec_agents.named_agents import AbstractNamedAgent
 
 
 class NamedAgent(AbstractNamedAgent):
-    sponsor = models.ForeignKey(settings.AUTH_USER_MODEL, null=True, on_delete=models.SET_NULL)
+    steward = models.ForeignKey(settings.AUTH_USER_MODEL, null=True, on_delete=models.SET_NULL)
 
     @classmethod
     def agent_policy(cls):
@@ -47,7 +47,8 @@ The handle keys the agent's memory, which outlives it: see [Its memory](#its-mem
 
 With `django_spec_agents` in `INSTALLED_APPS`, `manage.py check` refuses a concrete model
 that brings no policy (`django_spec_agents.E005`), no identity resolver (`E006`) or no
-`sponsor` (`E007`).
+`steward` (`E007`), and one whose policy still has [the old `sponsor_valid`](#coming-from-sponsor)
+(`E012`).
 
 ### What people read
 
@@ -140,9 +141,9 @@ own access rules:
 | `can_mention(request, agent)` | whether they may have it work for them |
 | `can_delegate(chain, agent)` | whether those acting, the actor first, may hand it work |
 | `can_write(request, agent)` | whether they may create, edit, disable or delete it |
-| `sponsor_valid(agent)` | whether its sponsor may still answer for it |
+| `steward_valid(agent)` | whether its steward may still answer for it |
 
-The package asks `sponsor_valid` itself, each time an agent is resolved, and `can_delegate` when
+The package asks `steward_valid` itself, each time an agent is resolved, and `can_delegate` when
 work is queued for an agent and again when a worker takes it. The functions that
 [create and edit agents](#let-people-create-and-edit-them) ask `can_write`. Ask `visible` and
 `can_mention` in the views you build, before you call anything below.
@@ -219,7 +220,7 @@ Without these methods nobody creates an agent or sets its limits, and the rest w
 
 | Method | Protocol | Does |
 | --- | --- | --- |
-| `new_agent(request)` | `NamedAgentCreating` | answers an unsaved agent with your own columns, its sponsor and its first ceilings, or `None` where the caller may create none. A page may call it to learn whether to offer New, so give it no side effects |
+| `new_agent(request)` | `NamedAgentCreating` | answers an unsaved agent with your own columns, its steward and its first ceilings, or `None` where the caller may create none. A page may call it to learn whether to offer New, so give it no side effects |
 | `provision(request, agent)` | `NamedAgentProvisioning` | makes the account it acts as, and sets `agent.identity_key` |
 | `can_set_limits(request, agent)` | `NamedAgentLimiting` | whether the caller may set what it spends and may use unasked, asked as well as `can_write` |
 | `after_write(request, agent, change)` | `NamedAgentRecording` | records who changed it, once the write is committed. `change` is `created`, `updated`, `limited`, `enabled` or `disabled` |
@@ -227,7 +228,7 @@ Without these methods nobody creates an agent or sets its limits, and the rest w
 ```python
 class TeamAgents:
     def new_agent(self, request):
-        return NamedAgent(team=request.user.team, sponsor=request.user, charter_day_usd=5)
+        return NamedAgent(team=request.user.team, steward=request.user, charter_day_usd=5)
 
     def provision(self, request, agent):
         account = create_agent_user(agent.handle)
@@ -261,7 +262,7 @@ an agent that is off, does not call it.
   `ImproperlyConfigured` says what to add. Have the resolver read where you write: a replica does not
   have the account yet. `AgentUserResolver` does. An agent whose `new_agent` names an account that
   exists needs no `provision`.
-- **Someone answers for it.** An enabled agent whose sponsor `sponsor_valid` refuses is not created.
+- **Someone answers for it.** An enabled agent whose steward `steward_valid` refuses is not created.
 - **It does nothing unasked.** Its `charter_tools` are empty, whatever `new_agent` put there, until
   `set_agent_limits` names some. Asked by a person, it does what both may do.
 
@@ -269,10 +270,10 @@ an agent that is off, does not call it.
 
 Turning an agent off checks none of its texts, so one whose instructions are flagged or too long can be
 turned off. Turning it on clears `paused_reason`. If nobody may answer for it, that raises a
-`ValidationError` whose `error_dict["enabled"][0].code` is `needs_sponsor`, also where the agent is on
+`ValidationError` whose `error_dict["enabled"][0].code` is `needs_steward`, also where the agent is on
 already. Ask the person whether they will, and call
-`enable_named_agent(request, agent, answer_for_it=True)`, which makes them the sponsor if `sponsor_valid`
-agrees. A sponsor who may still answer is never replaced.
+`enable_named_agent(request, agent, answer_for_it=True)`, which makes them the steward if `steward_valid`
+agrees. A steward who may still answer is never replaced.
 
 A ceiling in `AgentLimits` needs `spend_store()`: without one, every run of the agent is refused.
 `set_agent_limits` does not check that a tool exists.
@@ -341,10 +342,10 @@ which you queue.
 `act_as_named_agent` raises the kernel's `PrincipalUnavailable`, and no run starts, when:
 
 - no agent has the handle, or it is disabled;
-- it has no sponsor, the sponsor is deactivated, or `sponsor_valid` answers `False`;
+- it has no steward, the steward is deactivated, or `steward_valid` answers `False`;
 - its identity names no one, or someone deactivated.
 
-The refusal is terminal. Nothing falls back to the sponsor's rights or the person's. A
+The refusal is terminal. Nothing falls back to the steward's rights or the person's. A
 person or an agent deactivated during a run, as far as the loaded objects say, has their next
 spec call refused.
 
@@ -352,7 +353,7 @@ spec call refused.
 
 [Work items](work-items.md) do this for you: they queue the chain, run the agent and bring its
 report back. For a queue of your own, a principal is not serialized. Queue `deps.chain` and resolve it where the work runs, so that
-an agent disabled or a sponsor who left in between stops it:
+an agent disabled or a steward who left in between stops it:
 
 ```python
 from django_service_specs import resolve_acting_for
@@ -407,11 +408,11 @@ included (memory, skills, delegation), and a provider's own tools by their kind,
 `web_search`. A call to any other tool is not run, and the model is told so. A name in it grants
 nothing: a spec still asks its permission checks, about the agent alone.
 
-**A tool that needs an approval still does.** The run parks, and the sponsor answers it in the
+**A tool that needs an approval still does.** The run parks, and the steward answers it in the
 duty's thread, which is theirs.
 
-**The sponsor can still be reached through the request.** `AgentDeps.user` is `None` in the run,
-but the thread belongs to the sponsor, so `deps.call_context["request"].user` is them, and a tool
+**The steward can still be reached through the request.** `AgentDeps.user` is `None` in the run,
+but the thread belongs to the steward, so `deps.call_context["request"].user` is them, and a tool
 that asks the request acts for them: `read_attachment` reads their files. Leave such a tool out of
 the charter unless that is what you mean.
 
@@ -464,23 +465,25 @@ In a run for a person an amount ends that run and the agent stays enabled, and o
 own loop detection applies. A duty refused before its first request because the day's money was
 already spent leaves the agent enabled too.
 
-### When its sponsor is lost
+### When its steward is lost
 
-An agent whose sponsor left is refused each time it would act. `disable_unsponsored_agents(model)`
+An agent whose steward left is refused each time it would act. `disable_agents_without_steward(model)`
 also disables it, so that a person sees it and hands it over:
 
 ```python
-from django_spec_agents.named_agents.disable_unsponsored_agents import disable_unsponsored_agents
+from django_spec_agents.named_agents.disable_agents_without_steward import (
+    disable_agents_without_steward,
+)
 
-handles = disable_unsponsored_agents(NamedAgent)
+handles = disable_agents_without_steward(NamedAgent)
 ```
 
 [`manage.py run_due_routines`](routines.md#firing-due-routines) does that for every named agent
 model before it fires anything. Call it yourself when you run no routines.
 
-**Only a valid sponsor enables an agent again.** `save()` and `full_clean()` raise
-`ValidationError` when a disabled agent would be enabled and `sponsor_valid` does not hold for the
-sponsor it then has. Enabling one clears `paused_reason` and `charter_failures`. A queryset
+**Only a valid steward enables an agent again.** `save()` and `full_clean()` raise
+`ValidationError` when a disabled agent would be enabled and `steward_valid` does not hold for the
+steward it then has. Enabling one clears `paused_reason` and `charter_failures`. A queryset
 `update()` skips all of this, as it skips every `save()`.
 
 **A save does not undo a pause it has not seen.** An instance you read while the agent was enabled
@@ -563,3 +566,39 @@ with the reference store, `DefaultMemoryStore.purge(memory_namespace_for_agent(h
 Each connector says whose credential it connects with through
 [`credential_holder()`](connectors.md#whose-credential): the person who asks, the agent, or
 one for everyone.
+
+## Coming from `sponsor`
+
+Before 0.83.0 the steward was called the sponsor. No old name works any more, and until you rename
+yours no agent acts. In one change:
+
+1. **Rename the field on your model**, `sponsor` to `steward`, and `sponsor_valid` on your policy to
+   `steward_valid`. Rename them wherever else your code says them, such as in `new_agent()`, the
+   admin, a queryset or a fixture.
+2. **Run `manage.py makemigrations` and answer `y`** when it asks whether the field was renamed.
+   Read the migration: it must have a `RenameField`. With `--noinput`, or after `N`, it removes the
+   column and adds an empty one, and you lose who answers for every agent.
+3. **Run `manage.py migrate`.**
+
+`RenameField` renames the column, so a process still on the old code fails on each query of the model
+until it restarts, and so does one on the new code before the migration. To deploy with both running,
+keep the column's name:
+
+```python
+steward = models.ForeignKey(
+    settings.AUTH_USER_MODEL, null=True, on_delete=models.SET_NULL, db_column="sponsor_id"
+)
+```
+
+The migration then has an `AlterField` and a `RenameField`, and neither runs any SQL.
+
+| Old name | New name |
+| --- | --- |
+| `sponsor`, `sponsor_id` on the model | `steward`, `steward_id` |
+| `sponsor_valid(agent)` on the policy | `steward_valid(agent)` |
+| the error code `needs_sponsor` | `needs_steward` |
+| `disable_unsponsored_agents`, and its module | `disable_agents_without_steward` |
+| `NamedAgentResolver.sponsor_id(handle)` | `steward_id(handle)` |
+
+A `paused_reason`, or the reason kept on a work item, that was written before keeps the old word.
+Nothing reads it but people.

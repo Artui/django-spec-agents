@@ -25,6 +25,7 @@ from django_spec_agents.contrib.store.utils import (
     message_digest,
     unkey_thread,
 )
+from django_spec_agents.named_agents.utils import ask_steward_valid
 from django_spec_agents.persistence.model_conversation_store import ModelConversationStore
 from django_spec_agents.persistence.types.child_lineage_record import ChildLineageRecord
 from django_spec_agents.persistence.types.conversation import Conversation
@@ -43,7 +44,6 @@ from django_spec_agents.types.agent_principal_kind import AGENT_PRINCIPAL_KIND
 from django_spec_agents.types.user_principal_kind import USER_PRINCIPAL_KIND
 from django_spec_agents.utils import (
     chain_pairs,
-    sync_answer,
 )
 
 
@@ -103,7 +103,7 @@ class DefaultConversationStore(ModelConversationStore):
 
     ``agent_model``, your ``AbstractNamedAgent`` model, opens a named agent's thread to more
     than its owner. ``load``, and nothing else, then also answers every person in the thread's
-    chain and its agent's sponsor, while the policy's ``sponsor_valid`` holds and the agent's
+    chain and its agent's steward, while the policy's ``steward_valid`` holds and the agent's
     ``agent_id`` is this store's ``scope``. Every list, ``exists``
     and every write stay the owner's, so a reader finds the thread by its id. A bot whose user
     row is in the chain under the kind ``"user"`` counts as a person here. ``None``, the default,
@@ -143,7 +143,7 @@ class DefaultConversationStore(ModelConversationStore):
         )
 
     def _may_read(self, lineage: Any, reader: Any) -> bool:
-        """A person in the chain, or the sponsor of its agent, which must still run this scope."""
+        """A person in the chain, or the steward of its agent, which must still run this scope."""
         chain = chain_pairs(ChildLineageRecord.from_json(lineage).chain)
         if (USER_PRINCIPAL_KIND, str(reader.pk)) in chain:
             return True
@@ -153,8 +153,8 @@ class DefaultConversationStore(ModelConversationStore):
         return (
             agent is not None
             and agent.agent_id == self._scope
-            and agent.sponsor == reader
-            and sync_answer(self._agent_model.agent_policy().sponsor_valid(agent))
+            and agent.steward == reader
+            and ask_steward_valid(self._agent_model.agent_policy(), agent)
         )
 
     def _fetch(self, thread_id: str, owner_id: str | None) -> Conversation | None:

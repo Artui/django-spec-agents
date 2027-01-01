@@ -272,7 +272,7 @@ def test_work_handed_on_does_not_draw_on_its_parents_budget(
 
 
 def test_a_duty_over_its_budget_counts_as_failed_and_leaves_its_agent_enabled(
-    enforced: TaskWorker, runner: StoreRunner, triage: TeamAgent, sponsor: Any
+    enforced: TaskWorker, runner: StoreRunner, triage: TeamAgent, steward: Any
 ) -> None:
     TeamAgent.objects.update(charter_tools=["look"])
     _mount(runner, 2)
@@ -283,6 +283,6 @@ def test_a_duty_over_its_budget_counts_as_failed_and_leaves_its_agent_enabled(
     assert (triage.enabled, triage.charter_failures) == (True, 1)
 
     with pytest.raises(SpendLimitExceeded):
-        async_to_sync(runner.run)("support", item.thread_id, sponsor)
+        async_to_sync(runner.run)("support", item.thread_id, steward)
     triage.refresh_from_db()
     assert (triage.enabled, triage.charter_failures) == (True, 1)
