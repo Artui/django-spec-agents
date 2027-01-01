@@ -6454,9 +6454,11 @@ treats this store as "persistence off".</p>
 
 
         <p>Conversation persistence in the Django session, needing no migration.</p>
-<p>Conversations are namespaced by <code>thread_id</code> inside the user's own session,
-so owner scoping is implicit and durability lasts as long as that browser
-session. For cross-device or audited persistence, use a model-backed store.</p>
+<p>Conversations are namespaced by <code>thread_id</code> inside the user's own session, so owner
+scoping is implicit. What is saved before the response starts is kept for as long as that
+session. <strong>What is saved while a response streams is lost</strong>: <code>SessionMiddleware</code> has
+saved the session by then. A chat that streams its answers needs a model-backed store, as
+does one kept across devices.</p>
 
 
 

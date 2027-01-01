@@ -1846,6 +1846,23 @@
     </span>
   </a>
   
+    <nav class="md-nav" aria-label="A check before the person is asked">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#the-specs-own-checks" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        The spec's own checks
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
 </li>
         
           <li class="md-nav__item">
@@ -2460,6 +2477,23 @@
       
     </span>
   </a>
+  
+    <nav class="md-nav" aria-label="A check before the person is asked">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#the-specs-own-checks" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        The spec's own checks
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
   
 </li>
         
@@ -4377,32 +4411,214 @@ call and nobody is asked. An account that may be closed is still asked about.</p
   was true when the person was asked may not be when they answer, and a caller of
   <code>call_tool</code> that is not a run never reaches the validator.</li>
 </ul>
+<h4 id="the-specs-own-checks">The spec's own checks<a class="headerlink" href="#the-specs-own-checks" title="Permanent link">&para;</a></h4>
+<p>Write the check above for a rule that lives inside the service. What the spec
+declares needs no second copy: the shape of the arguments, the target lookup, the
+Validator, the permission checks, the affordances and the preconditions. Have the
+kernel answer them before the person is asked, through a second <code>SpecToolset</code>
+whose spec declares the same and whose service does nothing. It takes public calls
+only, <code>derive</code> on the spec and <code>call_tool</code> on the toolset:</p>
+<!-- fmt: off -->
+<div class="language-python highlight"><pre><span></span><code><span id="__span-42-1"><a id="__codelineno-42-1" name="__codelineno-42-1" href="#__codelineno-42-1"></a><span class="kn">import</span><span class="w"> </span><span class="nn">inspect</span>
+</span><span id="__span-42-2"><a id="__codelineno-42-2" name="__codelineno-42-2" href="#__codelineno-42-2"></a><span class="kn">from</span><span class="w"> </span><span class="nn">dataclasses</span><span class="w"> </span><span class="kn">import</span> <span class="n">replace</span>
+</span><span id="__span-42-3"><a id="__codelineno-42-3" name="__codelineno-42-3" href="#__codelineno-42-3"></a><span class="kn">from</span><span class="w"> </span><span class="nn">typing</span><span class="w"> </span><span class="kn">import</span> <span class="n">Any</span>
+</span><span id="__span-42-4"><a id="__codelineno-42-4" name="__codelineno-42-4" href="#__codelineno-42-4"></a>
+</span><span id="__span-42-5"><a id="__codelineno-42-5" name="__codelineno-42-5" href="#__codelineno-42-5"></a><span class="kn">from</span><span class="w"> </span><span class="nn">django</span><span class="w"> </span><span class="kn">import</span> <span class="n">forms</span>
+</span><span id="__span-42-6"><a id="__codelineno-42-6" name="__codelineno-42-6" href="#__codelineno-42-6"></a><span class="kn">from</span><span class="w"> </span><span class="nn">django.contrib.auth</span><span class="w"> </span><span class="kn">import</span> <span class="n">get_user_model</span>
+</span><span id="__span-42-7"><a id="__codelineno-42-7" name="__codelineno-42-7" href="#__codelineno-42-7"></a><span class="kn">from</span><span class="w"> </span><span class="nn">django_service_specs</span><span class="w"> </span><span class="kn">import</span> <span class="p">(</span>
+</span><span id="__span-42-8"><a id="__codelineno-42-8" name="__codelineno-42-8" href="#__codelineno-42-8"></a>    <span class="n">FormValidator</span><span class="p">,</span>
+</span><span id="__span-42-9"><a id="__codelineno-42-9" name="__codelineno-42-9" href="#__codelineno-42-9"></a>    <span class="n">Parameter</span><span class="p">,</span>
+</span><span id="__span-42-10"><a id="__codelineno-42-10" name="__codelineno-42-10" href="#__codelineno-42-10"></a>    <span class="n">Parameters</span><span class="p">,</span>
+</span><span id="__span-42-11"><a id="__codelineno-42-11" name="__codelineno-42-11" href="#__codelineno-42-11"></a>    <span class="n">PermissionCheck</span><span class="p">,</span>
+</span><span id="__span-42-12"><a id="__codelineno-42-12" name="__codelineno-42-12" href="#__codelineno-42-12"></a>    <span class="n">PermissionCheckDenied</span><span class="p">,</span>
+</span><span id="__span-42-13"><a id="__codelineno-42-13" name="__codelineno-42-13" href="#__codelineno-42-13"></a>    <span class="n">SelectorKind</span><span class="p">,</span>
+</span><span id="__span-42-14"><a id="__codelineno-42-14" name="__codelineno-42-14" href="#__codelineno-42-14"></a>    <span class="n">SelectorSpec</span><span class="p">,</span>
+</span><span id="__span-42-15"><a id="__codelineno-42-15" name="__codelineno-42-15" href="#__codelineno-42-15"></a>    <span class="n">ServiceError</span><span class="p">,</span>
+</span><span id="__span-42-16"><a id="__codelineno-42-16" name="__codelineno-42-16" href="#__codelineno-42-16"></a>    <span class="n">ServiceSpec</span><span class="p">,</span>
+</span><span id="__span-42-17"><a id="__codelineno-42-17" name="__codelineno-42-17" href="#__codelineno-42-17"></a>    <span class="n">kernel_spec</span><span class="p">,</span>
+</span><span id="__span-42-18"><a id="__codelineno-42-18" name="__codelineno-42-18" href="#__codelineno-42-18"></a><span class="p">)</span>
+</span><span id="__span-42-19"><a id="__codelineno-42-19" name="__codelineno-42-19" href="#__codelineno-42-19"></a><span class="kn">from</span><span class="w"> </span><span class="nn">pydantic_ai</span><span class="w"> </span><span class="kn">import</span> <span class="n">RunContext</span><span class="p">,</span> <span class="n">ToolFailed</span>
+</span><span id="__span-42-20"><a id="__codelineno-42-20" name="__codelineno-42-20" href="#__codelineno-42-20"></a><span class="kn">from</span><span class="w"> </span><span class="nn">pydantic_ai.toolsets</span><span class="w"> </span><span class="kn">import</span> <span class="n">ToolsetTool</span>
+</span><span id="__span-42-21"><a id="__codelineno-42-21" name="__codelineno-42-21" href="#__codelineno-42-21"></a>
+</span><span id="__span-42-22"><a id="__codelineno-42-22" name="__codelineno-42-22" href="#__codelineno-42-22"></a><span class="kn">from</span><span class="w"> </span><span class="nn">django_spec_agents.spec_tools</span><span class="w"> </span><span class="kn">import</span> <span class="n">SpecToolset</span>
+</span><span id="__span-42-23"><a id="__codelineno-42-23" name="__codelineno-42-23" href="#__codelineno-42-23"></a>
+</span><span id="__span-42-24"><a id="__codelineno-42-24" name="__codelineno-42-24" href="#__codelineno-42-24"></a>
+</span><span id="__span-42-25"><a id="__codelineno-42-25" name="__codelineno-42-25" href="#__codelineno-42-25"></a><span class="k">class</span><span class="w"> </span><span class="nc">MayChangeEmail</span><span class="p">(</span><span class="n">PermissionCheck</span><span class="p">):</span>
+</span><span id="__span-42-26"><a id="__codelineno-42-26" name="__codelineno-42-26" href="#__codelineno-42-26"></a>    <span class="k">def</span><span class="w"> </span><span class="nf">has_permission</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">principal</span><span class="p">:</span> <span class="n">Any</span><span class="p">,</span> <span class="n">spec</span><span class="p">:</span> <span class="n">Any</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">bool</span><span class="p">:</span>
+</span><span id="__span-42-27"><a id="__codelineno-42-27" name="__codelineno-42-27" href="#__codelineno-42-27"></a>        <span class="k">return</span> <span class="n">principal</span><span class="o">.</span><span class="n">is_staff</span>
+</span><span id="__span-42-28"><a id="__codelineno-42-28" name="__codelineno-42-28" href="#__codelineno-42-28"></a>
+</span><span id="__span-42-29"><a id="__codelineno-42-29" name="__codelineno-42-29" href="#__codelineno-42-29"></a>    <span class="k">def</span><span class="w"> </span><span class="nf">has_object_permission</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">principal</span><span class="p">:</span> <span class="n">Any</span><span class="p">,</span> <span class="n">spec</span><span class="p">:</span> <span class="n">Any</span><span class="p">,</span> <span class="n">target</span><span class="p">:</span> <span class="n">Any</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">bool</span><span class="p">:</span>
+</span><span id="__span-42-30"><a id="__codelineno-42-30" name="__codelineno-42-30" href="#__codelineno-42-30"></a>        <span class="k">return</span> <span class="n">principal</span><span class="o">.</span><span class="n">is_superuser</span> <span class="ow">or</span> <span class="ow">not</span> <span class="n">target</span><span class="o">.</span><span class="n">is_superuser</span>
+</span><span id="__span-42-31"><a id="__codelineno-42-31" name="__codelineno-42-31" href="#__codelineno-42-31"></a>
+</span><span id="__span-42-32"><a id="__codelineno-42-32" name="__codelineno-42-32" href="#__codelineno-42-32"></a>
+</span><span id="__span-42-33"><a id="__codelineno-42-33" name="__codelineno-42-33" href="#__codelineno-42-33"></a><span class="k">class</span><span class="w"> </span><span class="nc">EmailForm</span><span class="p">(</span><span class="n">forms</span><span class="o">.</span><span class="n">Form</span><span class="p">):</span>
+</span><span id="__span-42-34"><a id="__codelineno-42-34" name="__codelineno-42-34" href="#__codelineno-42-34"></a>    <span class="n">email</span> <span class="o">=</span> <span class="n">forms</span><span class="o">.</span><span class="n">EmailField</span><span class="p">()</span>
+</span><span id="__span-42-35"><a id="__codelineno-42-35" name="__codelineno-42-35" href="#__codelineno-42-35"></a>
+</span><span id="__span-42-36"><a id="__codelineno-42-36" name="__codelineno-42-36" href="#__codelineno-42-36"></a>
+</span><span id="__span-42-37"><a id="__codelineno-42-37" name="__codelineno-42-37" href="#__codelineno-42-37"></a><span class="k">def</span><span class="w"> </span><span class="nf">find_account</span><span class="p">(</span><span class="o">*</span><span class="p">,</span> <span class="n">username</span><span class="p">:</span> <span class="nb">str</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="n">Any</span><span class="p">:</span>
+</span><span id="__span-42-38"><a id="__codelineno-42-38" name="__codelineno-42-38" href="#__codelineno-42-38"></a>    <span class="k">return</span> <span class="n">get_user_model</span><span class="p">()</span><span class="o">.</span><span class="n">objects</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="n">username</span><span class="o">=</span><span class="n">username</span><span class="p">)</span>
+</span><span id="__span-42-39"><a id="__codelineno-42-39" name="__codelineno-42-39" href="#__codelineno-42-39"></a>
+</span><span id="__span-42-40"><a id="__codelineno-42-40" name="__codelineno-42-40" href="#__codelineno-42-40"></a>
+</span><span id="__span-42-41"><a id="__codelineno-42-41" name="__codelineno-42-41" href="#__codelineno-42-41"></a><span class="k">def</span><span class="w"> </span><span class="nf">still_open</span><span class="p">(</span><span class="o">*</span><span class="p">,</span> <span class="n">instance</span><span class="p">:</span> <span class="n">Any</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="kc">None</span><span class="p">:</span>
+</span><span id="__span-42-42"><a id="__codelineno-42-42" name="__codelineno-42-42" href="#__codelineno-42-42"></a>    <span class="k">if</span> <span class="ow">not</span> <span class="n">instance</span><span class="o">.</span><span class="n">is_active</span><span class="p">:</span>
+</span><span id="__span-42-43"><a id="__codelineno-42-43" name="__codelineno-42-43" href="#__codelineno-42-43"></a>        <span class="k">raise</span> <span class="n">ServiceError</span><span class="p">(</span><span class="s2">"This account is closed."</span><span class="p">)</span>
+</span><span id="__span-42-44"><a id="__codelineno-42-44" name="__codelineno-42-44" href="#__codelineno-42-44"></a>
+</span><span id="__span-42-45"><a id="__codelineno-42-45" name="__codelineno-42-45" href="#__codelineno-42-45"></a>
+</span><span id="__span-42-46"><a id="__codelineno-42-46" name="__codelineno-42-46" href="#__codelineno-42-46"></a><span class="k">def</span><span class="w"> </span><span class="nf">change_email</span><span class="p">(</span><span class="o">*</span><span class="p">,</span> <span class="n">instance</span><span class="p">:</span> <span class="n">Any</span><span class="p">,</span> <span class="n">data</span><span class="p">:</span> <span class="nb">dict</span><span class="p">[</span><span class="nb">str</span><span class="p">,</span> <span class="n">Any</span><span class="p">])</span> <span class="o">-&gt;</span> <span class="nb">dict</span><span class="p">[</span><span class="nb">str</span><span class="p">,</span> <span class="nb">str</span><span class="p">]:</span>
+</span><span id="__span-42-47"><a id="__codelineno-42-47" name="__codelineno-42-47" href="#__codelineno-42-47"></a><span class="w">    </span><span class="sd">"""Change the email address of an account."""</span>
+</span><span id="__span-42-48"><a id="__codelineno-42-48" name="__codelineno-42-48" href="#__codelineno-42-48"></a>    <span class="n">instance</span><span class="o">.</span><span class="n">email</span> <span class="o">=</span> <span class="n">data</span><span class="p">[</span><span class="s2">"email"</span><span class="p">]</span>
+</span><span id="__span-42-49"><a id="__codelineno-42-49" name="__codelineno-42-49" href="#__codelineno-42-49"></a>    <span class="n">instance</span><span class="o">.</span><span class="n">save</span><span class="p">(</span><span class="n">update_fields</span><span class="o">=</span><span class="p">[</span><span class="s2">"email"</span><span class="p">])</span>
+</span><span id="__span-42-50"><a id="__codelineno-42-50" name="__codelineno-42-50" href="#__codelineno-42-50"></a>    <span class="k">return</span> <span class="p">{</span><span class="s2">"email"</span><span class="p">:</span> <span class="n">instance</span><span class="o">.</span><span class="n">email</span><span class="p">}</span>
+</span><span id="__span-42-51"><a id="__codelineno-42-51" name="__codelineno-42-51" href="#__codelineno-42-51"></a>
+</span><span id="__span-42-52"><a id="__codelineno-42-52" name="__codelineno-42-52" href="#__codelineno-42-52"></a>
+</span><span id="__span-42-53"><a id="__codelineno-42-53" name="__codelineno-42-53" href="#__codelineno-42-53"></a><span class="n">CHANGE_EMAIL</span> <span class="o">=</span> <span class="n">ServiceSpec</span><span class="p">(</span>
+</span><span id="__span-42-54"><a id="__codelineno-42-54" name="__codelineno-42-54" href="#__codelineno-42-54"></a>    <span class="n">service</span><span class="o">=</span><span class="n">change_email</span><span class="p">,</span>
+</span><span id="__span-42-55"><a id="__codelineno-42-55" name="__codelineno-42-55" href="#__codelineno-42-55"></a>    <span class="n">instance_selector_spec</span><span class="o">=</span><span class="n">SelectorSpec</span><span class="p">(</span>
+</span><span id="__span-42-56"><a id="__codelineno-42-56" name="__codelineno-42-56" href="#__codelineno-42-56"></a>        <span class="n">kind</span><span class="o">=</span><span class="n">SelectorKind</span><span class="o">.</span><span class="n">RETRIEVE</span><span class="p">,</span>
+</span><span id="__span-42-57"><a id="__codelineno-42-57" name="__codelineno-42-57" href="#__codelineno-42-57"></a>        <span class="n">selector</span><span class="o">=</span><span class="n">find_account</span><span class="p">,</span>
+</span><span id="__span-42-58"><a id="__codelineno-42-58" name="__codelineno-42-58" href="#__codelineno-42-58"></a>        <span class="n">reads</span><span class="o">=</span><span class="n">Parameters</span><span class="o">.</span><span class="n">of</span><span class="p">(</span><span class="n">Parameter</span><span class="p">(</span><span class="s2">"username"</span><span class="p">,</span> <span class="s2">"string"</span><span class="p">,</span> <span class="n">required</span><span class="o">=</span><span class="kc">True</span><span class="p">)),</span>
+</span><span id="__span-42-59"><a id="__codelineno-42-59" name="__codelineno-42-59" href="#__codelineno-42-59"></a>    <span class="p">),</span>
+</span><span id="__span-42-60"><a id="__codelineno-42-60" name="__codelineno-42-60" href="#__codelineno-42-60"></a>    <span class="n">validator</span><span class="o">=</span><span class="n">FormValidator</span><span class="p">(</span><span class="n">EmailForm</span><span class="p">),</span>
+</span><span id="__span-42-61"><a id="__codelineno-42-61" name="__codelineno-42-61" href="#__codelineno-42-61"></a>    <span class="n">preconditions</span><span class="o">=</span><span class="p">[</span><span class="n">still_open</span><span class="p">],</span>
+</span><span id="__span-42-62"><a id="__codelineno-42-62" name="__codelineno-42-62" href="#__codelineno-42-62"></a>    <span class="n">permissions</span><span class="o">=</span><span class="p">[</span><span class="n">MayChangeEmail</span><span class="p">()],</span>
+</span><span id="__span-42-63"><a id="__codelineno-42-63" name="__codelineno-42-63" href="#__codelineno-42-63"></a><span class="p">)</span>
+</span><span id="__span-42-64"><a id="__codelineno-42-64" name="__codelineno-42-64" href="#__codelineno-42-64"></a>
+</span><span id="__span-42-65"><a id="__codelineno-42-65" name="__codelineno-42-65" href="#__codelineno-42-65"></a>
+</span><span id="__span-42-66"><a id="__codelineno-42-66" name="__codelineno-42-66" href="#__codelineno-42-66"></a><span class="k">def</span><span class="w"> </span><span class="nf">do_nothing</span><span class="p">(</span><span class="o">**</span><span class="n">pool</span><span class="p">:</span> <span class="n">Any</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="kc">None</span><span class="p">:</span>
+</span><span id="__span-42-67"><a id="__codelineno-42-67" name="__codelineno-42-67" href="#__codelineno-42-67"></a><span class="w">    </span><span class="sd">"""Stands where the service stood."""</span>
+</span><span id="__span-42-68"><a id="__codelineno-42-68" name="__codelineno-42-68" href="#__codelineno-42-68"></a>
+</span><span id="__span-42-69"><a id="__codelineno-42-69" name="__codelineno-42-69" href="#__codelineno-42-69"></a>
+</span><span id="__span-42-70"><a id="__codelineno-42-70" name="__codelineno-42-70" href="#__codelineno-42-70"></a><span class="k">def</span><span class="w"> </span><span class="nf">check_only</span><span class="p">(</span><span class="n">spec</span><span class="p">:</span> <span class="n">ServiceSpec</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="n">ServiceSpec</span><span class="p">:</span>
+</span><span id="__span-42-71"><a id="__codelineno-42-71" name="__codelineno-42-71" href="#__codelineno-42-71"></a><span class="w">    </span><span class="sd">"""Everything ``spec`` asks before its service, and nothing after it."""</span>
+</span><span id="__span-42-72"><a id="__codelineno-42-72" name="__codelineno-42-72" href="#__codelineno-42-72"></a>    <span class="k">return</span> <span class="n">kernel_spec</span><span class="p">(</span><span class="n">spec</span><span class="p">)</span><span class="o">.</span><span class="n">derive</span><span class="p">(</span>
+</span><span id="__span-42-73"><a id="__codelineno-42-73" name="__codelineno-42-73" href="#__codelineno-42-73"></a>        <span class="n">service</span><span class="o">=</span><span class="n">do_nothing</span><span class="p">,</span> <span class="n">presenter</span><span class="o">=</span><span class="kc">None</span><span class="p">,</span> <span class="n">output_selector_spec</span><span class="o">=</span><span class="kc">None</span><span class="p">,</span> <span class="n">allow_none</span><span class="o">=</span><span class="kc">True</span>
+</span><span id="__span-42-74"><a id="__codelineno-42-74" name="__codelineno-42-74" href="#__codelineno-42-74"></a>    <span class="p">)</span>
+</span><span id="__span-42-75"><a id="__codelineno-42-75" name="__codelineno-42-75" href="#__codelineno-42-75"></a>
+</span><span id="__span-42-76"><a id="__codelineno-42-76" name="__codelineno-42-76" href="#__codelineno-42-76"></a>
+</span><span id="__span-42-77"><a id="__codelineno-42-77" name="__codelineno-42-77" href="#__codelineno-42-77"></a><span class="k">def</span><span class="w"> </span><span class="nf">checked_first</span><span class="p">(</span><span class="n">tool</span><span class="p">:</span> <span class="n">ToolsetTool</span><span class="p">[</span><span class="n">Any</span><span class="p">],</span> <span class="n">checks</span><span class="p">:</span> <span class="n">SpecToolset</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="n">ToolsetTool</span><span class="p">[</span><span class="n">Any</span><span class="p">]:</span>
+</span><span id="__span-42-78"><a id="__codelineno-42-78" name="__codelineno-42-78" href="#__codelineno-42-78"></a>    <span class="n">existing</span> <span class="o">=</span> <span class="n">tool</span><span class="o">.</span><span class="n">args_validator_func</span>
+</span><span id="__span-42-79"><a id="__codelineno-42-79" name="__codelineno-42-79" href="#__codelineno-42-79"></a>
+</span><span id="__span-42-80"><a id="__codelineno-42-80" name="__codelineno-42-80" href="#__codelineno-42-80"></a>    <span class="k">async</span> <span class="k">def</span><span class="w"> </span><span class="nf">validate</span><span class="p">(</span><span class="n">ctx</span><span class="p">:</span> <span class="n">RunContext</span><span class="p">[</span><span class="n">Any</span><span class="p">],</span> <span class="o">/</span><span class="p">,</span> <span class="o">**</span><span class="n">arguments</span><span class="p">:</span> <span class="n">Any</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="kc">None</span><span class="p">:</span>
+</span><span id="__span-42-81"><a id="__codelineno-42-81" name="__codelineno-42-81" href="#__codelineno-42-81"></a>        <span class="k">if</span> <span class="n">existing</span> <span class="ow">is</span> <span class="ow">not</span> <span class="kc">None</span><span class="p">:</span>
+</span><span id="__span-42-82"><a id="__codelineno-42-82" name="__codelineno-42-82" href="#__codelineno-42-82"></a>            <span class="n">answer</span> <span class="o">=</span> <span class="n">existing</span><span class="p">(</span><span class="n">ctx</span><span class="p">,</span> <span class="o">**</span><span class="n">arguments</span><span class="p">)</span>
+</span><span id="__span-42-83"><a id="__codelineno-42-83" name="__codelineno-42-83" href="#__codelineno-42-83"></a>            <span class="k">if</span> <span class="n">inspect</span><span class="o">.</span><span class="n">isawaitable</span><span class="p">(</span><span class="n">answer</span><span class="p">):</span>
+</span><span id="__span-42-84"><a id="__codelineno-42-84" name="__codelineno-42-84" href="#__codelineno-42-84"></a>                <span class="k">await</span> <span class="n">answer</span>
+</span><span id="__span-42-85"><a id="__codelineno-42-85" name="__codelineno-42-85" href="#__codelineno-42-85"></a>        <span class="k">try</span><span class="p">:</span>
+</span><span id="__span-42-86"><a id="__codelineno-42-86" name="__codelineno-42-86" href="#__codelineno-42-86"></a>            <span class="k">await</span> <span class="n">checks</span><span class="o">.</span><span class="n">call_tool</span><span class="p">(</span><span class="n">tool</span><span class="o">.</span><span class="n">tool_def</span><span class="o">.</span><span class="n">name</span><span class="p">,</span> <span class="n">arguments</span><span class="p">,</span> <span class="n">ctx</span><span class="p">,</span> <span class="n">tool</span><span class="p">)</span>
+</span><span id="__span-42-87"><a id="__codelineno-42-87" name="__codelineno-42-87" href="#__codelineno-42-87"></a>        <span class="k">except</span> <span class="n">PermissionCheckDenied</span> <span class="k">as</span> <span class="n">refused</span><span class="p">:</span>
+</span><span id="__span-42-88"><a id="__codelineno-42-88" name="__codelineno-42-88" href="#__codelineno-42-88"></a>            <span class="k">if</span> <span class="n">refused</span><span class="o">.</span><span class="n">stage</span> <span class="o">!=</span> <span class="s2">"caller"</span><span class="p">:</span>
+</span><span id="__span-42-89"><a id="__codelineno-42-89" name="__codelineno-42-89" href="#__codelineno-42-89"></a>                <span class="k">raise</span>
+</span><span id="__span-42-90"><a id="__codelineno-42-90" name="__codelineno-42-90" href="#__codelineno-42-90"></a>            <span class="k">raise</span> <span class="n">ToolFailed</span><span class="p">(</span><span class="nb">str</span><span class="p">(</span><span class="n">refused</span><span class="p">))</span> <span class="kn">from</span><span class="w"> </span><span class="nn">refused</span>
+</span><span id="__span-42-91"><a id="__codelineno-42-91" name="__codelineno-42-91" href="#__codelineno-42-91"></a>
+</span><span id="__span-42-92"><a id="__codelineno-42-92" name="__codelineno-42-92" href="#__codelineno-42-92"></a>    <span class="k">return</span> <span class="n">replace</span><span class="p">(</span><span class="n">tool</span><span class="p">,</span> <span class="n">args_validator_func</span><span class="o">=</span><span class="n">validate</span><span class="p">)</span>
+</span><span id="__span-42-93"><a id="__codelineno-42-93" name="__codelineno-42-93" href="#__codelineno-42-93"></a>
+</span><span id="__span-42-94"><a id="__codelineno-42-94" name="__codelineno-42-94" href="#__codelineno-42-94"></a>
+</span><span id="__span-42-95"><a id="__codelineno-42-95" name="__codelineno-42-95" href="#__codelineno-42-95"></a><span class="c1"># Give this one the served toolset's tool_server_arguments and exception_map.</span>
+</span><span id="__span-42-96"><a id="__codelineno-42-96" name="__codelineno-42-96" href="#__codelineno-42-96"></a><span class="n">checks</span> <span class="o">=</span> <span class="n">SpecToolset</span><span class="p">({</span><span class="s2">"change_email"</span><span class="p">:</span> <span class="n">check_only</span><span class="p">(</span><span class="n">CHANGE_EMAIL</span><span class="p">)},</span> <span class="n">docstring_descriptions</span><span class="o">=</span><span class="kc">True</span><span class="p">)</span>
+</span><span id="__span-42-97"><a id="__codelineno-42-97" name="__codelineno-42-97" href="#__codelineno-42-97"></a>
+</span><span id="__span-42-98"><a id="__codelineno-42-98" name="__codelineno-42-98" href="#__codelineno-42-98"></a>
+</span><span id="__span-42-99"><a id="__codelineno-42-99" name="__codelineno-42-99" href="#__codelineno-42-99"></a><span class="k">class</span><span class="w"> </span><span class="nc">EmailToolset</span><span class="p">(</span><span class="n">SpecToolset</span><span class="p">):</span>
+</span><span id="__span-42-100"><a id="__codelineno-42-100" name="__codelineno-42-100" href="#__codelineno-42-100"></a>    <span class="k">async</span> <span class="k">def</span><span class="w"> </span><span class="nf">get_tools</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">ctx</span><span class="p">:</span> <span class="n">RunContext</span><span class="p">[</span><span class="n">Any</span><span class="p">])</span> <span class="o">-&gt;</span> <span class="nb">dict</span><span class="p">[</span><span class="nb">str</span><span class="p">,</span> <span class="n">ToolsetTool</span><span class="p">[</span><span class="n">Any</span><span class="p">]]:</span>
+</span><span id="__span-42-101"><a id="__codelineno-42-101" name="__codelineno-42-101" href="#__codelineno-42-101"></a>        <span class="n">tools</span> <span class="o">=</span> <span class="k">await</span> <span class="nb">super</span><span class="p">()</span><span class="o">.</span><span class="n">get_tools</span><span class="p">(</span><span class="n">ctx</span><span class="p">)</span>
+</span><span id="__span-42-102"><a id="__codelineno-42-102" name="__codelineno-42-102" href="#__codelineno-42-102"></a>        <span class="k">if</span> <span class="s2">"change_email"</span> <span class="ow">in</span> <span class="n">tools</span><span class="p">:</span>
+</span><span id="__span-42-103"><a id="__codelineno-42-103" name="__codelineno-42-103" href="#__codelineno-42-103"></a>            <span class="n">tools</span><span class="p">[</span><span class="s2">"change_email"</span><span class="p">]</span> <span class="o">=</span> <span class="n">checked_first</span><span class="p">(</span><span class="n">tools</span><span class="p">[</span><span class="s2">"change_email"</span><span class="p">],</span> <span class="n">checks</span><span class="p">)</span>
+</span><span id="__span-42-104"><a id="__codelineno-42-104" name="__codelineno-42-104" href="#__codelineno-42-104"></a>        <span class="k">return</span> <span class="n">tools</span>
+</span><span id="__span-42-105"><a id="__codelineno-42-105" name="__codelineno-42-105" href="#__codelineno-42-105"></a>
+</span><span id="__span-42-106"><a id="__codelineno-42-106" name="__codelineno-42-106" href="#__codelineno-42-106"></a>
+</span><span id="__span-42-107"><a id="__codelineno-42-107" name="__codelineno-42-107" href="#__codelineno-42-107"></a><span class="n">toolset</span> <span class="o">=</span> <span class="n">EmailToolset</span><span class="p">({</span><span class="s2">"change_email"</span><span class="p">:</span> <span class="n">CHANGE_EMAIL</span><span class="p">},</span> <span class="n">docstring_descriptions</span><span class="o">=</span><span class="kc">True</span><span class="p">)</span>
+</span></code></pre></div>
+<!-- fmt: on -->
+
+<table>
+<thead>
+<tr>
+<th>The call</th>
+<th>Before the person is asked</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>A wrong or missing argument</td>
+<td>The model is told to retry</td>
+</tr>
+<tr>
+<td>A row that is not there</td>
+<td>A failed result, <code>not found</code></td>
+</tr>
+<tr>
+<td>An affordance not met, or a precondition raising <code>ServiceError</code></td>
+<td>A failed result with its reason</td>
+</tr>
+<tr>
+<td>A caller that <code>has_permission</code> refuses</td>
+<td>A failed result, from the <code>except</code> in the example</td>
+</tr>
+<tr>
+<td>A row that <code>has_object_permission</code> refuses</td>
+<td>The run ends, as it does without this check</td>
+</tr>
+</tbody>
+</table>
+<p>A call that passes is shown to the person as before.</p>
+<ul>
+<li><strong>The <code>except</code> is what keeps a refused caller from ending the run.</strong>
+  <code>ToolFailurePolicy</code> answers a refusal where the tool executes, and a validator
+  runs before that, so the refusal would leave <code>agent.run</code> with the policy on.
+  Raising <code>ToolFailed</code> gives the failed result, with the policy off too.</li>
+<li><strong>Catch stage <code>caller</code> only.</strong> A refused row has to end the run, for the reason
+  under <a href="../../policy/#a-denial-about-a-row-is-not-a-tool-failure">a denial about a row is not a tool
+  failure</a>. So do some
+  refusals the policy would have answered on the call itself: a collection refused
+  by <code>has_scope_permission</code> (stage <code>scope</code>), a deactivated user and a refused
+  impersonation.</li>
+<li><strong>An unexpected exception ends the run too.</strong> A <code>RuntimeError</code> from a selector or
+  a precondition is a failed result when the call raises it under the policy, and
+  is not one when the check does.</li>
+<li><strong>The service's own refusals are not covered.</strong> A <code>ServiceError</code> raised inside
+  the service still comes after the person has approved.</li>
+<li><strong>Providers, the lookup and the preconditions run once more</strong>, with the rest of
+  what comes before the service, each time the validator runs: before the person is
+  asked and again when they answer. Then the call checks everything itself.</li>
+<li><strong>Give the second toolset the served one's <code>tool_server_arguments</code> and
+  <code>exception_map</code></strong>, and whatever else you pass that changes how a call runs, such
+  as <code>get_user</code> or <code>unknown_arguments</code>. Without the first, the check asks the model
+  for a value the served tool does not offer; without the second, an exception only
+  the map knows ends the run. A handler that returns a value instead of raising
+  lets the call through to the person. A spec with no <code>permissions</code> needs
+  <code>require_permissions=False</code> on both.</li>
+<li><strong>With a <code>Grant</code> of your own, grant the check its own.</strong> <code>SpecToolset</code> takes no
+  grant, so this is for a project that calls the kernel's <code>dispatch</code> itself. A
+  grant covers one spec object, so build <code>check = check_only(spec)</code> once and pass
+  <code>Grant(check, principal)</code>. The served spec's grant is refused, and with none the
+  check refuses a caller whom only your grant lets in.</li>
+</ul>
+<p>As above, the example calls the validator the tool already has before its own.</p>
 <h3 id="a-refused-affordance-names-its-code">A refused affordance names its code<a class="headerlink" href="#a-refused-affordance-names-its-code" title="Permanent link">&para;</a></h3>
 <p>The kernel's dispatch raises <code>ActionUnavailable</code> when one of a spec's <code>Affordance</code>
 conditions is not met, with the affordance's <code>reason</code> as the message and its
 <code>code</code> as an attribute. <code>ToolFailed</code> carries a message and nothing else, and that
 message is also what a transport forwards as the tool result, so the toolset puts
 both into it — the reason first, then the code, labelled:</p>
-<div class="language-python highlight"><pre><span></span><code><span id="__span-42-1"><a id="__codelineno-42-1" name="__codelineno-42-1" href="#__codelineno-42-1"></a><span class="kn">from</span><span class="w"> </span><span class="nn">django_service_specs</span><span class="w"> </span><span class="kn">import</span> <span class="n">Affordance</span><span class="p">,</span> <span class="n">DataclassValidator</span><span class="p">,</span> <span class="n">ServiceSpec</span><span class="p">,</span> <span class="n">Unrestricted</span>
-</span><span id="__span-42-2"><a id="__codelineno-42-2" name="__codelineno-42-2" href="#__codelineno-42-2"></a>
-</span><span id="__span-42-3"><a id="__codelineno-42-3" name="__codelineno-42-3" href="#__codelineno-42-3"></a>
-</span><span id="__span-42-4"><a id="__codelineno-42-4" name="__codelineno-42-4" href="#__codelineno-42-4"></a><span class="k">def</span><span class="w"> </span><span class="nf">post_invoice</span><span class="p">(</span><span class="o">*</span><span class="p">,</span> <span class="n">data</span><span class="p">,</span> <span class="n">user</span><span class="p">):</span>
-</span><span id="__span-42-5"><a id="__codelineno-42-5" name="__codelineno-42-5" href="#__codelineno-42-5"></a><span class="w">    </span><span class="sd">"""Post an invoice to the current period."""</span>
-</span><span id="__span-42-6"><a id="__codelineno-42-6" name="__codelineno-42-6" href="#__codelineno-42-6"></a>    <span class="o">...</span>
-</span><span id="__span-42-7"><a id="__codelineno-42-7" name="__codelineno-42-7" href="#__codelineno-42-7"></a>
-</span><span id="__span-42-8"><a id="__codelineno-42-8" name="__codelineno-42-8" href="#__codelineno-42-8"></a>
-</span><span id="__span-42-9"><a id="__codelineno-42-9" name="__codelineno-42-9" href="#__codelineno-42-9"></a><span class="n">post_invoice_spec</span> <span class="o">=</span> <span class="n">ServiceSpec</span><span class="p">(</span>
-</span><span id="__span-42-10"><a id="__codelineno-42-10" name="__codelineno-42-10" href="#__codelineno-42-10"></a>    <span class="n">service</span><span class="o">=</span><span class="n">post_invoice</span><span class="p">,</span>
-</span><span id="__span-42-11"><a id="__codelineno-42-11" name="__codelineno-42-11" href="#__codelineno-42-11"></a>    <span class="n">validator</span><span class="o">=</span><span class="n">DataclassValidator</span><span class="p">(</span><span class="n">InvoiceIn</span><span class="p">),</span>
-</span><span id="__span-42-12"><a id="__codelineno-42-12" name="__codelineno-42-12" href="#__codelineno-42-12"></a>    <span class="n">permissions</span><span class="o">=</span><span class="p">[</span><span class="n">Unrestricted</span><span class="p">()],</span>
-</span><span id="__span-42-13"><a id="__codelineno-42-13" name="__codelineno-42-13" href="#__codelineno-42-13"></a>    <span class="n">affordances</span><span class="o">=</span><span class="p">[</span>
-</span><span id="__span-42-14"><a id="__codelineno-42-14" name="__codelineno-42-14" href="#__codelineno-42-14"></a>        <span class="n">Affordance</span><span class="p">(</span>
-</span><span id="__span-42-15"><a id="__codelineno-42-15" name="__codelineno-42-15" href="#__codelineno-42-15"></a>            <span class="n">code</span><span class="o">=</span><span class="s2">"books_closed"</span><span class="p">,</span>
-</span><span id="__span-42-16"><a id="__codelineno-42-16" name="__codelineno-42-16" href="#__codelineno-42-16"></a>            <span class="n">reason</span><span class="o">=</span><span class="s2">"The books are closed."</span><span class="p">,</span>
-</span><span id="__span-42-17"><a id="__codelineno-42-17" name="__codelineno-42-17" href="#__codelineno-42-17"></a>            <span class="n">when</span><span class="o">=</span><span class="k">lambda</span><span class="p">:</span> <span class="n">Period</span><span class="o">.</span><span class="n">current</span><span class="p">()</span><span class="o">.</span><span class="n">is_open</span><span class="p">,</span>
-</span><span id="__span-42-18"><a id="__codelineno-42-18" name="__codelineno-42-18" href="#__codelineno-42-18"></a>        <span class="p">),</span>
-</span><span id="__span-42-19"><a id="__codelineno-42-19" name="__codelineno-42-19" href="#__codelineno-42-19"></a>    <span class="p">],</span>
-</span><span id="__span-42-20"><a id="__codelineno-42-20" name="__codelineno-42-20" href="#__codelineno-42-20"></a><span class="p">)</span>
+<div class="language-python highlight"><pre><span></span><code><span id="__span-43-1"><a id="__codelineno-43-1" name="__codelineno-43-1" href="#__codelineno-43-1"></a><span class="kn">from</span><span class="w"> </span><span class="nn">django_service_specs</span><span class="w"> </span><span class="kn">import</span> <span class="n">Affordance</span><span class="p">,</span> <span class="n">DataclassValidator</span><span class="p">,</span> <span class="n">ServiceSpec</span><span class="p">,</span> <span class="n">Unrestricted</span>
+</span><span id="__span-43-2"><a id="__codelineno-43-2" name="__codelineno-43-2" href="#__codelineno-43-2"></a>
+</span><span id="__span-43-3"><a id="__codelineno-43-3" name="__codelineno-43-3" href="#__codelineno-43-3"></a>
+</span><span id="__span-43-4"><a id="__codelineno-43-4" name="__codelineno-43-4" href="#__codelineno-43-4"></a><span class="k">def</span><span class="w"> </span><span class="nf">post_invoice</span><span class="p">(</span><span class="o">*</span><span class="p">,</span> <span class="n">data</span><span class="p">,</span> <span class="n">user</span><span class="p">):</span>
+</span><span id="__span-43-5"><a id="__codelineno-43-5" name="__codelineno-43-5" href="#__codelineno-43-5"></a><span class="w">    </span><span class="sd">"""Post an invoice to the current period."""</span>
+</span><span id="__span-43-6"><a id="__codelineno-43-6" name="__codelineno-43-6" href="#__codelineno-43-6"></a>    <span class="o">...</span>
+</span><span id="__span-43-7"><a id="__codelineno-43-7" name="__codelineno-43-7" href="#__codelineno-43-7"></a>
+</span><span id="__span-43-8"><a id="__codelineno-43-8" name="__codelineno-43-8" href="#__codelineno-43-8"></a>
+</span><span id="__span-43-9"><a id="__codelineno-43-9" name="__codelineno-43-9" href="#__codelineno-43-9"></a><span class="n">post_invoice_spec</span> <span class="o">=</span> <span class="n">ServiceSpec</span><span class="p">(</span>
+</span><span id="__span-43-10"><a id="__codelineno-43-10" name="__codelineno-43-10" href="#__codelineno-43-10"></a>    <span class="n">service</span><span class="o">=</span><span class="n">post_invoice</span><span class="p">,</span>
+</span><span id="__span-43-11"><a id="__codelineno-43-11" name="__codelineno-43-11" href="#__codelineno-43-11"></a>    <span class="n">validator</span><span class="o">=</span><span class="n">DataclassValidator</span><span class="p">(</span><span class="n">InvoiceIn</span><span class="p">),</span>
+</span><span id="__span-43-12"><a id="__codelineno-43-12" name="__codelineno-43-12" href="#__codelineno-43-12"></a>    <span class="n">permissions</span><span class="o">=</span><span class="p">[</span><span class="n">Unrestricted</span><span class="p">()],</span>
+</span><span id="__span-43-13"><a id="__codelineno-43-13" name="__codelineno-43-13" href="#__codelineno-43-13"></a>    <span class="n">affordances</span><span class="o">=</span><span class="p">[</span>
+</span><span id="__span-43-14"><a id="__codelineno-43-14" name="__codelineno-43-14" href="#__codelineno-43-14"></a>        <span class="n">Affordance</span><span class="p">(</span>
+</span><span id="__span-43-15"><a id="__codelineno-43-15" name="__codelineno-43-15" href="#__codelineno-43-15"></a>            <span class="n">code</span><span class="o">=</span><span class="s2">"books_closed"</span><span class="p">,</span>
+</span><span id="__span-43-16"><a id="__codelineno-43-16" name="__codelineno-43-16" href="#__codelineno-43-16"></a>            <span class="n">reason</span><span class="o">=</span><span class="s2">"The books are closed."</span><span class="p">,</span>
+</span><span id="__span-43-17"><a id="__codelineno-43-17" name="__codelineno-43-17" href="#__codelineno-43-17"></a>            <span class="n">when</span><span class="o">=</span><span class="k">lambda</span><span class="p">:</span> <span class="n">Period</span><span class="o">.</span><span class="n">current</span><span class="p">()</span><span class="o">.</span><span class="n">is_open</span><span class="p">,</span>
+</span><span id="__span-43-18"><a id="__codelineno-43-18" name="__codelineno-43-18" href="#__codelineno-43-18"></a>        <span class="p">),</span>
+</span><span id="__span-43-19"><a id="__codelineno-43-19" name="__codelineno-43-19" href="#__codelineno-43-19"></a>    <span class="p">],</span>
+</span><span id="__span-43-20"><a id="__codelineno-43-20" name="__codelineno-43-20" href="#__codelineno-43-20"></a><span class="p">)</span>
 </span></code></pre></div>
 <p>While the period is closed the tool is <a href="#an-operation-that-is-unavailable-right-now-is-left-out">left out of the
 catalog</a>, so a run reaches
@@ -4410,7 +4626,7 @@ this refusal only through a listing that went stale: the step was offered the to
 and the period closed before the call arrived. A condition on the row is refused
 the same way, and it is never asked when the catalog is listed. The failed tool
 result's content, which is what the model reads and what a transport streams, is:</p>
-<div class="language-text highlight"><pre><span></span><code><span id="__span-43-1"><a id="__codelineno-43-1" name="__codelineno-43-1" href="#__codelineno-43-1"></a>The books are closed. (code: books_closed)
+<div class="language-text highlight"><pre><span></span><code><span id="__span-44-1"><a id="__codelineno-44-1" name="__codelineno-44-1" href="#__codelineno-44-1"></a>The books are closed. (code: books_closed)
 </span></code></pre></div>
 <p>The code is the part that connects the refusal to what the model may already have
 read. A selector naming the same spec in its own <code>affordances</code>
@@ -4449,7 +4665,7 @@ value is still marked <code>"success"</code>.</p>
 <code>max_retries</code> failed attempts (default <code>1</code>, pydantic-ai's function-tool
 default) the run aborts with <code>UnexpectedModelBehavior</code>. Raise it for models
 that need more attempts to converge:</p>
-<div class="language-python highlight"><pre><span></span><code><span id="__span-44-1"><a id="__codelineno-44-1" name="__codelineno-44-1" href="#__codelineno-44-1"></a><span class="n">toolset</span> <span class="o">=</span> <span class="n">SpecToolset</span><span class="p">(</span><span class="n">specs</span><span class="p">,</span> <span class="n">max_retries</span><span class="o">=</span><span class="mi">3</span><span class="p">)</span>
+<div class="language-python highlight"><pre><span></span><code><span id="__span-45-1"><a id="__codelineno-45-1" name="__codelineno-45-1" href="#__codelineno-45-1"></a><span class="n">toolset</span> <span class="o">=</span> <span class="n">SpecToolset</span><span class="p">(</span><span class="n">specs</span><span class="p">,</span> <span class="n">max_retries</span><span class="o">=</span><span class="mi">3</span><span class="p">)</span>
 </span></code></pre></div>
 
 
