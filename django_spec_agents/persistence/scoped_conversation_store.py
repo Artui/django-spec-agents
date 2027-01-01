@@ -7,6 +7,9 @@ from typing import Any, cast
 from django.http import HttpRequest
 
 from django_spec_agents.persistence.identifier_too_long_error import IdentifierTooLongError
+from django_spec_agents.persistence.types.conditional_conversation_store import (
+    ConditionalConversationStore,
+)
 from django_spec_agents.persistence.types.conversation import Conversation
 from django_spec_agents.persistence.types.conversation_meta import ConversationMetaList
 from django_spec_agents.persistence.types.conversation_store import ConversationStore
@@ -54,10 +57,12 @@ class ScopedConversationStore:
     only when the inner store has it; ``preflight_identifiers`` skips one without.
     ``unlink_parent`` is offered the same way, only over an
     [`UnlinkableConversationStore`][django_spec_agents.UnlinkableConversationStore].
+    So is ``save_existing``, over a
+    [`ConditionalConversationStore`][django_spec_agents.ConditionalConversationStore].
     ``list_by_ids`` and ``list_by_title`` are offered only over a
     [`SearchableConversationStore`][django_spec_agents.SearchableConversationStore],
     and the inner store is told the scope, so their ``limit`` counts this scope alone.
-    A ``thread_id`` refused there or by ``save`` is reported at the length the
+    A ``thread_id`` refused there or by a save is reported at the length the
     client sent, against the room the prefix leaves.
 
     The scope is invisible on the wire. Thread ids are echoed back to the client
@@ -89,6 +94,8 @@ class ScopedConversationStore:
             offer(self, check_identifiers=self._check_identifiers)
         if callable(getattr(inner, "unlink_parent", None)):
             offer(self, unlink_parent=self._unlink_parent)
+        if callable(getattr(inner, "save_existing", None)):
+            offer(self, save_existing=self._save_existing)
         if offers_all(inner, "list_by_ids", "list_by_title"):
             offer(self, list_by_ids=self._list_by_ids, list_by_title=self._list_by_title)
 
@@ -105,6 +112,22 @@ class ScopedConversationStore:
         await cast("UnlinkableConversationStore", self._inner).unlink_parent(
             self._key(thread_id), request=request
         )
+
+    async def _save_existing(
+        self,
+        conversation: Conversation,
+        *,
+        request: HttpRequest,
+        unchanged_since: Conversation | None = None,
+    ) -> bool:
+        try:
+            return await cast("ConditionalConversationStore", self._inner).save_existing(
+                self._keyed(conversation),
+                request=request,
+                unchanged_since=None if unchanged_since is None else self._keyed(unchanged_since),
+            )
+        except IdentifierTooLongError as error:
+            raise self._as_sent(error, conversation.thread_id) from error
 
     async def _list_by_ids(
         self, thread_ids: Iterable[str], *, request: HttpRequest
@@ -142,6 +165,9 @@ class ScopedConversationStore:
     def _key(self, thread_id: str) -> str:
         return f"{self._scope}:{thread_id}"
 
+    def _keyed(self, conversation: Conversation) -> Conversation:
+        return dataclasses.replace(conversation, thread_id=self._key(conversation.thread_id))
+
     def _unkey(self, thread_id: str) -> str:
         prefix = f"{self._scope}:"
         return thread_id[len(prefix) :] if thread_id.startswith(prefix) else thread_id
@@ -163,10 +189,7 @@ class ScopedConversationStore:
 
     async def save(self, conversation: Conversation, *, request: HttpRequest) -> None:
         try:
-            await self._inner.save(
-                dataclasses.replace(conversation, thread_id=self._key(conversation.thread_id)),
-                request=request,
-            )
+            await self._inner.save(self._keyed(conversation), request=request)
         except IdentifierTooLongError as error:
             raise self._as_sent(error, conversation.thread_id) from error
 

@@ -34,6 +34,10 @@ models.
 
 ::: django_spec_agents.ScopedConversationStore
 
+### `ConditionalConversationStore`
+
+::: django_spec_agents.ConditionalConversationStore
+
 ### `SearchableConversationStore`
 
 ::: django_spec_agents.SearchableConversationStore

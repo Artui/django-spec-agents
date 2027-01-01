@@ -59,6 +59,9 @@ from django_spec_agents.persistence.types.approval_claiming import ApprovalClaim
 from django_spec_agents.persistence.types.attachment_ref import AttachmentRef
 from django_spec_agents.persistence.types.attachment_store import AttachmentStore
 from django_spec_agents.persistence.types.child_lineage_record import ChildLineageRecord
+from django_spec_agents.persistence.types.conditional_conversation_store import (
+    ConditionalConversationStore,
+)
 from django_spec_agents.persistence.types.conversation import Conversation
 from django_spec_agents.persistence.types.conversation_meta import ConversationMeta
 from django_spec_agents.persistence.types.conversation_store import ConversationStore
@@ -155,6 +158,7 @@ __all__ = [
     "ChildSessionRefusal",
     "ChildSessionSpend",
     "ChildSessionsToolset",
+    "ConditionalConversationStore",
     "Conversation",
     "ConversationMeta",
     "ConversationStore",

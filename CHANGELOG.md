@@ -9,6 +9,16 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- **A thread can be saved only if it still exists, or only if nobody changed it since it was read.**
+  `save` makes a deleted thread anew and replaces what another request saved in between. From the new
+  optional protocol `ConditionalConversationStore`, `save_existing(conversation, request=...,
+  unchanged_since=read)` writes only while the thread exists and its messages are the ones in
+  `read`, and answers whether it wrote. Leave `unchanged_since` out to ask only that the thread exists.
+  `DefaultConversationStore` has it, `ScopedConversationStore` over a store that has it, and a
+  `ModelConversationStore` subclass that defines `_store_existing`. `save` is unchanged, and a store
+  without the method is still a `ConversationStore`, so check
+  `callable(getattr(store, "save_existing", None))` first. See [Saving a thread only if nobody changed
+  it](https://artui.github.io/django-spec-agents/storage/#saving-a-thread-only-if-nobody-changed-it).
 - **A thread stops waiting on page tools once their results are given, without a run.** A detached run
   that parked on the page's own tools kept its thread `waiting` until the next run, even when the
   page had stored every result. `DefaultRunStore` has `settle_waiting(thread_id, run_id,

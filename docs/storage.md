@@ -239,6 +239,45 @@ scope cannot crowd rows out, as it can in the wrapper's `list(limit=)`. In a sto
 compare that prefix exactly: `startswith` ignores case on SQLite, and `Admin` and `admin` are two
 scopes.
 
+## Saving a thread only if nobody changed it
+
+`save` writes whatever it is given: it makes a deleted thread anew, and it replaces what another
+request saved a moment earlier. Code that loads a thread, adds to it and saves it can ask for more
+with `save_existing`, on the optional
+[`ConditionalConversationStore`](reference/persistence.md#conditionalconversationstore):
+
+```python
+import dataclasses
+
+read = await store.load("t1", request=request)
+changed = dataclasses.replace(read, messages=[*read.messages, note])
+
+written = await store.save_existing(changed, request=request, unchanged_since=read)
+```
+
+It answers whether it wrote, and `False` means that nothing was written:
+
+- **Without `unchanged_since`**, the thread only has to exist. A run that ends after its thread was
+  deleted does not bring the thread back.
+- **With it**, the stored messages must also still be the ones that were loaded. Of two requests
+  that loaded the same thread, one writes and the other is told, and can load the thread and try
+  again.
+
+Only the messages are compared, not a time: a rename or `unlink_parent` in between is no change, and
+nor is a save of the same messages. Another owner's thread is answered as one that does not exist.
+
+`DefaultConversationStore` compares under the lock that every save and delete of the thread takes, so
+no other write comes between the check and the save. It reads digests, and a message's body only where
+its digest differs. `ScopedConversationStore` offers the method only over a store that has it, and
+`ModelConversationStore` only to a subclass that defines the hook
+`_store_existing(conversation, owner_id, unchanged_since)`. The session and null stores do not have
+it, so check before calling:
+
+```python
+if callable(getattr(store, "save_existing", None)):
+    written = await store.save_existing(changed, request=request, unchanged_since=read)
+```
+
 ## Changing your own rows with a thread
 
 A project often keeps rows of its own beside a thread, such as tags or a link to a ticket. Two
@@ -1280,6 +1319,8 @@ if callable(settle):
 - **It claims nothing**, so an approval or a start at the same moment is not refused because of it. A
   claim that lands first wins, and `settle_waiting` answers `False`. Two callers that settle different
   calls of one thread both have theirs dropped.
+- **It starts nothing.** Messages queued for the thread wait for its next run, or for a `wake_thread`
+  of your own, as after `finish`.
 - **An idle thread no longer keeps its logs** (below): each is pruned by its own age again.
 
 A store of your own may leave the method out, so read it as above, not with `isinstance`, which a

@@ -116,6 +116,32 @@ async def test_unlink_calls_the_hook_with_the_resolved_owner() -> None:
     assert store.rows[("7", "t1")].parent is None
 
 
+class _ConditionalStore(_DictStore):
+    def __init__(self) -> None:
+        super().__init__()
+        self.calls: list[tuple[object, ...]] = []
+
+    def _store_existing(
+        self, conversation: Conversation, owner_id: str | None, unchanged_since: Conversation | None
+    ) -> bool:
+        self.calls.append((conversation, owner_id, unchanged_since))
+        return unchanged_since is None
+
+
+async def test_a_conditional_save_calls_the_hook_with_the_resolved_owner() -> None:
+    store, thread, read = _ConditionalStore(), Conversation("t1"), Conversation("t1", ["m1"])
+    request = authed_request()
+
+    assert await store.save_existing(thread, request=request) is True
+    assert await store.save_existing(thread, request=request, unchanged_since=read) is False
+
+    assert store.calls == [(thread, "7", None), (thread, "7", read)]
+
+
+def test_a_subclass_without_the_conditional_hook_does_not_offer_the_save() -> None:
+    assert not hasattr(_DictStore(), "save_existing")
+
+
 class _SearchableStore(_DictStore):
     def __init__(self) -> None:
         super().__init__()
@@ -154,7 +180,7 @@ def test_a_subclass_with_one_search_hook_offers_neither_read(missing: str) -> No
     assert not hasattr(store, "list_by_title")
 
 
-@pytest.mark.parametrize("name", ["unlink_parent", "list_by_ids", "list_by_title"])
+@pytest.mark.parametrize("name", ["unlink_parent", "save_existing", "list_by_ids", "list_by_title"])
 def test_a_subclass_keeps_its_own_method_of_an_offered_name(name: str) -> None:
     def own(self: Any) -> str:
         return "own"

@@ -53,6 +53,7 @@ from django_spec_agents import (
     DjangoSessionConversationStore,
     ModelConversationStore,
     ScopedConversationStore,
+    ConditionalConversationStore,
     SearchableConversationStore,
     UnlinkableConversationStore,
     AttachmentStore,
