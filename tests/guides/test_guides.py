@@ -189,6 +189,15 @@ def test_guides_records_a_hidden_guide_as_withheld_in_declared_order() -> None:
     assert [guide.name for guide in guides.selection.catalog] == ["code-guide"]
 
 
+def test_an_async_visible_withholds_the_guide() -> None:
+    async def visible(_request: HttpRequest, _guide: Guide) -> bool:
+        return True
+
+    guides = Guides([CODE_GUIDE], _request(), tool_names=(), visible=visible)  # ty: ignore[invalid-argument-type]
+
+    assert guides.selection.withheld == (WithheldGuide(CODE_GUIDE, WithheldReason.NOT_VISIBLE),)
+
+
 def test_a_kept_guide_is_withheld_when_visible_refuses_it() -> None:
     hidden = Guide("staff-only", "For staff.", "b", routes=("day",))
 

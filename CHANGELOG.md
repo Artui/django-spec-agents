@@ -82,7 +82,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   The same truthy coroutine passed `can_write` on a routine, skill or widget policy, a routine
   policy's `can_run`, a named agent policy's `can_delegate` and `sponsor_valid`, a widget policy's
   `allows_shared_snapshot` and `keeps_viewer`, and `UrlPolicy.address_allowed`, which let a
-  connector reach any address. Each now counts as a no. Make the method a plain `def`, before you
+  connector reach any address. It also passed the `authorize` predicate of a view, and the
+  `visible` of `Guides`. Each now counts as a no. Make the method a plain `def`, before you
   upgrade where routines run: their sweep pauses a routine that is refused and disables an agent
   with no valid sponsor.
 - **The clean-up loop for threads deleted before 0.77 finds a thread with no steps.** The loop on the

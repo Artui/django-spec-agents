@@ -62,6 +62,25 @@ def test_sync_authorize_predicate(
     assert deny == expected
 
 
+async def _async_predicate(_request: HttpRequest) -> bool:
+    return True
+
+
+@pytest.mark.parametrize(
+    "predicate",
+    [
+        pytest.param(_async_predicate, id="async-def"),
+        pytest.param(lambda request: _async_predicate(request), id="returns-a-coroutine"),
+    ],
+)
+async def test_an_async_predicate_forbids(predicate: Any) -> None:
+    request = factory.get("/agent/tools/")
+    gate: dict[str, Any] = {"require_authenticated": False, "authorize": predicate}
+
+    assert authorize(request, get_user=None, **gate) == 403
+    assert await aauthorize(request, get_user=lambda _request: None, **gate) == 403
+
+
 def test_call_get_user_sync_hook() -> None:
     user = SimpleNamespace(is_authenticated=True)
     assert call_get_user(lambda _request: user, factory.get("/")) is user
