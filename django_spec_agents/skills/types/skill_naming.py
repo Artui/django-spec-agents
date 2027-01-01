@@ -15,6 +15,9 @@ class SkillNaming(Protocol, Generic[SkillT]):
     A policy that defines ``name_taken`` is asked by a create, a rename and a change of scope,
     after ``can_write``, and a taken name is an ``InvalidSkillError`` with field ``name``. A
     policy without it, or where it is ``None``, is not asked.
+
+    It is sync. An async one is never awaited: an error is logged, and each of those writes is
+    refused with that same error, since nothing said that the name is free.
     """
 
     def name_taken(self, request: HttpRequest, skill: SkillT) -> bool:
