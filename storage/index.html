@@ -582,6 +582,17 @@
 </li>
       
         <li class="md-nav__item">
+  <a href="#saving-a-thread-only-if-nobody-changed-it" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Saving a thread only if nobody changed it
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
   <a href="#changing-your-own-rows-with-a-thread" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -2241,6 +2252,17 @@
 </li>
       
         <li class="md-nav__item">
+  <a href="#saving-a-thread-only-if-nobody-changed-it" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Saving a thread only if nobody changed it
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
   <a href="#changing-your-own-rows-with-a-thread" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -2981,24 +3003,57 @@ its scope as <code>thread_id_prefix</code>, which <code>list_by_title</code> app
 scope cannot crowd rows out, as it can in the wrapper's <code>list(limit=)</code>. In a store of your own,
 compare that prefix exactly: <code>startswith</code> ignores case on SQLite, and <code>Admin</code> and <code>admin</code> are two
 scopes.</p>
+<h2 id="saving-a-thread-only-if-nobody-changed-it">Saving a thread only if nobody changed it<a class="headerlink" href="#saving-a-thread-only-if-nobody-changed-it" title="Permanent link">&para;</a></h2>
+<p><code>save</code> writes whatever it is given: it makes a deleted thread anew, and it replaces what another
+request saved a moment earlier. Code that loads a thread, adds to it and saves it can ask for more
+with <code>save_existing</code>, on the optional
+<a href="../reference/persistence/#conditionalconversationstore"><code>ConditionalConversationStore</code></a>:</p>
+<div class="language-python highlight"><pre><span></span><code><span id="__span-7-1"><a id="__codelineno-7-1" name="__codelineno-7-1" href="#__codelineno-7-1"></a><span class="kn">import</span><span class="w"> </span><span class="nn">dataclasses</span>
+</span><span id="__span-7-2"><a id="__codelineno-7-2" name="__codelineno-7-2" href="#__codelineno-7-2"></a>
+</span><span id="__span-7-3"><a id="__codelineno-7-3" name="__codelineno-7-3" href="#__codelineno-7-3"></a><span class="n">read</span> <span class="o">=</span> <span class="k">await</span> <span class="n">store</span><span class="o">.</span><span class="n">load</span><span class="p">(</span><span class="s2">"t1"</span><span class="p">,</span> <span class="n">request</span><span class="o">=</span><span class="n">request</span><span class="p">)</span>
+</span><span id="__span-7-4"><a id="__codelineno-7-4" name="__codelineno-7-4" href="#__codelineno-7-4"></a><span class="n">changed</span> <span class="o">=</span> <span class="n">dataclasses</span><span class="o">.</span><span class="n">replace</span><span class="p">(</span><span class="n">read</span><span class="p">,</span> <span class="n">messages</span><span class="o">=</span><span class="p">[</span><span class="o">*</span><span class="n">read</span><span class="o">.</span><span class="n">messages</span><span class="p">,</span> <span class="n">note</span><span class="p">],</span> <span class="n">parent</span><span class="o">=</span><span class="kc">None</span><span class="p">,</span> <span class="n">lineage</span><span class="o">=</span><span class="kc">None</span><span class="p">)</span>
+</span><span id="__span-7-5"><a id="__codelineno-7-5" name="__codelineno-7-5" href="#__codelineno-7-5"></a>
+</span><span id="__span-7-6"><a id="__codelineno-7-6" name="__codelineno-7-6" href="#__codelineno-7-6"></a><span class="n">written</span> <span class="o">=</span> <span class="k">await</span> <span class="n">store</span><span class="o">.</span><span class="n">save_existing</span><span class="p">(</span><span class="n">changed</span><span class="p">,</span> <span class="n">request</span><span class="o">=</span><span class="n">request</span><span class="p">,</span> <span class="n">unchanged_since</span><span class="o">=</span><span class="n">read</span><span class="p">)</span>
+</span></code></pre></div>
+<p>Leave <code>parent</code> and <code>lineage</code> out, as here: a save without them leaves the stored ones alone, while
+the ones you loaded would undo an <code>unlink_parent</code> made since.</p>
+<p>It answers whether it wrote, and <code>False</code> means that nothing was written:</p>
+<ul>
+<li><strong>Without <code>unchanged_since</code></strong>, the thread only has to exist. A run that ends after its thread was
+  deleted does not bring the thread back.</li>
+<li><strong>With it</strong>, the stored messages must also still be the ones that were loaded. Of two requests
+  that loaded the same thread, one writes and the other is told, and can load the thread and try
+  again.</li>
+</ul>
+<p>Only the messages are compared, not a time: a rename or <code>unlink_parent</code> in between is no change, and
+nor is a save of the same messages. Another owner's thread is answered as one that does not exist.</p>
+<p><code>DefaultConversationStore</code> compares under the lock that every save and delete of the thread takes, so
+no other write comes between the check and the save. It reads digests, and a message's body only where
+its digest differs. <code>ScopedConversationStore</code> offers the method only over a store that has it, and
+<code>ModelConversationStore</code> only to a subclass that defines the hook
+<code>_store_existing(conversation, owner_id, unchanged_since)</code>. The session and null stores do not have
+it, so check before calling:</p>
+<div class="language-python highlight"><pre><span></span><code><span id="__span-8-1"><a id="__codelineno-8-1" name="__codelineno-8-1" href="#__codelineno-8-1"></a><span class="k">if</span> <span class="nb">callable</span><span class="p">(</span><span class="nb">getattr</span><span class="p">(</span><span class="n">store</span><span class="p">,</span> <span class="s2">"save_existing"</span><span class="p">,</span> <span class="kc">None</span><span class="p">)):</span>
+</span><span id="__span-8-2"><a id="__codelineno-8-2" name="__codelineno-8-2" href="#__codelineno-8-2"></a>    <span class="n">written</span> <span class="o">=</span> <span class="k">await</span> <span class="n">store</span><span class="o">.</span><span class="n">save_existing</span><span class="p">(</span><span class="n">changed</span><span class="p">,</span> <span class="n">request</span><span class="o">=</span><span class="n">request</span><span class="p">,</span> <span class="n">unchanged_since</span><span class="o">=</span><span class="n">read</span><span class="p">)</span>
+</span></code></pre></div>
 <h2 id="changing-your-own-rows-with-a-thread">Changing your own rows with a thread<a class="headerlink" href="#changing-your-own-rows-with-a-thread" title="Permanent link">&para;</a></h2>
 <p>A project often keeps rows of its own beside a thread, such as tags or a link to a ticket. Two
 methods of <code>DefaultConversationStore</code> do nothing until a subclass overrides them, and run in the
 same transaction as the store's own change:</p>
-<div class="language-python highlight"><pre><span></span><code><span id="__span-7-1"><a id="__codelineno-7-1" name="__codelineno-7-1" href="#__codelineno-7-1"></a><span class="kn">from</span><span class="w"> </span><span class="nn">django_spec_agents</span><span class="w"> </span><span class="kn">import</span> <span class="n">ThreadRef</span>
-</span><span id="__span-7-2"><a id="__codelineno-7-2" name="__codelineno-7-2" href="#__codelineno-7-2"></a><span class="kn">from</span><span class="w"> </span><span class="nn">django_spec_agents.contrib.store.default_conversation_store</span><span class="w"> </span><span class="kn">import</span> <span class="p">(</span>
-</span><span id="__span-7-3"><a id="__codelineno-7-3" name="__codelineno-7-3" href="#__codelineno-7-3"></a>    <span class="n">DefaultConversationStore</span><span class="p">,</span>
-</span><span id="__span-7-4"><a id="__codelineno-7-4" name="__codelineno-7-4" href="#__codelineno-7-4"></a><span class="p">)</span>
-</span><span id="__span-7-5"><a id="__codelineno-7-5" name="__codelineno-7-5" href="#__codelineno-7-5"></a>
-</span><span id="__span-7-6"><a id="__codelineno-7-6" name="__codelineno-7-6" href="#__codelineno-7-6"></a>
-</span><span id="__span-7-7"><a id="__codelineno-7-7" name="__codelineno-7-7" href="#__codelineno-7-7"></a><span class="k">class</span><span class="w"> </span><span class="nc">ProjectConversationStore</span><span class="p">(</span><span class="n">DefaultConversationStore</span><span class="p">):</span>
-</span><span id="__span-7-8"><a id="__codelineno-7-8" name="__codelineno-7-8" href="#__codelineno-7-8"></a>    <span class="k">def</span><span class="w"> </span><span class="nf">conversation_deleted</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">thread_id</span><span class="p">:</span> <span class="nb">str</span><span class="p">,</span> <span class="n">owner_id</span><span class="p">:</span> <span class="nb">str</span> <span class="o">|</span> <span class="kc">None</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="kc">None</span><span class="p">:</span>
-</span><span id="__span-7-9"><a id="__codelineno-7-9" name="__codelineno-7-9" href="#__codelineno-7-9"></a>        <span class="n">ThreadTag</span><span class="o">.</span><span class="n">objects</span><span class="o">.</span><span class="n">filter</span><span class="p">(</span><span class="n">owner_id</span><span class="o">=</span><span class="n">owner_id</span><span class="p">,</span> <span class="n">thread_id</span><span class="o">=</span><span class="n">thread_id</span><span class="p">)</span><span class="o">.</span><span class="n">delete</span><span class="p">()</span>
-</span><span id="__span-7-10"><a id="__codelineno-7-10" name="__codelineno-7-10" href="#__codelineno-7-10"></a>
-</span><span id="__span-7-11"><a id="__codelineno-7-11" name="__codelineno-7-11" href="#__codelineno-7-11"></a>    <span class="k">def</span><span class="w"> </span><span class="nf">conversation_unlinked</span><span class="p">(</span>
-</span><span id="__span-7-12"><a id="__codelineno-7-12" name="__codelineno-7-12" href="#__codelineno-7-12"></a>        <span class="bp">self</span><span class="p">,</span> <span class="n">thread_id</span><span class="p">:</span> <span class="nb">str</span><span class="p">,</span> <span class="n">owner_id</span><span class="p">:</span> <span class="nb">str</span> <span class="o">|</span> <span class="kc">None</span><span class="p">,</span> <span class="n">parent</span><span class="p">:</span> <span class="n">ThreadRef</span> <span class="o">|</span> <span class="kc">None</span>
-</span><span id="__span-7-13"><a id="__codelineno-7-13" name="__codelineno-7-13" href="#__codelineno-7-13"></a>    <span class="p">)</span> <span class="o">-&gt;</span> <span class="kc">None</span><span class="p">:</span>
-</span><span id="__span-7-14"><a id="__codelineno-7-14" name="__codelineno-7-14" href="#__codelineno-7-14"></a>        <span class="n">Subtask</span><span class="o">.</span><span class="n">objects</span><span class="o">.</span><span class="n">filter</span><span class="p">(</span><span class="n">owner_id</span><span class="o">=</span><span class="n">owner_id</span><span class="p">,</span> <span class="n">thread_id</span><span class="o">=</span><span class="n">thread_id</span><span class="p">)</span><span class="o">.</span><span class="n">update</span><span class="p">(</span><span class="n">detached</span><span class="o">=</span><span class="kc">True</span><span class="p">)</span>
+<div class="language-python highlight"><pre><span></span><code><span id="__span-9-1"><a id="__codelineno-9-1" name="__codelineno-9-1" href="#__codelineno-9-1"></a><span class="kn">from</span><span class="w"> </span><span class="nn">django_spec_agents</span><span class="w"> </span><span class="kn">import</span> <span class="n">ThreadRef</span>
+</span><span id="__span-9-2"><a id="__codelineno-9-2" name="__codelineno-9-2" href="#__codelineno-9-2"></a><span class="kn">from</span><span class="w"> </span><span class="nn">django_spec_agents.contrib.store.default_conversation_store</span><span class="w"> </span><span class="kn">import</span> <span class="p">(</span>
+</span><span id="__span-9-3"><a id="__codelineno-9-3" name="__codelineno-9-3" href="#__codelineno-9-3"></a>    <span class="n">DefaultConversationStore</span><span class="p">,</span>
+</span><span id="__span-9-4"><a id="__codelineno-9-4" name="__codelineno-9-4" href="#__codelineno-9-4"></a><span class="p">)</span>
+</span><span id="__span-9-5"><a id="__codelineno-9-5" name="__codelineno-9-5" href="#__codelineno-9-5"></a>
+</span><span id="__span-9-6"><a id="__codelineno-9-6" name="__codelineno-9-6" href="#__codelineno-9-6"></a>
+</span><span id="__span-9-7"><a id="__codelineno-9-7" name="__codelineno-9-7" href="#__codelineno-9-7"></a><span class="k">class</span><span class="w"> </span><span class="nc">ProjectConversationStore</span><span class="p">(</span><span class="n">DefaultConversationStore</span><span class="p">):</span>
+</span><span id="__span-9-8"><a id="__codelineno-9-8" name="__codelineno-9-8" href="#__codelineno-9-8"></a>    <span class="k">def</span><span class="w"> </span><span class="nf">conversation_deleted</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">thread_id</span><span class="p">:</span> <span class="nb">str</span><span class="p">,</span> <span class="n">owner_id</span><span class="p">:</span> <span class="nb">str</span> <span class="o">|</span> <span class="kc">None</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="kc">None</span><span class="p">:</span>
+</span><span id="__span-9-9"><a id="__codelineno-9-9" name="__codelineno-9-9" href="#__codelineno-9-9"></a>        <span class="n">ThreadTag</span><span class="o">.</span><span class="n">objects</span><span class="o">.</span><span class="n">filter</span><span class="p">(</span><span class="n">owner_id</span><span class="o">=</span><span class="n">owner_id</span><span class="p">,</span> <span class="n">thread_id</span><span class="o">=</span><span class="n">thread_id</span><span class="p">)</span><span class="o">.</span><span class="n">delete</span><span class="p">()</span>
+</span><span id="__span-9-10"><a id="__codelineno-9-10" name="__codelineno-9-10" href="#__codelineno-9-10"></a>
+</span><span id="__span-9-11"><a id="__codelineno-9-11" name="__codelineno-9-11" href="#__codelineno-9-11"></a>    <span class="k">def</span><span class="w"> </span><span class="nf">conversation_unlinked</span><span class="p">(</span>
+</span><span id="__span-9-12"><a id="__codelineno-9-12" name="__codelineno-9-12" href="#__codelineno-9-12"></a>        <span class="bp">self</span><span class="p">,</span> <span class="n">thread_id</span><span class="p">:</span> <span class="nb">str</span><span class="p">,</span> <span class="n">owner_id</span><span class="p">:</span> <span class="nb">str</span> <span class="o">|</span> <span class="kc">None</span><span class="p">,</span> <span class="n">parent</span><span class="p">:</span> <span class="n">ThreadRef</span> <span class="o">|</span> <span class="kc">None</span>
+</span><span id="__span-9-13"><a id="__codelineno-9-13" name="__codelineno-9-13" href="#__codelineno-9-13"></a>    <span class="p">)</span> <span class="o">-&gt;</span> <span class="kc">None</span><span class="p">:</span>
+</span><span id="__span-9-14"><a id="__codelineno-9-14" name="__codelineno-9-14" href="#__codelineno-9-14"></a>        <span class="n">Subtask</span><span class="o">.</span><span class="n">objects</span><span class="o">.</span><span class="n">filter</span><span class="p">(</span><span class="n">owner_id</span><span class="o">=</span><span class="n">owner_id</span><span class="p">,</span> <span class="n">thread_id</span><span class="o">=</span><span class="n">thread_id</span><span class="p">)</span><span class="o">.</span><span class="n">update</span><span class="p">(</span><span class="n">detached</span><span class="o">=</span><span class="kc">True</span><span class="p">)</span>
 </span></code></pre></div>
 <table>
 <thead>
@@ -3037,10 +3092,10 @@ same transaction as the store's own change:</p>
 </ul>
 <p>If your rows only have to go with the thread, you need no hook. Point a foreign key at it with
 <code>on_delete=CASCADE</code>:</p>
-<div class="language-python highlight"><pre><span></span><code><span id="__span-8-1"><a id="__codelineno-8-1" name="__codelineno-8-1" href="#__codelineno-8-1"></a><span class="k">class</span><span class="w"> </span><span class="nc">ThreadNote</span><span class="p">(</span><span class="n">models</span><span class="o">.</span><span class="n">Model</span><span class="p">):</span>
-</span><span id="__span-8-2"><a id="__codelineno-8-2" name="__codelineno-8-2" href="#__codelineno-8-2"></a>    <span class="n">conversation</span> <span class="o">=</span> <span class="n">models</span><span class="o">.</span><span class="n">ForeignKey</span><span class="p">(</span>
-</span><span id="__span-8-3"><a id="__codelineno-8-3" name="__codelineno-8-3" href="#__codelineno-8-3"></a>        <span class="s2">"django_spec_agents_store.StoredConversation"</span><span class="p">,</span> <span class="n">on_delete</span><span class="o">=</span><span class="n">models</span><span class="o">.</span><span class="n">CASCADE</span>
-</span><span id="__span-8-4"><a id="__codelineno-8-4" name="__codelineno-8-4" href="#__codelineno-8-4"></a>    <span class="p">)</span>
+<div class="language-python highlight"><pre><span></span><code><span id="__span-10-1"><a id="__codelineno-10-1" name="__codelineno-10-1" href="#__codelineno-10-1"></a><span class="k">class</span><span class="w"> </span><span class="nc">ThreadNote</span><span class="p">(</span><span class="n">models</span><span class="o">.</span><span class="n">Model</span><span class="p">):</span>
+</span><span id="__span-10-2"><a id="__codelineno-10-2" name="__codelineno-10-2" href="#__codelineno-10-2"></a>    <span class="n">conversation</span> <span class="o">=</span> <span class="n">models</span><span class="o">.</span><span class="n">ForeignKey</span><span class="p">(</span>
+</span><span id="__span-10-3"><a id="__codelineno-10-3" name="__codelineno-10-3" href="#__codelineno-10-3"></a>        <span class="s2">"django_spec_agents_store.StoredConversation"</span><span class="p">,</span> <span class="n">on_delete</span><span class="o">=</span><span class="n">models</span><span class="o">.</span><span class="n">CASCADE</span>
+</span><span id="__span-10-4"><a id="__codelineno-10-4" name="__codelineno-10-4" href="#__codelineno-10-4"></a>    <span class="p">)</span>
 </span></code></pre></div>
 <p>That also covers a thread deleted without the store, such as through a queryset, where the hooks
 are not called.</p>
@@ -3134,31 +3189,31 @@ the runs' rows.</p>
 <p>Before 0.77 a delete left the rows of the runs behind. <code>delete_thread_records</code> removes them for one
 thread, by the rules above, and does nothing while the owner has a conversation with that id. Run
 this once in <code>manage.py shell</code> after you upgrade, and again whenever live runs may have left rows:</p>
-<div class="language-python highlight"><pre><span></span><code><span id="__span-9-1"><a id="__codelineno-9-1" name="__codelineno-9-1" href="#__codelineno-9-1"></a><span class="kn">from</span><span class="w"> </span><span class="nn">datetime</span><span class="w"> </span><span class="kn">import</span> <span class="n">timedelta</span>
-</span><span id="__span-9-2"><a id="__codelineno-9-2" name="__codelineno-9-2" href="#__codelineno-9-2"></a>
-</span><span id="__span-9-3"><a id="__codelineno-9-3" name="__codelineno-9-3" href="#__codelineno-9-3"></a><span class="kn">from</span><span class="w"> </span><span class="nn">django.utils</span><span class="w"> </span><span class="kn">import</span> <span class="n">timezone</span>
-</span><span id="__span-9-4"><a id="__codelineno-9-4" name="__codelineno-9-4" href="#__codelineno-9-4"></a>
-</span><span id="__span-9-5"><a id="__codelineno-9-5" name="__codelineno-9-5" href="#__codelineno-9-5"></a><span class="kn">from</span><span class="w"> </span><span class="nn">django_spec_agents.contrib.store.delete_thread_records</span><span class="w"> </span><span class="kn">import</span> <span class="n">delete_thread_records</span>
-</span><span id="__span-9-6"><a id="__codelineno-9-6" name="__codelineno-9-6" href="#__codelineno-9-6"></a><span class="kn">from</span><span class="w"> </span><span class="nn">django_spec_agents.contrib.store.models</span><span class="w"> </span><span class="kn">import</span> <span class="p">(</span>
-</span><span id="__span-9-7"><a id="__codelineno-9-7" name="__codelineno-9-7" href="#__codelineno-9-7"></a>    <span class="n">StoredInboundMessage</span><span class="p">,</span>
-</span><span id="__span-9-8"><a id="__codelineno-9-8" name="__codelineno-9-8" href="#__codelineno-9-8"></a>    <span class="n">StoredRun</span><span class="p">,</span>
-</span><span id="__span-9-9"><a id="__codelineno-9-9" name="__codelineno-9-9" href="#__codelineno-9-9"></a>    <span class="n">StoredSnapshot</span><span class="p">,</span>
-</span><span id="__span-9-10"><a id="__codelineno-9-10" name="__codelineno-9-10" href="#__codelineno-9-10"></a>    <span class="n">StoredStepEvent</span><span class="p">,</span>
-</span><span id="__span-9-11"><a id="__codelineno-9-11" name="__codelineno-9-11" href="#__codelineno-9-11"></a><span class="p">)</span>
-</span><span id="__span-9-12"><a id="__codelineno-9-12" name="__codelineno-9-12" href="#__codelineno-9-12"></a>
-</span><span id="__span-9-13"><a id="__codelineno-9-13" name="__codelineno-9-13" href="#__codelineno-9-13"></a><span class="n">before</span> <span class="o">=</span> <span class="n">timezone</span><span class="o">.</span><span class="n">now</span><span class="p">()</span> <span class="o">-</span> <span class="n">timedelta</span><span class="p">(</span><span class="n">days</span><span class="o">=</span><span class="mi">7</span><span class="p">)</span>
-</span><span id="__span-9-14"><a id="__codelineno-9-14" name="__codelineno-9-14" href="#__codelineno-9-14"></a><span class="n">runs</span> <span class="o">=</span> <span class="n">StoredRun</span><span class="o">.</span><span class="n">objects</span><span class="o">.</span><span class="n">filter</span><span class="p">(</span><span class="n">started_at__lt</span><span class="o">=</span><span class="n">before</span><span class="p">)</span>
-</span><span id="__span-9-15"><a id="__codelineno-9-15" name="__codelineno-9-15" href="#__codelineno-9-15"></a><span class="n">snapshots</span> <span class="o">=</span> <span class="n">StoredSnapshot</span><span class="o">.</span><span class="n">objects</span><span class="o">.</span><span class="n">filter</span><span class="p">(</span><span class="n">timestamp__lt</span><span class="o">=</span><span class="n">before</span><span class="p">)</span>
-</span><span id="__span-9-16"><a id="__codelineno-9-16" name="__codelineno-9-16" href="#__codelineno-9-16"></a><span class="n">events</span> <span class="o">=</span> <span class="n">StoredStepEvent</span><span class="o">.</span><span class="n">objects</span><span class="o">.</span><span class="n">filter</span><span class="p">(</span><span class="n">timestamp__lt</span><span class="o">=</span><span class="n">before</span><span class="p">)</span>
-</span><span id="__span-9-17"><a id="__codelineno-9-17" name="__codelineno-9-17" href="#__codelineno-9-17"></a><span class="n">queued</span> <span class="o">=</span> <span class="n">StoredInboundMessage</span><span class="o">.</span><span class="n">objects</span><span class="o">.</span><span class="n">filter</span><span class="p">(</span><span class="n">created_at__lt</span><span class="o">=</span><span class="n">before</span><span class="p">)</span>
-</span><span id="__span-9-18"><a id="__codelineno-9-18" name="__codelineno-9-18" href="#__codelineno-9-18"></a><span class="n">threads</span> <span class="o">=</span> <span class="n">runs</span><span class="o">.</span><span class="n">values_list</span><span class="p">(</span><span class="s2">"owner_id"</span><span class="p">,</span> <span class="s2">"conversation_id"</span><span class="p">)</span><span class="o">.</span><span class="n">union</span><span class="p">(</span>
-</span><span id="__span-9-19"><a id="__codelineno-9-19" name="__codelineno-9-19" href="#__codelineno-9-19"></a>    <span class="n">snapshots</span><span class="o">.</span><span class="n">values_list</span><span class="p">(</span><span class="s2">"owner_id"</span><span class="p">,</span> <span class="s2">"conversation_id"</span><span class="p">),</span>
-</span><span id="__span-9-20"><a id="__codelineno-9-20" name="__codelineno-9-20" href="#__codelineno-9-20"></a>    <span class="n">events</span><span class="o">.</span><span class="n">values_list</span><span class="p">(</span><span class="s2">"owner_id"</span><span class="p">,</span> <span class="s2">"conversation_id"</span><span class="p">),</span>
-</span><span id="__span-9-21"><a id="__codelineno-9-21" name="__codelineno-9-21" href="#__codelineno-9-21"></a>    <span class="n">queued</span><span class="o">.</span><span class="n">values_list</span><span class="p">(</span><span class="s2">"owner_id"</span><span class="p">,</span> <span class="s2">"thread_id"</span><span class="p">),</span>
-</span><span id="__span-9-22"><a id="__codelineno-9-22" name="__codelineno-9-22" href="#__codelineno-9-22"></a><span class="p">)</span>
-</span><span id="__span-9-23"><a id="__codelineno-9-23" name="__codelineno-9-23" href="#__codelineno-9-23"></a><span class="k">for</span> <span class="n">owner_id</span><span class="p">,</span> <span class="n">thread_id</span> <span class="ow">in</span> <span class="nb">list</span><span class="p">(</span><span class="n">threads</span><span class="p">):</span>
-</span><span id="__span-9-24"><a id="__codelineno-9-24" name="__codelineno-9-24" href="#__codelineno-9-24"></a>    <span class="k">if</span> <span class="n">thread_id</span> <span class="ow">is</span> <span class="ow">not</span> <span class="kc">None</span><span class="p">:</span>
-</span><span id="__span-9-25"><a id="__codelineno-9-25" name="__codelineno-9-25" href="#__codelineno-9-25"></a>        <span class="n">delete_thread_records</span><span class="p">(</span><span class="n">thread_id</span><span class="p">,</span> <span class="n">owner_id</span><span class="p">)</span>
+<div class="language-python highlight"><pre><span></span><code><span id="__span-11-1"><a id="__codelineno-11-1" name="__codelineno-11-1" href="#__codelineno-11-1"></a><span class="kn">from</span><span class="w"> </span><span class="nn">datetime</span><span class="w"> </span><span class="kn">import</span> <span class="n">timedelta</span>
+</span><span id="__span-11-2"><a id="__codelineno-11-2" name="__codelineno-11-2" href="#__codelineno-11-2"></a>
+</span><span id="__span-11-3"><a id="__codelineno-11-3" name="__codelineno-11-3" href="#__codelineno-11-3"></a><span class="kn">from</span><span class="w"> </span><span class="nn">django.utils</span><span class="w"> </span><span class="kn">import</span> <span class="n">timezone</span>
+</span><span id="__span-11-4"><a id="__codelineno-11-4" name="__codelineno-11-4" href="#__codelineno-11-4"></a>
+</span><span id="__span-11-5"><a id="__codelineno-11-5" name="__codelineno-11-5" href="#__codelineno-11-5"></a><span class="kn">from</span><span class="w"> </span><span class="nn">django_spec_agents.contrib.store.delete_thread_records</span><span class="w"> </span><span class="kn">import</span> <span class="n">delete_thread_records</span>
+</span><span id="__span-11-6"><a id="__codelineno-11-6" name="__codelineno-11-6" href="#__codelineno-11-6"></a><span class="kn">from</span><span class="w"> </span><span class="nn">django_spec_agents.contrib.store.models</span><span class="w"> </span><span class="kn">import</span> <span class="p">(</span>
+</span><span id="__span-11-7"><a id="__codelineno-11-7" name="__codelineno-11-7" href="#__codelineno-11-7"></a>    <span class="n">StoredInboundMessage</span><span class="p">,</span>
+</span><span id="__span-11-8"><a id="__codelineno-11-8" name="__codelineno-11-8" href="#__codelineno-11-8"></a>    <span class="n">StoredRun</span><span class="p">,</span>
+</span><span id="__span-11-9"><a id="__codelineno-11-9" name="__codelineno-11-9" href="#__codelineno-11-9"></a>    <span class="n">StoredSnapshot</span><span class="p">,</span>
+</span><span id="__span-11-10"><a id="__codelineno-11-10" name="__codelineno-11-10" href="#__codelineno-11-10"></a>    <span class="n">StoredStepEvent</span><span class="p">,</span>
+</span><span id="__span-11-11"><a id="__codelineno-11-11" name="__codelineno-11-11" href="#__codelineno-11-11"></a><span class="p">)</span>
+</span><span id="__span-11-12"><a id="__codelineno-11-12" name="__codelineno-11-12" href="#__codelineno-11-12"></a>
+</span><span id="__span-11-13"><a id="__codelineno-11-13" name="__codelineno-11-13" href="#__codelineno-11-13"></a><span class="n">before</span> <span class="o">=</span> <span class="n">timezone</span><span class="o">.</span><span class="n">now</span><span class="p">()</span> <span class="o">-</span> <span class="n">timedelta</span><span class="p">(</span><span class="n">days</span><span class="o">=</span><span class="mi">7</span><span class="p">)</span>
+</span><span id="__span-11-14"><a id="__codelineno-11-14" name="__codelineno-11-14" href="#__codelineno-11-14"></a><span class="n">runs</span> <span class="o">=</span> <span class="n">StoredRun</span><span class="o">.</span><span class="n">objects</span><span class="o">.</span><span class="n">filter</span><span class="p">(</span><span class="n">started_at__lt</span><span class="o">=</span><span class="n">before</span><span class="p">)</span>
+</span><span id="__span-11-15"><a id="__codelineno-11-15" name="__codelineno-11-15" href="#__codelineno-11-15"></a><span class="n">snapshots</span> <span class="o">=</span> <span class="n">StoredSnapshot</span><span class="o">.</span><span class="n">objects</span><span class="o">.</span><span class="n">filter</span><span class="p">(</span><span class="n">timestamp__lt</span><span class="o">=</span><span class="n">before</span><span class="p">)</span>
+</span><span id="__span-11-16"><a id="__codelineno-11-16" name="__codelineno-11-16" href="#__codelineno-11-16"></a><span class="n">events</span> <span class="o">=</span> <span class="n">StoredStepEvent</span><span class="o">.</span><span class="n">objects</span><span class="o">.</span><span class="n">filter</span><span class="p">(</span><span class="n">timestamp__lt</span><span class="o">=</span><span class="n">before</span><span class="p">)</span>
+</span><span id="__span-11-17"><a id="__codelineno-11-17" name="__codelineno-11-17" href="#__codelineno-11-17"></a><span class="n">queued</span> <span class="o">=</span> <span class="n">StoredInboundMessage</span><span class="o">.</span><span class="n">objects</span><span class="o">.</span><span class="n">filter</span><span class="p">(</span><span class="n">created_at__lt</span><span class="o">=</span><span class="n">before</span><span class="p">)</span>
+</span><span id="__span-11-18"><a id="__codelineno-11-18" name="__codelineno-11-18" href="#__codelineno-11-18"></a><span class="n">threads</span> <span class="o">=</span> <span class="n">runs</span><span class="o">.</span><span class="n">values_list</span><span class="p">(</span><span class="s2">"owner_id"</span><span class="p">,</span> <span class="s2">"conversation_id"</span><span class="p">)</span><span class="o">.</span><span class="n">union</span><span class="p">(</span>
+</span><span id="__span-11-19"><a id="__codelineno-11-19" name="__codelineno-11-19" href="#__codelineno-11-19"></a>    <span class="n">snapshots</span><span class="o">.</span><span class="n">values_list</span><span class="p">(</span><span class="s2">"owner_id"</span><span class="p">,</span> <span class="s2">"conversation_id"</span><span class="p">),</span>
+</span><span id="__span-11-20"><a id="__codelineno-11-20" name="__codelineno-11-20" href="#__codelineno-11-20"></a>    <span class="n">events</span><span class="o">.</span><span class="n">values_list</span><span class="p">(</span><span class="s2">"owner_id"</span><span class="p">,</span> <span class="s2">"conversation_id"</span><span class="p">),</span>
+</span><span id="__span-11-21"><a id="__codelineno-11-21" name="__codelineno-11-21" href="#__codelineno-11-21"></a>    <span class="n">queued</span><span class="o">.</span><span class="n">values_list</span><span class="p">(</span><span class="s2">"owner_id"</span><span class="p">,</span> <span class="s2">"thread_id"</span><span class="p">),</span>
+</span><span id="__span-11-22"><a id="__codelineno-11-22" name="__codelineno-11-22" href="#__codelineno-11-22"></a><span class="p">)</span>
+</span><span id="__span-11-23"><a id="__codelineno-11-23" name="__codelineno-11-23" href="#__codelineno-11-23"></a><span class="k">for</span> <span class="n">owner_id</span><span class="p">,</span> <span class="n">thread_id</span> <span class="ow">in</span> <span class="nb">list</span><span class="p">(</span><span class="n">threads</span><span class="p">):</span>
+</span><span id="__span-11-24"><a id="__codelineno-11-24" name="__codelineno-11-24" href="#__codelineno-11-24"></a>    <span class="k">if</span> <span class="n">thread_id</span> <span class="ow">is</span> <span class="ow">not</span> <span class="kc">None</span><span class="p">:</span>
+</span><span id="__span-11-25"><a id="__codelineno-11-25" name="__codelineno-11-25" href="#__codelineno-11-25"></a>        <span class="n">delete_thread_records</span><span class="p">(</span><span class="n">thread_id</span><span class="p">,</span> <span class="n">owner_id</span><span class="p">)</span>
 </span></code></pre></div>
 <p><strong>Run it only if every thread is saved in <code>StoredConversation</code>.</strong> It takes any other thread for a
 deleted one. If one of your mounts records steps here and keeps its conversations elsewhere, or
@@ -3199,26 +3254,26 @@ such a thread may wait.</p>
 <h2 id="the-reference-models">The reference models<a class="headerlink" href="#the-reference-models" title="Permanent link">&para;</a></h2>
 <p>The base package ships <strong>no model of its own</strong>, so projects that don't opt in
 get no migration. To use the ready-made ones:</p>
-<div class="language-python highlight"><pre><span></span><code><span id="__span-10-1"><a id="__codelineno-10-1" name="__codelineno-10-1" href="#__codelineno-10-1"></a><span class="n">INSTALLED_APPS</span> <span class="o">=</span> <span class="p">[</span>
-</span><span id="__span-10-2"><a id="__codelineno-10-2" name="__codelineno-10-2" href="#__codelineno-10-2"></a>    <span class="o">...</span><span class="p">,</span>
-</span><span id="__span-10-3"><a id="__codelineno-10-3" name="__codelineno-10-3" href="#__codelineno-10-3"></a>    <span class="s2">"django_spec_agents.contrib.store"</span><span class="p">,</span>
-</span><span id="__span-10-4"><a id="__codelineno-10-4" name="__codelineno-10-4" href="#__codelineno-10-4"></a><span class="p">]</span>
+<div class="language-python highlight"><pre><span></span><code><span id="__span-12-1"><a id="__codelineno-12-1" name="__codelineno-12-1" href="#__codelineno-12-1"></a><span class="n">INSTALLED_APPS</span> <span class="o">=</span> <span class="p">[</span>
+</span><span id="__span-12-2"><a id="__codelineno-12-2" name="__codelineno-12-2" href="#__codelineno-12-2"></a>    <span class="o">...</span><span class="p">,</span>
+</span><span id="__span-12-3"><a id="__codelineno-12-3" name="__codelineno-12-3" href="#__codelineno-12-3"></a>    <span class="s2">"django_spec_agents.contrib.store"</span><span class="p">,</span>
+</span><span id="__span-12-4"><a id="__codelineno-12-4" name="__codelineno-12-4" href="#__codelineno-12-4"></a><span class="p">]</span>
 </span></code></pre></div>
 <p>Then <code>migrate</code>, and pass the matching store to your transport
 (<code>conversation_store=</code> / <code>attachment_store=</code> / <code>step_store=</code>). The app provides
 <code>DefaultConversationStore</code>, <code>DefaultAttachmentStore</code>, <code>DefaultStepStore</code>,
 <code>DefaultMemoryStore</code> and <code>DefaultRunStore</code>, and each is imported <strong>from its own module</strong>:</p>
-<div class="language-python highlight"><pre><span></span><code><span id="__span-11-1"><a id="__codelineno-11-1" name="__codelineno-11-1" href="#__codelineno-11-1"></a><span class="kn">from</span><span class="w"> </span><span class="nn">django_spec_agents.contrib.store.default_attachment_store</span><span class="w"> </span><span class="kn">import</span> <span class="p">(</span>
-</span><span id="__span-11-2"><a id="__codelineno-11-2" name="__codelineno-11-2" href="#__codelineno-11-2"></a>    <span class="n">DefaultAttachmentStore</span><span class="p">,</span>
-</span><span id="__span-11-3"><a id="__codelineno-11-3" name="__codelineno-11-3" href="#__codelineno-11-3"></a><span class="p">)</span>
-</span><span id="__span-11-4"><a id="__codelineno-11-4" name="__codelineno-11-4" href="#__codelineno-11-4"></a><span class="kn">from</span><span class="w"> </span><span class="nn">django_spec_agents.contrib.store.default_conversation_store</span><span class="w"> </span><span class="kn">import</span> <span class="p">(</span>
-</span><span id="__span-11-5"><a id="__codelineno-11-5" name="__codelineno-11-5" href="#__codelineno-11-5"></a>    <span class="n">DefaultConversationStore</span><span class="p">,</span>
-</span><span id="__span-11-6"><a id="__codelineno-11-6" name="__codelineno-11-6" href="#__codelineno-11-6"></a><span class="p">)</span>
-</span><span id="__span-11-7"><a id="__codelineno-11-7" name="__codelineno-11-7" href="#__codelineno-11-7"></a><span class="kn">from</span><span class="w"> </span><span class="nn">django_spec_agents.contrib.store.default_memory_store</span><span class="w"> </span><span class="kn">import</span> <span class="p">(</span>
-</span><span id="__span-11-8"><a id="__codelineno-11-8" name="__codelineno-11-8" href="#__codelineno-11-8"></a>    <span class="n">DefaultMemoryStore</span><span class="p">,</span>
-</span><span id="__span-11-9"><a id="__codelineno-11-9" name="__codelineno-11-9" href="#__codelineno-11-9"></a><span class="p">)</span>
-</span><span id="__span-11-10"><a id="__codelineno-11-10" name="__codelineno-11-10" href="#__codelineno-11-10"></a><span class="kn">from</span><span class="w"> </span><span class="nn">django_spec_agents.contrib.store.default_run_store</span><span class="w"> </span><span class="kn">import</span> <span class="n">DefaultRunStore</span>
-</span><span id="__span-11-11"><a id="__codelineno-11-11" name="__codelineno-11-11" href="#__codelineno-11-11"></a><span class="kn">from</span><span class="w"> </span><span class="nn">django_spec_agents.contrib.store.default_step_store</span><span class="w"> </span><span class="kn">import</span> <span class="n">DefaultStepStore</span>
+<div class="language-python highlight"><pre><span></span><code><span id="__span-13-1"><a id="__codelineno-13-1" name="__codelineno-13-1" href="#__codelineno-13-1"></a><span class="kn">from</span><span class="w"> </span><span class="nn">django_spec_agents.contrib.store.default_attachment_store</span><span class="w"> </span><span class="kn">import</span> <span class="p">(</span>
+</span><span id="__span-13-2"><a id="__codelineno-13-2" name="__codelineno-13-2" href="#__codelineno-13-2"></a>    <span class="n">DefaultAttachmentStore</span><span class="p">,</span>
+</span><span id="__span-13-3"><a id="__codelineno-13-3" name="__codelineno-13-3" href="#__codelineno-13-3"></a><span class="p">)</span>
+</span><span id="__span-13-4"><a id="__codelineno-13-4" name="__codelineno-13-4" href="#__codelineno-13-4"></a><span class="kn">from</span><span class="w"> </span><span class="nn">django_spec_agents.contrib.store.default_conversation_store</span><span class="w"> </span><span class="kn">import</span> <span class="p">(</span>
+</span><span id="__span-13-5"><a id="__codelineno-13-5" name="__codelineno-13-5" href="#__codelineno-13-5"></a>    <span class="n">DefaultConversationStore</span><span class="p">,</span>
+</span><span id="__span-13-6"><a id="__codelineno-13-6" name="__codelineno-13-6" href="#__codelineno-13-6"></a><span class="p">)</span>
+</span><span id="__span-13-7"><a id="__codelineno-13-7" name="__codelineno-13-7" href="#__codelineno-13-7"></a><span class="kn">from</span><span class="w"> </span><span class="nn">django_spec_agents.contrib.store.default_memory_store</span><span class="w"> </span><span class="kn">import</span> <span class="p">(</span>
+</span><span id="__span-13-8"><a id="__codelineno-13-8" name="__codelineno-13-8" href="#__codelineno-13-8"></a>    <span class="n">DefaultMemoryStore</span><span class="p">,</span>
+</span><span id="__span-13-9"><a id="__codelineno-13-9" name="__codelineno-13-9" href="#__codelineno-13-9"></a><span class="p">)</span>
+</span><span id="__span-13-10"><a id="__codelineno-13-10" name="__codelineno-13-10" href="#__codelineno-13-10"></a><span class="kn">from</span><span class="w"> </span><span class="nn">django_spec_agents.contrib.store.default_run_store</span><span class="w"> </span><span class="kn">import</span> <span class="n">DefaultRunStore</span>
+</span><span id="__span-13-11"><a id="__codelineno-13-11" name="__codelineno-13-11" href="#__codelineno-13-11"></a><span class="kn">from</span><span class="w"> </span><span class="nn">django_spec_agents.contrib.store.default_step_store</span><span class="w"> </span><span class="kn">import</span> <span class="n">DefaultStepStore</span>
 </span></code></pre></div>
 <p>The shorter <code>from django_spec_agents.contrib.store import DefaultConversationStore</code>
 is the natural guess and it does not exist. It cannot: this is a Django <em>app</em>, so
@@ -3256,7 +3311,7 @@ digests and writes from the first message that differs, so a run that appends to
 </table>
 <p>Two saves of one thread run one after the other, and the last one's transcript stands whole.</p>
 <p>To read a transcript, call the store's <code>load</code>, or its rows in order:</p>
-<div class="language-python highlight"><pre><span></span><code><span id="__span-12-1"><a id="__codelineno-12-1" name="__codelineno-12-1" href="#__codelineno-12-1"></a><span class="n">conversation</span><span class="o">.</span><span class="n">message_rows</span><span class="o">.</span><span class="n">order_by</span><span class="p">(</span><span class="s2">"position"</span><span class="p">)</span><span class="o">.</span><span class="n">values_list</span><span class="p">(</span><span class="s2">"body"</span><span class="p">,</span> <span class="n">flat</span><span class="o">=</span><span class="kc">True</span><span class="p">)</span>
+<div class="language-python highlight"><pre><span></span><code><span id="__span-14-1"><a id="__codelineno-14-1" name="__codelineno-14-1" href="#__codelineno-14-1"></a><span class="n">conversation</span><span class="o">.</span><span class="n">message_rows</span><span class="o">.</span><span class="n">order_by</span><span class="p">(</span><span class="s2">"position"</span><span class="p">)</span><span class="o">.</span><span class="n">values_list</span><span class="p">(</span><span class="s2">"body"</span><span class="p">,</span> <span class="n">flat</span><span class="o">=</span><span class="kc">True</span><span class="p">)</span>
 </span></code></pre></div>
 <p>Change a thread through <code>save</code>, not by editing a row: a <code>body</code> changed without its <code>digest</code>
 looks unchanged to the next save, which then keeps your edit or writes over it depending on
@@ -3316,13 +3371,13 @@ is held to the same limit.</p>
 reaches after the model and its tools have run. To refuse earlier, call
 <code>preflight_identifiers(store, **ids)</code>, exported from <code>django_spec_agents</code>, before
 the run starts:</p>
-<div class="language-python highlight"><pre><span></span><code><span id="__span-13-1"><a id="__codelineno-13-1" name="__codelineno-13-1" href="#__codelineno-13-1"></a><span class="kn">from</span><span class="w"> </span><span class="nn">django_spec_agents</span><span class="w"> </span><span class="kn">import</span> <span class="n">IdentifierTooLongError</span><span class="p">,</span> <span class="n">preflight_identifiers</span>
-</span><span id="__span-13-2"><a id="__codelineno-13-2" name="__codelineno-13-2" href="#__codelineno-13-2"></a>
-</span><span id="__span-13-3"><a id="__codelineno-13-3" name="__codelineno-13-3" href="#__codelineno-13-3"></a><span class="k">try</span><span class="p">:</span>
-</span><span id="__span-13-4"><a id="__codelineno-13-4" name="__codelineno-13-4" href="#__codelineno-13-4"></a>    <span class="n">preflight_identifiers</span><span class="p">(</span><span class="n">conversation_store</span><span class="p">,</span> <span class="n">thread_id</span><span class="o">=</span><span class="n">thread_id</span><span class="p">)</span>
-</span><span id="__span-13-5"><a id="__codelineno-13-5" name="__codelineno-13-5" href="#__codelineno-13-5"></a>    <span class="n">preflight_identifiers</span><span class="p">(</span><span class="n">step_store</span><span class="p">,</span> <span class="n">run_id</span><span class="o">=</span><span class="n">run_id</span><span class="p">,</span> <span class="n">conversation_id</span><span class="o">=</span><span class="n">thread_id</span><span class="p">)</span>
-</span><span id="__span-13-6"><a id="__codelineno-13-6" name="__codelineno-13-6" href="#__codelineno-13-6"></a><span class="k">except</span> <span class="n">IdentifierTooLongError</span> <span class="k">as</span> <span class="n">error</span><span class="p">:</span>
-</span><span id="__span-13-7"><a id="__codelineno-13-7" name="__codelineno-13-7" href="#__codelineno-13-7"></a>    <span class="k">return</span> <span class="n">HttpResponseBadRequest</span><span class="p">(</span><span class="nb">str</span><span class="p">(</span><span class="n">error</span><span class="p">))</span>
+<div class="language-python highlight"><pre><span></span><code><span id="__span-15-1"><a id="__codelineno-15-1" name="__codelineno-15-1" href="#__codelineno-15-1"></a><span class="kn">from</span><span class="w"> </span><span class="nn">django_spec_agents</span><span class="w"> </span><span class="kn">import</span> <span class="n">IdentifierTooLongError</span><span class="p">,</span> <span class="n">preflight_identifiers</span>
+</span><span id="__span-15-2"><a id="__codelineno-15-2" name="__codelineno-15-2" href="#__codelineno-15-2"></a>
+</span><span id="__span-15-3"><a id="__codelineno-15-3" name="__codelineno-15-3" href="#__codelineno-15-3"></a><span class="k">try</span><span class="p">:</span>
+</span><span id="__span-15-4"><a id="__codelineno-15-4" name="__codelineno-15-4" href="#__codelineno-15-4"></a>    <span class="n">preflight_identifiers</span><span class="p">(</span><span class="n">conversation_store</span><span class="p">,</span> <span class="n">thread_id</span><span class="o">=</span><span class="n">thread_id</span><span class="p">)</span>
+</span><span id="__span-15-5"><a id="__codelineno-15-5" name="__codelineno-15-5" href="#__codelineno-15-5"></a>    <span class="n">preflight_identifiers</span><span class="p">(</span><span class="n">step_store</span><span class="p">,</span> <span class="n">run_id</span><span class="o">=</span><span class="n">run_id</span><span class="p">,</span> <span class="n">conversation_id</span><span class="o">=</span><span class="n">thread_id</span><span class="p">)</span>
+</span><span id="__span-15-6"><a id="__codelineno-15-6" name="__codelineno-15-6" href="#__codelineno-15-6"></a><span class="k">except</span> <span class="n">IdentifierTooLongError</span> <span class="k">as</span> <span class="n">error</span><span class="p">:</span>
+</span><span id="__span-15-7"><a id="__codelineno-15-7" name="__codelineno-15-7" href="#__codelineno-15-7"></a>    <span class="k">return</span> <span class="n">HttpResponseBadRequest</span><span class="p">(</span><span class="nb">str</span><span class="p">(</span><span class="n">error</span><span class="p">))</span>
 </span></code></pre></div>
 <p>It calls the store's <code>check_identifiers</code> method when the store has one, and does
 nothing otherwise. The method reads the column widths only: it resolves no owner,
@@ -3378,10 +3433,10 @@ hanging off them, sit under that label.</p>
 <p>The same app shipped in django-pydantic-agent as <code>django_pydantic_agent_store</code>.
 A database that installed it upgrades with the <code>migrate</code> a deploy runs anyway:
 swap the <code>INSTALLED_APPS</code> entry,</p>
-<div class="language-python highlight"><pre><span></span><code><span id="__span-14-1"><a id="__codelineno-14-1" name="__codelineno-14-1" href="#__codelineno-14-1"></a><span class="n">INSTALLED_APPS</span> <span class="o">=</span> <span class="p">[</span>
-</span><span id="__span-14-2"><a id="__codelineno-14-2" name="__codelineno-14-2" href="#__codelineno-14-2"></a>    <span class="o">...</span><span class="p">,</span>
-</span><span id="__span-14-3"><a id="__codelineno-14-3" name="__codelineno-14-3" href="#__codelineno-14-3"></a>    <span class="s2">"django_spec_agents.contrib.store"</span><span class="p">,</span>  <span class="c1"># was "django_pydantic_agent.contrib.store"</span>
-</span><span id="__span-14-4"><a id="__codelineno-14-4" name="__codelineno-14-4" href="#__codelineno-14-4"></a><span class="p">]</span>
+<div class="language-python highlight"><pre><span></span><code><span id="__span-16-1"><a id="__codelineno-16-1" name="__codelineno-16-1" href="#__codelineno-16-1"></a><span class="n">INSTALLED_APPS</span> <span class="o">=</span> <span class="p">[</span>
+</span><span id="__span-16-2"><a id="__codelineno-16-2" name="__codelineno-16-2" href="#__codelineno-16-2"></a>    <span class="o">...</span><span class="p">,</span>
+</span><span id="__span-16-3"><a id="__codelineno-16-3" name="__codelineno-16-3" href="#__codelineno-16-3"></a>    <span class="s2">"django_spec_agents.contrib.store"</span><span class="p">,</span>  <span class="c1"># was "django_pydantic_agent.contrib.store"</span>
+</span><span id="__span-16-4"><a id="__codelineno-16-4" name="__codelineno-16-4" href="#__codelineno-16-4"></a><span class="p">]</span>
 </span></code></pre></div>
 <p>and run <code>migrate</code>. The app's first migration, <code>0001_initial</code>, sees the old tables
 and renames them in place: the tables, their constraints and named indexes, and the content types, so
@@ -3427,13 +3482,13 @@ here beyond your normal Django storage backend.</p>
 private bucket rather than wherever its other media goes. Name a backend under
 the <code>django_pydantic_agent_attachments</code> alias and attachments use it; leave the
 alias out and they use <code>default</code>:</p>
-<div class="language-python highlight"><pre><span></span><code><span id="__span-15-1"><a id="__codelineno-15-1" name="__codelineno-15-1" href="#__codelineno-15-1"></a><span class="n">STORAGES</span> <span class="o">=</span> <span class="p">{</span>
-</span><span id="__span-15-2"><a id="__codelineno-15-2" name="__codelineno-15-2" href="#__codelineno-15-2"></a>    <span class="s2">"default"</span><span class="p">:</span> <span class="p">{</span><span class="s2">"BACKEND"</span><span class="p">:</span> <span class="s2">"django.core.files.storage.FileSystemStorage"</span><span class="p">},</span>
-</span><span id="__span-15-3"><a id="__codelineno-15-3" name="__codelineno-15-3" href="#__codelineno-15-3"></a>    <span class="s2">"staticfiles"</span><span class="p">:</span> <span class="p">{</span><span class="s2">"BACKEND"</span><span class="p">:</span> <span class="s2">"django.contrib.staticfiles.storage.StaticFilesStorage"</span><span class="p">},</span>
-</span><span id="__span-15-4"><a id="__codelineno-15-4" name="__codelineno-15-4" href="#__codelineno-15-4"></a>    <span class="s2">"django_pydantic_agent_attachments"</span><span class="p">:</span> <span class="p">{</span>
-</span><span id="__span-15-5"><a id="__codelineno-15-5" name="__codelineno-15-5" href="#__codelineno-15-5"></a>        <span class="s2">"BACKEND"</span><span class="p">:</span> <span class="s2">"myproject.storages.PrivateMediaStorage"</span><span class="p">,</span>
-</span><span id="__span-15-6"><a id="__codelineno-15-6" name="__codelineno-15-6" href="#__codelineno-15-6"></a>    <span class="p">},</span>
-</span><span id="__span-15-7"><a id="__codelineno-15-7" name="__codelineno-15-7" href="#__codelineno-15-7"></a><span class="p">}</span>
+<div class="language-python highlight"><pre><span></span><code><span id="__span-17-1"><a id="__codelineno-17-1" name="__codelineno-17-1" href="#__codelineno-17-1"></a><span class="n">STORAGES</span> <span class="o">=</span> <span class="p">{</span>
+</span><span id="__span-17-2"><a id="__codelineno-17-2" name="__codelineno-17-2" href="#__codelineno-17-2"></a>    <span class="s2">"default"</span><span class="p">:</span> <span class="p">{</span><span class="s2">"BACKEND"</span><span class="p">:</span> <span class="s2">"django.core.files.storage.FileSystemStorage"</span><span class="p">},</span>
+</span><span id="__span-17-3"><a id="__codelineno-17-3" name="__codelineno-17-3" href="#__codelineno-17-3"></a>    <span class="s2">"staticfiles"</span><span class="p">:</span> <span class="p">{</span><span class="s2">"BACKEND"</span><span class="p">:</span> <span class="s2">"django.contrib.staticfiles.storage.StaticFilesStorage"</span><span class="p">},</span>
+</span><span id="__span-17-4"><a id="__codelineno-17-4" name="__codelineno-17-4" href="#__codelineno-17-4"></a>    <span class="s2">"django_pydantic_agent_attachments"</span><span class="p">:</span> <span class="p">{</span>
+</span><span id="__span-17-5"><a id="__codelineno-17-5" name="__codelineno-17-5" href="#__codelineno-17-5"></a>        <span class="s2">"BACKEND"</span><span class="p">:</span> <span class="s2">"myproject.storages.PrivateMediaStorage"</span><span class="p">,</span>
+</span><span id="__span-17-6"><a id="__codelineno-17-6" name="__codelineno-17-6" href="#__codelineno-17-6"></a>    <span class="p">},</span>
+</span><span id="__span-17-7"><a id="__codelineno-17-7" name="__codelineno-17-7" href="#__codelineno-17-7"></a><span class="p">}</span>
 </span></code></pre></div>
 <p>The alias is resolved once, when the model's field is constructed, so it has to
 be in <code>STORAGES</code> before the app's models are imported — settings, in other
@@ -3495,8 +3550,8 @@ attachments, so a guessed or copied id links nothing.</p>
 <h3 id="a-saved-widget-keeps-the-files-it-shows">A saved widget keeps the files it shows<a class="headerlink" href="#a-saved-widget-keeps-the-files-it-shows" title="Permanent link">&para;</a></h3>
 <p>A saved widget outlives its conversation, so it is a reference too. The saver records the
 files a widget shows, by the attachment ids it read them from, each time it saves the widget:</p>
-<div class="language-python highlight"><pre><span></span><code><span id="__span-16-1"><a id="__codelineno-16-1" name="__codelineno-16-1" href="#__codelineno-16-1"></a><span class="n">widget</span> <span class="o">=</span> <span class="n">save_widget</span><span class="p">(</span><span class="n">policy</span><span class="p">,</span> <span class="n">request</span><span class="p">,</span> <span class="n">draft</span><span class="p">,</span> <span class="n">widget</span><span class="p">)</span>
-</span><span id="__span-16-2"><a id="__codelineno-16-2" name="__codelineno-16-2" href="#__codelineno-16-2"></a><span class="n">DefaultAttachmentStore</span><span class="p">()</span><span class="o">.</span><span class="n">keep_for_widget</span><span class="p">(</span><span class="n">widget</span><span class="p">,</span> <span class="n">attachment_ids</span><span class="p">,</span> <span class="n">request</span><span class="o">=</span><span class="n">request</span><span class="p">)</span>
+<div class="language-python highlight"><pre><span></span><code><span id="__span-18-1"><a id="__codelineno-18-1" name="__codelineno-18-1" href="#__codelineno-18-1"></a><span class="n">widget</span> <span class="o">=</span> <span class="n">save_widget</span><span class="p">(</span><span class="n">policy</span><span class="p">,</span> <span class="n">request</span><span class="p">,</span> <span class="n">draft</span><span class="p">,</span> <span class="n">widget</span><span class="p">)</span>
+</span><span id="__span-18-2"><a id="__codelineno-18-2" name="__codelineno-18-2" href="#__codelineno-18-2"></a><span class="n">DefaultAttachmentStore</span><span class="p">()</span><span class="o">.</span><span class="n">keep_for_widget</span><span class="p">(</span><span class="n">widget</span><span class="p">,</span> <span class="n">attachment_ids</span><span class="p">,</span> <span class="n">request</span><span class="o">=</span><span class="n">request</span><span class="p">)</span>
 </span></code></pre></div>
 <p><code>keep_for_widget</code> replaces what the widget showed before: pass every file it shows, and an
 empty list when it shows none. It replaces only the references to the caller's own files, so a
@@ -3517,9 +3572,9 @@ A store of your own keeps the files its widgets show as it sees fit.</p>
   refers to. A file a widget shows is kept.</li>
 <li><strong>Deleting a widget</strong> is two calls in one transaction: release its files, then delete it.</li>
 </ul>
-<div class="language-python highlight"><pre><span></span><code><span id="__span-17-1"><a id="__codelineno-17-1" name="__codelineno-17-1" href="#__codelineno-17-1"></a><span class="k">with</span> <span class="n">transaction</span><span class="o">.</span><span class="n">atomic</span><span class="p">():</span>
-</span><span id="__span-17-2"><a id="__codelineno-17-2" name="__codelineno-17-2" href="#__codelineno-17-2"></a>    <span class="n">DefaultAttachmentStore</span><span class="p">()</span><span class="o">.</span><span class="n">release_widget</span><span class="p">(</span><span class="n">widget</span><span class="p">)</span>
-</span><span id="__span-17-3"><a id="__codelineno-17-3" name="__codelineno-17-3" href="#__codelineno-17-3"></a>    <span class="n">widget</span><span class="o">.</span><span class="n">delete</span><span class="p">()</span>
+<div class="language-python highlight"><pre><span></span><code><span id="__span-19-1"><a id="__codelineno-19-1" name="__codelineno-19-1" href="#__codelineno-19-1"></a><span class="k">with</span> <span class="n">transaction</span><span class="o">.</span><span class="n">atomic</span><span class="p">():</span>
+</span><span id="__span-19-2"><a id="__codelineno-19-2" name="__codelineno-19-2" href="#__codelineno-19-2"></a>    <span class="n">DefaultAttachmentStore</span><span class="p">()</span><span class="o">.</span><span class="n">release_widget</span><span class="p">(</span><span class="n">widget</span><span class="p">)</span>
+</span><span id="__span-19-3"><a id="__codelineno-19-3" name="__codelineno-19-3" href="#__codelineno-19-3"></a>    <span class="n">widget</span><span class="o">.</span><span class="n">delete</span><span class="p">()</span>
 </span></code></pre></div>
 <p><code>release_widget</code> drops every reference the widget holds and, once the transaction commits,
   deletes the files no conversation and no other widget refers to. A rolled-back delete keeps
@@ -3587,7 +3642,7 @@ cannot tell an upload abandoned last month from one sitting in a composer right
 now — both have zero. The threshold is the floor on how long an upload must
 survive before it counts as abandoned, so set it to comfortably more than the
 longest a message may sit unsent in your product:</p>
-<div class="language-bash highlight"><pre><span></span><code><span id="__span-18-1"><a id="__codelineno-18-1" name="__codelineno-18-1" href="#__codelineno-18-1"></a>python<span class="w"> </span>manage.py<span class="w"> </span>agent_store_prune_attachments<span class="w"> </span>--older-than<span class="w"> </span>7d<span class="w"> </span>--dry-run
+<div class="language-bash highlight"><pre><span></span><code><span id="__span-20-1"><a id="__codelineno-20-1" name="__codelineno-20-1" href="#__codelineno-20-1"></a>python<span class="w"> </span>manage.py<span class="w"> </span>agent_store_prune_attachments<span class="w"> </span>--older-than<span class="w"> </span>7d<span class="w"> </span>--dry-run
 </span></code></pre></div>
 <h3 id="reclaiming-space-from-threads-that-inlined-files">Reclaiming space from threads that inlined files<a class="headerlink" href="#reclaiming-space-from-threads-that-inlined-files" title="Permanent link">&para;</a></h3>
 <p>A transport that hands the model an attachment inline serialises the file into
@@ -3595,8 +3650,8 @@ the message list as base64, and the message list is persisted: a 2.6 MB PDF cost
 roughly 3.5 MB in one message, loaded with the rest every time the thread is opened.
 Transports have stopped writing them and strip them on the way in, but a row
 already written keeps its payload until something rewrites it:</p>
-<div class="language-bash highlight"><pre><span></span><code><span id="__span-19-1"><a id="__codelineno-19-1" name="__codelineno-19-1" href="#__codelineno-19-1"></a>python<span class="w"> </span>manage.py<span class="w"> </span>agent_store_strip_inline_bytes<span class="w"> </span>--dry-run
-</span><span id="__span-19-2"><a id="__codelineno-19-2" name="__codelineno-19-2" href="#__codelineno-19-2"></a>python<span class="w"> </span>manage.py<span class="w"> </span>agent_store_strip_inline_bytes
+<div class="language-bash highlight"><pre><span></span><code><span id="__span-21-1"><a id="__codelineno-21-1" name="__codelineno-21-1" href="#__codelineno-21-1"></a>python<span class="w"> </span>manage.py<span class="w"> </span>agent_store_strip_inline_bytes<span class="w"> </span>--dry-run
+</span><span id="__span-21-2"><a id="__codelineno-21-2" name="__codelineno-21-2" href="#__codelineno-21-2"></a>python<span class="w"> </span>manage.py<span class="w"> </span>agent_store_strip_inline_bytes
 </span></code></pre></div>
 <p>It edits each message's JSON structurally rather than round-tripping it through a message
 type, because that round trip is exactly what would drop each message's <code>id</code> and
@@ -3617,13 +3672,13 @@ to reclaim what it left.</p>
 each one as its own activity message, of type <code>pydantic_ai_file</code>, whose <code>url</code> is a base64
 <code>data:</code> URL. By default the command leaves those alone, because the project asked to keep
 them. It prints how many it left:</p>
-<div class="language-text highlight"><pre><span></span><code><span id="__span-20-1"><a id="__codelineno-20-1" name="__codelineno-20-1" href="#__codelineno-20-1"></a>Rewrote 0 conversation(s), reclaiming 0 byte(s).
-</span><span id="__span-20-2"><a id="__codelineno-20-2" name="__codelineno-20-2" href="#__codelineno-20-2"></a>Left 2 preserved file(s) in place, because the project asked to keep them; --include-preserved strips them.
+<div class="language-text highlight"><pre><span></span><code><span id="__span-22-1"><a id="__codelineno-22-1" name="__codelineno-22-1" href="#__codelineno-22-1"></a>Rewrote 0 conversation(s), reclaiming 0 byte(s).
+</span><span id="__span-22-2"><a id="__codelineno-22-2" name="__codelineno-22-2" href="#__codelineno-22-2"></a>Left 2 preserved file(s) in place, because the project asked to keep them; --include-preserved strips them.
 </span></code></pre></div>
 <p>The second line appears only when there are such files. To strip them as well, add the option.
 Run it with <code>--dry-run</code> first, as above:</p>
-<div class="language-bash highlight"><pre><span></span><code><span id="__span-21-1"><a id="__codelineno-21-1" name="__codelineno-21-1" href="#__codelineno-21-1"></a>python<span class="w"> </span>manage.py<span class="w"> </span>agent_store_strip_inline_bytes<span class="w"> </span>--include-preserved<span class="w"> </span>--dry-run
-</span><span id="__span-21-2"><a id="__codelineno-21-2" name="__codelineno-21-2" href="#__codelineno-21-2"></a>python<span class="w"> </span>manage.py<span class="w"> </span>agent_store_strip_inline_bytes<span class="w"> </span>--include-preserved
+<div class="language-bash highlight"><pre><span></span><code><span id="__span-23-1"><a id="__codelineno-23-1" name="__codelineno-23-1" href="#__codelineno-23-1"></a>python<span class="w"> </span>manage.py<span class="w"> </span>agent_store_strip_inline_bytes<span class="w"> </span>--include-preserved<span class="w"> </span>--dry-run
+</span><span id="__span-23-2"><a id="__codelineno-23-2" name="__codelineno-23-2" href="#__codelineno-23-2"></a>python<span class="w"> </span>manage.py<span class="w"> </span>agent_store_strip_inline_bytes<span class="w"> </span>--include-preserved
 </span></code></pre></div>
 <p>The activity stays in its place, as a record. It keeps its <code>id</code> and its fields, except that its
 type changes from <code>pydantic_ai_file</code> to <code>django_spec_agents_stripped_file</code> and its <code>url</code> key is
@@ -3661,15 +3716,15 @@ and keeps its newest <code>complete</code> one. <code>latest_snapshot</code> ans
 disk, not write volume, because each save is still written in full.</p>
 <p>The table is therefore a resume point and not a history. Rows an earlier release stored stay
 until their run saves again, or until you run the command, which goes by the same rule:</p>
-<div class="language-bash highlight"><pre><span></span><code><span id="__span-22-1"><a id="__codelineno-22-1" name="__codelineno-22-1" href="#__codelineno-22-1"></a>python<span class="w"> </span>manage.py<span class="w"> </span>agent_store_prune_snapshots<span class="w"> </span>--dry-run
-</span><span id="__span-22-2"><a id="__codelineno-22-2" name="__codelineno-22-2" href="#__codelineno-22-2"></a>python<span class="w"> </span>manage.py<span class="w"> </span>agent_store_prune_snapshots
+<div class="language-bash highlight"><pre><span></span><code><span id="__span-24-1"><a id="__codelineno-24-1" name="__codelineno-24-1" href="#__codelineno-24-1"></a>python<span class="w"> </span>manage.py<span class="w"> </span>agent_store_prune_snapshots<span class="w"> </span>--dry-run
+</span><span id="__span-24-2"><a id="__codelineno-24-2" name="__codelineno-24-2" href="#__codelineno-24-2"></a>python<span class="w"> </span>manage.py<span class="w"> </span>agent_store_prune_snapshots
 </span></code></pre></div>
 <h3 id="pruning-the-runs-of-old-threads">Pruning the runs of old threads<a class="headerlink" href="#pruning-the-runs-of-old-threads" title="Permanent link">&para;</a></h3>
 <p>A run's rows are kept until its thread is deleted, and its last snapshot holds the whole message
 history. To delete those of threads nobody uses any more, schedule the command with an age of your
 own. It has no default, because of <a href="#what-a-pruned-thread-can-no-longer-do">what is lost</a>:</p>
-<div class="language-bash highlight"><pre><span></span><code><span id="__span-23-1"><a id="__codelineno-23-1" name="__codelineno-23-1" href="#__codelineno-23-1"></a>python<span class="w"> </span>manage.py<span class="w"> </span>agent_store_prune_runs<span class="w"> </span>--older-than<span class="w"> </span>90d<span class="w"> </span>--dry-run
-</span><span id="__span-23-2"><a id="__codelineno-23-2" name="__codelineno-23-2" href="#__codelineno-23-2"></a>python<span class="w"> </span>manage.py<span class="w"> </span>agent_store_prune_runs<span class="w"> </span>--older-than<span class="w"> </span>90d
+<div class="language-bash highlight"><pre><span></span><code><span id="__span-25-1"><a id="__codelineno-25-1" name="__codelineno-25-1" href="#__codelineno-25-1"></a>python<span class="w"> </span>manage.py<span class="w"> </span>agent_store_prune_runs<span class="w"> </span>--older-than<span class="w"> </span>90d<span class="w"> </span>--dry-run
+</span><span id="__span-25-2"><a id="__codelineno-25-2" name="__codelineno-25-2" href="#__codelineno-25-2"></a>python<span class="w"> </span>manage.py<span class="w"> </span>agent_store_prune_runs<span class="w"> </span>--older-than<span class="w"> </span>90d
 </span></code></pre></div>
 <p>It deletes the <code>StoredRun</code>, <code>StoredSnapshot</code>, <code>StoredSnapshotKey</code>, <code>StoredStepEvent</code> and
 <code>StoredToolEffect</code> rows, and prints how many. <code>--dry-run</code> prints the same counts and deletes nothing.</p>
@@ -3701,7 +3756,8 @@ than any retry of yours. The memories stay.</p>
 <h4 id="what-a-pruned-thread-can-no-longer-do">What a pruned thread can no longer do<a class="headerlink" href="#what-a-pruned-thread-can-no-longer-do" title="Permanent link">&para;</a></h4>
 <p>The thread still opens, and a new message starts a new run in it. But for its pruned runs:</p>
 <ul>
-<li><strong>No run can be resumed</strong>, as <code>latest_snapshot</code> is <code>None</code>. An approval that is still on a screen but
+<li><strong>No run can be resumed</strong>, as <code>latest_snapshot</code> is <code>None</code>. A settled wait ends with the runs, so
+  <code>claim(..., resumes=run_id)</code> raises <code>RunNotParkedError</code>. An approval that is still on a screen but
   no longer waited for cannot be answered.</li>
 <li><strong>No run can be forked from.</strong> A fork made earlier has runs of its own and still works.</li>
 <li><strong>A surface drawn earlier cannot be saved as a widget</strong> by a transport that finds it in the thread's
@@ -3759,12 +3815,12 @@ a retry of a write from before the upgrade is not recognised.</p>
 <p>Two requests that approve the same waiting call at the same moment would each run it.
 <code>DefaultStepStore</code> is an <code>ApprovalClaiming</code> store, so a transport can give the approval to one
 of them. An approval is named by the run that asked and the call:</p>
-<div class="language-python highlight"><pre><span></span><code><span id="__span-24-1"><a id="__codelineno-24-1" name="__codelineno-24-1" href="#__codelineno-24-1"></a><span class="kn">from</span><span class="w"> </span><span class="nn">datetime</span><span class="w"> </span><span class="kn">import</span> <span class="n">timedelta</span>
-</span><span id="__span-24-2"><a id="__codelineno-24-2" name="__codelineno-24-2" href="#__codelineno-24-2"></a>
-</span><span id="__span-24-3"><a id="__codelineno-24-3" name="__codelineno-24-3" href="#__codelineno-24-3"></a><span class="n">approval</span> <span class="o">=</span> <span class="p">{</span><span class="s2">"run_id"</span><span class="p">:</span> <span class="n">asking_run_id</span><span class="p">,</span> <span class="s2">"tool_call_id"</span><span class="p">:</span> <span class="n">tool_call_id</span><span class="p">,</span> <span class="s2">"claimed_by"</span><span class="p">:</span> <span class="n">run_id</span><span class="p">}</span>
-</span><span id="__span-24-4"><a id="__codelineno-24-4" name="__codelineno-24-4" href="#__codelineno-24-4"></a>
-</span><span id="__span-24-5"><a id="__codelineno-24-5" name="__codelineno-24-5" href="#__codelineno-24-5"></a><span class="k">if</span> <span class="ow">not</span> <span class="k">await</span> <span class="n">step_store</span><span class="o">.</span><span class="n">claim_approval</span><span class="p">(</span><span class="o">**</span><span class="n">approval</span><span class="p">,</span> <span class="n">lease</span><span class="o">=</span><span class="n">timedelta</span><span class="p">(</span><span class="n">minutes</span><span class="o">=</span><span class="mi">10</span><span class="p">)):</span>
-</span><span id="__span-24-6"><a id="__codelineno-24-6" name="__codelineno-24-6" href="#__codelineno-24-6"></a>    <span class="o">...</span>  <span class="c1"># another run has it, or it was answered: refuse this request</span>
+<div class="language-python highlight"><pre><span></span><code><span id="__span-26-1"><a id="__codelineno-26-1" name="__codelineno-26-1" href="#__codelineno-26-1"></a><span class="kn">from</span><span class="w"> </span><span class="nn">datetime</span><span class="w"> </span><span class="kn">import</span> <span class="n">timedelta</span>
+</span><span id="__span-26-2"><a id="__codelineno-26-2" name="__codelineno-26-2" href="#__codelineno-26-2"></a>
+</span><span id="__span-26-3"><a id="__codelineno-26-3" name="__codelineno-26-3" href="#__codelineno-26-3"></a><span class="n">approval</span> <span class="o">=</span> <span class="p">{</span><span class="s2">"run_id"</span><span class="p">:</span> <span class="n">asking_run_id</span><span class="p">,</span> <span class="s2">"tool_call_id"</span><span class="p">:</span> <span class="n">tool_call_id</span><span class="p">,</span> <span class="s2">"claimed_by"</span><span class="p">:</span> <span class="n">run_id</span><span class="p">}</span>
+</span><span id="__span-26-4"><a id="__codelineno-26-4" name="__codelineno-26-4" href="#__codelineno-26-4"></a>
+</span><span id="__span-26-5"><a id="__codelineno-26-5" name="__codelineno-26-5" href="#__codelineno-26-5"></a><span class="k">if</span> <span class="ow">not</span> <span class="k">await</span> <span class="n">step_store</span><span class="o">.</span><span class="n">claim_approval</span><span class="p">(</span><span class="o">**</span><span class="n">approval</span><span class="p">,</span> <span class="n">lease</span><span class="o">=</span><span class="n">timedelta</span><span class="p">(</span><span class="n">minutes</span><span class="o">=</span><span class="mi">10</span><span class="p">)):</span>
+</span><span id="__span-26-6"><a id="__codelineno-26-6" name="__codelineno-26-6" href="#__codelineno-26-6"></a>    <span class="o">...</span>  <span class="c1"># another run has it, or it was answered: refuse this request</span>
 </span></code></pre></div>
 <table>
 <thead>
@@ -3903,9 +3959,9 @@ one run exists.</p>
 <h3 id="only-an-owners-newest-runs">Only an owner's newest runs<a class="headerlink" href="#only-an-owners-newest-runs" title="Permanent link">&para;</a></h3>
 <p><code>list_runs</code> has no limit, so it loads every run the owner ever had. For a page that shows a few,
 <code>DefaultStepStore</code> has <code>list_newest_runs</code>, which is not part of harness's protocol:</p>
-<div class="language-python highlight"><pre><span></span><code><span id="__span-25-1"><a id="__codelineno-25-1" name="__codelineno-25-1" href="#__codelineno-25-1"></a><span class="k">for</span> <span class="n">listed</span> <span class="ow">in</span> <span class="k">await</span> <span class="n">step_store</span><span class="o">.</span><span class="n">list_newest_runs</span><span class="p">(</span><span class="n">limit</span><span class="o">=</span><span class="mi">50</span><span class="p">):</span>
-</span><span id="__span-25-2"><a id="__codelineno-25-2" name="__codelineno-25-2" href="#__codelineno-25-2"></a>    <span class="n">listed</span><span class="o">.</span><span class="n">record</span>  <span class="c1"># the RunRecord</span>
-</span><span id="__span-25-3"><a id="__codelineno-25-3" name="__codelineno-25-3" href="#__codelineno-25-3"></a>    <span class="n">listed</span><span class="o">.</span><span class="n">snapshot</span>  <span class="c1"># what latest_snapshot(run_id=...) answers, None where nothing can resume</span>
+<div class="language-python highlight"><pre><span></span><code><span id="__span-27-1"><a id="__codelineno-27-1" name="__codelineno-27-1" href="#__codelineno-27-1"></a><span class="k">for</span> <span class="n">listed</span> <span class="ow">in</span> <span class="k">await</span> <span class="n">step_store</span><span class="o">.</span><span class="n">list_newest_runs</span><span class="p">(</span><span class="n">limit</span><span class="o">=</span><span class="mi">50</span><span class="p">):</span>
+</span><span id="__span-27-2"><a id="__codelineno-27-2" name="__codelineno-27-2" href="#__codelineno-27-2"></a>    <span class="n">listed</span><span class="o">.</span><span class="n">record</span>  <span class="c1"># the RunRecord</span>
+</span><span id="__span-27-3"><a id="__codelineno-27-3" name="__codelineno-27-3" href="#__codelineno-27-3"></a>    <span class="n">listed</span><span class="o">.</span><span class="n">snapshot</span>  <span class="c1"># what latest_snapshot(run_id=...) answers, None where nothing can resume</span>
 </span></code></pre></div>
 <p>It answers <strong>newest first</strong>, the opposite of <code>list_runs</code>. It takes two queries and returns at most
 two rows for each run, however many the owner has, and without a prefix what it reads does not grow
@@ -3928,9 +3984,9 @@ its own prefix in front of the one it is given.</p>
 <code>PostgresSpendStore</code>, for PostgreSQL and for SQLite (see below), and the <code>store</code> a
 <a href="../policy/#spend-limits"><code>SpendLimitsConfig</code></a> names. It satisfies harness's
 <code>BatchSpendStore</code> protocol and needs the <code>[harness]</code> extra.</p>
-<div class="language-python highlight"><pre><span></span><code><span id="__span-26-1"><a id="__codelineno-26-1" name="__codelineno-26-1" href="#__codelineno-26-1"></a><span class="kn">from</span><span class="w"> </span><span class="nn">django_spec_agents.contrib.store.default_spend_store</span><span class="w"> </span><span class="kn">import</span> <span class="n">DefaultSpendStore</span>
-</span><span id="__span-26-2"><a id="__codelineno-26-2" name="__codelineno-26-2" href="#__codelineno-26-2"></a>
-</span><span id="__span-26-3"><a id="__codelineno-26-3" name="__codelineno-26-3" href="#__codelineno-26-3"></a><span class="n">spend_store</span> <span class="o">=</span> <span class="n">DefaultSpendStore</span><span class="p">()</span>
+<div class="language-python highlight"><pre><span></span><code><span id="__span-28-1"><a id="__codelineno-28-1" name="__codelineno-28-1" href="#__codelineno-28-1"></a><span class="kn">from</span><span class="w"> </span><span class="nn">django_spec_agents.contrib.store.default_spend_store</span><span class="w"> </span><span class="kn">import</span> <span class="n">DefaultSpendStore</span>
+</span><span id="__span-28-2"><a id="__codelineno-28-2" name="__codelineno-28-2" href="#__codelineno-28-2"></a>
+</span><span id="__span-28-3"><a id="__codelineno-28-3" name="__codelineno-28-3" href="#__codelineno-28-3"></a><span class="n">spend_store</span> <span class="o">=</span> <span class="n">DefaultSpendStore</span><span class="p">()</span>
 </span></code></pre></div>
 <p>Build it once and share it, unlike <code>DefaultStepStore</code>: it holds no request and scopes
 nothing, since a budget's key already names its partition (a user, a run, a day). Each
@@ -3950,13 +4006,13 @@ PostgreSQL refuses in text, and <code>dedup_retain</code> must be positive or <c
 wait, so concurrent workers on it need <code>"transaction_mode": "IMMEDIATE"</code> in the database
 <code>OPTIONS</code>, which Django 5.1 added; below 5.1 concurrent workers on SQLite can fail a write.
 One ASGI process is unaffected.</p>
-<div class="language-python highlight"><pre><span></span><code><span id="__span-27-1"><a id="__codelineno-27-1" name="__codelineno-27-1" href="#__codelineno-27-1"></a><span class="n">DATABASES</span> <span class="o">=</span> <span class="p">{</span>
-</span><span id="__span-27-2"><a id="__codelineno-27-2" name="__codelineno-27-2" href="#__codelineno-27-2"></a>    <span class="s2">"default"</span><span class="p">:</span> <span class="p">{</span>
-</span><span id="__span-27-3"><a id="__codelineno-27-3" name="__codelineno-27-3" href="#__codelineno-27-3"></a>        <span class="s2">"ENGINE"</span><span class="p">:</span> <span class="s2">"django.db.backends.sqlite3"</span><span class="p">,</span>
-</span><span id="__span-27-4"><a id="__codelineno-27-4" name="__codelineno-27-4" href="#__codelineno-27-4"></a>        <span class="s2">"NAME"</span><span class="p">:</span> <span class="n">BASE_DIR</span> <span class="o">/</span> <span class="s2">"db.sqlite3"</span><span class="p">,</span>
-</span><span id="__span-27-5"><a id="__codelineno-27-5" name="__codelineno-27-5" href="#__codelineno-27-5"></a>        <span class="s2">"OPTIONS"</span><span class="p">:</span> <span class="p">{</span><span class="s2">"transaction_mode"</span><span class="p">:</span> <span class="s2">"IMMEDIATE"</span><span class="p">,</span> <span class="s2">"timeout"</span><span class="p">:</span> <span class="mi">20</span><span class="p">},</span>
-</span><span id="__span-27-6"><a id="__codelineno-27-6" name="__codelineno-27-6" href="#__codelineno-27-6"></a>    <span class="p">}</span>
-</span><span id="__span-27-7"><a id="__codelineno-27-7" name="__codelineno-27-7" href="#__codelineno-27-7"></a><span class="p">}</span>
+<div class="language-python highlight"><pre><span></span><code><span id="__span-29-1"><a id="__codelineno-29-1" name="__codelineno-29-1" href="#__codelineno-29-1"></a><span class="n">DATABASES</span> <span class="o">=</span> <span class="p">{</span>
+</span><span id="__span-29-2"><a id="__codelineno-29-2" name="__codelineno-29-2" href="#__codelineno-29-2"></a>    <span class="s2">"default"</span><span class="p">:</span> <span class="p">{</span>
+</span><span id="__span-29-3"><a id="__codelineno-29-3" name="__codelineno-29-3" href="#__codelineno-29-3"></a>        <span class="s2">"ENGINE"</span><span class="p">:</span> <span class="s2">"django.db.backends.sqlite3"</span><span class="p">,</span>
+</span><span id="__span-29-4"><a id="__codelineno-29-4" name="__codelineno-29-4" href="#__codelineno-29-4"></a>        <span class="s2">"NAME"</span><span class="p">:</span> <span class="n">BASE_DIR</span> <span class="o">/</span> <span class="s2">"db.sqlite3"</span><span class="p">,</span>
+</span><span id="__span-29-5"><a id="__codelineno-29-5" name="__codelineno-29-5" href="#__codelineno-29-5"></a>        <span class="s2">"OPTIONS"</span><span class="p">:</span> <span class="p">{</span><span class="s2">"transaction_mode"</span><span class="p">:</span> <span class="s2">"IMMEDIATE"</span><span class="p">,</span> <span class="s2">"timeout"</span><span class="p">:</span> <span class="mi">20</span><span class="p">},</span>
+</span><span id="__span-29-6"><a id="__codelineno-29-6" name="__codelineno-29-6" href="#__codelineno-29-6"></a>    <span class="p">}</span>
+</span><span id="__span-29-7"><a id="__codelineno-29-7" name="__codelineno-29-7" href="#__codelineno-29-7"></a><span class="p">}</span>
 </span></code></pre></div>
 <h2 id="run-status-and-event-logs">Run status and event logs<a class="headerlink" href="#run-status-and-event-logs" title="Permanent link">&para;</a></h2>
 <p>A run started on the server with no stream, or one whose browser leaves, has
@@ -3968,11 +4024,11 @@ satisfies its own. A transport with no run store behaves as it always has: no
 claim, no conflict, no detach.</p>
 <p><code>DefaultRunStore</code> is the reference implementation, one instance for every
 request, keyed by the owner it resolves from each request:</p>
-<div class="language-python highlight"><pre><span></span><code><span id="__span-28-1"><a id="__codelineno-28-1" name="__codelineno-28-1" href="#__codelineno-28-1"></a><span class="kn">from</span><span class="w"> </span><span class="nn">datetime</span><span class="w"> </span><span class="kn">import</span> <span class="n">timedelta</span>
-</span><span id="__span-28-2"><a id="__codelineno-28-2" name="__codelineno-28-2" href="#__codelineno-28-2"></a>
-</span><span id="__span-28-3"><a id="__codelineno-28-3" name="__codelineno-28-3" href="#__codelineno-28-3"></a><span class="kn">from</span><span class="w"> </span><span class="nn">django_spec_agents.contrib.store.default_run_store</span><span class="w"> </span><span class="kn">import</span> <span class="n">DefaultRunStore</span>
-</span><span id="__span-28-4"><a id="__codelineno-28-4" name="__codelineno-28-4" href="#__codelineno-28-4"></a>
-</span><span id="__span-28-5"><a id="__codelineno-28-5" name="__codelineno-28-5" href="#__codelineno-28-5"></a><span class="n">run_store</span> <span class="o">=</span> <span class="n">DefaultRunStore</span><span class="p">(</span><span class="n">log_retention</span><span class="o">=</span><span class="n">timedelta</span><span class="p">(</span><span class="n">hours</span><span class="o">=</span><span class="mi">6</span><span class="p">))</span>
+<div class="language-python highlight"><pre><span></span><code><span id="__span-30-1"><a id="__codelineno-30-1" name="__codelineno-30-1" href="#__codelineno-30-1"></a><span class="kn">from</span><span class="w"> </span><span class="nn">datetime</span><span class="w"> </span><span class="kn">import</span> <span class="n">timedelta</span>
+</span><span id="__span-30-2"><a id="__codelineno-30-2" name="__codelineno-30-2" href="#__codelineno-30-2"></a>
+</span><span id="__span-30-3"><a id="__codelineno-30-3" name="__codelineno-30-3" href="#__codelineno-30-3"></a><span class="kn">from</span><span class="w"> </span><span class="nn">django_spec_agents.contrib.store.default_run_store</span><span class="w"> </span><span class="kn">import</span> <span class="n">DefaultRunStore</span>
+</span><span id="__span-30-4"><a id="__codelineno-30-4" name="__codelineno-30-4" href="#__codelineno-30-4"></a>
+</span><span id="__span-30-5"><a id="__codelineno-30-5" name="__codelineno-30-5" href="#__codelineno-30-5"></a><span class="n">run_store</span> <span class="o">=</span> <span class="n">DefaultRunStore</span><span class="p">(</span><span class="n">log_retention</span><span class="o">=</span><span class="n">timedelta</span><span class="p">(</span><span class="n">hours</span><span class="o">=</span><span class="mi">6</span><span class="p">))</span>
 </span></code></pre></div>
 <p><strong>One run per thread.</strong> <code>claim(thread_id, run_id, request=..., lease=...)</code>
 takes the thread in one conditional update: it wins when no run holds the
@@ -3996,8 +4052,8 @@ take <code>resumes=</code> on <code>claim</code>:</p>
   tabs, exactly one wins. Every refused resume raises <code>RunNotParkedError</code> and
   writes nothing, never a busy answer, so no client retries a resume that cannot
   succeed: the thread is running (the error's <code>active_run_id</code> names the holder,
-  the winning resume or another run), idle, failed, parked on another run, or
-  running under a lapsed lease.</li>
+  the winning resume or another run), idle (unless its wait was settled, below),
+  failed, parked on another run, or running under a lapsed lease.</li>
 <li><code>release(thread_id, run_id, request=...)</code> gives back a claim the run still
   holds: the thread's status, reason, waiting record and <code>last_run_id</code> return to
   what they were before the claim, its lease and cancel are cleared, and the
@@ -4010,6 +4066,66 @@ take <code>resumes=</code> on <code>claim</code>:</p>
   that is not the live holder, and for a claim taken before the
   <code>0007_thread_run_prior</code> migration, which has no prior state to restore.</li>
 </ul>
+<p><strong>Page tools that are answered without a run.</strong> A detached run can park on calls of the page's own
+tools, kind <code>external</code>. If the page then stores their results and starts no run, as when it has met
+its limit of tool rounds, nobody has anything left to answer, but the thread still reads <code>waiting</code>.
+<code>settle_waiting(thread_id, run_id, tool_call_ids, request=...)</code> on the optional <code>SettlingRunStore</code>, a
+sub-protocol of <code>RunStore</code>, drops those calls from the wait. Here <code>run_store</code>, <code>run_id</code> and
+<code>results</code> are your transport's own:</p>
+<div class="language-python highlight"><pre><span></span><code><span id="__span-31-1"><a id="__codelineno-31-1" name="__codelineno-31-1" href="#__codelineno-31-1"></a><span class="n">settle</span> <span class="o">=</span> <span class="nb">getattr</span><span class="p">(</span><span class="n">run_store</span><span class="p">,</span> <span class="s2">"settle_waiting"</span><span class="p">,</span> <span class="kc">None</span><span class="p">)</span>
+</span><span id="__span-31-2"><a id="__codelineno-31-2" name="__codelineno-31-2" href="#__codelineno-31-2"></a><span class="k">if</span> <span class="nb">callable</span><span class="p">(</span><span class="n">settle</span><span class="p">):</span>
+</span><span id="__span-31-3"><a id="__codelineno-31-3" name="__codelineno-31-3" href="#__codelineno-31-3"></a>    <span class="n">settled</span> <span class="o">=</span> <span class="k">await</span> <span class="n">settle</span><span class="p">(</span>
+</span><span id="__span-31-4"><a id="__codelineno-31-4" name="__codelineno-31-4" href="#__codelineno-31-4"></a>        <span class="n">thread_id</span><span class="p">,</span> <span class="n">run_id</span><span class="p">,</span> <span class="p">[</span><span class="n">result</span><span class="o">.</span><span class="n">tool_call_id</span> <span class="k">for</span> <span class="n">result</span> <span class="ow">in</span> <span class="n">results</span><span class="p">],</span> <span class="n">request</span><span class="o">=</span><span class="n">request</span>
+</span><span id="__span-31-5"><a id="__codelineno-31-5" name="__codelineno-31-5" href="#__codelineno-31-5"></a>    <span class="p">)</span>
+</span></code></pre></div>
+<table>
+<thead>
+<tr>
+<th>The thread</th>
+<th>Answer</th>
+<th>Afterwards</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>waited only on those calls</td>
+<td><code>True</code></td>
+<td><code>idle</code>, with no reason</td>
+</tr>
+<tr>
+<td>also waits on another page call, an approval or a question</td>
+<td><code>True</code></td>
+<td><code>waiting</code> on what is left</td>
+</tr>
+<tr>
+<td>waits on none of them, or only an approval or a question is named</td>
+<td><code>False</code></td>
+<td>unchanged</td>
+</tr>
+<tr>
+<td>is held by a run, or another run came last</td>
+<td><code>False</code></td>
+<td>unchanged</td>
+</tr>
+</tbody>
+</table>
+<ul>
+<li><strong>Store the results first.</strong> The run store does not keep them, and a thread it reports <code>idle</code> looks
+  finished.</li>
+<li><strong>An approval or a question is never dropped</strong>, even when its id is passed: a person answers it.</li>
+<li><strong>The run can still be resumed.</strong> <code>last_run_id</code> stays, and <code>claim(..., resumes=run_id)</code> wins once, as
+  for a parked run, until another run claims the thread. This is the one <code>idle</code> thread a resume is
+  not refused for.</li>
+<li><strong>It claims nothing</strong>, so an approval or a start at the same moment is not refused because of it. A
+  claim that lands first wins, and <code>settle_waiting</code> answers <code>False</code>. Two callers that settle different
+  calls of one thread both have theirs dropped.</li>
+<li><strong>It starts nothing.</strong> Messages queued for the thread wait for its next run, or for a <code>wake_thread</code>
+  of your own, as after <code>finish</code>.</li>
+<li><strong>An idle thread no longer keeps its logs</strong> (below): each is pruned by its own age again.</li>
+</ul>
+<p>A store of your own may leave the method out, so read it as above, not with <code>isinstance</code>, which a
+proxy that forwards with <code>__getattr__</code> fails on Python 3.12 and later. A store that wraps another one
+has to forward it. If yours has <code>release</code> too, its <code>claim</code> must take <code>resumes=</code> for a settled run.</p>
 <p><strong>How a run ended</strong> goes to <code>finish</code> as a <code>RunOutcome</code>:</p>
 <table>
 <thead>
@@ -4120,7 +4236,7 @@ keeping every log of a waiting thread (below).
 Nothing calls it for you, and it reads no setting: schedule the
 <code>agent_store_prune_run_logs</code> command (cron, a Celery beat, a platform
 scheduler), passing your store's window as <code>--older-than</code>:</p>
-<div class="language-bash highlight"><pre><span></span><code><span id="__span-29-1"><a id="__codelineno-29-1" name="__codelineno-29-1" href="#__codelineno-29-1"></a>python<span class="w"> </span>manage.py<span class="w"> </span>agent_store_prune_run_logs<span class="w"> </span>--older-than<span class="w"> </span>6h
+<div class="language-bash highlight"><pre><span></span><code><span id="__span-32-1"><a id="__codelineno-32-1" name="__codelineno-32-1" href="#__codelineno-32-1"></a>python<span class="w"> </span>manage.py<span class="w"> </span>agent_store_prune_run_logs<span class="w"> </span>--older-than<span class="w"> </span>6h
 </span></code></pre></div>
 <p><code>--dry-run</code> counts what that would delete, and deletes nothing.</p>
 <p><strong>A waiting thread keeps its logs.</strong> While a thread is <code>waiting</code>, <code>prune()</code>
@@ -4129,7 +4245,8 @@ the runs before it, since a transport may check a call held again after an
 approval against a parent run's log. The same holds while a live run's claim has
 replaced the wait, because <code>release</code> can put it back.</p>
 <p>The logs are kept until a run on the thread ends with an outcome other than
-<code>waiting</code>, such as the resume that carries an approval or a denial. Each is then
+<code>waiting</code>, such as the resume that carries an approval or a denial, or until
+<code>settle_waiting</code> drops the last call the thread waits on. Each is then
 pruned by its own age again, so one already past the window goes at the next
 prune. A claim that replaced a wait and then lapsed leaves the thread <code>failed</code>,
 which holds nothing back.</p>
@@ -4165,56 +4282,56 @@ pause of zero or less, or one longer than the largest) raises <code>ValueError</
 package ships no such store, because it would hold a connection per waiting
 reader and tie the store to one database; this is a recipe to adapt, written
 against psycopg 3.2 or later (<code>notifies(timeout=)</code>):</p>
-<div class="language-python highlight"><pre><span></span><code><span id="__span-30-1"><a id="__codelineno-30-1" name="__codelineno-30-1" href="#__codelineno-30-1"></a><span class="kn">from</span><span class="w"> </span><span class="nn">datetime</span><span class="w"> </span><span class="kn">import</span> <span class="n">timedelta</span>
-</span><span id="__span-30-2"><a id="__codelineno-30-2" name="__codelineno-30-2" href="#__codelineno-30-2"></a>
-</span><span id="__span-30-3"><a id="__codelineno-30-3" name="__codelineno-30-3" href="#__codelineno-30-3"></a><span class="kn">import</span><span class="w"> </span><span class="nn">psycopg</span>
-</span><span id="__span-30-4"><a id="__codelineno-30-4" name="__codelineno-30-4" href="#__codelineno-30-4"></a><span class="kn">from</span><span class="w"> </span><span class="nn">asgiref.sync</span><span class="w"> </span><span class="kn">import</span> <span class="n">sync_to_async</span>
-</span><span id="__span-30-5"><a id="__codelineno-30-5" name="__codelineno-30-5" href="#__codelineno-30-5"></a><span class="kn">from</span><span class="w"> </span><span class="nn">django.db</span><span class="w"> </span><span class="kn">import</span> <span class="n">connection</span>
-</span><span id="__span-30-6"><a id="__codelineno-30-6" name="__codelineno-30-6" href="#__codelineno-30-6"></a>
-</span><span id="__span-30-7"><a id="__codelineno-30-7" name="__codelineno-30-7" href="#__codelineno-30-7"></a><span class="kn">from</span><span class="w"> </span><span class="nn">django_spec_agents.contrib.store.default_run_store</span><span class="w"> </span><span class="kn">import</span> <span class="n">DefaultRunStore</span>
-</span><span id="__span-30-8"><a id="__codelineno-30-8" name="__codelineno-30-8" href="#__codelineno-30-8"></a>
-</span><span id="__span-30-9"><a id="__codelineno-30-9" name="__codelineno-30-9" href="#__codelineno-30-9"></a><span class="n">CHANNEL</span> <span class="o">=</span> <span class="s2">"agent_run_log"</span>
-</span><span id="__span-30-10"><a id="__codelineno-30-10" name="__codelineno-30-10" href="#__codelineno-30-10"></a>
-</span><span id="__span-30-11"><a id="__codelineno-30-11" name="__codelineno-30-11" href="#__codelineno-30-11"></a>
-</span><span id="__span-30-12"><a id="__codelineno-30-12" name="__codelineno-30-12" href="#__codelineno-30-12"></a><span class="k">def</span><span class="w"> </span><span class="nf">_notify</span><span class="p">(</span><span class="n">run_id</span><span class="p">):</span>
-</span><span id="__span-30-13"><a id="__codelineno-30-13" name="__codelineno-30-13" href="#__codelineno-30-13"></a>    <span class="k">with</span> <span class="n">connection</span><span class="o">.</span><span class="n">cursor</span><span class="p">()</span> <span class="k">as</span> <span class="n">cursor</span><span class="p">:</span>
-</span><span id="__span-30-14"><a id="__codelineno-30-14" name="__codelineno-30-14" href="#__codelineno-30-14"></a>        <span class="n">cursor</span><span class="o">.</span><span class="n">execute</span><span class="p">(</span><span class="s2">"SELECT pg_notify(</span><span class="si">%s</span><span class="s2">, </span><span class="si">%s</span><span class="s2">)"</span><span class="p">,</span> <span class="p">[</span><span class="n">CHANNEL</span><span class="p">,</span> <span class="n">run_id</span><span class="p">])</span>
-</span><span id="__span-30-15"><a id="__codelineno-30-15" name="__codelineno-30-15" href="#__codelineno-30-15"></a>
-</span><span id="__span-30-16"><a id="__codelineno-30-16" name="__codelineno-30-16" href="#__codelineno-30-16"></a>
-</span><span id="__span-30-17"><a id="__codelineno-30-17" name="__codelineno-30-17" href="#__codelineno-30-17"></a><span class="k">class</span><span class="w"> </span><span class="nc">NotifyingRunStore</span><span class="p">(</span><span class="n">DefaultRunStore</span><span class="p">):</span>
-</span><span id="__span-30-18"><a id="__codelineno-30-18" name="__codelineno-30-18" href="#__codelineno-30-18"></a>    <span class="k">def</span><span class="w"> </span><span class="fm">__init__</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="o">*</span><span class="p">,</span> <span class="n">conninfo</span><span class="p">,</span> <span class="o">**</span><span class="n">kwargs</span><span class="p">):</span>
-</span><span id="__span-30-19"><a id="__codelineno-30-19" name="__codelineno-30-19" href="#__codelineno-30-19"></a>        <span class="nb">super</span><span class="p">()</span><span class="o">.</span><span class="fm">__init__</span><span class="p">(</span><span class="o">**</span><span class="n">kwargs</span><span class="p">)</span>
-</span><span id="__span-30-20"><a id="__codelineno-30-20" name="__codelineno-30-20" href="#__codelineno-30-20"></a>        <span class="bp">self</span><span class="o">.</span><span class="n">_conninfo</span> <span class="o">=</span> <span class="n">conninfo</span>
-</span><span id="__span-30-21"><a id="__codelineno-30-21" name="__codelineno-30-21" href="#__codelineno-30-21"></a>
-</span><span id="__span-30-22"><a id="__codelineno-30-22" name="__codelineno-30-22" href="#__codelineno-30-22"></a>    <span class="k">async</span> <span class="k">def</span><span class="w"> </span><span class="nf">append</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">run_id</span><span class="p">,</span> <span class="n">events</span><span class="p">,</span> <span class="o">*</span><span class="p">,</span> <span class="n">request</span><span class="p">):</span>
-</span><span id="__span-30-23"><a id="__codelineno-30-23" name="__codelineno-30-23" href="#__codelineno-30-23"></a>        <span class="n">last</span> <span class="o">=</span> <span class="k">await</span> <span class="nb">super</span><span class="p">()</span><span class="o">.</span><span class="n">append</span><span class="p">(</span><span class="n">run_id</span><span class="p">,</span> <span class="n">events</span><span class="p">,</span> <span class="n">request</span><span class="o">=</span><span class="n">request</span><span class="p">)</span>
-</span><span id="__span-30-24"><a id="__codelineno-30-24" name="__codelineno-30-24" href="#__codelineno-30-24"></a>        <span class="k">if</span> <span class="n">last</span> <span class="ow">is</span> <span class="ow">not</span> <span class="kc">None</span><span class="p">:</span>
-</span><span id="__span-30-25"><a id="__codelineno-30-25" name="__codelineno-30-25" href="#__codelineno-30-25"></a>            <span class="k">await</span> <span class="n">sync_to_async</span><span class="p">(</span><span class="n">_notify</span><span class="p">)(</span><span class="n">run_id</span><span class="p">)</span>
-</span><span id="__span-30-26"><a id="__codelineno-30-26" name="__codelineno-30-26" href="#__codelineno-30-26"></a>        <span class="k">return</span> <span class="n">last</span>
-</span><span id="__span-30-27"><a id="__codelineno-30-27" name="__codelineno-30-27" href="#__codelineno-30-27"></a>
-</span><span id="__span-30-28"><a id="__codelineno-30-28" name="__codelineno-30-28" href="#__codelineno-30-28"></a>    <span class="k">async</span> <span class="k">def</span><span class="w"> </span><span class="nf">finish</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">thread_id</span><span class="p">,</span> <span class="n">run_id</span><span class="p">,</span> <span class="n">outcome</span><span class="p">,</span> <span class="o">*</span><span class="p">,</span> <span class="n">request</span><span class="p">,</span> <span class="n">waiting</span><span class="o">=</span><span class="p">()):</span>
-</span><span id="__span-30-29"><a id="__codelineno-30-29" name="__codelineno-30-29" href="#__codelineno-30-29"></a>        <span class="n">finished</span> <span class="o">=</span> <span class="k">await</span> <span class="nb">super</span><span class="p">()</span><span class="o">.</span><span class="n">finish</span><span class="p">(</span>
-</span><span id="__span-30-30"><a id="__codelineno-30-30" name="__codelineno-30-30" href="#__codelineno-30-30"></a>            <span class="n">thread_id</span><span class="p">,</span> <span class="n">run_id</span><span class="p">,</span> <span class="n">outcome</span><span class="p">,</span> <span class="n">request</span><span class="o">=</span><span class="n">request</span><span class="p">,</span> <span class="n">waiting</span><span class="o">=</span><span class="n">waiting</span>
-</span><span id="__span-30-31"><a id="__codelineno-30-31" name="__codelineno-30-31" href="#__codelineno-30-31"></a>        <span class="p">)</span>
-</span><span id="__span-30-32"><a id="__codelineno-30-32" name="__codelineno-30-32" href="#__codelineno-30-32"></a>        <span class="k">if</span> <span class="n">finished</span><span class="p">:</span>
-</span><span id="__span-30-33"><a id="__codelineno-30-33" name="__codelineno-30-33" href="#__codelineno-30-33"></a>            <span class="k">await</span> <span class="n">sync_to_async</span><span class="p">(</span><span class="n">_notify</span><span class="p">)(</span><span class="n">run_id</span><span class="p">)</span>
-</span><span id="__span-30-34"><a id="__codelineno-30-34" name="__codelineno-30-34" href="#__codelineno-30-34"></a>        <span class="k">return</span> <span class="n">finished</span>
-</span><span id="__span-30-35"><a id="__codelineno-30-35" name="__codelineno-30-35" href="#__codelineno-30-35"></a>
-</span><span id="__span-30-36"><a id="__codelineno-30-36" name="__codelineno-30-36" href="#__codelineno-30-36"></a>    <span class="k">async</span> <span class="k">def</span><span class="w"> </span><span class="nf">wait</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">run_id</span><span class="p">,</span> <span class="o">*</span><span class="p">,</span> <span class="n">after</span><span class="p">,</span> <span class="n">timeout</span><span class="p">,</span> <span class="n">request</span><span class="p">):</span>
-</span><span id="__span-30-37"><a id="__codelineno-30-37" name="__codelineno-30-37" href="#__codelineno-30-37"></a>        <span class="n">now</span> <span class="o">=</span> <span class="n">timedelta</span><span class="p">(</span><span class="mi">0</span><span class="p">)</span>
-</span><span id="__span-30-38"><a id="__codelineno-30-38" name="__codelineno-30-38" href="#__codelineno-30-38"></a>        <span class="k">async</span> <span class="k">with</span> <span class="k">await</span> <span class="n">psycopg</span><span class="o">.</span><span class="n">AsyncConnection</span><span class="o">.</span><span class="n">connect</span><span class="p">(</span>
-</span><span id="__span-30-39"><a id="__codelineno-30-39" name="__codelineno-30-39" href="#__codelineno-30-39"></a>            <span class="bp">self</span><span class="o">.</span><span class="n">_conninfo</span><span class="p">,</span> <span class="n">autocommit</span><span class="o">=</span><span class="kc">True</span>
-</span><span id="__span-30-40"><a id="__codelineno-30-40" name="__codelineno-30-40" href="#__codelineno-30-40"></a>        <span class="p">)</span> <span class="k">as</span> <span class="n">listener</span><span class="p">:</span>
-</span><span id="__span-30-41"><a id="__codelineno-30-41" name="__codelineno-30-41" href="#__codelineno-30-41"></a>            <span class="c1"># Listen first, then look: a write between the two is not missed.</span>
-</span><span id="__span-30-42"><a id="__codelineno-30-42" name="__codelineno-30-42" href="#__codelineno-30-42"></a>            <span class="k">await</span> <span class="n">listener</span><span class="o">.</span><span class="n">execute</span><span class="p">(</span><span class="sa">f</span><span class="s2">"LISTEN </span><span class="si">{</span><span class="n">CHANNEL</span><span class="si">}</span><span class="s2">"</span><span class="p">)</span>
-</span><span id="__span-30-43"><a id="__codelineno-30-43" name="__codelineno-30-43" href="#__codelineno-30-43"></a>            <span class="k">if</span> <span class="k">await</span> <span class="nb">super</span><span class="p">()</span><span class="o">.</span><span class="n">wait</span><span class="p">(</span><span class="n">run_id</span><span class="p">,</span> <span class="n">after</span><span class="o">=</span><span class="n">after</span><span class="p">,</span> <span class="n">timeout</span><span class="o">=</span><span class="n">now</span><span class="p">,</span> <span class="n">request</span><span class="o">=</span><span class="n">request</span><span class="p">):</span>
-</span><span id="__span-30-44"><a id="__codelineno-30-44" name="__codelineno-30-44" href="#__codelineno-30-44"></a>                <span class="k">return</span> <span class="kc">True</span>
-</span><span id="__span-30-45"><a id="__codelineno-30-45" name="__codelineno-30-45" href="#__codelineno-30-45"></a>            <span class="k">async</span> <span class="k">for</span> <span class="n">note</span> <span class="ow">in</span> <span class="n">listener</span><span class="o">.</span><span class="n">notifies</span><span class="p">(</span><span class="n">timeout</span><span class="o">=</span><span class="n">timeout</span><span class="o">.</span><span class="n">total_seconds</span><span class="p">()):</span>
-</span><span id="__span-30-46"><a id="__codelineno-30-46" name="__codelineno-30-46" href="#__codelineno-30-46"></a>                <span class="k">if</span> <span class="n">note</span><span class="o">.</span><span class="n">payload</span> <span class="o">==</span> <span class="n">run_id</span> <span class="ow">and</span> <span class="k">await</span> <span class="nb">super</span><span class="p">()</span><span class="o">.</span><span class="n">wait</span><span class="p">(</span>
-</span><span id="__span-30-47"><a id="__codelineno-30-47" name="__codelineno-30-47" href="#__codelineno-30-47"></a>                    <span class="n">run_id</span><span class="p">,</span> <span class="n">after</span><span class="o">=</span><span class="n">after</span><span class="p">,</span> <span class="n">timeout</span><span class="o">=</span><span class="n">now</span><span class="p">,</span> <span class="n">request</span><span class="o">=</span><span class="n">request</span>
-</span><span id="__span-30-48"><a id="__codelineno-30-48" name="__codelineno-30-48" href="#__codelineno-30-48"></a>                <span class="p">):</span>
-</span><span id="__span-30-49"><a id="__codelineno-30-49" name="__codelineno-30-49" href="#__codelineno-30-49"></a>                    <span class="k">return</span> <span class="kc">True</span>
-</span><span id="__span-30-50"><a id="__codelineno-30-50" name="__codelineno-30-50" href="#__codelineno-30-50"></a>        <span class="k">return</span> <span class="kc">False</span>
+<div class="language-python highlight"><pre><span></span><code><span id="__span-33-1"><a id="__codelineno-33-1" name="__codelineno-33-1" href="#__codelineno-33-1"></a><span class="kn">from</span><span class="w"> </span><span class="nn">datetime</span><span class="w"> </span><span class="kn">import</span> <span class="n">timedelta</span>
+</span><span id="__span-33-2"><a id="__codelineno-33-2" name="__codelineno-33-2" href="#__codelineno-33-2"></a>
+</span><span id="__span-33-3"><a id="__codelineno-33-3" name="__codelineno-33-3" href="#__codelineno-33-3"></a><span class="kn">import</span><span class="w"> </span><span class="nn">psycopg</span>
+</span><span id="__span-33-4"><a id="__codelineno-33-4" name="__codelineno-33-4" href="#__codelineno-33-4"></a><span class="kn">from</span><span class="w"> </span><span class="nn">asgiref.sync</span><span class="w"> </span><span class="kn">import</span> <span class="n">sync_to_async</span>
+</span><span id="__span-33-5"><a id="__codelineno-33-5" name="__codelineno-33-5" href="#__codelineno-33-5"></a><span class="kn">from</span><span class="w"> </span><span class="nn">django.db</span><span class="w"> </span><span class="kn">import</span> <span class="n">connection</span>
+</span><span id="__span-33-6"><a id="__codelineno-33-6" name="__codelineno-33-6" href="#__codelineno-33-6"></a>
+</span><span id="__span-33-7"><a id="__codelineno-33-7" name="__codelineno-33-7" href="#__codelineno-33-7"></a><span class="kn">from</span><span class="w"> </span><span class="nn">django_spec_agents.contrib.store.default_run_store</span><span class="w"> </span><span class="kn">import</span> <span class="n">DefaultRunStore</span>
+</span><span id="__span-33-8"><a id="__codelineno-33-8" name="__codelineno-33-8" href="#__codelineno-33-8"></a>
+</span><span id="__span-33-9"><a id="__codelineno-33-9" name="__codelineno-33-9" href="#__codelineno-33-9"></a><span class="n">CHANNEL</span> <span class="o">=</span> <span class="s2">"agent_run_log"</span>
+</span><span id="__span-33-10"><a id="__codelineno-33-10" name="__codelineno-33-10" href="#__codelineno-33-10"></a>
+</span><span id="__span-33-11"><a id="__codelineno-33-11" name="__codelineno-33-11" href="#__codelineno-33-11"></a>
+</span><span id="__span-33-12"><a id="__codelineno-33-12" name="__codelineno-33-12" href="#__codelineno-33-12"></a><span class="k">def</span><span class="w"> </span><span class="nf">_notify</span><span class="p">(</span><span class="n">run_id</span><span class="p">):</span>
+</span><span id="__span-33-13"><a id="__codelineno-33-13" name="__codelineno-33-13" href="#__codelineno-33-13"></a>    <span class="k">with</span> <span class="n">connection</span><span class="o">.</span><span class="n">cursor</span><span class="p">()</span> <span class="k">as</span> <span class="n">cursor</span><span class="p">:</span>
+</span><span id="__span-33-14"><a id="__codelineno-33-14" name="__codelineno-33-14" href="#__codelineno-33-14"></a>        <span class="n">cursor</span><span class="o">.</span><span class="n">execute</span><span class="p">(</span><span class="s2">"SELECT pg_notify(</span><span class="si">%s</span><span class="s2">, </span><span class="si">%s</span><span class="s2">)"</span><span class="p">,</span> <span class="p">[</span><span class="n">CHANNEL</span><span class="p">,</span> <span class="n">run_id</span><span class="p">])</span>
+</span><span id="__span-33-15"><a id="__codelineno-33-15" name="__codelineno-33-15" href="#__codelineno-33-15"></a>
+</span><span id="__span-33-16"><a id="__codelineno-33-16" name="__codelineno-33-16" href="#__codelineno-33-16"></a>
+</span><span id="__span-33-17"><a id="__codelineno-33-17" name="__codelineno-33-17" href="#__codelineno-33-17"></a><span class="k">class</span><span class="w"> </span><span class="nc">NotifyingRunStore</span><span class="p">(</span><span class="n">DefaultRunStore</span><span class="p">):</span>
+</span><span id="__span-33-18"><a id="__codelineno-33-18" name="__codelineno-33-18" href="#__codelineno-33-18"></a>    <span class="k">def</span><span class="w"> </span><span class="fm">__init__</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="o">*</span><span class="p">,</span> <span class="n">conninfo</span><span class="p">,</span> <span class="o">**</span><span class="n">kwargs</span><span class="p">):</span>
+</span><span id="__span-33-19"><a id="__codelineno-33-19" name="__codelineno-33-19" href="#__codelineno-33-19"></a>        <span class="nb">super</span><span class="p">()</span><span class="o">.</span><span class="fm">__init__</span><span class="p">(</span><span class="o">**</span><span class="n">kwargs</span><span class="p">)</span>
+</span><span id="__span-33-20"><a id="__codelineno-33-20" name="__codelineno-33-20" href="#__codelineno-33-20"></a>        <span class="bp">self</span><span class="o">.</span><span class="n">_conninfo</span> <span class="o">=</span> <span class="n">conninfo</span>
+</span><span id="__span-33-21"><a id="__codelineno-33-21" name="__codelineno-33-21" href="#__codelineno-33-21"></a>
+</span><span id="__span-33-22"><a id="__codelineno-33-22" name="__codelineno-33-22" href="#__codelineno-33-22"></a>    <span class="k">async</span> <span class="k">def</span><span class="w"> </span><span class="nf">append</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">run_id</span><span class="p">,</span> <span class="n">events</span><span class="p">,</span> <span class="o">*</span><span class="p">,</span> <span class="n">request</span><span class="p">):</span>
+</span><span id="__span-33-23"><a id="__codelineno-33-23" name="__codelineno-33-23" href="#__codelineno-33-23"></a>        <span class="n">last</span> <span class="o">=</span> <span class="k">await</span> <span class="nb">super</span><span class="p">()</span><span class="o">.</span><span class="n">append</span><span class="p">(</span><span class="n">run_id</span><span class="p">,</span> <span class="n">events</span><span class="p">,</span> <span class="n">request</span><span class="o">=</span><span class="n">request</span><span class="p">)</span>
+</span><span id="__span-33-24"><a id="__codelineno-33-24" name="__codelineno-33-24" href="#__codelineno-33-24"></a>        <span class="k">if</span> <span class="n">last</span> <span class="ow">is</span> <span class="ow">not</span> <span class="kc">None</span><span class="p">:</span>
+</span><span id="__span-33-25"><a id="__codelineno-33-25" name="__codelineno-33-25" href="#__codelineno-33-25"></a>            <span class="k">await</span> <span class="n">sync_to_async</span><span class="p">(</span><span class="n">_notify</span><span class="p">)(</span><span class="n">run_id</span><span class="p">)</span>
+</span><span id="__span-33-26"><a id="__codelineno-33-26" name="__codelineno-33-26" href="#__codelineno-33-26"></a>        <span class="k">return</span> <span class="n">last</span>
+</span><span id="__span-33-27"><a id="__codelineno-33-27" name="__codelineno-33-27" href="#__codelineno-33-27"></a>
+</span><span id="__span-33-28"><a id="__codelineno-33-28" name="__codelineno-33-28" href="#__codelineno-33-28"></a>    <span class="k">async</span> <span class="k">def</span><span class="w"> </span><span class="nf">finish</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">thread_id</span><span class="p">,</span> <span class="n">run_id</span><span class="p">,</span> <span class="n">outcome</span><span class="p">,</span> <span class="o">*</span><span class="p">,</span> <span class="n">request</span><span class="p">,</span> <span class="n">waiting</span><span class="o">=</span><span class="p">()):</span>
+</span><span id="__span-33-29"><a id="__codelineno-33-29" name="__codelineno-33-29" href="#__codelineno-33-29"></a>        <span class="n">finished</span> <span class="o">=</span> <span class="k">await</span> <span class="nb">super</span><span class="p">()</span><span class="o">.</span><span class="n">finish</span><span class="p">(</span>
+</span><span id="__span-33-30"><a id="__codelineno-33-30" name="__codelineno-33-30" href="#__codelineno-33-30"></a>            <span class="n">thread_id</span><span class="p">,</span> <span class="n">run_id</span><span class="p">,</span> <span class="n">outcome</span><span class="p">,</span> <span class="n">request</span><span class="o">=</span><span class="n">request</span><span class="p">,</span> <span class="n">waiting</span><span class="o">=</span><span class="n">waiting</span>
+</span><span id="__span-33-31"><a id="__codelineno-33-31" name="__codelineno-33-31" href="#__codelineno-33-31"></a>        <span class="p">)</span>
+</span><span id="__span-33-32"><a id="__codelineno-33-32" name="__codelineno-33-32" href="#__codelineno-33-32"></a>        <span class="k">if</span> <span class="n">finished</span><span class="p">:</span>
+</span><span id="__span-33-33"><a id="__codelineno-33-33" name="__codelineno-33-33" href="#__codelineno-33-33"></a>            <span class="k">await</span> <span class="n">sync_to_async</span><span class="p">(</span><span class="n">_notify</span><span class="p">)(</span><span class="n">run_id</span><span class="p">)</span>
+</span><span id="__span-33-34"><a id="__codelineno-33-34" name="__codelineno-33-34" href="#__codelineno-33-34"></a>        <span class="k">return</span> <span class="n">finished</span>
+</span><span id="__span-33-35"><a id="__codelineno-33-35" name="__codelineno-33-35" href="#__codelineno-33-35"></a>
+</span><span id="__span-33-36"><a id="__codelineno-33-36" name="__codelineno-33-36" href="#__codelineno-33-36"></a>    <span class="k">async</span> <span class="k">def</span><span class="w"> </span><span class="nf">wait</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">run_id</span><span class="p">,</span> <span class="o">*</span><span class="p">,</span> <span class="n">after</span><span class="p">,</span> <span class="n">timeout</span><span class="p">,</span> <span class="n">request</span><span class="p">):</span>
+</span><span id="__span-33-37"><a id="__codelineno-33-37" name="__codelineno-33-37" href="#__codelineno-33-37"></a>        <span class="n">now</span> <span class="o">=</span> <span class="n">timedelta</span><span class="p">(</span><span class="mi">0</span><span class="p">)</span>
+</span><span id="__span-33-38"><a id="__codelineno-33-38" name="__codelineno-33-38" href="#__codelineno-33-38"></a>        <span class="k">async</span> <span class="k">with</span> <span class="k">await</span> <span class="n">psycopg</span><span class="o">.</span><span class="n">AsyncConnection</span><span class="o">.</span><span class="n">connect</span><span class="p">(</span>
+</span><span id="__span-33-39"><a id="__codelineno-33-39" name="__codelineno-33-39" href="#__codelineno-33-39"></a>            <span class="bp">self</span><span class="o">.</span><span class="n">_conninfo</span><span class="p">,</span> <span class="n">autocommit</span><span class="o">=</span><span class="kc">True</span>
+</span><span id="__span-33-40"><a id="__codelineno-33-40" name="__codelineno-33-40" href="#__codelineno-33-40"></a>        <span class="p">)</span> <span class="k">as</span> <span class="n">listener</span><span class="p">:</span>
+</span><span id="__span-33-41"><a id="__codelineno-33-41" name="__codelineno-33-41" href="#__codelineno-33-41"></a>            <span class="c1"># Listen first, then look: a write between the two is not missed.</span>
+</span><span id="__span-33-42"><a id="__codelineno-33-42" name="__codelineno-33-42" href="#__codelineno-33-42"></a>            <span class="k">await</span> <span class="n">listener</span><span class="o">.</span><span class="n">execute</span><span class="p">(</span><span class="sa">f</span><span class="s2">"LISTEN </span><span class="si">{</span><span class="n">CHANNEL</span><span class="si">}</span><span class="s2">"</span><span class="p">)</span>
+</span><span id="__span-33-43"><a id="__codelineno-33-43" name="__codelineno-33-43" href="#__codelineno-33-43"></a>            <span class="k">if</span> <span class="k">await</span> <span class="nb">super</span><span class="p">()</span><span class="o">.</span><span class="n">wait</span><span class="p">(</span><span class="n">run_id</span><span class="p">,</span> <span class="n">after</span><span class="o">=</span><span class="n">after</span><span class="p">,</span> <span class="n">timeout</span><span class="o">=</span><span class="n">now</span><span class="p">,</span> <span class="n">request</span><span class="o">=</span><span class="n">request</span><span class="p">):</span>
+</span><span id="__span-33-44"><a id="__codelineno-33-44" name="__codelineno-33-44" href="#__codelineno-33-44"></a>                <span class="k">return</span> <span class="kc">True</span>
+</span><span id="__span-33-45"><a id="__codelineno-33-45" name="__codelineno-33-45" href="#__codelineno-33-45"></a>            <span class="k">async</span> <span class="k">for</span> <span class="n">note</span> <span class="ow">in</span> <span class="n">listener</span><span class="o">.</span><span class="n">notifies</span><span class="p">(</span><span class="n">timeout</span><span class="o">=</span><span class="n">timeout</span><span class="o">.</span><span class="n">total_seconds</span><span class="p">()):</span>
+</span><span id="__span-33-46"><a id="__codelineno-33-46" name="__codelineno-33-46" href="#__codelineno-33-46"></a>                <span class="k">if</span> <span class="n">note</span><span class="o">.</span><span class="n">payload</span> <span class="o">==</span> <span class="n">run_id</span> <span class="ow">and</span> <span class="k">await</span> <span class="nb">super</span><span class="p">()</span><span class="o">.</span><span class="n">wait</span><span class="p">(</span>
+</span><span id="__span-33-47"><a id="__codelineno-33-47" name="__codelineno-33-47" href="#__codelineno-33-47"></a>                    <span class="n">run_id</span><span class="p">,</span> <span class="n">after</span><span class="o">=</span><span class="n">after</span><span class="p">,</span> <span class="n">timeout</span><span class="o">=</span><span class="n">now</span><span class="p">,</span> <span class="n">request</span><span class="o">=</span><span class="n">request</span>
+</span><span id="__span-33-48"><a id="__codelineno-33-48" name="__codelineno-33-48" href="#__codelineno-33-48"></a>                <span class="p">):</span>
+</span><span id="__span-33-49"><a id="__codelineno-33-49" name="__codelineno-33-49" href="#__codelineno-33-49"></a>                    <span class="k">return</span> <span class="kc">True</span>
+</span><span id="__span-33-50"><a id="__codelineno-33-50" name="__codelineno-33-50" href="#__codelineno-33-50"></a>        <span class="k">return</span> <span class="kc">False</span>
 </span></code></pre></div>
 <p>A notification is sent when the writer's transaction commits, so a reader woken
 by one reads the entries it announces. One reader's wait holds one listening
@@ -4234,12 +4351,12 @@ its client sees it, and the <code>scope</code> it lives in (the agent id or
 spelled out because a child usually lives under another agent:
 <code>ScopedConversationStore</code> passes the link through untouched, so a child in scope
 <code>b</code> reads back a parent in scope <code>a</code>.</p>
-<div class="language-python highlight"><pre><span></span><code><span id="__span-31-1"><a id="__codelineno-31-1" name="__codelineno-31-1" href="#__codelineno-31-1"></a><span class="kn">from</span><span class="w"> </span><span class="nn">django_spec_agents</span><span class="w"> </span><span class="kn">import</span> <span class="n">Conversation</span><span class="p">,</span> <span class="n">ScopedConversationStore</span><span class="p">,</span> <span class="n">ThreadRef</span>
-</span><span id="__span-31-2"><a id="__codelineno-31-2" name="__codelineno-31-2" href="#__codelineno-31-2"></a>
-</span><span id="__span-31-3"><a id="__codelineno-31-3" name="__codelineno-31-3" href="#__codelineno-31-3"></a><span class="n">children</span> <span class="o">=</span> <span class="n">ScopedConversationStore</span><span class="p">(</span><span class="n">store</span><span class="p">,</span> <span class="n">scope</span><span class="o">=</span><span class="s2">"b"</span><span class="p">)</span>
-</span><span id="__span-31-4"><a id="__codelineno-31-4" name="__codelineno-31-4" href="#__codelineno-31-4"></a><span class="k">await</span> <span class="n">children</span><span class="o">.</span><span class="n">save</span><span class="p">(</span>
-</span><span id="__span-31-5"><a id="__codelineno-31-5" name="__codelineno-31-5" href="#__codelineno-31-5"></a>    <span class="n">Conversation</span><span class="p">(</span><span class="n">thread_id</span><span class="o">=</span><span class="s2">"c1"</span><span class="p">,</span> <span class="n">parent</span><span class="o">=</span><span class="n">ThreadRef</span><span class="p">(</span><span class="s2">"t1"</span><span class="p">,</span> <span class="n">scope</span><span class="o">=</span><span class="s2">"a"</span><span class="p">)),</span> <span class="n">request</span><span class="o">=</span><span class="n">request</span>
-</span><span id="__span-31-6"><a id="__codelineno-31-6" name="__codelineno-31-6" href="#__codelineno-31-6"></a><span class="p">)</span>
+<div class="language-python highlight"><pre><span></span><code><span id="__span-34-1"><a id="__codelineno-34-1" name="__codelineno-34-1" href="#__codelineno-34-1"></a><span class="kn">from</span><span class="w"> </span><span class="nn">django_spec_agents</span><span class="w"> </span><span class="kn">import</span> <span class="n">Conversation</span><span class="p">,</span> <span class="n">ScopedConversationStore</span><span class="p">,</span> <span class="n">ThreadRef</span>
+</span><span id="__span-34-2"><a id="__codelineno-34-2" name="__codelineno-34-2" href="#__codelineno-34-2"></a>
+</span><span id="__span-34-3"><a id="__codelineno-34-3" name="__codelineno-34-3" href="#__codelineno-34-3"></a><span class="n">children</span> <span class="o">=</span> <span class="n">ScopedConversationStore</span><span class="p">(</span><span class="n">store</span><span class="p">,</span> <span class="n">scope</span><span class="o">=</span><span class="s2">"b"</span><span class="p">)</span>
+</span><span id="__span-34-4"><a id="__codelineno-34-4" name="__codelineno-34-4" href="#__codelineno-34-4"></a><span class="k">await</span> <span class="n">children</span><span class="o">.</span><span class="n">save</span><span class="p">(</span>
+</span><span id="__span-34-5"><a id="__codelineno-34-5" name="__codelineno-34-5" href="#__codelineno-34-5"></a>    <span class="n">Conversation</span><span class="p">(</span><span class="n">thread_id</span><span class="o">=</span><span class="s2">"c1"</span><span class="p">,</span> <span class="n">parent</span><span class="o">=</span><span class="n">ThreadRef</span><span class="p">(</span><span class="s2">"t1"</span><span class="p">,</span> <span class="n">scope</span><span class="o">=</span><span class="s2">"a"</span><span class="p">)),</span> <span class="n">request</span><span class="o">=</span><span class="n">request</span>
+</span><span id="__span-34-6"><a id="__codelineno-34-6" name="__codelineno-34-6" href="#__codelineno-34-6"></a><span class="p">)</span>
 </span></code></pre></div>
 <p><code>DefaultConversationStore</code> writes the link when a save names one and leaves it
 alone when a save does not, so a later turn typed in the child, which saves
@@ -4276,19 +4393,19 @@ live it returns nothing. <code>release(thread, run_id)</code> drops the claim an
 run's unacked messages, so the next run takes them. A claim whose lease lapsed, its
 run having died, is taken over, with the messages that run took and never acked.
 <code>pending</code> still lists every unacked message, taken or not.</p>
-<div class="language-python highlight"><pre><span></span><code><span id="__span-32-1"><a id="__codelineno-32-1" name="__codelineno-32-1" href="#__codelineno-32-1"></a><span class="kn">from</span><span class="w"> </span><span class="nn">django_spec_agents</span><span class="w"> </span><span class="kn">import</span> <span class="n">InboundKind</span>
-</span><span id="__span-32-2"><a id="__codelineno-32-2" name="__codelineno-32-2" href="#__codelineno-32-2"></a><span class="kn">from</span><span class="w"> </span><span class="nn">django_spec_agents.contrib.store.default_inbound_queue</span><span class="w"> </span><span class="kn">import</span> <span class="n">DefaultInboundQueue</span>
-</span><span id="__span-32-3"><a id="__codelineno-32-3" name="__codelineno-32-3" href="#__codelineno-32-3"></a>
-</span><span id="__span-32-4"><a id="__codelineno-32-4" name="__codelineno-32-4" href="#__codelineno-32-4"></a><span class="n">queue</span> <span class="o">=</span> <span class="n">DefaultInboundQueue</span><span class="p">()</span>
-</span><span id="__span-32-5"><a id="__codelineno-32-5" name="__codelineno-32-5" href="#__codelineno-32-5"></a><span class="k">await</span> <span class="n">queue</span><span class="o">.</span><span class="n">enqueue</span><span class="p">(</span>
-</span><span id="__span-32-6"><a id="__codelineno-32-6" name="__codelineno-32-6" href="#__codelineno-32-6"></a>    <span class="n">ThreadRef</span><span class="p">(</span><span class="s2">"t1"</span><span class="p">,</span> <span class="n">scope</span><span class="o">=</span><span class="s2">"a"</span><span class="p">),</span>
-</span><span id="__span-32-7"><a id="__codelineno-32-7" name="__codelineno-32-7" href="#__codelineno-32-7"></a>    <span class="n">InboundKind</span><span class="o">.</span><span class="n">REPORT</span><span class="p">,</span>
-</span><span id="__span-32-8"><a id="__codelineno-32-8" name="__codelineno-32-8" href="#__codelineno-32-8"></a>    <span class="p">{</span><span class="s2">"text"</span><span class="p">:</span> <span class="s2">"done"</span><span class="p">},</span>
-</span><span id="__span-32-9"><a id="__codelineno-32-9" name="__codelineno-32-9" href="#__codelineno-32-9"></a>    <span class="n">request</span><span class="o">=</span><span class="n">request</span><span class="p">,</span>
-</span><span id="__span-32-10"><a id="__codelineno-32-10" name="__codelineno-32-10" href="#__codelineno-32-10"></a>    <span class="n">sender</span><span class="o">=</span><span class="n">ThreadRef</span><span class="p">(</span><span class="s2">"c1"</span><span class="p">,</span> <span class="n">scope</span><span class="o">=</span><span class="s2">"b"</span><span class="p">),</span>
-</span><span id="__span-32-11"><a id="__codelineno-32-11" name="__codelineno-32-11" href="#__codelineno-32-11"></a><span class="p">)</span>
-</span><span id="__span-32-12"><a id="__codelineno-32-12" name="__codelineno-32-12" href="#__codelineno-32-12"></a><span class="n">messages</span> <span class="o">=</span> <span class="k">await</span> <span class="n">queue</span><span class="o">.</span><span class="n">pending</span><span class="p">(</span><span class="n">ThreadRef</span><span class="p">(</span><span class="s2">"t1"</span><span class="p">,</span> <span class="n">scope</span><span class="o">=</span><span class="s2">"a"</span><span class="p">),</span> <span class="n">request</span><span class="o">=</span><span class="n">request</span><span class="p">)</span>
-</span><span id="__span-32-13"><a id="__codelineno-32-13" name="__codelineno-32-13" href="#__codelineno-32-13"></a><span class="k">await</span> <span class="n">queue</span><span class="o">.</span><span class="n">ack</span><span class="p">(</span><span class="n">ThreadRef</span><span class="p">(</span><span class="s2">"t1"</span><span class="p">,</span> <span class="n">scope</span><span class="o">=</span><span class="s2">"a"</span><span class="p">),</span> <span class="p">[</span><span class="n">m</span><span class="o">.</span><span class="n">id</span> <span class="k">for</span> <span class="n">m</span> <span class="ow">in</span> <span class="n">messages</span><span class="p">],</span> <span class="n">request</span><span class="o">=</span><span class="n">request</span><span class="p">)</span>
+<div class="language-python highlight"><pre><span></span><code><span id="__span-35-1"><a id="__codelineno-35-1" name="__codelineno-35-1" href="#__codelineno-35-1"></a><span class="kn">from</span><span class="w"> </span><span class="nn">django_spec_agents</span><span class="w"> </span><span class="kn">import</span> <span class="n">InboundKind</span>
+</span><span id="__span-35-2"><a id="__codelineno-35-2" name="__codelineno-35-2" href="#__codelineno-35-2"></a><span class="kn">from</span><span class="w"> </span><span class="nn">django_spec_agents.contrib.store.default_inbound_queue</span><span class="w"> </span><span class="kn">import</span> <span class="n">DefaultInboundQueue</span>
+</span><span id="__span-35-3"><a id="__codelineno-35-3" name="__codelineno-35-3" href="#__codelineno-35-3"></a>
+</span><span id="__span-35-4"><a id="__codelineno-35-4" name="__codelineno-35-4" href="#__codelineno-35-4"></a><span class="n">queue</span> <span class="o">=</span> <span class="n">DefaultInboundQueue</span><span class="p">()</span>
+</span><span id="__span-35-5"><a id="__codelineno-35-5" name="__codelineno-35-5" href="#__codelineno-35-5"></a><span class="k">await</span> <span class="n">queue</span><span class="o">.</span><span class="n">enqueue</span><span class="p">(</span>
+</span><span id="__span-35-6"><a id="__codelineno-35-6" name="__codelineno-35-6" href="#__codelineno-35-6"></a>    <span class="n">ThreadRef</span><span class="p">(</span><span class="s2">"t1"</span><span class="p">,</span> <span class="n">scope</span><span class="o">=</span><span class="s2">"a"</span><span class="p">),</span>
+</span><span id="__span-35-7"><a id="__codelineno-35-7" name="__codelineno-35-7" href="#__codelineno-35-7"></a>    <span class="n">InboundKind</span><span class="o">.</span><span class="n">REPORT</span><span class="p">,</span>
+</span><span id="__span-35-8"><a id="__codelineno-35-8" name="__codelineno-35-8" href="#__codelineno-35-8"></a>    <span class="p">{</span><span class="s2">"text"</span><span class="p">:</span> <span class="s2">"done"</span><span class="p">},</span>
+</span><span id="__span-35-9"><a id="__codelineno-35-9" name="__codelineno-35-9" href="#__codelineno-35-9"></a>    <span class="n">request</span><span class="o">=</span><span class="n">request</span><span class="p">,</span>
+</span><span id="__span-35-10"><a id="__codelineno-35-10" name="__codelineno-35-10" href="#__codelineno-35-10"></a>    <span class="n">sender</span><span class="o">=</span><span class="n">ThreadRef</span><span class="p">(</span><span class="s2">"c1"</span><span class="p">,</span> <span class="n">scope</span><span class="o">=</span><span class="s2">"b"</span><span class="p">),</span>
+</span><span id="__span-35-11"><a id="__codelineno-35-11" name="__codelineno-35-11" href="#__codelineno-35-11"></a><span class="p">)</span>
+</span><span id="__span-35-12"><a id="__codelineno-35-12" name="__codelineno-35-12" href="#__codelineno-35-12"></a><span class="n">messages</span> <span class="o">=</span> <span class="k">await</span> <span class="n">queue</span><span class="o">.</span><span class="n">pending</span><span class="p">(</span><span class="n">ThreadRef</span><span class="p">(</span><span class="s2">"t1"</span><span class="p">,</span> <span class="n">scope</span><span class="o">=</span><span class="s2">"a"</span><span class="p">),</span> <span class="n">request</span><span class="o">=</span><span class="n">request</span><span class="p">)</span>
+</span><span id="__span-35-13"><a id="__codelineno-35-13" name="__codelineno-35-13" href="#__codelineno-35-13"></a><span class="k">await</span> <span class="n">queue</span><span class="o">.</span><span class="n">ack</span><span class="p">(</span><span class="n">ThreadRef</span><span class="p">(</span><span class="s2">"t1"</span><span class="p">,</span> <span class="n">scope</span><span class="o">=</span><span class="s2">"a"</span><span class="p">),</span> <span class="p">[</span><span class="n">m</span><span class="o">.</span><span class="n">id</span> <span class="k">for</span> <span class="n">m</span> <span class="ow">in</span> <span class="n">messages</span><span class="p">],</span> <span class="n">request</span><span class="o">=</span><span class="n">request</span><span class="p">)</span>
 </span></code></pre></div>
 <p><code>DefaultInboundQueue</code> keeps the queue in <code>StoredInboundMessage</code> rows, added by
 the store app's <code>0004_child_sessions</code> migration with the two parent columns on
@@ -4308,17 +4425,17 @@ it multi-tenant.</p>
 as <code>DefaultStepStore</code>'s: it <strong>structurally satisfies harness's <code>MemoryStore</code>
 protocol</strong>, which is upstream's and is not redeclared here. It needs the
 <code>[harness]</code> extra.</p>
-<div class="language-python highlight"><pre><span></span><code><span id="__span-33-1"><a id="__codelineno-33-1" name="__codelineno-33-1" href="#__codelineno-33-1"></a><span class="kn">from</span><span class="w"> </span><span class="nn">pydantic_ai_harness.memory</span><span class="w"> </span><span class="kn">import</span> <span class="n">Memory</span>
-</span><span id="__span-33-2"><a id="__codelineno-33-2" name="__codelineno-33-2" href="#__codelineno-33-2"></a>
-</span><span id="__span-33-3"><a id="__codelineno-33-3" name="__codelineno-33-3" href="#__codelineno-33-3"></a><span class="kn">from</span><span class="w"> </span><span class="nn">django_spec_agents</span><span class="w"> </span><span class="kn">import</span> <span class="n">memory_namespace_for_user</span>
-</span><span id="__span-33-4"><a id="__codelineno-33-4" name="__codelineno-33-4" href="#__codelineno-33-4"></a><span class="kn">from</span><span class="w"> </span><span class="nn">django_spec_agents.contrib.store.default_memory_store</span><span class="w"> </span><span class="kn">import</span> <span class="p">(</span>
-</span><span id="__span-33-5"><a id="__codelineno-33-5" name="__codelineno-33-5" href="#__codelineno-33-5"></a>    <span class="n">DefaultMemoryStore</span><span class="p">,</span>
-</span><span id="__span-33-6"><a id="__codelineno-33-6" name="__codelineno-33-6" href="#__codelineno-33-6"></a><span class="p">)</span>
-</span><span id="__span-33-7"><a id="__codelineno-33-7" name="__codelineno-33-7" href="#__codelineno-33-7"></a>
-</span><span id="__span-33-8"><a id="__codelineno-33-8" name="__codelineno-33-8" href="#__codelineno-33-8"></a><span class="n">capability</span> <span class="o">=</span> <span class="n">Memory</span><span class="p">(</span>
-</span><span id="__span-33-9"><a id="__codelineno-33-9" name="__codelineno-33-9" href="#__codelineno-33-9"></a>    <span class="n">DefaultMemoryStore</span><span class="p">(),</span>
-</span><span id="__span-33-10"><a id="__codelineno-33-10" name="__codelineno-33-10" href="#__codelineno-33-10"></a>    <span class="n">namespace</span><span class="o">=</span><span class="k">lambda</span> <span class="n">ctx</span><span class="p">:</span> <span class="n">memory_namespace_for_user</span><span class="p">(</span><span class="n">ctx</span><span class="o">.</span><span class="n">deps</span><span class="o">.</span><span class="n">user</span><span class="p">),</span>
-</span><span id="__span-33-11"><a id="__codelineno-33-11" name="__codelineno-33-11" href="#__codelineno-33-11"></a><span class="p">)</span>
+<div class="language-python highlight"><pre><span></span><code><span id="__span-36-1"><a id="__codelineno-36-1" name="__codelineno-36-1" href="#__codelineno-36-1"></a><span class="kn">from</span><span class="w"> </span><span class="nn">pydantic_ai_harness.memory</span><span class="w"> </span><span class="kn">import</span> <span class="n">Memory</span>
+</span><span id="__span-36-2"><a id="__codelineno-36-2" name="__codelineno-36-2" href="#__codelineno-36-2"></a>
+</span><span id="__span-36-3"><a id="__codelineno-36-3" name="__codelineno-36-3" href="#__codelineno-36-3"></a><span class="kn">from</span><span class="w"> </span><span class="nn">django_spec_agents</span><span class="w"> </span><span class="kn">import</span> <span class="n">memory_namespace_for_user</span>
+</span><span id="__span-36-4"><a id="__codelineno-36-4" name="__codelineno-36-4" href="#__codelineno-36-4"></a><span class="kn">from</span><span class="w"> </span><span class="nn">django_spec_agents.contrib.store.default_memory_store</span><span class="w"> </span><span class="kn">import</span> <span class="p">(</span>
+</span><span id="__span-36-5"><a id="__codelineno-36-5" name="__codelineno-36-5" href="#__codelineno-36-5"></a>    <span class="n">DefaultMemoryStore</span><span class="p">,</span>
+</span><span id="__span-36-6"><a id="__codelineno-36-6" name="__codelineno-36-6" href="#__codelineno-36-6"></a><span class="p">)</span>
+</span><span id="__span-36-7"><a id="__codelineno-36-7" name="__codelineno-36-7" href="#__codelineno-36-7"></a>
+</span><span id="__span-36-8"><a id="__codelineno-36-8" name="__codelineno-36-8" href="#__codelineno-36-8"></a><span class="n">capability</span> <span class="o">=</span> <span class="n">Memory</span><span class="p">(</span>
+</span><span id="__span-36-9"><a id="__codelineno-36-9" name="__codelineno-36-9" href="#__codelineno-36-9"></a>    <span class="n">DefaultMemoryStore</span><span class="p">(),</span>
+</span><span id="__span-36-10"><a id="__codelineno-36-10" name="__codelineno-36-10" href="#__codelineno-36-10"></a>    <span class="n">namespace</span><span class="o">=</span><span class="k">lambda</span> <span class="n">ctx</span><span class="p">:</span> <span class="n">memory_namespace_for_user</span><span class="p">(</span><span class="n">ctx</span><span class="o">.</span><span class="n">deps</span><span class="o">.</span><span class="n">user</span><span class="p">),</span>
+</span><span id="__span-36-11"><a id="__codelineno-36-11" name="__codelineno-36-11" href="#__codelineno-36-11"></a><span class="p">)</span>
 </span></code></pre></div>
 <p>Hand it to your transport the way you would any other capability —
 <code>AGUIServer(capabilities=[capability])</code> for django-ag-ui. There is no settings
@@ -4468,9 +4585,9 @@ any attributes, in any case and spacing.</p>
 file's next write.</strong> Reading does not change it, and no migration does. Any write escapes the
 whole file, an append included. Until then the model is sent the tag as stored: up to harness
 0.82 it is not the wrapper, so it ends nothing, and 0.83 adds its note. To find such files:</p>
-<div class="language-python highlight"><pre><span></span><code><span id="__span-34-1"><a id="__codelineno-34-1" name="__codelineno-34-1" href="#__codelineno-34-1"></a><span class="kn">from</span><span class="w"> </span><span class="nn">django_spec_agents.contrib.store.models</span><span class="w"> </span><span class="kn">import</span> <span class="n">StoredMemory</span>
-</span><span id="__span-34-2"><a id="__codelineno-34-2" name="__codelineno-34-2" href="#__codelineno-34-2"></a>
-</span><span id="__span-34-3"><a id="__codelineno-34-3" name="__codelineno-34-3" href="#__codelineno-34-3"></a><span class="n">StoredMemory</span><span class="o">.</span><span class="n">objects</span><span class="o">.</span><span class="n">filter</span><span class="p">(</span><span class="n">content__iregex</span><span class="o">=</span><span class="sa">r</span><span class="s2">"&lt;\s*/?\s*pyai:data"</span><span class="p">)</span>
+<div class="language-python highlight"><pre><span></span><code><span id="__span-37-1"><a id="__codelineno-37-1" name="__codelineno-37-1" href="#__codelineno-37-1"></a><span class="kn">from</span><span class="w"> </span><span class="nn">django_spec_agents.contrib.store.models</span><span class="w"> </span><span class="kn">import</span> <span class="n">StoredMemory</span>
+</span><span id="__span-37-2"><a id="__codelineno-37-2" name="__codelineno-37-2" href="#__codelineno-37-2"></a>
+</span><span id="__span-37-3"><a id="__codelineno-37-3" name="__codelineno-37-3" href="#__codelineno-37-3"></a><span class="n">StoredMemory</span><span class="o">.</span><span class="n">objects</span><span class="o">.</span><span class="n">filter</span><span class="p">(</span><span class="n">content__iregex</span><span class="o">=</span><span class="sa">r</span><span class="s2">"&lt;\s*/?\s*pyai:data"</span><span class="p">)</span>
 </span></code></pre></div>
 <h3 id="app-authored-facts-do-not-belong-in-the-store">App-authored facts do not belong in the store<a class="headerlink" href="#app-authored-facts-do-not-belong-in-the-store" title="Permanent link">&para;</a></h3>
 <p>The store has no provenance column, so a trusted fact written there becomes
@@ -4487,8 +4604,8 @@ composing <code>list_paths</code> with <code>delete</code> needs each path's cur
 unbounded read-then-delete loop a concurrent <code>write_memory</code> can lose to — so the
 store carries a non-protocol <code>purge(owner_id)</code> that is one statement, plus a
 command:</p>
-<div class="language-bash highlight"><pre><span></span><code><span id="__span-35-1"><a id="__codelineno-35-1" name="__codelineno-35-1" href="#__codelineno-35-1"></a>python<span class="w"> </span>manage.py<span class="w"> </span>agent_store_purge_memory<span class="w"> </span>u-42<span class="w"> </span>--dry-run
-</span><span id="__span-35-2"><a id="__codelineno-35-2" name="__codelineno-35-2" href="#__codelineno-35-2"></a>python<span class="w"> </span>manage.py<span class="w"> </span>agent_store_purge_memory<span class="w"> </span>u-42
+<div class="language-bash highlight"><pre><span></span><code><span id="__span-38-1"><a id="__codelineno-38-1" name="__codelineno-38-1" href="#__codelineno-38-1"></a>python<span class="w"> </span>manage.py<span class="w"> </span>agent_store_purge_memory<span class="w"> </span>u-42<span class="w"> </span>--dry-run
+</span><span id="__span-38-2"><a id="__codelineno-38-2" name="__codelineno-38-2" href="#__codelineno-38-2"></a>python<span class="w"> </span>manage.py<span class="w"> </span>agent_store_purge_memory<span class="w"> </span>u-42
 </span></code></pre></div>
 <p>The argument is the owner id the memory was filed under, not the bare user key.
 With the usual mount-time namespace from <code>memory_namespace_for_user</code>, that is <code>u-</code>

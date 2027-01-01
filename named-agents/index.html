@@ -763,6 +763,17 @@
       <ul class="md-nav__list">
         
           <li class="md-nav__item">
+  <a href="#what-people-read" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        What people read
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
   <a href="#the-policy" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -1798,6 +1809,17 @@
       <ul class="md-nav__list">
         
           <li class="md-nav__item">
+  <a href="#what-people-read" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        What people read
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
   <a href="#the-policy" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -2011,6 +2033,10 @@ identities:</p>
 <td>the unique name it is addressed by: lowercase letters, digits, <code>-</code> and <code>_</code>, at most 64 characters, starting with a letter or a digit. <code>save()</code> refuses any other</td>
 </tr>
 <tr>
+<td><code>name</code>, <code>description</code></td>
+<td>what people read about it, both optional, at most 120 and 300 characters: see <a href="#what-people-read">What people read</a></td>
+</tr>
+<tr>
 <td><code>agent_id</code></td>
 <td>the configuration it runs, one of yours; many named agents may share it</td>
 </tr>
@@ -2036,6 +2062,24 @@ identities:</p>
 <p>With <code>django_spec_agents</code> in <code>INSTALLED_APPS</code>, <code>manage.py check</code> refuses a concrete model
 that brings no policy (<code>django_spec_agents.E005</code>), no identity resolver (<code>E006</code>) or no
 <code>sponsor</code> (<code>E007</code>).</p>
+<h3 id="what-people-read">What people read<a class="headerlink" href="#what-people-read" title="Permanent link">&para;</a></h3>
+<p><code>agent.shown_name()</code> is the agent's <code>name</code>, or its <code>handle</code> where the name is blank. Use it
+wherever a person reads which agent this is, and show <code>description</code> beside it for what the agent
+does. This package prints neither.</p>
+<p>Override it to word the name your way:</p>
+<div class="language-python highlight"><pre><span></span><code><span id="__span-1-1"><a id="__codelineno-1-1" name="__codelineno-1-1" href="#__codelineno-1-1"></a><span class="k">class</span><span class="w"> </span><span class="nc">NamedAgent</span><span class="p">(</span><span class="n">AbstractNamedAgent</span><span class="p">):</span>
+</span><span id="__span-1-2"><a id="__codelineno-1-2" name="__codelineno-1-2" href="#__codelineno-1-2"></a>    <span class="n">company</span> <span class="o">=</span> <span class="n">models</span><span class="o">.</span><span class="n">CharField</span><span class="p">(</span><span class="n">max_length</span><span class="o">=</span><span class="mi">80</span><span class="p">)</span>
+</span><span id="__span-1-3"><a id="__codelineno-1-3" name="__codelineno-1-3" href="#__codelineno-1-3"></a>    <span class="o">...</span>
+</span><span id="__span-1-4"><a id="__codelineno-1-4" name="__codelineno-1-4" href="#__codelineno-1-4"></a>
+</span><span id="__span-1-5"><a id="__codelineno-1-5" name="__codelineno-1-5" href="#__codelineno-1-5"></a>    <span class="k">def</span><span class="w"> </span><span class="nf">shown_name</span><span class="p">(</span><span class="bp">self</span><span class="p">):</span>
+</span><span id="__span-1-6"><a id="__codelineno-1-6" name="__codelineno-1-6" href="#__codelineno-1-6"></a>        <span class="k">return</span> <span class="sa">f</span><span class="s2">"</span><span class="si">{</span><span class="nb">super</span><span class="p">()</span><span class="o">.</span><span class="n">shown_name</span><span class="p">()</span><span class="si">}</span><span class="s2"> (</span><span class="si">{</span><span class="bp">self</span><span class="o">.</span><span class="n">company</span><span class="si">}</span><span class="s2">)"</span>
+</span></code></pre></div>
+<p><strong>The name addresses nothing.</strong> A mention, memory, spending and work items go by the handle, and
+your policy is asked about the agent whatever it is called. Two agents may have one name, and a
+name may read like another agent's handle, so show the handle too where a person picks one.</p>
+<p><strong>Your own <code>name</code> or <code>description</code> wins</strong>, whatever its type: a field or property in your class, or
+in a base listed before <code>AbstractNamedAgent</code>. Without a value, <code>None</code> included, the handle is
+shown. Set <code>name = None</code> in the class to have no such field.</p>
 <h3 id="the-policy">The policy<a class="headerlink" href="#the-policy" title="Permanent link">&para;</a></h3>
 <p><code>NamedAgentPolicy</code> has five methods and no defaults, because each is a decision about your
 own access rules:</p>
@@ -2076,9 +2120,9 @@ the views you build, before you call anything below.</p>
 <p><code>identity_resolver()</code> returns an <code>AgentIdentityResolver</code>, whose one method,
 <code>principal_for(agent)</code>, turns <code>identity_key</code> into the object your permission checks are
 asked about: a service account, an API client, a user row. Nothing requires a user:</p>
-<div class="language-python highlight"><pre><span></span><code><span id="__span-1-1"><a id="__codelineno-1-1" name="__codelineno-1-1" href="#__codelineno-1-1"></a><span class="k">class</span><span class="w"> </span><span class="nc">BotAccounts</span><span class="p">:</span>
-</span><span id="__span-1-2"><a id="__codelineno-1-2" name="__codelineno-1-2" href="#__codelineno-1-2"></a>    <span class="k">def</span><span class="w"> </span><span class="nf">principal_for</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">agent</span><span class="p">):</span>
-</span><span id="__span-1-3"><a id="__codelineno-1-3" name="__codelineno-1-3" href="#__codelineno-1-3"></a>        <span class="k">return</span> <span class="n">BotAccount</span><span class="o">.</span><span class="n">objects</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="n">key</span><span class="o">=</span><span class="n">agent</span><span class="o">.</span><span class="n">identity_key</span><span class="p">)</span>
+<div class="language-python highlight"><pre><span></span><code><span id="__span-2-1"><a id="__codelineno-2-1" name="__codelineno-2-1" href="#__codelineno-2-1"></a><span class="k">class</span><span class="w"> </span><span class="nc">BotAccounts</span><span class="p">:</span>
+</span><span id="__span-2-2"><a id="__codelineno-2-2" name="__codelineno-2-2" href="#__codelineno-2-2"></a>    <span class="k">def</span><span class="w"> </span><span class="nf">principal_for</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">agent</span><span class="p">):</span>
+</span><span id="__span-2-3"><a id="__codelineno-2-3" name="__codelineno-2-3" href="#__codelineno-2-3"></a>        <span class="k">return</span> <span class="n">BotAccount</span><span class="o">.</span><span class="n">objects</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="n">key</span><span class="o">=</span><span class="n">agent</span><span class="o">.</span><span class="n">identity_key</span><span class="p">)</span>
 </span></code></pre></div>
 <p>When plain users are what your checks read, the opt-in
 <code>django_spec_agents.contrib.agent_users</code> app has a profile for them. Add it to
@@ -2088,14 +2132,14 @@ password: what the agent may do is what you grant that user.</p>
 <h2 id="run-as-one">Run as one<a class="headerlink" href="#run-as-one" title="Permanent link">&para;</a></h2>
 <p><code>act_as_named_agent</code> turns the run's deps into the agent's. It needs the <code>[specs]</code> extra and
 is imported from its module:</p>
-<div class="language-python highlight"><pre><span></span><code><span id="__span-2-1"><a id="__codelineno-2-1" name="__codelineno-2-1" href="#__codelineno-2-1"></a><span class="kn">from</span><span class="w"> </span><span class="nn">asgiref.sync</span><span class="w"> </span><span class="kn">import</span> <span class="n">sync_to_async</span>
-</span><span id="__span-2-2"><a id="__codelineno-2-2" name="__codelineno-2-2" href="#__codelineno-2-2"></a>
-</span><span id="__span-2-3"><a id="__codelineno-2-3" name="__codelineno-2-3" href="#__codelineno-2-3"></a><span class="kn">from</span><span class="w"> </span><span class="nn">django_spec_agents</span><span class="w"> </span><span class="kn">import</span> <span class="n">AgentDeps</span>
-</span><span id="__span-2-4"><a id="__codelineno-2-4" name="__codelineno-2-4" href="#__codelineno-2-4"></a><span class="kn">from</span><span class="w"> </span><span class="nn">django_spec_agents.named_agents.act_as_named_agent</span><span class="w"> </span><span class="kn">import</span> <span class="n">act_as_named_agent</span>
-</span><span id="__span-2-5"><a id="__codelineno-2-5" name="__codelineno-2-5" href="#__codelineno-2-5"></a>
-</span><span id="__span-2-6"><a id="__codelineno-2-6" name="__codelineno-2-6" href="#__codelineno-2-6"></a><span class="k">if</span> <span class="ow">not</span> <span class="n">NamedAgent</span><span class="o">.</span><span class="n">agent_policy</span><span class="p">()</span><span class="o">.</span><span class="n">can_mention</span><span class="p">(</span><span class="n">request</span><span class="p">,</span> <span class="n">agent</span><span class="p">):</span>
-</span><span id="__span-2-7"><a id="__codelineno-2-7" name="__codelineno-2-7" href="#__codelineno-2-7"></a>    <span class="k">raise</span> <span class="n">PermissionDenied</span>
-</span><span id="__span-2-8"><a id="__codelineno-2-8" name="__codelineno-2-8" href="#__codelineno-2-8"></a><span class="n">deps</span> <span class="o">=</span> <span class="k">await</span> <span class="n">sync_to_async</span><span class="p">(</span><span class="n">act_as_named_agent</span><span class="p">)(</span><span class="n">AgentDeps</span><span class="p">(</span><span class="n">user</span><span class="o">=</span><span class="n">ana</span><span class="p">),</span> <span class="n">NamedAgent</span><span class="p">,</span> <span class="s2">"triage"</span><span class="p">)</span>
+<div class="language-python highlight"><pre><span></span><code><span id="__span-3-1"><a id="__codelineno-3-1" name="__codelineno-3-1" href="#__codelineno-3-1"></a><span class="kn">from</span><span class="w"> </span><span class="nn">asgiref.sync</span><span class="w"> </span><span class="kn">import</span> <span class="n">sync_to_async</span>
+</span><span id="__span-3-2"><a id="__codelineno-3-2" name="__codelineno-3-2" href="#__codelineno-3-2"></a>
+</span><span id="__span-3-3"><a id="__codelineno-3-3" name="__codelineno-3-3" href="#__codelineno-3-3"></a><span class="kn">from</span><span class="w"> </span><span class="nn">django_spec_agents</span><span class="w"> </span><span class="kn">import</span> <span class="n">AgentDeps</span>
+</span><span id="__span-3-4"><a id="__codelineno-3-4" name="__codelineno-3-4" href="#__codelineno-3-4"></a><span class="kn">from</span><span class="w"> </span><span class="nn">django_spec_agents.named_agents.act_as_named_agent</span><span class="w"> </span><span class="kn">import</span> <span class="n">act_as_named_agent</span>
+</span><span id="__span-3-5"><a id="__codelineno-3-5" name="__codelineno-3-5" href="#__codelineno-3-5"></a>
+</span><span id="__span-3-6"><a id="__codelineno-3-6" name="__codelineno-3-6" href="#__codelineno-3-6"></a><span class="k">if</span> <span class="ow">not</span> <span class="n">NamedAgent</span><span class="o">.</span><span class="n">agent_policy</span><span class="p">()</span><span class="o">.</span><span class="n">can_mention</span><span class="p">(</span><span class="n">request</span><span class="p">,</span> <span class="n">agent</span><span class="p">):</span>
+</span><span id="__span-3-7"><a id="__codelineno-3-7" name="__codelineno-3-7" href="#__codelineno-3-7"></a>    <span class="k">raise</span> <span class="n">PermissionDenied</span>
+</span><span id="__span-3-8"><a id="__codelineno-3-8" name="__codelineno-3-8" href="#__codelineno-3-8"></a><span class="n">deps</span> <span class="o">=</span> <span class="k">await</span> <span class="n">sync_to_async</span><span class="p">(</span><span class="n">act_as_named_agent</span><span class="p">)(</span><span class="n">AgentDeps</span><span class="p">(</span><span class="n">user</span><span class="o">=</span><span class="n">ana</span><span class="p">),</span> <span class="n">NamedAgent</span><span class="p">,</span> <span class="s2">"triage"</span><span class="p">)</span>
 </span></code></pre></div>
 <p>The copy has the same <code>user</code>, the person it works for, and two fields an ordinary run leaves
 empty:</p>
@@ -2146,14 +2190,14 @@ spec call refused.</p>
 <p><a href="../work-items/">Work items</a> do this for you: they queue the chain, run the agent and bring its
 report back. For a queue of your own, a principal is not serialized. Queue <code>deps.chain</code> and resolve it where the work runs, so that
 an agent disabled or a sponsor who left in between stops it:</p>
-<div class="language-python highlight"><pre><span></span><code><span id="__span-3-1"><a id="__codelineno-3-1" name="__codelineno-3-1" href="#__codelineno-3-1"></a><span class="kn">from</span><span class="w"> </span><span class="nn">django_service_specs</span><span class="w"> </span><span class="kn">import</span> <span class="n">resolve_acting_for</span>
-</span><span id="__span-3-2"><a id="__codelineno-3-2" name="__codelineno-3-2" href="#__codelineno-3-2"></a>
-</span><span id="__span-3-3"><a id="__codelineno-3-3" name="__codelineno-3-3" href="#__codelineno-3-3"></a><span class="kn">from</span><span class="w"> </span><span class="nn">django_spec_agents</span><span class="w"> </span><span class="kn">import</span> <span class="n">AgentDeps</span>
-</span><span id="__span-3-4"><a id="__codelineno-3-4" name="__codelineno-3-4" href="#__codelineno-3-4"></a><span class="kn">from</span><span class="w"> </span><span class="nn">django_spec_agents.named_agents.named_agent_principals</span><span class="w"> </span><span class="kn">import</span> <span class="n">named_agent_principals</span>
-</span><span id="__span-3-5"><a id="__codelineno-3-5" name="__codelineno-3-5" href="#__codelineno-3-5"></a>
-</span><span id="__span-3-6"><a id="__codelineno-3-6" name="__codelineno-3-6" href="#__codelineno-3-6"></a><span class="n">chain</span> <span class="o">=</span> <span class="nb">tuple</span><span class="p">((</span><span class="n">kind</span><span class="p">,</span> <span class="n">identifier</span><span class="p">)</span> <span class="k">for</span> <span class="n">kind</span><span class="p">,</span> <span class="n">identifier</span> <span class="ow">in</span> <span class="n">queued</span><span class="p">)</span>  <span class="c1"># JSON gave back lists</span>
-</span><span id="__span-3-7"><a id="__codelineno-3-7" name="__codelineno-3-7" href="#__codelineno-3-7"></a><span class="n">principal</span> <span class="o">=</span> <span class="n">resolve_acting_for</span><span class="p">(</span><span class="n">chain</span><span class="p">,</span> <span class="n">principal_resolvers</span><span class="o">=</span><span class="n">named_agent_principals</span><span class="p">(</span><span class="n">NamedAgent</span><span class="p">))</span>
-</span><span id="__span-3-8"><a id="__codelineno-3-8" name="__codelineno-3-8" href="#__codelineno-3-8"></a><span class="n">deps</span> <span class="o">=</span> <span class="n">AgentDeps</span><span class="p">(</span><span class="n">user</span><span class="o">=</span><span class="n">principal</span><span class="o">.</span><span class="n">chain</span><span class="p">[</span><span class="o">-</span><span class="mi">1</span><span class="p">],</span> <span class="n">principal</span><span class="o">=</span><span class="n">principal</span><span class="p">,</span> <span class="n">chain</span><span class="o">=</span><span class="n">chain</span><span class="p">)</span>
+<div class="language-python highlight"><pre><span></span><code><span id="__span-4-1"><a id="__codelineno-4-1" name="__codelineno-4-1" href="#__codelineno-4-1"></a><span class="kn">from</span><span class="w"> </span><span class="nn">django_service_specs</span><span class="w"> </span><span class="kn">import</span> <span class="n">resolve_acting_for</span>
+</span><span id="__span-4-2"><a id="__codelineno-4-2" name="__codelineno-4-2" href="#__codelineno-4-2"></a>
+</span><span id="__span-4-3"><a id="__codelineno-4-3" name="__codelineno-4-3" href="#__codelineno-4-3"></a><span class="kn">from</span><span class="w"> </span><span class="nn">django_spec_agents</span><span class="w"> </span><span class="kn">import</span> <span class="n">AgentDeps</span>
+</span><span id="__span-4-4"><a id="__codelineno-4-4" name="__codelineno-4-4" href="#__codelineno-4-4"></a><span class="kn">from</span><span class="w"> </span><span class="nn">django_spec_agents.named_agents.named_agent_principals</span><span class="w"> </span><span class="kn">import</span> <span class="n">named_agent_principals</span>
+</span><span id="__span-4-5"><a id="__codelineno-4-5" name="__codelineno-4-5" href="#__codelineno-4-5"></a>
+</span><span id="__span-4-6"><a id="__codelineno-4-6" name="__codelineno-4-6" href="#__codelineno-4-6"></a><span class="n">chain</span> <span class="o">=</span> <span class="nb">tuple</span><span class="p">((</span><span class="n">kind</span><span class="p">,</span> <span class="n">identifier</span><span class="p">)</span> <span class="k">for</span> <span class="n">kind</span><span class="p">,</span> <span class="n">identifier</span> <span class="ow">in</span> <span class="n">queued</span><span class="p">)</span>  <span class="c1"># JSON gave back lists</span>
+</span><span id="__span-4-7"><a id="__codelineno-4-7" name="__codelineno-4-7" href="#__codelineno-4-7"></a><span class="n">principal</span> <span class="o">=</span> <span class="n">resolve_acting_for</span><span class="p">(</span><span class="n">chain</span><span class="p">,</span> <span class="n">principal_resolvers</span><span class="o">=</span><span class="n">named_agent_principals</span><span class="p">(</span><span class="n">NamedAgent</span><span class="p">))</span>
+</span><span id="__span-4-8"><a id="__codelineno-4-8" name="__codelineno-4-8" href="#__codelineno-4-8"></a><span class="n">deps</span> <span class="o">=</span> <span class="n">AgentDeps</span><span class="p">(</span><span class="n">user</span><span class="o">=</span><span class="n">principal</span><span class="o">.</span><span class="n">chain</span><span class="p">[</span><span class="o">-</span><span class="mi">1</span><span class="p">],</span> <span class="n">principal</span><span class="o">=</span><span class="n">principal</span><span class="p">,</span> <span class="n">chain</span><span class="o">=</span><span class="n">chain</span><span class="p">)</span>
 </span></code></pre></div>
 <p>For a thread that stores its chain, <code>act_as_stored_chain</code> does this and checks who asks: see
 <a href="../work-items/#every-run-of-the-thread">Every run of the thread</a>.</p>
@@ -2163,12 +2207,12 @@ for an <code>ActingFor</code> with no <code>chain</code>.</p>
 <p>A named agent may also have work of its own, which no person asked for: a <strong>standing duty</strong>.
 Nobody's permissions narrow it then, so its <strong>charter</strong> does. Queue one as a
 <a href="../work-items/#a-standing-duty">work item</a> with an empty chain:</p>
-<div class="language-python highlight"><pre><span></span><code><span id="__span-4-1"><a id="__codelineno-4-1" name="__codelineno-4-1" href="#__codelineno-4-1"></a><span class="n">agent</span><span class="o">.</span><span class="n">charter_tools</span> <span class="o">=</span> <span class="p">[</span><span class="s2">"list_invoices"</span><span class="p">,</span> <span class="s2">"flag_invoice"</span><span class="p">]</span>
-</span><span id="__span-4-2"><a id="__codelineno-4-2" name="__codelineno-4-2" href="#__codelineno-4-2"></a><span class="n">agent</span><span class="o">.</span><span class="n">charter_run_usd</span> <span class="o">=</span> <span class="n">Decimal</span><span class="p">(</span><span class="s2">"0.50"</span><span class="p">)</span>
-</span><span id="__span-4-3"><a id="__codelineno-4-3" name="__codelineno-4-3" href="#__codelineno-4-3"></a><span class="n">agent</span><span class="o">.</span><span class="n">charter_day_usd</span> <span class="o">=</span> <span class="n">Decimal</span><span class="p">(</span><span class="s2">"5"</span><span class="p">)</span>
-</span><span id="__span-4-4"><a id="__codelineno-4-4" name="__codelineno-4-4" href="#__codelineno-4-4"></a><span class="n">agent</span><span class="o">.</span><span class="n">save</span><span class="p">()</span>
-</span><span id="__span-4-5"><a id="__codelineno-4-5" name="__codelineno-4-5" href="#__codelineno-4-5"></a>
-</span><span id="__span-4-6"><a id="__codelineno-4-6" name="__codelineno-4-6" href="#__codelineno-4-6"></a><span class="n">enqueue_work</span><span class="p">(</span><span class="n">WorkItem</span><span class="p">,</span> <span class="s2">"triage"</span><span class="p">,</span> <span class="s2">"Flag the invoices that are overdue."</span><span class="p">,</span> <span class="p">[])</span>
+<div class="language-python highlight"><pre><span></span><code><span id="__span-5-1"><a id="__codelineno-5-1" name="__codelineno-5-1" href="#__codelineno-5-1"></a><span class="n">agent</span><span class="o">.</span><span class="n">charter_tools</span> <span class="o">=</span> <span class="p">[</span><span class="s2">"list_invoices"</span><span class="p">,</span> <span class="s2">"flag_invoice"</span><span class="p">]</span>
+</span><span id="__span-5-2"><a id="__codelineno-5-2" name="__codelineno-5-2" href="#__codelineno-5-2"></a><span class="n">agent</span><span class="o">.</span><span class="n">charter_run_usd</span> <span class="o">=</span> <span class="n">Decimal</span><span class="p">(</span><span class="s2">"0.50"</span><span class="p">)</span>
+</span><span id="__span-5-3"><a id="__codelineno-5-3" name="__codelineno-5-3" href="#__codelineno-5-3"></a><span class="n">agent</span><span class="o">.</span><span class="n">charter_day_usd</span> <span class="o">=</span> <span class="n">Decimal</span><span class="p">(</span><span class="s2">"5"</span><span class="p">)</span>
+</span><span id="__span-5-4"><a id="__codelineno-5-4" name="__codelineno-5-4" href="#__codelineno-5-4"></a><span class="n">agent</span><span class="o">.</span><span class="n">save</span><span class="p">()</span>
+</span><span id="__span-5-5"><a id="__codelineno-5-5" name="__codelineno-5-5" href="#__codelineno-5-5"></a>
+</span><span id="__span-5-6"><a id="__codelineno-5-6" name="__codelineno-5-6" href="#__codelineno-5-6"></a><span class="n">enqueue_work</span><span class="p">(</span><span class="n">WorkItem</span><span class="p">,</span> <span class="s2">"triage"</span><span class="p">,</span> <span class="s2">"Flag the invoices that are overdue."</span><span class="p">,</span> <span class="p">[])</span>
 </span></code></pre></div>
 <p>To run one on a schedule, use a <a href="../routines/#a-routine-as-a-named-agent">routine</a> with an <code>actor</code>
 and no <code>requester</code>. This section holds for both.</p>
@@ -2220,15 +2264,15 @@ still starts, and may call nothing.</p>
 <p><strong>The two amounts hold in every run of the agent</strong>, one for a person included, and people and
 duties share the day's. They are counted in the store your model returns, and a run of an agent
 with an amount and no store is refused:</p>
-<div class="language-python highlight"><pre><span></span><code><span id="__span-5-1"><a id="__codelineno-5-1" name="__codelineno-5-1" href="#__codelineno-5-1"></a><span class="kn">from</span><span class="w"> </span><span class="nn">django_spec_agents.contrib.store.default_spend_store</span><span class="w"> </span><span class="kn">import</span> <span class="n">DefaultSpendStore</span>
-</span><span id="__span-5-2"><a id="__codelineno-5-2" name="__codelineno-5-2" href="#__codelineno-5-2"></a>
-</span><span id="__span-5-3"><a id="__codelineno-5-3" name="__codelineno-5-3" href="#__codelineno-5-3"></a>
-</span><span id="__span-5-4"><a id="__codelineno-5-4" name="__codelineno-5-4" href="#__codelineno-5-4"></a><span class="k">class</span><span class="w"> </span><span class="nc">NamedAgent</span><span class="p">(</span><span class="n">AbstractNamedAgent</span><span class="p">):</span>
-</span><span id="__span-5-5"><a id="__codelineno-5-5" name="__codelineno-5-5" href="#__codelineno-5-5"></a>    <span class="o">...</span>
-</span><span id="__span-5-6"><a id="__codelineno-5-6" name="__codelineno-5-6" href="#__codelineno-5-6"></a>
-</span><span id="__span-5-7"><a id="__codelineno-5-7" name="__codelineno-5-7" href="#__codelineno-5-7"></a>    <span class="nd">@classmethod</span>
-</span><span id="__span-5-8"><a id="__codelineno-5-8" name="__codelineno-5-8" href="#__codelineno-5-8"></a>    <span class="k">def</span><span class="w"> </span><span class="nf">spend_store</span><span class="p">(</span><span class="bp">cls</span><span class="p">):</span>
-</span><span id="__span-5-9"><a id="__codelineno-5-9" name="__codelineno-5-9" href="#__codelineno-5-9"></a>        <span class="k">return</span> <span class="n">DefaultSpendStore</span><span class="p">()</span>
+<div class="language-python highlight"><pre><span></span><code><span id="__span-6-1"><a id="__codelineno-6-1" name="__codelineno-6-1" href="#__codelineno-6-1"></a><span class="kn">from</span><span class="w"> </span><span class="nn">django_spec_agents.contrib.store.default_spend_store</span><span class="w"> </span><span class="kn">import</span> <span class="n">DefaultSpendStore</span>
+</span><span id="__span-6-2"><a id="__codelineno-6-2" name="__codelineno-6-2" href="#__codelineno-6-2"></a>
+</span><span id="__span-6-3"><a id="__codelineno-6-3" name="__codelineno-6-3" href="#__codelineno-6-3"></a>
+</span><span id="__span-6-4"><a id="__codelineno-6-4" name="__codelineno-6-4" href="#__codelineno-6-4"></a><span class="k">class</span><span class="w"> </span><span class="nc">NamedAgent</span><span class="p">(</span><span class="n">AbstractNamedAgent</span><span class="p">):</span>
+</span><span id="__span-6-5"><a id="__codelineno-6-5" name="__codelineno-6-5" href="#__codelineno-6-5"></a>    <span class="o">...</span>
+</span><span id="__span-6-6"><a id="__codelineno-6-6" name="__codelineno-6-6" href="#__codelineno-6-6"></a>
+</span><span id="__span-6-7"><a id="__codelineno-6-7" name="__codelineno-6-7" href="#__codelineno-6-7"></a>    <span class="nd">@classmethod</span>
+</span><span id="__span-6-8"><a id="__codelineno-6-8" name="__codelineno-6-8" href="#__codelineno-6-8"></a>    <span class="k">def</span><span class="w"> </span><span class="nf">spend_store</span><span class="p">(</span><span class="bp">cls</span><span class="p">):</span>
+</span><span id="__span-6-9"><a id="__codelineno-6-9" name="__codelineno-6-9" href="#__codelineno-6-9"></a>        <span class="k">return</span> <span class="n">DefaultSpendStore</span><span class="p">()</span>
 </span></code></pre></div>
 <p>As with <a href="../policy/#spend-limits">spend limits</a>, a model with no known price counts as nothing,
 and the request that crosses the amount is still paid. If that was the run's last request, the
@@ -2258,9 +2302,9 @@ already spent leaves the agent enabled too.</p>
 <h3 id="when-its-sponsor-is-lost">When its sponsor is lost<a class="headerlink" href="#when-its-sponsor-is-lost" title="Permanent link">&para;</a></h3>
 <p>An agent whose sponsor left is refused each time it would act. <code>disable_unsponsored_agents(model)</code>
 also disables it, so that a person sees it and hands it over:</p>
-<div class="language-python highlight"><pre><span></span><code><span id="__span-6-1"><a id="__codelineno-6-1" name="__codelineno-6-1" href="#__codelineno-6-1"></a><span class="kn">from</span><span class="w"> </span><span class="nn">django_spec_agents.named_agents.disable_unsponsored_agents</span><span class="w"> </span><span class="kn">import</span> <span class="n">disable_unsponsored_agents</span>
-</span><span id="__span-6-2"><a id="__codelineno-6-2" name="__codelineno-6-2" href="#__codelineno-6-2"></a>
-</span><span id="__span-6-3"><a id="__codelineno-6-3" name="__codelineno-6-3" href="#__codelineno-6-3"></a><span class="n">handles</span> <span class="o">=</span> <span class="n">disable_unsponsored_agents</span><span class="p">(</span><span class="n">NamedAgent</span><span class="p">)</span>
+<div class="language-python highlight"><pre><span></span><code><span id="__span-7-1"><a id="__codelineno-7-1" name="__codelineno-7-1" href="#__codelineno-7-1"></a><span class="kn">from</span><span class="w"> </span><span class="nn">django_spec_agents.named_agents.disable_unsponsored_agents</span><span class="w"> </span><span class="kn">import</span> <span class="n">disable_unsponsored_agents</span>
+</span><span id="__span-7-2"><a id="__codelineno-7-2" name="__codelineno-7-2" href="#__codelineno-7-2"></a>
+</span><span id="__span-7-3"><a id="__codelineno-7-3" name="__codelineno-7-3" href="#__codelineno-7-3"></a><span class="n">handles</span> <span class="o">=</span> <span class="n">disable_unsponsored_agents</span><span class="p">(</span><span class="n">NamedAgent</span><span class="p">)</span>
 </span></code></pre></div>
 <p><a href="../routines/#firing-due-routines"><code>manage.py run_due_routines</code></a> does that for every named agent
 model before it fires anything. Call it yourself when you run no routines.</p>
@@ -2294,9 +2338,9 @@ the row until its transaction ends. Mind these:</p>
 <h3 id="in-an-agent-you-build-yourself">In an agent you build yourself<a class="headerlink" href="#in-an-agent-you-build-yourself" title="Permanent link">&para;</a></h3>
 <p><code>build_agent</code> and <code>child_lineage_for</code> add <code>CharterGuard</code>, the capability behind all of this. Add
 it to an <code>Agent</code> you construct yourself:</p>
-<div class="language-python highlight"><pre><span></span><code><span id="__span-7-1"><a id="__codelineno-7-1" name="__codelineno-7-1" href="#__codelineno-7-1"></a><span class="kn">from</span><span class="w"> </span><span class="nn">django_spec_agents.policy.charter.charter_guard</span><span class="w"> </span><span class="kn">import</span> <span class="n">CharterGuard</span>
-</span><span id="__span-7-2"><a id="__codelineno-7-2" name="__codelineno-7-2" href="#__codelineno-7-2"></a>
-</span><span id="__span-7-3"><a id="__codelineno-7-3" name="__codelineno-7-3" href="#__codelineno-7-3"></a><span class="n">agent</span> <span class="o">=</span> <span class="n">Agent</span><span class="p">(</span><span class="n">model</span><span class="p">,</span> <span class="n">capabilities</span><span class="o">=</span><span class="p">[</span><span class="n">CharterGuard</span><span class="p">()])</span>
+<div class="language-python highlight"><pre><span></span><code><span id="__span-8-1"><a id="__codelineno-8-1" name="__codelineno-8-1" href="#__codelineno-8-1"></a><span class="kn">from</span><span class="w"> </span><span class="nn">django_spec_agents.policy.charter.charter_guard</span><span class="w"> </span><span class="kn">import</span> <span class="n">CharterGuard</span>
+</span><span id="__span-8-2"><a id="__codelineno-8-2" name="__codelineno-8-2" href="#__codelineno-8-2"></a>
+</span><span id="__span-8-3"><a id="__codelineno-8-3" name="__codelineno-8-3" href="#__codelineno-8-3"></a><span class="n">agent</span> <span class="o">=</span> <span class="n">Agent</span><span class="p">(</span><span class="n">model</span><span class="p">,</span> <span class="n">capabilities</span><span class="o">=</span><span class="p">[</span><span class="n">CharterGuard</span><span class="p">()])</span>
 </span></code></pre></div>
 <p>It reads <code>AgentDeps.charter</code>, which <code>act_as_named_agent</code> and <code>act_as_stored_chain</code> set. Pass it a
 <code>LoopDetectionConfig</code> to change a duty's loop thresholds; one given to <code>agent.run()</code> instead is not
@@ -2315,7 +2359,7 @@ works for. An ordinary run's events carry <code>None</code> there.</p>
 (<code>agent-&lt;handle&gt;</code>) in a named agent's run, and <code>memory_namespace_for_user(deps.user)</code> in any
 other. What an agent learns working for one person is therefore read when it works for the
 next, so tell people that before they address one.</p>
-<div class="language-python highlight"><pre><span></span><code><span id="__span-8-1"><a id="__codelineno-8-1" name="__codelineno-8-1" href="#__codelineno-8-1"></a><span class="n">Memory</span><span class="p">(</span><span class="n">DefaultMemoryStore</span><span class="p">(),</span> <span class="n">namespace</span><span class="o">=</span><span class="k">lambda</span> <span class="n">ctx</span><span class="p">:</span> <span class="n">memory_namespace_for_run</span><span class="p">(</span><span class="n">ctx</span><span class="o">.</span><span class="n">deps</span><span class="p">))</span>
+<div class="language-python highlight"><pre><span></span><code><span id="__span-9-1"><a id="__codelineno-9-1" name="__codelineno-9-1" href="#__codelineno-9-1"></a><span class="n">Memory</span><span class="p">(</span><span class="n">DefaultMemoryStore</span><span class="p">(),</span> <span class="n">namespace</span><span class="o">=</span><span class="k">lambda</span> <span class="n">ctx</span><span class="p">:</span> <span class="n">memory_namespace_for_run</span><span class="p">(</span><span class="n">ctx</span><span class="o">.</span><span class="n">deps</span><span class="p">))</span>
 </span></code></pre></div>
 <p><strong>Adding named agents to a host that already has memory? Change its resolver.</strong> The usual one,
 <code>memory_namespace_for_user(ctx.deps.user)</code>, gives a named agent the person's own memory to read

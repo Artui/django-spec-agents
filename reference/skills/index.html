@@ -1401,6 +1401,89 @@
 </li>
       
         <li class="md-nav__item">
+  <a href="#skillmanaging" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        SkillManaging
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#django_spec_agents.skills.SkillManaging" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        SkillManaging
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="SkillManaging">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#django_spec_agents.skills.SkillManaging.managed" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        managed
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#managed" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Managed
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#django_spec_agents.Managed" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Managed
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#who_manages" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        who_manages
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#django_spec_agents.who_manages" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        who_manages
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
   <a href="#skillscope" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -2848,6 +2931,89 @@
 </li>
       
         <li class="md-nav__item">
+  <a href="#skillmanaging" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        SkillManaging
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#django_spec_agents.skills.SkillManaging" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        SkillManaging
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="SkillManaging">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#django_spec_agents.skills.SkillManaging.managed" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        managed
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#managed" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Managed
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#django_spec_agents.Managed" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Managed
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#who_manages" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        who_manages
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#django_spec_agents.who_manages" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        who_manages
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
   <a href="#skillscope" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -3542,7 +3708,8 @@
 <h1 id="skills">Skills<a class="headerlink" href="#skills" title="Permanent link">&para;</a></h1>
 <p>The stored-skill model, its policy and the functions over them. See
 <a href="../../skills/">User skills</a> for the narrative. Everything here imports from
-<code>django_spec_agents.skills</code>.</p>
+<code>django_spec_agents.skills</code>, except <code>Managed</code> and <code>who_manages</code>, which skills and widgets share
+and which import from <code>django_spec_agents</code>.</p>
 <h2 id="abstractskill"><code>AbstractSkill</code><a class="headerlink" href="#abstractskill" title="Permanent link">&para;</a></h2>
 
 
@@ -4079,6 +4246,156 @@ policy without it, or where it is <code>None</code>, is not asked.</p>
 
 
   </div>
+
+    </div>
+
+</div><h2 id="skillmanaging"><code>SkillManaging</code><a class="headerlink" href="#skillmanaging" title="Permanent link">&para;</a></h2>
+
+
+<div class="doc doc-object doc-class">
+
+
+
+<h2 id="django_spec_agents.skills.SkillManaging" class="doc doc-heading">
+            <span class="doc doc-object-name doc-class-name">SkillManaging</span>
+
+
+<a href="#django_spec_agents.skills.SkillManaging" class="headerlink" title="Permanent link">&para;</a></h2>
+
+
+    <div class="doc doc-contents first">
+            <p class="doc doc-class-bases">
+              Bases: <code><span title="typing.Protocol">Protocol</span></code>, <code><span title="typing.Generic">Generic</span>[<span title="django_spec_agents.skills.types.skill_policy.SkillT">SkillT</span>]</code></p>
+
+
+
+        <p>The optional hook a <a class="autorefs autorefs-internal" title="SkillPolicy" href="#django_spec_agents.skills.SkillPolicy"><code>SkillPolicy</code></a> adds to say
+who manages a skill, for a transport to label it with.</p>
+<p>It locks nothing: <code>can_write</code> decides every edit, whatever this answers, and nothing in this
+package asks it. Read it through <a class="autorefs autorefs-internal" title="who_manages" href="#django_spec_agents.who_manages"><code>who_manages</code></a>, which takes
+a policy without the method, or where it is <code>None</code>, to manage no row.</p>
+
+
+
+
+
+
+
+
+
+
+
+<div class="doc doc-children">
+
+
+
+
+
+
+
+
+
+
+<div class="doc doc-object doc-function">
+
+
+<h3 id="django_spec_agents.skills.SkillManaging.managed" class="doc doc-heading">
+            <span class="doc doc-object-name doc-function-name">managed</span>
+
+
+<a href="#django_spec_agents.skills.SkillManaging.managed" class="headerlink" title="Permanent link">&para;</a></h3>
+<div class="language-python doc-signature highlight"><pre><span></span><code><span id="__span-0-1"><a id="__codelineno-0-1" name="__codelineno-0-1" href="#__codelineno-0-1"></a><span class="nf">managed</span><span class="p">(</span><span class="n">request</span><span class="p">:</span> <span class="n">HttpRequest</span><span class="p">,</span> <span class="n">row</span><span class="p">:</span> <span class="n">SkillT</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="n">Managed</span> <span class="o">|</span> <span class="kc">None</span>
+</span></code></pre></div>
+
+    <div class="doc doc-contents ">
+
+        <p>Who manages <code>row</code>, or <code>None</code> for an ordinary skill.</p>
+
+
+    </div>
+
+</div>
+
+
+
+  </div>
+
+    </div>
+
+</div><h2 id="managed"><code>Managed</code><a class="headerlink" href="#managed" title="Permanent link">&para;</a></h2>
+
+
+<div class="doc doc-object doc-class">
+
+
+
+<h2 id="django_spec_agents.Managed" class="doc doc-heading">
+            <span class="doc doc-object-name doc-class-name">Managed</span>
+
+
+  <span class="doc doc-labels">
+      <small class="doc doc-label doc-label-dataclass"><code>dataclass</code></small>
+  </span>
+
+<a href="#django_spec_agents.Managed" class="headerlink" title="Permanent link">&para;</a></h2>
+
+
+    <div class="doc doc-contents first">
+
+
+
+        <p>Who manages a skill or a widget, as a policy's optional <code>managed</code> hook answers it.</p>
+<p><code>by</code> is shown to people as "Managed by Northwind", so it names a company or a team. It is a
+label and no lock: the policy's <code>can_write</code> decides every edit.</p>
+
+
+
+
+
+
+
+
+
+
+
+<div class="doc doc-children">
+
+
+
+
+
+
+
+
+
+
+
+
+  </div>
+
+    </div>
+
+</div><h2 id="who_manages"><code>who_manages</code><a class="headerlink" href="#who_manages" title="Permanent link">&para;</a></h2>
+
+
+<div class="doc doc-object doc-function">
+
+
+<h2 id="django_spec_agents.who_manages" class="doc doc-heading">
+            <span class="doc doc-object-name doc-function-name">who_manages</span>
+
+
+<a href="#django_spec_agents.who_manages" class="headerlink" title="Permanent link">&para;</a></h2>
+<div class="language-python doc-signature highlight"><pre><span></span><code><span id="__span-0-1"><a id="__codelineno-0-1" name="__codelineno-0-1" href="#__codelineno-0-1"></a><span class="nf">who_manages</span><span class="p">(</span><span class="n">policy</span><span class="p">:</span> <span class="nb">object</span><span class="p">,</span> <span class="n">request</span><span class="p">:</span> <span class="n">HttpRequest</span><span class="p">,</span> <span class="n">row</span><span class="p">:</span> <span class="n">Model</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="n">Managed</span> <span class="o">|</span> <span class="kc">None</span>
+</span></code></pre></div>
+
+    <div class="doc doc-contents first">
+
+        <p>Who the skill or widget <code>policy</code> says manages <code>row</code>, or <code>None</code> for an ordinary row.</p>
+<p>Asks the policy's optional <code>managed</code>; one without it, or where it is <code>None</code>, manages no row.
+It is a label to show and refuses nothing. Ask only about a row <code>policy.visible</code> lists. It is
+sync and may query. A lazily translated <code>by</code> is read in the language active now.</p>
+
 
     </div>
 

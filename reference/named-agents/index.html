@@ -1319,6 +1319,17 @@
 </li>
         
           <li class="md-nav__item">
+  <a href="#django_spec_agents.named_agents.AbstractNamedAgent.shown_name" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        shown_name
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
   <a href="#django_spec_agents.named_agents.AbstractNamedAgent.from_db" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -2131,6 +2142,17 @@
 </li>
         
           <li class="md-nav__item">
+  <a href="#django_spec_agents.named_agents.AbstractNamedAgent.shown_name" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        shown_name
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
   <a href="#django_spec_agents.named_agents.AbstractNamedAgent.from_db" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -2578,6 +2600,8 @@ agent, and returns its policy from <code>agent_policy()</code> and its identitie
 <code>identity_resolver()</code>; a system check refuses a model that leaves one out. <code>agent_id</code> names
 the configuration it runs, which many named agents may share. <code>handle</code> keys its memory, which
 outlives it: clear <code>memory_namespace_for_agent(handle)</code> when you delete an agent.</p>
+<p><code>name</code> and <code>description</code> tell a person what the agent is, and are optional. They address
+nothing: show <code>shown_name()</code>, and key on <code>handle</code>.</p>
 <p>The <code>charter_</code> fields bound it. <code>charter_tools</code> names the tools it may call in a standing
 duty, work that no person asked for: empty, the default, permits none. <code>charter_run_usd</code> and
 <code>charter_day_usd</code> cap what it spends in a run and in a UTC day, whoever it works for, and
@@ -2672,6 +2696,27 @@ need <code>spend_store()</code>. After <code>charter_max_failures</code> failed 
 
         <p>The harness <code>BatchSpendStore</code> the charter's ceilings count in, as <code>DefaultSpendStore</code>.</p>
 <p><code>None</code>, the default, refuses every run of an agent that has a ceiling.</p>
+
+
+    </div>
+
+</div>
+
+<div class="doc doc-object doc-function">
+
+
+<h3 id="django_spec_agents.named_agents.AbstractNamedAgent.shown_name" class="doc doc-heading">
+            <span class="doc doc-object-name doc-function-name">shown_name</span>
+
+
+<a href="#django_spec_agents.named_agents.AbstractNamedAgent.shown_name" class="headerlink" title="Permanent link">&para;</a></h3>
+<div class="language-python doc-signature highlight"><pre><span></span><code><span id="__span-0-1"><a id="__codelineno-0-1" name="__codelineno-0-1" href="#__codelineno-0-1"></a><span class="nf">shown_name</span><span class="p">()</span> <span class="o">-&gt;</span> <span class="nb">str</span>
+</span></code></pre></div>
+
+    <div class="doc doc-contents ">
+
+        <p>What a person reads for this agent: its <code>name</code>, or its <code>handle</code> where that is blank.</p>
+<p>Override it to word the name your way, such as to add a company or to translate it.</p>
 
 
     </div>
