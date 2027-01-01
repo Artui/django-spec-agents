@@ -1,7 +1,8 @@
 # Named agents
 
 A persistent agent that acts as itself. See [Named agents](../named-agents.md) for the
-narrative. The first eight import from `django_spec_agents.named_agents`.
+narrative. What comes before
+[Acting as one](#acting-as-one) imports from `django_spec_agents.named_agents`.
 
 ## `AbstractNamedAgent`
 
@@ -35,6 +36,50 @@ narrative. The first eight import from `django_spec_agents.named_agents`.
 
 ::: django_spec_agents.named_agents.MAX_INSTRUCTIONS_LENGTH
 
+## `create_named_agent`
+
+::: django_spec_agents.named_agents.create_named_agent
+
+## `update_named_agent`
+
+::: django_spec_agents.named_agents.update_named_agent
+
+## `set_agent_limits`
+
+::: django_spec_agents.named_agents.set_agent_limits
+
+## `enable_named_agent`
+
+::: django_spec_agents.named_agents.enable_named_agent
+
+## `disable_named_agent`
+
+::: django_spec_agents.named_agents.disable_named_agent
+
+## `NamedAgentDraft`
+
+::: django_spec_agents.named_agents.NamedAgentDraft
+
+## `AgentLimits`
+
+::: django_spec_agents.named_agents.AgentLimits
+
+## `NamedAgentCreating`
+
+::: django_spec_agents.named_agents.NamedAgentCreating
+
+## `NamedAgentProvisioning`
+
+::: django_spec_agents.named_agents.NamedAgentProvisioning
+
+## `NamedAgentLimiting`
+
+::: django_spec_agents.named_agents.NamedAgentLimiting
+
+## `NamedAgentRecording`
+
+::: django_spec_agents.named_agents.NamedAgentRecording
+
 ## Acting as one
 
 These need the `[specs]` extra, so each is imported from its module, never from the package.
@@ -67,3 +112,5 @@ The opt-in `django_spec_agents.contrib.agent_users` app. Add it to `INSTALLED_AP
 ::: django_spec_agents.contrib.agent_users.models.AgentUser
 
 ::: django_spec_agents.contrib.agent_users.agent_user_resolver.AgentUserResolver
+
+::: django_spec_agents.contrib.agent_users.create_agent_user.create_agent_user

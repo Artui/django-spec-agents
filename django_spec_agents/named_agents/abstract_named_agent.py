@@ -2,7 +2,6 @@ from __future__ import annotations
 
 from typing import Any, Self
 
-from django.core.exceptions import ValidationError
 from django.core.validators import MaxLengthValidator, RegexValidator
 from django.db import connections, models, router, transaction
 
@@ -12,7 +11,7 @@ from django_spec_agents.named_agents.types.max_instructions_length import (
     MAX_INSTRUCTIONS_LENGTH,
 )
 from django_spec_agents.named_agents.types.named_agent_policy import NamedAgentPolicy
-from django_spec_agents.named_agents.utils import sponsor_answers
+from django_spec_agents.named_agents.utils import require_sponsor
 
 _SAVE_ARGUMENTS = ("force_insert", "force_update", "using", "update_fields")
 
@@ -166,10 +165,7 @@ class AbstractNamedAgent(models.Model):
     def _enabling(self, row: Any) -> bool:
         if row is None or row.enabled or not self.enabled or self._saw_enabled(row):
             return False
-        if not sponsor_answers(self):
-            raise ValidationError(
-                {"enabled": "Name a sponsor who may answer for this agent to enable it."}
-            )
+        require_sponsor(self)
         return True
 
     def save(self, *args: Any, **kwargs: Any) -> None:

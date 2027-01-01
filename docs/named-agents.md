@@ -140,8 +140,9 @@ own access rules:
 | `sponsor_valid(agent)` | whether its sponsor may still answer for it |
 
 The package asks `sponsor_valid` itself, each time an agent is resolved, and `can_delegate` when
-work is queued for an agent and again when a worker takes it. The other three are yours to ask in
-the views you build, before you call anything below.
+work is queued for an agent and again when a worker takes it. The functions that
+[create and edit agents](#let-people-create-and-edit-them) ask `can_write`. Ask `visible` and
+`can_mention` in the views you build, before you call anything below.
 
 ### Whom it acts as
 
@@ -157,9 +158,117 @@ class BotAccounts:
 
 When plain users are what your checks read, the opt-in
 `django_spec_agents.contrib.agent_users` app has a profile for them. Add it to
-`INSTALLED_APPS`, migrate, create a user and an `AgentUser(user=..., identity_key=...)` for
-each agent, and return `AgentUserResolver()`. The app gives the user no permission and no
-password: what the agent may do is what you grant that user.
+`INSTALLED_APPS`, migrate, call `create_agent_user(identity_key)` for each agent, and return
+`AgentUserResolver()`. It makes the user and the profile, and answers the profile, an `AgentUser`:
+
+```python
+from django_spec_agents.contrib.agent_users.create_agent_user import create_agent_user
+
+account = create_agent_user("triage")
+account.user.groups.add(readers)
+```
+
+The user has no usable password, no permission, and is neither staff nor superuser, whatever you
+pass: what the agent may do is what you grant that user afterwards. `identity_key` is its username.
+Keyword arguments are set on the user, for a user model that needs more. Where people sign in by
+email, pass `email=...`; `ImproperlyConfigured` says so if you do not. A user who has the username
+already is never taken over: the call raises `IntegrityError`.
+
+## Let people create and edit them
+
+Five functions write an agent under your policy. Call them from your own views:
+
+```python
+from django_spec_agents.named_agents import (
+    AgentLimits,
+    NamedAgentDraft,
+    create_named_agent,
+    disable_named_agent,
+    enable_named_agent,
+    set_agent_limits,
+    update_named_agent,
+)
+
+draft = NamedAgentDraft("Weekly report", "Sums up the week.", "Be brief.")
+agent = create_named_agent(NamedAgent, request, draft, agent_id="support")
+agent = update_named_agent(request, agent, draft)
+agent = set_agent_limits(request, agent, AgentLimits(run_usd=None, day_usd=Decimal(5), tools=[]))
+agent = disable_named_agent(request, agent)
+agent = enable_named_agent(request, agent)
+```
+
+Each asks `can_write` about the row as it is stored and again about the result, and answers the saved
+agent. The one you pass only names the row, which is read again under a lock. Each writes its own
+fields and no other, so an edit made from an old copy never turns a paused agent on, nor clears why
+it was paused.
+
+| Raised | When |
+| --- | --- |
+| `PermissionDenied` | your policy refuses |
+| `ValidationError` | a value is refused; `message_dict` names the field. Flagged `instructions` are refused too, if your policy has a `scanner` |
+| `ImproperlyConfigured` | your policy or your identities are at fault, such as an `async` hook: a message for you, not for the person |
+| the model's `DoesNotExist` | the row is gone |
+
+### What your policy adds
+
+Without these methods nobody creates an agent or sets its limits, and the rest works:
+
+| Method | Protocol | Does |
+| --- | --- | --- |
+| `new_agent(request)` | `NamedAgentCreating` | answers an unsaved agent with your own columns, its sponsor and its first ceilings, or `None` where the caller may create none. A page may call it to learn whether to offer New, so give it no side effects |
+| `provision(request, agent)` | `NamedAgentProvisioning` | makes the account it acts as, and sets `agent.identity_key` |
+| `can_set_limits(request, agent)` | `NamedAgentLimiting` | whether the caller may set what it spends and may use unasked, asked as well as `can_write` |
+| `after_write(request, agent, change)` | `NamedAgentRecording` | records who changed it, once the write is committed. `change` is `created`, `updated`, `limited`, `enabled` or `disabled` |
+
+```python
+class TeamAgents:
+    def new_agent(self, request):
+        return NamedAgent(team=request.user.team, sponsor=request.user, charter_day_usd=5)
+
+    def provision(self, request, agent):
+        account = create_agent_user(agent.handle)
+        account.user.groups.add(request.user.team.readers)
+        agent.identity_key = account.identity_key
+
+    def can_set_limits(self, request, agent):
+        return request.user.is_staff
+
+    def after_write(self, request, agent, change):
+        AgentLog.objects.create(by=request.user, handle=agent.handle, change=change)
+```
+
+All four are plain `def`s. An `async` `new_agent` or `provision` is refused with
+`ImproperlyConfigured`, and an `async` `can_set_limits` or `can_write` is a no. What `after_write`
+raises is logged by Django and undoes nothing. Inside a transaction of yours, such as
+`ATOMIC_REQUESTS`, it is called when that one commits. A write with nothing to do, such as disabling
+an agent that is off, does not call it.
+
+### What a new agent is
+
+- **Its handle is made for it**: the name in handle form and a random ending, such as
+  `weekly-report-7f3a`, or `agent-7f3a` for a name with no letter a handle takes. Two agents may have
+  one name. Since a handle keys memory and spending, let nobody type one. A handle that `new_agent`
+  sets is kept, and refused if another agent has it.
+- **It can run, or it is not saved.** The agent and the account `provision` makes are saved in one
+  transaction, so an error in `provision` leaves neither. This holds where both are in one database.
+  If `identity_resolver()` then finds no account that may act, nothing is saved and
+  `ImproperlyConfigured` says what to add. Have the resolver read where you write: a replica does not
+  have the account yet. `AgentUserResolver` does. An agent whose `new_agent` names an account that
+  exists needs no `provision`.
+- **Someone answers for it.** An enabled agent whose sponsor `sponsor_valid` refuses is not created.
+- **It does nothing unasked.** Its `charter_tools` are empty, whatever `new_agent` put there, until
+  `set_agent_limits` names some. Asked by a person, it does what both may do.
+
+### Turning one off and on
+
+Turning an agent off checks none of its texts, so one whose instructions are flagged or too long can be
+turned off. Turning it on clears `paused_reason`. If nobody may answer for it, that raises a
+`ValidationError` whose `error_dict["enabled"][0].code` is `needs_sponsor`. Ask the person whether they will,
+and call `enable_named_agent(request, agent, answer_for_it=True)`, which makes them the sponsor if
+`sponsor_valid` agrees. A sponsor who may still answer is never replaced.
+
+A ceiling in `AgentLimits` needs `spend_store()`: without one, every run of the agent is refused.
+`set_agent_limits` does not check that a tool exists.
 
 ## Run as one
 

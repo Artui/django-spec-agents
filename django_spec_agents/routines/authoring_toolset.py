@@ -14,6 +14,7 @@ from pydantic_ai.tools import Tool, ToolDefinition
 from pydantic_ai.toolsets.function import FunctionToolset
 from typing_extensions import TypedDict
 
+from django_spec_agents.named_agents.utils import written_agents
 from django_spec_agents.policy.guard.tool_guard import ToolGuard
 from django_spec_agents.routines.abstract_routine import AbstractRoutine
 from django_spec_agents.routines.create_routine import create_routine
@@ -334,7 +335,15 @@ def _who(routine: AbstractRoutine) -> str:
     if not routine.actor:
         return str(person)
     whom = "on its own" if person is None else f"for {person}"
-    return f"the named agent {routine.actor!r}, {whom},"
+    return f"the named agent {_actor_name(routine)}, {whom},"
+
+
+def _actor_name(routine: AbstractRoutine) -> str:
+    """The name of the agent it runs as, which a person wrote, and always its handle."""
+    agents, handle = routine.named_agent_model(), routine.actor
+    agent = None if agents is None else written_agents(agents).filter(handle=handle).first()
+    name = handle if agent is None else str(agent.shown_name())
+    return repr(handle) if name == handle else f"{name!r} ({handle!r})"
 
 
 def _schedule_text(schedule: Schedule) -> str:
