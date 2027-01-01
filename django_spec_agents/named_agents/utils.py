@@ -1,12 +1,17 @@
 from __future__ import annotations
 
+import logging
 from functools import partial
+from inspect import isawaitable, iscoroutine
 from typing import Any
 
+from django.core.exceptions import ImproperlyConfigured
 from django.db import router
 from django.db.models import F
 
 from django_spec_agents.policy.charter.types.agent_charter import AgentCharter
+
+_logger = logging.getLogger(__name__)
 
 
 def sponsor_answers(agent: Any) -> bool:
@@ -29,6 +34,44 @@ def written_agents(model: Any) -> Any:
     return model._default_manager.using(router.db_for_write(model))
 
 
+def scan_instructions(agent: Any) -> str | None:
+    """Why the policy's `NamedAgentScanning` scanner flags `agent.instructions`, else `None`."""
+    scanner, text = getattr(agent.agent_policy(), "scanner", None), _own_instructions(agent)
+    if scanner is None or not text:
+        return None
+    result = scanner.scan(text, source=f"agent:{agent.handle}:instructions")
+    if isawaitable(result):
+        if iscoroutine(result):
+            result.close()
+        raise ImproperlyConfigured(
+            f"The scanner of {type(agent)._meta.label}'s policy answers asynchronously, so nothing "
+            "was scanned. Give it a scan() that is not async."
+        )
+    return str(result.summary()) if result.flagged else None
+
+
+def _own_instructions(agent: Any) -> str:
+    """A model that declares its own `instructions` may hold something else there, or nothing."""
+    text = agent.instructions
+    return text.strip() if isinstance(text, str) else ""
+
+
+def _instructions_for_run(agent: Any) -> str:
+    text = _own_instructions(agent)
+    if not text:
+        return ""
+    flagged = scan_instructions(agent)
+    if flagged is not None:
+        _logger.warning(
+            "The instructions of the named agent %r are left out of its run: the scanner flagged "
+            "them: %s",
+            agent.handle,
+            flagged,
+        )
+        return ""
+    return f"{agent.instructions_intro()}\n\n{text}".strip()
+
+
 def charter_of(model: Any, handle: str) -> AgentCharter:
     """The charter of the agent `handle`, as its row has it now."""
     agent = written_agents(model).get(handle=handle)
@@ -39,6 +82,7 @@ def charter_of(model: Any, handle: str) -> AgentCharter:
         day_usd=agent.charter_day_usd,
         store=model.spend_store(),
         settle=partial(settle_duty, model, handle),
+        instructions=_instructions_for_run(agent),
     )
 
 

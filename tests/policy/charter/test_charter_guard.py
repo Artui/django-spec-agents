@@ -513,3 +513,97 @@ async def test_every_built_agent_is_guarded() -> None:
 
     with pytest.raises(ImproperlyConfigured, match="carries no charter"):
         await agent.run("Go.", deps=_deps(None))
+
+
+def _told(sent: list[Any]) -> Any:
+    """A model that looks once and keeps the instructions of each request."""
+
+    def respond(messages: list[ModelMessage], info: AgentInfo) -> ModelResponse:
+        sent.append(info.instructions)
+        return _looks_once(messages, info)
+
+    return respond
+
+
+def _instructed(*tools: str, **ceilings: str) -> _Charter:
+    charter = _Charter(*tools, **ceilings)
+    charter.instructions = "Own rule."
+    return charter
+
+
+@pytest.mark.parametrize("chain", [DUTY, FOR_ANA], ids=["a-duty", "for-a-person"])
+@pytest.mark.parametrize("ceilings", [{}, {"run": "50"}], ids=["no-ceiling", "a-ceiling"])
+async def test_the_agents_instructions_are_sent_once_after_every_one_of_the_hosts(
+    chain: Any, ceilings: dict[str, str]
+) -> None:
+    sent: list[Any] = []
+    agent = _agent(
+        _told(sent),
+        CharterGuard(),
+        CharterGuard(id="other"),
+        instructions=["Host rule.", lambda: "Host rule of today."],
+    )
+
+    await agent.run("Go.", deps=_deps(_instructed("look", **ceilings), chain))
+
+    assert sent == ["Host rule.\n\nHost rule of today.\n\nOwn rule."] * 2
+
+
+async def test_an_agent_from_build_agent_sends_them_too() -> None:
+    sent: list[Any] = []
+    config = AgentConfig(model=FunctionModel(_told(sent)), instructions="Host rule.")
+    agent = build_agent(ToolRegistry(), config)
+
+    await agent.run("Go.", deps=_deps(_instructed(), FOR_ANA))
+
+    assert set(sent) == {"Host rule.\n\nOwn rule."}
+
+
+@pytest.mark.parametrize("charter", [_Charter("look"), None], ids=["no-text", "no-named-agent"])
+async def test_a_run_with_no_instructions_of_an_agents_own_sends_the_hosts_alone(
+    charter: Any,
+) -> None:
+    sent: list[Any] = []
+    agent = _agent(_told(sent), CharterGuard(), instructions="Host rule.")
+    deps = AgentDeps(user=None) if charter is None else _deps(charter)
+
+    await agent.run("Go.", deps=deps)
+
+    assert sent == ["Host rule."] * 2
+
+
+async def test_an_agent_that_a_tool_runs_with_a_guard_of_its_own_is_sent_them_too() -> None:
+    sent: list[Any] = []
+    inner = _agent(_told(sent))
+
+    async def ask(ctx: RunContext[Any]) -> str:
+        """Ask another agent."""
+        return (await inner.run("Go.", deps=ctx.deps)).output
+
+    def outer(messages: list[ModelMessage], info: AgentInfo) -> ModelResponse:
+        sent.append(info.instructions)
+        return ModelResponse([TextPart("ok") if len(messages) > 1 else ToolCallPart("ask", {})])
+
+    agent = Agent(FunctionModel(outer), tools=[ask], capabilities=[CharterGuard()])
+    await agent.run("Go.", deps=_deps(_instructed(), FOR_ANA))
+
+    assert sent == ["Own rule."] * 4
+
+
+async def test_an_agent_without_the_guard_does_not_send_them() -> None:
+    sent: list[Any] = []
+    agent = Agent(FunctionModel(_told(sent)), toolsets=[FunctionToolset([look])])
+
+    await agent.run("Go.", deps=_deps(_instructed("look")))
+
+    assert sent == [None] * 2
+
+
+async def test_instructions_that_name_a_tool_open_none() -> None:
+    seen: list[Any] = []
+    charter = _instructed()
+    charter.instructions = "You may call look."
+
+    await _agent(_offers(seen)).run("Go.", deps=_deps(charter))
+
+    assert seen == [([], [])]

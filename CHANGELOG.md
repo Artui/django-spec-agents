@@ -59,6 +59,19 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   not pass the method on, so it has no effect there until a django-ag-ui release does. See [Always
   allow for some tools
   only](https://artui.github.io/django-spec-agents/connectors/#always-allow-for-some-tools-only).
+- **A named agent has instructions of its own**: `instructions` on `AbstractNamedAgent`, optional, up
+  to 20,000 characters (`MAX_INSTRUCTIONS_LENGTH`). The model gets them in every run the agent makes,
+  a mention, a work item, a routine or a child session, once and after your configuration's. They
+  grant nothing: permission checks, approvals and the charter answer as before. Override
+  `instructions_intro()` to word the sentence that introduces them. Give your policy a `scanner`, as
+  `NamedAgentScanning` describes, to leave flagged text out of a run. An `Agent` you build without
+  `build_agent` needs a `CharterGuard` to send them. **A host with a named agent model owes a
+  migration**: run `makemigrations` and `migrate` before the new code serves, and create no agent from a
+  process on the old version after that. A host going straight
+  from 0.79.0 to 0.81.0 needs one migration for `name`, `description` and `instructions` together.
+  Agents without instructions run as before. If your model already has an `instructions` of its own,
+  yours is kept and its text is now sent to the model: rename it if it holds anything else. See [Its
+  instructions](https://artui.github.io/django-spec-agents/named-agents/#its-instructions).
 
 ### Documentation
 

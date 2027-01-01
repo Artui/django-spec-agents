@@ -1,7 +1,7 @@
 # Named agents
 
 A persistent agent that acts as itself. See [Named agents](../named-agents.md) for the
-narrative. The first four import from `django_spec_agents.named_agents`.
+narrative. The first eight import from `django_spec_agents.named_agents`.
 
 ## `AbstractNamedAgent`
 
@@ -11,6 +11,18 @@ narrative. The first four import from `django_spec_agents.named_agents`.
 
 ::: django_spec_agents.named_agents.NamedAgentPolicy
 
+## `NamedAgentScanning`
+
+::: django_spec_agents.named_agents.NamedAgentScanning
+
+## `InstructionsScanner`
+
+::: django_spec_agents.named_agents.InstructionsScanner
+
+## `InstructionsScanResult`
+
+::: django_spec_agents.named_agents.InstructionsScanResult
+
 ## `AgentIdentityResolver`
 
 ::: django_spec_agents.named_agents.AgentIdentityResolver
@@ -18,6 +30,10 @@ narrative. The first four import from `django_spec_agents.named_agents`.
 ## `MAX_HANDLE_LENGTH`
 
 ::: django_spec_agents.named_agents.MAX_HANDLE_LENGTH
+
+## `MAX_INSTRUCTIONS_LENGTH`
+
+::: django_spec_agents.named_agents.MAX_INSTRUCTIONS_LENGTH
 
 ## Acting as one
 

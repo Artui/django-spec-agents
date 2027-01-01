@@ -36,6 +36,7 @@ class NamedAgent(AbstractNamedAgent):
 | --- | --- |
 | `handle` | the unique name it is addressed by: lowercase letters, digits, `-` and `_`, at most 64 characters, starting with a letter or a digit. `save()` refuses any other |
 | `name`, `description` | what people read about it, both optional, at most 120 and 300 characters: see [What people read](#what-people-read) |
+| `instructions` | what the model is told in every run of it, optional, at most 20,000 characters: see [Its instructions](#its-instructions) |
 | `agent_id` | the configuration it runs, one of yours; many named agents may share it |
 | `identity_key` | what your identity resolver looks its principal up by |
 | `enabled`, `paused_reason` | whether it may act, and why not |
@@ -72,6 +73,58 @@ name may read like another agent's handle, so show the handle too where a person
 **Your own `name` or `description` wins**, whatever its type: a field or property in your class, or
 in a base listed before `AbstractNamedAgent`. Without a value, `None` included, the handle is
 shown. Set `name = None` in the class to have no such field.
+
+### Its instructions
+
+Two agents on one configuration differ by their `instructions`. The model gets them in every run the
+agent makes, for a person or as a [standing duty](#its-charter): a mention, a work item, a routine
+and each run of a child session. They come after the `instructions` of your `AgentConfig`, once,
+behind a sentence that says they are the agent's own and add to those above.
+
+```python
+agent.instructions = "Answer in French. Sort invoices by due date."
+agent.full_clean()
+agent.save()
+```
+
+**They grant nothing.** Permission checks, approvals and the charter answer as they do without them.
+
+- **A change counts from the next run.** A run under way keeps the text it began with.
+- **Only the agent that acts brings its own.** Where one agent hands work to another, the run has the
+  instructions of the one that does the work, the first in the chain, and not those of the agent it
+  works for.
+- **Put no secret in them.** The agent may repeat them to anyone who talks to it.
+- **`save()` does not check their length**, as with a name: `full_clean()` and a form do.
+- **Your own `instructions` wins here too**, and its text is sent: rename a field of that name that
+  holds something else, such as notes for your team. A value that is not a `str` is not sent.
+
+Override `instructions_intro()` to word the sentence before them, such as to translate it. Blank sends
+none. It is not scanned, so put no text in it that a user writes:
+
+```python
+class NamedAgent(AbstractNamedAgent):
+    ...
+
+    def instructions_intro(self):
+        return "The team that owns this agent adds to the above:"
+```
+
+**To scan them, give your policy a `scanner`**, the one a
+[skill policy](skills.md#scanning-what-users-write) takes, such as pydantic-ai-harness's `ArtifactScanner`:
+
+```python
+from pydantic_ai_harness.artifact_scanning import ArtifactScanner
+
+
+class TeamAgents:
+    scanner = ArtifactScanner()
+    ...
+```
+
+Each run scans the text first. Flagged text is left out, the run goes on without it, and a warning in
+the log of `django_spec_agents.named_agents.utils` names the agent and what was found, without quoting
+the text. `save()` and `full_clean()` do not scan, so an agent whose text is flagged can still be
+disabled. A scanner whose `scan` is async is refused with `ImproperlyConfigured`, and no run starts.
 
 ### The policy
 
@@ -198,6 +251,9 @@ deps = AgentDeps(user=principal.chain[-1], principal=principal, chain=chain)
 
 For a thread that stores its chain, `act_as_stored_chain` does this and checks who asks: see
 [Every run of the thread](work-items.md#every-run-of-the-thread).
+
+These deps carry no charter, so neither the agent's [instructions](#its-instructions) nor its
+[amounts](#its-charter) reach the run. `act_as_named_agent` and `act_as_stored_chain` set one.
 
 The three go together: `AgentDeps` raises `ValueError` for a `chain` with no `principal`, and
 for an `ActingFor` with no `chain`.
@@ -336,8 +392,8 @@ the row until its transaction ends. Mind these:
 
 ### In an agent you build yourself
 
-`build_agent` and `child_lineage_for` add `CharterGuard`, the capability behind all of this. Add
-it to an `Agent` you construct yourself:
+`build_agent` and `child_lineage_for` add `CharterGuard`, the capability behind all of this. It also
+sends the agent's [instructions](#its-instructions). Add it to an `Agent` you construct yourself:
 
 ```python
 from django_spec_agents.policy.charter.charter_guard import CharterGuard
@@ -350,8 +406,9 @@ It reads `AgentDeps.charter`, which `act_as_named_agent` and `act_as_stored_chai
 read. Three things stay yours:
 
 - an output function you give the agent runs whatever the charter names;
-- an agent that a tool runs needs a `CharterGuard` of its own;
-- an `Agent` without one is not bounded at all.
+- an agent that a tool runs needs a `CharterGuard` of its own, and with one it is sent the same
+  instructions;
+- an `Agent` without one is not bounded at all, and is not sent the instructions.
 
 ## What the audit records
 

@@ -45,6 +45,7 @@ class StoreRunner:
     acts: bool = True
     composes: bool = True
     mounted: Sequence[Any] = ()
+    instructions: Any = None
     mentioned: tuple[str, ...] = ()
     on_claim: Callable[[], Any] = lambda: None
     holds: bool = True
@@ -145,6 +146,7 @@ class StoreRunner:
                 model,
                 toolsets=[*toolsets, FunctionToolset([own_tool])],
                 output_type=[str, DeferredToolRequests],
+                instructions=self.instructions,
                 capabilities=self.mounted,
             )
             result = await agent.run(
