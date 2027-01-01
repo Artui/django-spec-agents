@@ -2469,7 +2469,8 @@ check, and leaves only the charter.</p>
 fills that field with the handles the person mentioned, once it has resolved each one with
 <code>can_mention</code>. An empty field offers no tool, and a handle that is not in it is refused.</p>
 <p>The tool returns a <code>ChildSessionReceipt</code>: the new thread's <code>agent_id</code> and <code>thread_id</code>, a <code>run_id</code> of
-<code>None</code>, and the <code>handle</code> the work went to. When a person changes the handle while approving the call,
+<code>None</code>, and the <code>handle</code> the work went to. An agent with a name of its own also has its <code>shown_name</code>
+there. When a person changes the handle while approving the call,
 the stored call still holds the one the model proposed, so a client that shows who got the task reads
 <code>handle</code> from the receipt. A receipt stored before 0.67.0 has no <code>handle</code>; use the call's then.</p>
 <p>Work handed on from a child session keeps that child's bounds. A tool its parent gated asks for

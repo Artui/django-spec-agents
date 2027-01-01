@@ -2904,12 +2904,7 @@ under <code>django_spec_agents.child_sessions</code>, except <code>ChildLineageR
         <p>Tools to start, list, check, message, answer and cancel child sessions; a child asks.</p>
 <p><code>start_session</code> starts a child on one of <code>agents</code> (an id to a description the
 model reads) through <code>runner</code>, as the run's own user, and returns a
-<a class="autorefs autorefs-internal" title="ChildSessionReceipt
-
-
-  
-      dataclass
-  " href="#django_spec_agents.child_sessions.types.child_session_receipt.ChildSessionReceipt"><code>ChildSessionReceipt</code></a>
+<a class="autorefs autorefs-internal" title="ChildSessionReceipt" href="#django_spec_agents.child_sessions.types.child_session_receipt.ChildSessionReceipt"><code>ChildSessionReceipt</code></a>
 naming its thread. <code>list_tasks</code>, <code>check_task</code>, <code>message_task</code>, <code>answer_task</code>
 and <code>cancel_task</code> keep upstream <code>TaskControl</code>'s names, so a mount carrying both is
 refused by pydantic-ai's duplicate-name check; <code>ask_parent</code> is offered in a child
@@ -4027,8 +4022,14 @@ wake that fails is logged and the message stays queued for the thread's next run
 
 <a href="#django_spec_agents.child_sessions.report_frame.report_frame" class="headerlink" title="Permanent link">&para;</a></h2>
 <div class="language-python doc-signature highlight"><pre><span></span><code><span id="__span-0-1"><a id="__codelineno-0-1" name="__codelineno-0-1" href="#__codelineno-0-1"></a><span class="nf">report_frame</span><span class="p">(</span>
-</span><span id="__span-0-2"><a id="__codelineno-0-2" name="__codelineno-0-2" href="#__codelineno-0-2"></a>    <span class="n">child</span><span class="p">:</span> <span class="n">ThreadRef</span><span class="p">,</span> <span class="o">*</span><span class="p">,</span> <span class="n">agent_id</span><span class="p">:</span> <span class="nb">str</span><span class="p">,</span> <span class="n">output</span><span class="p">:</span> <span class="nb">str</span><span class="p">,</span> <span class="n">outcome</span><span class="p">:</span> <span class="n">ReportOutcome</span> <span class="o">=</span> <span class="s2">"ok"</span>
-</span><span id="__span-0-3"><a id="__codelineno-0-3" name="__codelineno-0-3" href="#__codelineno-0-3"></a><span class="p">)</span> <span class="o">-&gt;</span> <span class="n">UserPromptPart</span>
+</span><span id="__span-0-2"><a id="__codelineno-0-2" name="__codelineno-0-2" href="#__codelineno-0-2"></a>    <span class="n">child</span><span class="p">:</span> <span class="n">ThreadRef</span><span class="p">,</span>
+</span><span id="__span-0-3"><a id="__codelineno-0-3" name="__codelineno-0-3" href="#__codelineno-0-3"></a>    <span class="o">*</span><span class="p">,</span>
+</span><span id="__span-0-4"><a id="__codelineno-0-4" name="__codelineno-0-4" href="#__codelineno-0-4"></a>    <span class="n">agent_id</span><span class="p">:</span> <span class="nb">str</span><span class="p">,</span>
+</span><span id="__span-0-5"><a id="__codelineno-0-5" name="__codelineno-0-5" href="#__codelineno-0-5"></a>    <span class="n">output</span><span class="p">:</span> <span class="nb">str</span><span class="p">,</span>
+</span><span id="__span-0-6"><a id="__codelineno-0-6" name="__codelineno-0-6" href="#__codelineno-0-6"></a>    <span class="n">outcome</span><span class="p">:</span> <span class="n">ReportOutcome</span> <span class="o">=</span> <span class="s2">"ok"</span><span class="p">,</span>
+</span><span id="__span-0-7"><a id="__codelineno-0-7" name="__codelineno-0-7" href="#__codelineno-0-7"></a>    <span class="n">agent_handle</span><span class="p">:</span> <span class="nb">str</span> <span class="o">|</span> <span class="kc">None</span> <span class="o">=</span> <span class="kc">None</span><span class="p">,</span>
+</span><span id="__span-0-8"><a id="__codelineno-0-8" name="__codelineno-0-8" href="#__codelineno-0-8"></a>    <span class="n">shown_name</span><span class="p">:</span> <span class="nb">str</span> <span class="o">|</span> <span class="kc">None</span> <span class="o">=</span> <span class="kc">None</span><span class="p">,</span>
+</span><span id="__span-0-9"><a id="__codelineno-0-9" name="__codelineno-0-9" href="#__codelineno-0-9"></a><span class="p">)</span> <span class="o">-&gt;</span> <span class="n">UserPromptPart</span>
 </span></code></pre></div>
 
     <div class="doc doc-contents first">
@@ -4041,6 +4042,9 @@ child's output never enters system voice, cannot close its own frame and cannot 
 only when it is not <code>ok</code>. The text's <code>TextContent.metadata</code>, which the model never
 sees, holds <code>origin</code> (<code>task_output</code>) and <code>task</code>: <code>taskId</code>, <code>threadId</code>,
 <code>agentName</code>, <code>outcome</code> (<code>ok</code> included) and <code>body</code>, <code>output</code> unframed.</p>
+<p><code>agent_handle</code> and <code>shown_name</code> say which named agent the child ran as, beside the
+<code>agent_id</code> of its mount. They go on the tag, escaped, and in <code>task</code> as <code>agentHandle</code>
+and <code>shownName</code>; each is left out when <code>None</code>. The name is kept on one line.</p>
 
 
     </div>
@@ -4155,10 +4159,6 @@ sees, holds <code>origin</code> (<code>task_output</code>) and <code>task</code>
             <span class="doc doc-object-name doc-class-name">ChildSessionReceipt</span>
 
 
-  <span class="doc doc-labels">
-      <small class="doc doc-label doc-label-dataclass"><code>dataclass</code></small>
-  </span>
-
 <a href="#django_spec_agents.child_sessions.types.child_session_receipt.ChildSessionReceipt" class="headerlink" title="Permanent link">&para;</a></h2>
 
 
@@ -4170,7 +4170,11 @@ sees, holds <code>origin</code> (<code>task_output</code>) and <code>task</code>
 <p>The tool result is the part of a delegation that persists, so a client finds the
 child's thread here after a reload. <code>run_id</code> is <code>None</code> for work queued for a named agent,
 whose run has not started yet. <code>handle</code> is the agent <code>delegate_to</code> gave the work to, which
-an approval may have changed from the stored call; <code>start_session</code> leaves it <code>None</code>.</p>
+an approval may have changed from the stored call; <code>start_session</code> leaves it <code>None</code>.
+<code>shown_name</code> is what a person reads for that agent, and is left out of the payload when
+<code>None</code>, as for an agent with no name of its own.</p>
+<p>Nothing is checked when one is built, since the child has started by then. A subclass with
+fields of its own is a pydantic <code>dataclass</code> too, or its payload leaves them out.</p>
 
 
 

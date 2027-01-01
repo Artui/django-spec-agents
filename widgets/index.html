@@ -2331,7 +2331,7 @@ changes nothing for anyone else.</p>
 </tr>
 <tr>
 <td><code>refresh_interval</code></td>
-<td>the shortest time between one viewer's refreshes: 60 seconds unless you raise it. Read it through <code>widget_refresh_interval</code>, which never answers less</td>
+<td>the shortest time between one viewer's refreshes: 60 seconds unless you raise it. Read it through <code>widget_refresh_interval</code>, which never answers less and refuses an async one</td>
 </tr>
 <tr>
 <td><code>managed</code></td>
@@ -2595,7 +2595,11 @@ The list is closed:</p>
 <p>It is a label and locks nothing. <code>can_write</code> decides every save and change of scope, so refuse the
 edit there too if the person may not change the widget. Nothing in this package reads the label. A
 transport reads it with <code>who_manages(policy, request, widget)</code>, which answers <code>None</code> for an
-ordinary widget. <a href="../skills/#saying-who-manages-a-skill">Skills have the same hook</a>.</p>
+ordinary widget.</p>
+<p>A <code>Managed</code> may also hold a <code>reason</code>, a <code>link</code> and your own <code>custom</code> keys.
+<a href="../skills/#saying-who-manages-a-skill">Skills have the same hook</a>, and that section describes them
+and says what <code>who_manages</code> checks of the link. Write <code>managed</code> as a sync method: an async one is
+not awaited, so every widget is an ordinary one, and an error is logged.</p>
 <h2 id="refreshing">Refreshing<a class="headerlink" href="#refreshing" title="Permanent link">&para;</a></h2>
 <p>A refresh replays the widget's calls as the viewer and puts each answer at the place in
 the saved data it belongs to:</p>

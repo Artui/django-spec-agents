@@ -2189,7 +2189,9 @@ queued); only a runner with no such attribute is woken without the mark.</p>
 It names the child's <code>agent_id</code> and <code>thread_id</code>. A client looks for the child's thread in
 the tool result, because the result is the one part of the parent's transcript that
 persists. Its <code>handle</code> is <code>None</code>: only
-<a href="../work-items/#from-a-chat"><code>delegate_to</code></a> fills it.</p>
+<a href="../work-items/#from-a-chat"><code>delegate_to</code></a> fills it. That tool also adds <code>shown_name</code>, the
+<a href="../named-agents/#what-people-read">name people read</a> for the agent. For an agent with no name
+of its own, and in every receipt of <code>start_session</code>, the payload has no <code>shown_name</code> key.</p>
 <p>The other names are the ones upstream's <code>TaskControl</code> uses, and pydantic-ai refuses two
 tools with the same name. So a mount that carries both <code>ChildSessionsToolset</code> and
 <code>SubAgents(task_control=TaskControl())</code> fails on its first run. Inline delegation through
@@ -2413,13 +2415,24 @@ child's output as <code>&lt;task_output&gt;</code> data, with the tag and attrib
 text itself, since the report crosses a queue before any model sees it: the output stays
 in the user channel, never in system voice, and it cannot close its own frame or forge
 a <code>&lt;task_question&gt;</code>.</p>
+<p>The report of a child that runs as a <a href="../named-agents/">named agent</a> with a name of its own
+also says which agent that is. The tag gets <code>agent_handle</code> and <code>shown_name</code>, after
+<code>agent_name</code>, which stays the id of the child's mount:</p>
+<div class="language-text highlight"><pre><span></span><code><span id="__span-5-1"><a id="__codelineno-5-1" name="__codelineno-5-1" href="#__codelineno-5-1"></a>&lt;task_output task_id="..." agent_name="support" agent_handle="weekly-report-7f3a9c21b04e" shown_name="Weekly report"&gt;
+</span></code></pre></div>
+<p>A person wrote the name, so it is escaped as the other attributes are, and its line breaks
+become spaces. An agent with no name of its own, or whose <code>shown_name()</code> fails, which is
+logged, reports with neither. You have nothing to set up: <code>act_as_stored_chain</code> and
+<code>act_as_named_agent</code> read the name as the run starts. Only a resolver of your own that builds its
+<code>AgentCharter</code> has to set <code>shown_name</code> on it. To build such a text yourself, pass <code>agent_handle=</code>
+and <code>shown_name=</code> to <code>report_frame</code>.</p>
 <h2 id="delivery">Delivery<a class="headerlink" href="#delivery" title="Permanent link">&para;</a></h2>
 <p>Reports, questions, answers and steering all travel through the receiving thread's
 inbound queue. <code>DrainInbound</code> hands them to that thread's model. Compose it into every
 run of each mount whose threads receive them, the parent's and the child's alike:</p>
-<div class="language-python highlight"><pre><span></span><code><span id="__span-5-1"><a id="__codelineno-5-1" name="__codelineno-5-1" href="#__codelineno-5-1"></a><span class="kn">from</span><span class="w"> </span><span class="nn">django_spec_agents.child_sessions.drain_inbound</span><span class="w"> </span><span class="kn">import</span> <span class="n">DrainInbound</span>
-</span><span id="__span-5-2"><a id="__codelineno-5-2" name="__codelineno-5-2" href="#__codelineno-5-2"></a>
-</span><span id="__span-5-3"><a id="__codelineno-5-3" name="__codelineno-5-3" href="#__codelineno-5-3"></a><span class="n">drain</span> <span class="o">=</span> <span class="n">DrainInbound</span><span class="p">(</span><span class="n">inbound_queue</span><span class="p">,</span> <span class="s2">"support"</span><span class="p">)</span>  <span class="c1"># the mount's agent id, its thread scope</span>
+<div class="language-python highlight"><pre><span></span><code><span id="__span-6-1"><a id="__codelineno-6-1" name="__codelineno-6-1" href="#__codelineno-6-1"></a><span class="kn">from</span><span class="w"> </span><span class="nn">django_spec_agents.child_sessions.drain_inbound</span><span class="w"> </span><span class="kn">import</span> <span class="n">DrainInbound</span>
+</span><span id="__span-6-2"><a id="__codelineno-6-2" name="__codelineno-6-2" href="#__codelineno-6-2"></a>
+</span><span id="__span-6-3"><a id="__codelineno-6-3" name="__codelineno-6-3" href="#__codelineno-6-3"></a><span class="n">drain</span> <span class="o">=</span> <span class="n">DrainInbound</span><span class="p">(</span><span class="n">inbound_queue</span><span class="p">,</span> <span class="s2">"support"</span><span class="p">)</span>  <span class="c1"># the mount's agent id, its thread scope</span>
 </span></code></pre></div>
 <p><code>lease</code> (a keyword, five minutes by default) is how long the run's claim on the thread's
 inbox lasts without a model request to renew it.</p>
@@ -2442,7 +2455,7 @@ request, oldest first:</p>
 <tr>
 <td><code>QUESTION</code></td>
 <td><code>ask_parent</code></td>
-<td><code>&lt;task_question task_id="..." agent_name="..."&gt;</code> data naming the child</td>
+<td><code>&lt;task_question task_id="..." agent_name="..."&gt;</code> data naming the child, with <code>agent_handle</code> and <code>shown_name</code> as on a report</td>
 </tr>
 <tr>
 <td><code>ANSWER</code></td>
@@ -2525,6 +2538,16 @@ fields, so a client can show them without reading the frame:</p>
 <td>both</td>
 </tr>
 <tr>
+<td><code>agentHandle</code></td>
+<td>the handle of the named agent the child runs as, when that agent has a name of its own</td>
+<td>both</td>
+</tr>
+<tr>
+<td><code>shownName</code></td>
+<td>that agent's name, as <code>shown_name()</code> words it, on one line</td>
+<td>both</td>
+</tr>
+<tr>
 <td><code>outcome</code></td>
 <td><code>ok</code>, <code>failed</code>, <code>budget</code> or <code>timeout</code></td>
 <td>a report</td>
@@ -2542,12 +2565,14 @@ fields, so a client can show them without reading the frame:</p>
 </tbody>
 </table>
 <p>A field the queued message does not hold is left out, never sent empty: one queued before
-0.28.0 has no <code>body</code> on a report and no <code>questionId</code> on a question. <code>body</code> is the child's
+0.28.0 has no <code>body</code> on a report and no <code>questionId</code> on a question, and one queued before
+0.82.0 has no <code>agentHandle</code> and no <code>shownName</code>. Those two come together or not at all.
+<code>shownName</code> is text a person wrote, so show it as data too. <code>body</code> is the child's
 own text, so a client shows it as data, never as markup. With <code>user_joined</code>, a report's
 <code>body</code> ends with the same joined line the frame does.</p>
-<div class="language-python highlight"><pre><span></span><code><span id="__span-6-1"><a id="__codelineno-6-1" name="__codelineno-6-1" href="#__codelineno-6-1"></a><span class="kn">from</span><span class="w"> </span><span class="nn">django_spec_agents.child_sessions.types.message_origin</span><span class="w"> </span><span class="kn">import</span> <span class="n">MessageOrigin</span>
-</span><span id="__span-6-2"><a id="__codelineno-6-2" name="__codelineno-6-2" href="#__codelineno-6-2"></a><span class="kn">from</span><span class="w"> </span><span class="nn">django_spec_agents.child_sessions.types.message_origin_key</span><span class="w"> </span><span class="kn">import</span> <span class="n">MESSAGE_ORIGIN_KEY</span>
-</span><span id="__span-6-3"><a id="__codelineno-6-3" name="__codelineno-6-3" href="#__codelineno-6-3"></a><span class="kn">from</span><span class="w"> </span><span class="nn">django_spec_agents.child_sessions.types.message_task_key</span><span class="w"> </span><span class="kn">import</span> <span class="n">MESSAGE_TASK_KEY</span>
+<div class="language-python highlight"><pre><span></span><code><span id="__span-7-1"><a id="__codelineno-7-1" name="__codelineno-7-1" href="#__codelineno-7-1"></a><span class="kn">from</span><span class="w"> </span><span class="nn">django_spec_agents.child_sessions.types.message_origin</span><span class="w"> </span><span class="kn">import</span> <span class="n">MessageOrigin</span>
+</span><span id="__span-7-2"><a id="__codelineno-7-2" name="__codelineno-7-2" href="#__codelineno-7-2"></a><span class="kn">from</span><span class="w"> </span><span class="nn">django_spec_agents.child_sessions.types.message_origin_key</span><span class="w"> </span><span class="kn">import</span> <span class="n">MESSAGE_ORIGIN_KEY</span>
+</span><span id="__span-7-3"><a id="__codelineno-7-3" name="__codelineno-7-3" href="#__codelineno-7-3"></a><span class="kn">from</span><span class="w"> </span><span class="nn">django_spec_agents.child_sessions.types.message_task_key</span><span class="w"> </span><span class="kn">import</span> <span class="n">MESSAGE_TASK_KEY</span>
 </span></code></pre></div>
 <p>An answer, steering and a user's own prompt carry no mark, and the model is never sent one.</p>
 <p>A runner opts in to the wake line's mark by setting <code>accepts_prompt_metadata = True</code> (the
@@ -2568,17 +2593,17 @@ a transport reads the metadata off the event and adds it to what it sends and st
 <h2 id="waking-a-thread">Waking a thread<a class="headerlink" href="#waking-a-thread" title="Permanent link">&para;</a></h2>
 <p>A message for a thread with no run would wait until someone opened it.
 <code>wake_thread</code> starts that run:</p>
-<div class="language-python highlight"><pre><span></span><code><span id="__span-7-1"><a id="__codelineno-7-1" name="__codelineno-7-1" href="#__codelineno-7-1"></a><span class="kn">from</span><span class="w"> </span><span class="nn">django_spec_agents.child_sessions.wake_thread</span><span class="w"> </span><span class="kn">import</span> <span class="n">wake_thread</span>
-</span><span id="__span-7-2"><a id="__codelineno-7-2" name="__codelineno-7-2" href="#__codelineno-7-2"></a>
-</span><span id="__span-7-3"><a id="__codelineno-7-3" name="__codelineno-7-3" href="#__codelineno-7-3"></a><span class="n">started</span> <span class="o">=</span> <span class="k">await</span> <span class="n">wake_thread</span><span class="p">(</span>
-</span><span id="__span-7-4"><a id="__codelineno-7-4" name="__codelineno-7-4" href="#__codelineno-7-4"></a>    <span class="n">parent_thread</span><span class="p">,</span>  <span class="c1"># a ThreadRef: the thread id and its mount's agent id</span>
-</span><span id="__span-7-5"><a id="__codelineno-7-5" name="__codelineno-7-5" href="#__codelineno-7-5"></a>    <span class="n">request</span><span class="o">=</span><span class="n">request</span><span class="p">,</span>  <span class="c1"># the owner's request; the run is started as request.user</span>
-</span><span id="__span-7-6"><a id="__codelineno-7-6" name="__codelineno-7-6" href="#__codelineno-7-6"></a>    <span class="n">runner</span><span class="o">=</span><span class="n">headless_runner</span><span class="p">,</span>
-</span><span id="__span-7-7"><a id="__codelineno-7-7" name="__codelineno-7-7" href="#__codelineno-7-7"></a>    <span class="n">runs</span><span class="o">=</span><span class="n">run_store</span><span class="p">,</span>
-</span><span id="__span-7-8"><a id="__codelineno-7-8" name="__codelineno-7-8" href="#__codelineno-7-8"></a>    <span class="n">queue</span><span class="o">=</span><span class="n">inbound_queue</span><span class="p">,</span>
-</span><span id="__span-7-9"><a id="__codelineno-7-9" name="__codelineno-7-9" href="#__codelineno-7-9"></a>    <span class="n">timeout</span><span class="o">=</span><span class="mf">300.0</span><span class="p">,</span>
-</span><span id="__span-7-10"><a id="__codelineno-7-10" name="__codelineno-7-10" href="#__codelineno-7-10"></a>    <span class="n">conversations</span><span class="o">=</span><span class="n">conversation_store</span><span class="p">,</span>  <span class="c1"># optional: the store the thread's mount reads</span>
-</span><span id="__span-7-11"><a id="__codelineno-7-11" name="__codelineno-7-11" href="#__codelineno-7-11"></a><span class="p">)</span>
+<div class="language-python highlight"><pre><span></span><code><span id="__span-8-1"><a id="__codelineno-8-1" name="__codelineno-8-1" href="#__codelineno-8-1"></a><span class="kn">from</span><span class="w"> </span><span class="nn">django_spec_agents.child_sessions.wake_thread</span><span class="w"> </span><span class="kn">import</span> <span class="n">wake_thread</span>
+</span><span id="__span-8-2"><a id="__codelineno-8-2" name="__codelineno-8-2" href="#__codelineno-8-2"></a>
+</span><span id="__span-8-3"><a id="__codelineno-8-3" name="__codelineno-8-3" href="#__codelineno-8-3"></a><span class="n">started</span> <span class="o">=</span> <span class="k">await</span> <span class="n">wake_thread</span><span class="p">(</span>
+</span><span id="__span-8-4"><a id="__codelineno-8-4" name="__codelineno-8-4" href="#__codelineno-8-4"></a>    <span class="n">parent_thread</span><span class="p">,</span>  <span class="c1"># a ThreadRef: the thread id and its mount's agent id</span>
+</span><span id="__span-8-5"><a id="__codelineno-8-5" name="__codelineno-8-5" href="#__codelineno-8-5"></a>    <span class="n">request</span><span class="o">=</span><span class="n">request</span><span class="p">,</span>  <span class="c1"># the owner's request; the run is started as request.user</span>
+</span><span id="__span-8-6"><a id="__codelineno-8-6" name="__codelineno-8-6" href="#__codelineno-8-6"></a>    <span class="n">runner</span><span class="o">=</span><span class="n">headless_runner</span><span class="p">,</span>
+</span><span id="__span-8-7"><a id="__codelineno-8-7" name="__codelineno-8-7" href="#__codelineno-8-7"></a>    <span class="n">runs</span><span class="o">=</span><span class="n">run_store</span><span class="p">,</span>
+</span><span id="__span-8-8"><a id="__codelineno-8-8" name="__codelineno-8-8" href="#__codelineno-8-8"></a>    <span class="n">queue</span><span class="o">=</span><span class="n">inbound_queue</span><span class="p">,</span>
+</span><span id="__span-8-9"><a id="__codelineno-8-9" name="__codelineno-8-9" href="#__codelineno-8-9"></a>    <span class="n">timeout</span><span class="o">=</span><span class="mf">300.0</span><span class="p">,</span>
+</span><span id="__span-8-10"><a id="__codelineno-8-10" name="__codelineno-8-10" href="#__codelineno-8-10"></a>    <span class="n">conversations</span><span class="o">=</span><span class="n">conversation_store</span><span class="p">,</span>  <span class="c1"># optional: the store the thread's mount reads</span>
+</span><span id="__span-8-11"><a id="__codelineno-8-11" name="__codelineno-8-11" href="#__codelineno-8-11"></a><span class="p">)</span>
 </span></code></pre></div>
 <p>Call it after enqueueing for a thread. What it does depends on where the thread's runs
 stand in the <code>RunStore</code>:</p>
@@ -2690,18 +2715,18 @@ prompt and the message delivered beside it by <code>DrainInbound</code>, and <co
 a child parked on <code>ask_parent</code> with the answer. A message that lands on a running thread
 after its run's last read is not woken by the enqueue, since the thread still reads as
 running; the runner's wake after <code>RunStore.finish</code> starts the next run for it.</p>
-<div class="language-python highlight"><pre><span></span><code><span id="__span-8-1"><a id="__codelineno-8-1" name="__codelineno-8-1" href="#__codelineno-8-1"></a><span class="kn">from</span><span class="w"> </span><span class="nn">django_spec_agents</span><span class="w"> </span><span class="kn">import</span> <span class="n">WakingInboundQueue</span>
-</span><span id="__span-8-2"><a id="__codelineno-8-2" name="__codelineno-8-2" href="#__codelineno-8-2"></a>
-</span><span id="__span-8-3"><a id="__codelineno-8-3" name="__codelineno-8-3" href="#__codelineno-8-3"></a><span class="n">queue</span> <span class="o">=</span> <span class="n">WakingInboundQueue</span><span class="p">(</span>
-</span><span id="__span-8-4"><a id="__codelineno-8-4" name="__codelineno-8-4" href="#__codelineno-8-4"></a>    <span class="n">DefaultInboundQueue</span><span class="p">(),</span>
-</span><span id="__span-8-5"><a id="__codelineno-8-5" name="__codelineno-8-5" href="#__codelineno-8-5"></a>    <span class="n">headless_runner</span><span class="p">,</span>
-</span><span id="__span-8-6"><a id="__codelineno-8-6" name="__codelineno-8-6" href="#__codelineno-8-6"></a>    <span class="n">run_store</span><span class="p">,</span>
-</span><span id="__span-8-7"><a id="__codelineno-8-7" name="__codelineno-8-7" href="#__codelineno-8-7"></a>    <span class="mf">300.0</span><span class="p">,</span>  <span class="c1"># each woken run's timeout</span>
-</span><span id="__span-8-8"><a id="__codelineno-8-8" name="__codelineno-8-8" href="#__codelineno-8-8"></a>    <span class="n">conversations</span><span class="o">=</span><span class="p">{</span>  <span class="c1"># agent id to the store its mount reads, the parent's included</span>
-</span><span id="__span-8-9"><a id="__codelineno-8-9" name="__codelineno-8-9" href="#__codelineno-8-9"></a>        <span class="s2">"support"</span><span class="p">:</span> <span class="n">support_store</span><span class="p">,</span>
-</span><span id="__span-8-10"><a id="__codelineno-8-10" name="__codelineno-8-10" href="#__codelineno-8-10"></a>        <span class="s2">"research"</span><span class="p">:</span> <span class="n">research_store</span><span class="p">,</span>
-</span><span id="__span-8-11"><a id="__codelineno-8-11" name="__codelineno-8-11" href="#__codelineno-8-11"></a>    <span class="p">},</span>
-</span><span id="__span-8-12"><a id="__codelineno-8-12" name="__codelineno-8-12" href="#__codelineno-8-12"></a><span class="p">)</span>
+<div class="language-python highlight"><pre><span></span><code><span id="__span-9-1"><a id="__codelineno-9-1" name="__codelineno-9-1" href="#__codelineno-9-1"></a><span class="kn">from</span><span class="w"> </span><span class="nn">django_spec_agents</span><span class="w"> </span><span class="kn">import</span> <span class="n">WakingInboundQueue</span>
+</span><span id="__span-9-2"><a id="__codelineno-9-2" name="__codelineno-9-2" href="#__codelineno-9-2"></a>
+</span><span id="__span-9-3"><a id="__codelineno-9-3" name="__codelineno-9-3" href="#__codelineno-9-3"></a><span class="n">queue</span> <span class="o">=</span> <span class="n">WakingInboundQueue</span><span class="p">(</span>
+</span><span id="__span-9-4"><a id="__codelineno-9-4" name="__codelineno-9-4" href="#__codelineno-9-4"></a>    <span class="n">DefaultInboundQueue</span><span class="p">(),</span>
+</span><span id="__span-9-5"><a id="__codelineno-9-5" name="__codelineno-9-5" href="#__codelineno-9-5"></a>    <span class="n">headless_runner</span><span class="p">,</span>
+</span><span id="__span-9-6"><a id="__codelineno-9-6" name="__codelineno-9-6" href="#__codelineno-9-6"></a>    <span class="n">run_store</span><span class="p">,</span>
+</span><span id="__span-9-7"><a id="__codelineno-9-7" name="__codelineno-9-7" href="#__codelineno-9-7"></a>    <span class="mf">300.0</span><span class="p">,</span>  <span class="c1"># each woken run's timeout</span>
+</span><span id="__span-9-8"><a id="__codelineno-9-8" name="__codelineno-9-8" href="#__codelineno-9-8"></a>    <span class="n">conversations</span><span class="o">=</span><span class="p">{</span>  <span class="c1"># agent id to the store its mount reads, the parent's included</span>
+</span><span id="__span-9-9"><a id="__codelineno-9-9" name="__codelineno-9-9" href="#__codelineno-9-9"></a>        <span class="s2">"support"</span><span class="p">:</span> <span class="n">support_store</span><span class="p">,</span>
+</span><span id="__span-9-10"><a id="__codelineno-9-10" name="__codelineno-9-10" href="#__codelineno-9-10"></a>        <span class="s2">"research"</span><span class="p">:</span> <span class="n">research_store</span><span class="p">,</span>
+</span><span id="__span-9-11"><a id="__codelineno-9-11" name="__codelineno-9-11" href="#__codelineno-9-11"></a>    <span class="p">},</span>
+</span><span id="__span-9-12"><a id="__codelineno-9-12" name="__codelineno-9-12" href="#__codelineno-9-12"></a><span class="p">)</span>
 </span></code></pre></div>
 <p>A thread whose agent id is not in <code>conversations</code> wakes with no <code>parent</code> or <code>lineage</code>, as
 a root thread does, even if it is a child's or its conversation was deleted: name every agent

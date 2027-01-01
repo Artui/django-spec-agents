@@ -2191,7 +2191,10 @@ that brings no policy (<code>django_spec_agents.E005</code>), no identity resolv
 <h3 id="what-people-read">What people read<a class="headerlink" href="#what-people-read" title="Permanent link">&para;</a></h3>
 <p><code>agent.shown_name()</code> is the agent's <code>name</code>, or its <code>handle</code> where the name is blank. Use it
 wherever a person reads which agent this is, and show <code>description</code> beside it for what the agent
-does. This package prints neither.</p>
+does. This package prints the name in two places: the receipt of a task handed to the agent, and the
+<a href="../child-sessions/#marking-what-no-user-wrote">reports and questions</a> the agent sends back. Each
+has the handle beside it. An agent with no name of its own is not named there. A <code>shown_name()</code> that
+raises, or is <code>async</code>, is logged, and the receipt or report goes out without the name.</p>
 <p>Override it to word the name your way:</p>
 <div class="language-python highlight"><pre><span></span><code><span id="__span-1-1"><a id="__codelineno-1-1" name="__codelineno-1-1" href="#__codelineno-1-1"></a><span class="k">class</span><span class="w"> </span><span class="nc">NamedAgent</span><span class="p">(</span><span class="n">AbstractNamedAgent</span><span class="p">):</span>
 </span><span id="__span-1-2"><a id="__codelineno-1-2" name="__codelineno-1-2" href="#__codelineno-1-2"></a>    <span class="n">company</span> <span class="o">=</span> <span class="n">models</span><span class="o">.</span><span class="n">CharField</span><span class="p">(</span><span class="n">max_length</span><span class="o">=</span><span class="mi">80</span><span class="p">)</span>

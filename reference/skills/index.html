@@ -1462,6 +1462,28 @@
 </li>
       
         <li class="md-nav__item">
+  <a href="#managedlink" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        ManagedLink
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#django_spec_agents.ManagedLink" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        ManagedLink
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
   <a href="#who_manages" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -2992,6 +3014,28 @@
 </li>
       
         <li class="md-nav__item">
+  <a href="#managedlink" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        ManagedLink
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#django_spec_agents.ManagedLink" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        ManagedLink
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
   <a href="#who_manages" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -3708,8 +3752,8 @@
 <h1 id="skills">Skills<a class="headerlink" href="#skills" title="Permanent link">&para;</a></h1>
 <p>The stored-skill model, its policy and the functions over them. See
 <a href="../../skills/">User skills</a> for the narrative. Everything here imports from
-<code>django_spec_agents.skills</code>, except <code>Managed</code> and <code>who_manages</code>, which skills and widgets share
-and which import from <code>django_spec_agents</code>.</p>
+<code>django_spec_agents.skills</code>, except <code>Managed</code>, <code>ManagedLink</code> and <code>who_manages</code>, which skills and
+widgets share and which import from <code>django_spec_agents</code>.</p>
 <h2 id="abstractskill"><code>AbstractSkill</code><a class="headerlink" href="#abstractskill" title="Permanent link">&para;</a></h2>
 
 
@@ -3917,7 +3961,8 @@ and which import from <code>django_spec_agents</code>.</p>
 the names its code-registered skills hold from being taken by a stored one.</p>
 <p>A policy that defines <code>reserved_names</code> has <code>create_skill</code>, <code>update_skill</code> and every
 write through them, the skill tools and an editor endpoint alike, refuse a stored skill
-named like a reserved one. A policy without it reserves nothing.</p>
+named like a reserved one. A policy without it reserves nothing. It is sync: an async one has
+each of those writes refused, and an error is logged.</p>
 
 
 
@@ -3992,7 +4037,8 @@ user-authored skills, with <code>pydantic-ai-harness</code>'s <code>ArtifactScan
 <code>import_skill_md</code> refuse a draft whose description or body the scanner flags, with
 <code>InvalidSkillError</code> naming the field, and has a flagged stored row left out of what
 <code>StoredSkills</code> offers a run and what the <code>list_skills</code> tool lists. A policy without
-it, or whose <code>scanner</code> is <code>None</code>, scans nothing.</p>
+it, or whose <code>scanner</code> is <code>None</code>, scans nothing. <code>scan</code> is sync: an async one counts
+every text as flagged, and an error is logged.</p>
 
 
 
@@ -4049,7 +4095,8 @@ returns <code>"personal"</code> for a skill one person holds, which for most cal
 and <code>"shared"</code> for one a wider scope holds (a tenant's or a company's). A policy without the
 method labels nothing, and a transport leaves the key out. It is a separate protocol because a
 Protocol has no optional members: adding <code>scope</code> to <code>SkillPolicy</code> would break
-every policy written before it.</p>
+every policy written before it. It is sync. For an async one, an error is logged,
+this package labels nothing, and a write that asks for a scope is refused.</p>
 
 
 
@@ -4126,6 +4173,8 @@ host's own columns, so only the host can set them. A policy without either metho
 where one is <code>None</code>, moves nothing.</p>
 <p>With <code>place</code>, <code>scope</code> says where the row is, whoever asks. One that calls a colleague's
 personal skill <code>"shared"</code> makes sharing that skill do nothing.</p>
+<p>Both are sync. For an async one, an error is logged, and the write is refused
+with an <code>InvalidSkillError</code> with field <code>scope</code>.</p>
 
 
 
@@ -4201,6 +4250,8 @@ that a name is taken, so that the caller is told so.</p>
 <p>A policy that defines <code>name_taken</code> is asked by a create, a rename and a change of scope,
 after <code>can_write</code>, and a taken name is an <code>InvalidSkillError</code> with field <code>name</code>. A
 policy without it, or where it is <code>None</code>, is not asked.</p>
+<p>It is sync. For an async one, an error is logged, and each of those writes is
+refused with that same error, since nothing said that the name is free.</p>
 
 
 
@@ -4273,7 +4324,8 @@ policy without it, or where it is <code>None</code>, is not asked.</p>
 who manages a skill, for a transport to label it with.</p>
 <p>It locks nothing: <code>can_write</code> decides every edit, whatever this answers, and nothing in this
 package asks it. Read it through <a class="autorefs autorefs-internal" title="who_manages" href="#django_spec_agents.who_manages"><code>who_manages</code></a>, which takes
-a policy without the method, or where it is <code>None</code>, to manage no row.</p>
+a policy without the method, or where it is <code>None</code>, to manage no row. It is sync: an async
+one manages no row either, and an error is logged.</p>
 
 
 
@@ -4347,6 +4399,62 @@ a policy without the method, or where it is <code>None</code>, to manage no row.
         <p>Who manages a skill or a widget, as a policy's optional <code>managed</code> hook answers it.</p>
 <p><code>by</code> is shown to people as "Managed by Northwind", so it names a company or a team. It is a
 label and no lock: the policy's <code>can_write</code> decides every edit.</p>
+<p><code>reason</code> is a sentence or two of plain text, on why or on how to have the row changed. <code>link</code>
+says where to read more. <code>custom</code> holds your own keys for your page, as JSON values: whoever
+sees the row can read them, and nothing here does.</p>
+
+
+
+
+
+
+
+
+
+
+
+<div class="doc doc-children">
+
+
+
+
+
+
+
+
+
+
+
+
+  </div>
+
+    </div>
+
+</div><h2 id="managedlink"><code>ManagedLink</code><a class="headerlink" href="#managedlink" title="Permanent link">&para;</a></h2>
+
+
+<div class="doc doc-object doc-class">
+
+
+
+<h2 id="django_spec_agents.ManagedLink" class="doc doc-heading">
+            <span class="doc doc-object-name doc-class-name">ManagedLink</span>
+
+
+  <span class="doc doc-labels">
+      <small class="doc doc-label doc-label-dataclass"><code>dataclass</code></small>
+  </span>
+
+<a href="#django_spec_agents.ManagedLink" class="headerlink" title="Permanent link">&para;</a></h2>
+
+
+    <div class="doc doc-contents first">
+
+
+
+        <p>Where to read more about a managed skill or widget, as <code>Managed.link</code>.</p>
+<p><code>url</code> is absolute, <code>http</code> or <code>https</code>. <a class="autorefs autorefs-internal" title="who_manages" href="#django_spec_agents.who_manages"><code>who_manages</code></a> checks
+it and leaves out a link of another form, so building one here checks nothing.</p>
 
 
 
@@ -4394,7 +4502,11 @@ label and no lock: the policy's <code>can_write</code> decides every edit.</p>
         <p>Who the skill or widget <code>policy</code> says manages <code>row</code>, or <code>None</code> for an ordinary row.</p>
 <p>Asks the policy's optional <code>managed</code>; one without it, or where it is <code>None</code>, manages no row.
 It is a label to show and refuses nothing. Ask only about a row <code>policy.visible</code> lists. It is
-sync and may query. A lazily translated <code>by</code> is read in the language active now.</p>
+sync and may query. With an async <code>managed</code> the row is an ordinary one, and an
+error is logged.</p>
+<p>Lazily translated texts are read in the language active now. A <code>link</code> whose <code>url</code> is not an
+absolute <code>http</code> or <code>https</code> one, or whose <code>label</code> is blank, is left out with a logged error.
+A <code>reason</code> or <code>link</code> of another type, as a subclass may have, is handed back as it is.</p>
 
 
     </div>

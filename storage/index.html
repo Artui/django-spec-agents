@@ -3031,8 +3031,11 @@ nor is a save of the same messages. Another owner's thread is answered as one th
 no other write comes between the check and the save. It reads digests, and a message's body only where
 its digest differs. <code>ScopedConversationStore</code> offers the method only over a store that has it, and
 <code>ModelConversationStore</code> only to a subclass that defines the hook
-<code>_store_existing(conversation, owner_id, unchanged_since)</code>. The session and null stores do not have
-it, so check before calling:</p>
+<code>_store_existing(conversation, owner_id, unchanged_since)</code>. A subclass of either that overrides
+<code>save</code> alone, such as to redact text, does not have it, since it would pass your <code>save</code> by. To have
+both, override <code>_store_existing</code> or <code>save_existing</code> beside <code>save</code>, or change what is written in
+<code>_store</code>, which both use in <code>DefaultConversationStore</code>. The session and null stores do not have it
+either, so check before calling:</p>
 <div class="language-python highlight"><pre><span></span><code><span id="__span-8-1"><a id="__codelineno-8-1" name="__codelineno-8-1" href="#__codelineno-8-1"></a><span class="k">if</span> <span class="nb">callable</span><span class="p">(</span><span class="nb">getattr</span><span class="p">(</span><span class="n">store</span><span class="p">,</span> <span class="s2">"save_existing"</span><span class="p">,</span> <span class="kc">None</span><span class="p">)):</span>
 </span><span id="__span-8-2"><a id="__codelineno-8-2" name="__codelineno-8-2" href="#__codelineno-8-2"></a>    <span class="n">written</span> <span class="o">=</span> <span class="k">await</span> <span class="n">store</span><span class="o">.</span><span class="n">save_existing</span><span class="p">(</span><span class="n">changed</span><span class="p">,</span> <span class="n">request</span><span class="o">=</span><span class="n">request</span><span class="p">,</span> <span class="n">unchanged_since</span><span class="o">=</span><span class="n">read</span><span class="p">)</span>
 </span></code></pre></div>

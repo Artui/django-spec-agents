@@ -6540,7 +6540,9 @@ as a set, and a <code>limit</code> of zero or more.</p>
 <a class="autorefs autorefs-internal" title="ConditionalConversationStore" href="#django_spec_agents.ConditionalConversationStore"><code>ConditionalConversationStore</code></a>)
 is offered only by a subclass that defines a synchronous
 <code>_store_existing(conversation, owner_id, unchanged_since)</code> hook, which checks and
-writes in one transaction and answers whether it wrote.</p>
+writes in one transaction and answers whether it wrote. A class that overrides <code>save</code>
+below the one with the hook is not offered it, since it would pass that <code>save</code> by:
+define the hook again, or <code>save_existing</code>, beside it.</p>
 <p>Example:</p>
 <div class="language-text highlight"><pre><span></span><code>class MyStore(ModelConversationStore):
     def _fetch(self, thread_id, owner_id):
