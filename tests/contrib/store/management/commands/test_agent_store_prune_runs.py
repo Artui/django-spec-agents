@@ -26,6 +26,7 @@ from django_spec_agents.contrib.store.default_conversation_store import DefaultC
 from django_spec_agents.contrib.store.default_run_store import DefaultRunStore
 from django_spec_agents.contrib.store.default_spend_store import DefaultSpendStore
 from django_spec_agents.contrib.store.default_step_store import DefaultStepStore
+from django_spec_agents.contrib.store.management.commands import agent_store_prune_runs
 from django_spec_agents.contrib.store.models import (
     StoredApprovalClaim,
     StoredConversation,
@@ -594,6 +595,36 @@ def test_a_row_that_is_not_idle_keeps_what_it_waits_on() -> None:
     assert _ONE_RUN in _prune()
 
     assert StoredThreadRun.objects.values_list("waiting", flat=True).get() == []
+
+
+def test_only_the_pruned_thread_of_that_owner_loses_its_settled_wait() -> None:
+    _settled_long_ago()
+    for owner_id, thread_id in (("7", "t2"), ("8", "t1")):
+        StoredThreadRun.objects.create(
+            owner_id=owner_id, thread_id=thread_id, status="idle", waiting=[]
+        )
+
+    assert _ONE_RUN in _prune()
+
+    left = StoredThreadRun.objects.values_list("owner_id", "thread_id", "waiting")
+    assert set((owner, thread, waiting is None) for owner, thread, waiting in left) == {
+        ("7", "t1", True),
+        ("7", "t2", False),
+        ("8", "t1", False),
+    }
+
+
+def test_a_wait_that_cannot_be_ended_keeps_the_runs(monkeypatch: pytest.MonkeyPatch) -> None:
+    _settled_long_ago()
+
+    def fail(owner_id: str, thread_id: str) -> None:
+        raise RuntimeError("no database")
+
+    monkeypatch.setattr(agent_store_prune_runs, "_end_settled_wait", fail)
+    with pytest.raises(RuntimeError, match="no database"):
+        _prune()
+
+    assert StoredRun.objects.filter(run_id="r1").exists()
 
 
 def test_the_age_has_no_default() -> None:

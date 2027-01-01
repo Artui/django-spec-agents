@@ -74,7 +74,7 @@ Personal and team connectors are a policy answer, not a field: the policy above 
 member their own connectors and the team's, and only staff write team ones.
 `can_always_allow` answers whether a caller who can write the connector may store "always
 allow" for a tool and have it honoured. It and `can_write` are sync: an awaitable from either, as
-an `async def` returns, is never a yes. The default answer to every call is to ask. To answer by
+an `async def` returns, is never a yes in a run. The default answer to every call is to ask. To answer by
 what the tool is and not by its name, see [Always allow for some tools
 only](#always-allow-for-some-tools-only).
 
