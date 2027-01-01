@@ -3,7 +3,7 @@ from __future__ import annotations
 from collections.abc import Collection
 
 from django.db import router, transaction
-from django.db.models import QuerySet
+from django.db.models import Q, QuerySet
 from django.utils import timezone
 
 from django_spec_agents.contrib.store.models import (
@@ -42,12 +42,15 @@ def delete_thread_records(thread_id: str, owner_id: str) -> None:
 
 
 def _end_wait(threads: QuerySet[StoredThreadRun]) -> None:
-    threads.filter(status=ThreadRunStatus.WAITING).update(
+    """Leave nothing to resume, now or after a release: a settled wait is idle and holds ``[]``."""
+    parked = Q(status=ThreadRunStatus.WAITING) | Q(
+        status=ThreadRunStatus.IDLE, waiting__isnull=False
+    )
+    threads.filter(parked).update(
         status=ThreadRunStatus.IDLE, waiting=None, updated_at=timezone.now()
     )
-    threads.filter(prior_status=ThreadRunStatus.WAITING).update(
-        prior_status=ThreadRunStatus.IDLE, prior_waiting=None
-    )
+    threads.filter(prior_status=ThreadRunStatus.WAITING).update(prior_status=ThreadRunStatus.IDLE)
+    threads.filter(prior_waiting__isnull=False).update(prior_waiting=None)
 
 
 def _is_one_of(run_ids: Collection[str], key: str) -> bool:

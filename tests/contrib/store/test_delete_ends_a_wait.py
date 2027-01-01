@@ -101,6 +101,25 @@ async def test_a_held_call_of_a_deleted_thread_can_no_longer_be_resumed() -> Non
         )
 
 
+@pytest.mark.parametrize("live", [False, True], ids=["an idle thread", "a resume given back later"])
+async def test_a_settled_run_of_a_deleted_thread_can_no_longer_be_resumed(live: bool) -> None:
+    runs, request = DefaultRunStore(), authed_request()
+    page = RunWaiting(kind="external", summary="read", tool_call_id="p1", destructive=False)
+    await _save(_plain())
+    await runs.claim("t1", "r1", request=request, lease=_LEASE)
+    await runs.finish("t1", "r1", RunOutcome.WAITING, request=request, waiting=(page,))
+    assert await runs.settle_waiting("t1", "r1", ["p1"], request=request)
+    if live:
+        await runs.claim("t1", "r2", request=request, lease=_LEASE, resumes="r1")
+
+    await _plain().delete("t1", request=request)
+
+    if live:
+        await runs.release("t1", "r2", request=request)
+    with pytest.raises(RunNotParkedError):
+        await runs.claim("t1", "r3", request=request, lease=_LEASE, resumes="r1")
+
+
 @pytest.mark.parametrize(
     ("first", "last"),
     [
