@@ -83,6 +83,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   missing row and a refused caller before a write is put to anyone. The page says what still ends
   the run and what runs once more. See [The spec's own
   checks](https://artui.github.io/django-spec-agents/spec-tools/quickstart/#the-specs-own-checks).
+- **The storage page and the docstring of `DjangoSessionConversationStore` say what it does not
+  keep.** Django saves the session before a response's first byte, so a thread saved while the
+  response streams is lost, and a chat that streams loses its thread after every run. Both said that
+  it is kept as long as the session, and the page called the store good for a small deployment. Use
+  a model-backed store such as `DefaultConversationStore` for such a chat. Nothing in the store
+  changed.
 
 ## [0.79.0] — 2026-12-31
 

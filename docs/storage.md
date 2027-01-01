@@ -452,7 +452,7 @@ conversation was saved. Set the age to longer than such a thread may wait.
 | --- | --- |
 | `NullConversationStore` | The default. `load` returns `None`, `save`/`delete` no-op — the server stays stateless and the conversation lives in the client's posted history. A transport treats this as "persistence off". |
 | `NullAttachmentStore` | The default. Uploads off. |
-| `DjangoSessionConversationStore` | Per-user persistence with **no migration** — conversations live in the Django session. Good for a demo or a small deployment. |
+| `DjangoSessionConversationStore` | Per-user persistence with **no migration** — conversations live in the Django session, for as long as it does. **Not for a chat that streams its answers**, as django-ag-ui's does: Django saves the session before the first byte, so a thread saved while the response streams is lost. Use `DefaultConversationStore` there. |
 | `ModelConversationStore` / `ModelAttachmentStore` | Abstract model-backed bases to subclass against your own models. |
 | `ScopedConversationStore` | Wraps any of the above to partition by scope. `DefaultConversationStore(scope=...)` partitions at the query instead. |
 
