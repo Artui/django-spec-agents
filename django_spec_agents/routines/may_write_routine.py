@@ -7,6 +7,7 @@ from django.http import HttpRequest
 from django_spec_agents.routines.abstract_routine import AbstractRoutine
 from django_spec_agents.routines.types.routine_policy import RoutinePolicy
 from django_spec_agents.routines.utils import decides_duties, sponsored_handles
+from django_spec_agents.utils import sync_answer
 
 
 def may_write_routine(
@@ -19,5 +20,5 @@ def may_write_routine(
     may write it, and `can_write` is not asked. Every write function here goes through it.
     """
     if routine.requester_id is not None or decides_duties(policy):
-        return policy.can_write(request, routine)
+        return sync_answer(policy.can_write(request, routine))
     return routine.actor in sponsored_handles(type(routine), getattr(request, "user", None))

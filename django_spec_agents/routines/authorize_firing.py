@@ -7,6 +7,7 @@ from django.core.exceptions import ImproperlyConfigured
 from django_spec_agents.routines.abstract_routine import AbstractRoutine
 from django_spec_agents.routines.routine_firing_refused_error import RoutineFiringRefusedError
 from django_spec_agents.routines.types.routine_policy import RoutinePolicy
+from django_spec_agents.utils import sync_answer
 
 
 def authorize_firing(policy: RoutinePolicy[Any], routine: AbstractRoutine) -> Any:
@@ -32,7 +33,7 @@ def authorize_firing(policy: RoutinePolicy[Any], routine: AbstractRoutine) -> An
         principals = (routine.requester,)
     else:
         raise RoutineFiringRefusedError("It names neither an actor nor a requester.")
-    if not policy.can_run(principals, routine):
+    if not sync_answer(policy.can_run(principals, routine)):
         raise RoutineFiringRefusedError("Its principal may no longer run it.")
     return routine.thread_owner()
 
@@ -64,6 +65,6 @@ def _named_agent_chain(routine: AbstractRoutine) -> tuple[Any, ...]:
         return principals
     delegation = agents.agent_policy()
     assert delegation is not None
-    if not delegation.can_delegate(principals[1:], agent):
+    if not sync_answer(delegation.can_delegate(principals[1:], agent)):
         raise RoutineFiringRefusedError(f"{handle!r} takes no work from its requester.")
     return principals

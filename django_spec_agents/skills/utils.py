@@ -24,6 +24,7 @@ from django_spec_agents.skills.types.skill_placing import SkillPlacing
 from django_spec_agents.skills.types.skill_policy import SkillPolicy
 from django_spec_agents.skills.types.skill_scope import SkillScope
 from django_spec_agents.skills.types.skill_t import SkillT
+from django_spec_agents.utils import sync_answer
 
 _KEBAB_CASE = re.compile(r"[a-z0-9]+(?:-[a-z0-9]+)*")
 _PLAIN_INDICATORS = tuple("|>[]{}&*!%@`'\"#,?:-")
@@ -152,7 +153,7 @@ def require_unflagged(policy: SkillPolicy[SkillT], draft: SkillDraft) -> None:
 
 def require_write(policy: SkillPolicy[SkillT], request: HttpRequest, skill: SkillT) -> None:
     """Raise `SkillWriteRefusedError` unless the policy's `can_write` admits `skill`."""
-    if not policy.can_write(request, skill):
+    if not sync_answer(policy.can_write(request, skill)):
         raise SkillWriteRefusedError("This skill may not be written by this caller.")
 
 

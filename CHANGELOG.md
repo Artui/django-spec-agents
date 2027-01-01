@@ -78,6 +78,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **An `async` `can_write` or `can_always_allow` on a connector policy no longer counts as a yes.**
   Both methods are sync, and the coroutine that an `async def` returns is truthy, so a tool in
   `always_allowed_tools` ran without asking. Now the call asks. Make the method a plain `def`.
+- **An `async` yes/no method on any other policy no longer counts as the answer you hoped for.**
+  The same truthy coroutine passed `can_write` on a routine, skill or widget policy, a routine
+  policy's `can_run`, a named agent policy's `can_delegate` and `sponsor_valid`, a widget policy's
+  `allows_shared_snapshot` and `keeps_viewer`, and `UrlPolicy.address_allowed`, which let a
+  connector reach any address. Each now counts as a no. Make the method a plain `def`, before you
+  upgrade where routines run: their sweep pauses a routine that is refused and disables an agent
+  with no valid sponsor.
 - **The clean-up loop for threads deleted before 0.77 finds a thread with no steps.** The loop on the
   storage page gathered threads from run rows, snapshots, step events and queued messages only, so a
   deleted thread that had a run log or a wait and none of those stayed `waiting` and kept its log.
