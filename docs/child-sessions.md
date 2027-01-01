@@ -83,7 +83,9 @@ queued); only a runner with no such attribute is woken without the mark.
 It names the child's `agent_id` and `thread_id`. A client looks for the child's thread in
 the tool result, because the result is the one part of the parent's transcript that
 persists. Its `handle` is `None`: only
-[`delegate_to`](work-items.md#from-a-chat) fills it.
+[`delegate_to`](work-items.md#from-a-chat) fills it. That tool also adds `shown_name`, the
+[name people read](named-agents.md#what-people-read) for the agent. For an agent with no name
+of its own, and in every receipt of `start_session`, the payload has no `shown_name` key.
 
 The other names are the ones upstream's `TaskControl` uses, and pydantic-ai refuses two
 tools with the same name. So a mount that carries both `ChildSessionsToolset` and
@@ -300,6 +302,20 @@ text itself, since the report crosses a queue before any model sees it: the outp
 in the user channel, never in system voice, and it cannot close its own frame or forge
 a `<task_question>`.
 
+The report of a child that runs as a [named agent](named-agents.md) with a name of its own
+also says which agent that is. The tag gets `agent_handle` and `shown_name`, after
+`agent_name`, which stays the id of the child's mount:
+
+```text
+<task_output task_id="..." agent_name="support" agent_handle="weekly-report-7f3a9c21b04e" shown_name="Weekly report">
+```
+
+A person wrote the name, so it is escaped as the other attributes are, and its line breaks
+become spaces. An agent with no name of its own, or whose `shown_name()` fails, which is
+logged, reports with neither. You have nothing to set up: `act_as_stored_chain` reads the
+name as the run starts. To build such a text yourself, pass `agent_handle=` and
+`shown_name=` to `report_frame`.
+
 ## Delivery
 
 Reports, questions, answers and steering all travel through the receiving thread's
@@ -321,7 +337,7 @@ request, oldest first:
 | Kind | Sent by | The model reads |
 | --- | --- | --- |
 | `REPORT` | `ChildReport`, when a child settles | the `<task_output>` text the child framed |
-| `QUESTION` | `ask_parent` | `<task_question task_id="..." agent_name="...">` data naming the child |
+| `QUESTION` | `ask_parent` | `<task_question task_id="..." agent_name="...">` data naming the child, with `agent_handle` and `shown_name` as on a report |
 | `ANSWER` | `answer_task` | the parent's answer, as plain words |
 | `STEER` | `message_task` | the parent's instructions, as plain words |
 
@@ -364,12 +380,16 @@ fields, so a client can show them without reading the frame:
 | --- | --- | --- |
 | `taskId`, `threadId` | the child's thread id, which is its task id | both |
 | `agentName` | the child's agent id | both |
+| `agentHandle` | the handle of the named agent the child runs as, when that agent has a name of its own | both |
+| `shownName` | that agent's name, as `shown_name()` words it, on one line | both |
 | `outcome` | `ok`, `failed`, `budget` or `timeout` | a report |
 | `questionId` | the `tool_call_id` of the child's `ask_parent` call | a question |
 | `body` | the child's words as plain text, with no frame tags and no escaping | both |
 
 A field the queued message does not hold is left out, never sent empty: one queued before
-0.28.0 has no `body` on a report and no `questionId` on a question. `body` is the child's
+0.28.0 has no `body` on a report and no `questionId` on a question, and one queued before
+0.82.0 has no `agentHandle` and no `shownName`. Those two come together or not at all.
+`shownName` is text a person wrote, so show it as data too. `body` is the child's
 own text, so a client shows it as data, never as markup. With `user_joined`, a report's
 `body` ends with the same joined line the frame does.
 

@@ -4,9 +4,11 @@ import logging
 from copy import copy
 from typing import Any, cast
 
+from asgiref.sync import sync_to_async
 from django.http import HttpRequest
 
 from django_spec_agents.child_sessions.send_report import send_report
+from django_spec_agents.child_sessions.stored_shown_agent import stored_shown_agent
 from django_spec_agents.child_sessions.types.inbound_queue import InboundQueue
 from django_spec_agents.child_sessions.waking_inbound_queue import WakingInboundQueue
 from django_spec_agents.headless.types.headless_runner import HeadlessRunner
@@ -46,6 +48,8 @@ async def report_refusal(
     reason: str,
     *,
     loop_closes: bool = False,
+    agents: Any = None,
+    handle: str | None = None,
 ) -> None:
     """Tell ``parent``, when there is one, that ``child`` did not run; a failure is logged."""
     if queue is None or parent is None:
@@ -70,6 +74,7 @@ async def report_refusal(
             output=reason,
             outcome="failed",
             request=request,
+            shown=await sync_to_async(stored_shown_agent)(agents, handle),
         )
         if waits is not None and waking is not None and waits.resumed:
             await waking.wake(parent, request=request)

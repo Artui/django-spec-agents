@@ -9,6 +9,16 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- **A task handed to a named agent shows the agent's name, not only its handle.** The
+  `ChildSessionReceipt` that `delegate_to` returns has a new optional field, `shown_name`. A child's
+  report and its question say who sent them: `agentHandle` and `shownName` in the `task` metadata,
+  and `agent_handle` and `shown_name` on the `<task_output>` and `<task_question>` tags. `agentName`
+  is still the id of the child's mount. The keys are there only for an agent whose `shown_name()` says
+  more than its handle; for any other agent every payload is as before, and so is the receipt of
+  `start_session`. The name is escaped on the tag and kept on one line. `report_frame` takes
+  `agent_handle` and `shown_name`. `ChildSessionReceipt` is now a pydantic dataclass, so it refuses a
+  field of the wrong type when it is built. **A host owes nothing.** See [Marking what no user
+  wrote](https://artui.github.io/django-spec-agents/child-sessions/#marking-what-no-user-wrote).
 - **The label on a managed skill or widget can say more than who manages it.** `Managed` takes three
   more fields, all optional: `reason`, a sentence or two of plain text; `link`, a new
   `ManagedLink(url, label)`, exported from the root; and `custom`, your own keys for your page.

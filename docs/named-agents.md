@@ -53,7 +53,10 @@ that brings no policy (`django_spec_agents.E005`), no identity resolver (`E006`)
 
 `agent.shown_name()` is the agent's `name`, or its `handle` where the name is blank. Use it
 wherever a person reads which agent this is, and show `description` beside it for what the agent
-does. This package prints neither.
+does. This package prints the name in two places: the receipt of a task handed to the agent, and the
+[reports and questions](child-sessions.md#marking-what-no-user-wrote) the agent sends back. Each
+has the handle beside it. An agent with no name of its own is not named there. A `shown_name()` that
+raises, or is `async`, is logged, and the receipt or report goes out without the name.
 
 Override it to word the name your way:
 

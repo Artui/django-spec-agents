@@ -261,7 +261,16 @@ def run_work_item(
         item = await mine.aget()
 
         async def tell(reason: str) -> None:
-            await report_refusal(queue, item.parent, item.thread, user, reason, loop_closes=True)
+            await report_refusal(
+                queue,
+                item.parent,
+                item.thread,
+                user,
+                reason,
+                loop_closes=True,
+                agents=model.named_agent_model(),
+                handle=item.agent,
+            )
 
         try:
             lineage = await sync_to_async(_check)(model, item)
