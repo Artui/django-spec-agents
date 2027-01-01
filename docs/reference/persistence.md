@@ -117,6 +117,10 @@ runs on the server. See [Storage](../storage.md#run-status-and-event-logs).
 
 ::: django_spec_agents.WatchableRunStore
 
+### `SettlingRunStore`
+
+::: django_spec_agents.SettlingRunStore
+
 ### `RunNotParkedError`
 
 ::: django_spec_agents.RunNotParkedError

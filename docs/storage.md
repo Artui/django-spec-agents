@@ -1235,8 +1235,8 @@ take `resumes=` on `claim`:
   tabs, exactly one wins. Every refused resume raises `RunNotParkedError` and
   writes nothing, never a busy answer, so no client retries a resume that cannot
   succeed: the thread is running (the error's `active_run_id` names the holder,
-  the winning resume or another run), idle, failed, parked on another run, or
-  running under a lapsed lease.
+  the winning resume or another run), idle (unless its wait was settled, below),
+  failed, parked on another run, or running under a lapsed lease.
 - `release(thread_id, run_id, request=...)` gives back a claim the run still
   holds: the thread's status, reason, waiting record and `last_run_id` return to
   what they were before the claim, its lease and cancel are cleared, and the
@@ -1248,6 +1248,43 @@ take `resumes=` on `claim`:
   reads as unknown again. `release` answers `False` and changes nothing for a run
   that is not the live holder, and for a claim taken before the
   `0007_thread_run_prior` migration, which has no prior state to restore.
+
+**Page tools that are answered without a run.** A detached run can park on calls of the page's own
+tools, kind `external`. If the page then stores their results and starts no run, as when it has met
+its limit of tool rounds, nobody has anything left to answer, but the thread still reads `waiting`.
+`settle_waiting(thread_id, run_id, tool_call_ids, request=...)` on the optional `SettlingRunStore`, a
+sub-protocol of `RunStore`, drops those calls from the wait. Here `run_store`, `run_id` and
+`results` are your transport's own:
+
+```python
+settle = getattr(run_store, "settle_waiting", None)
+if callable(settle):
+    settled = await settle(
+        thread_id, run_id, [result.tool_call_id for result in results], request=request
+    )
+```
+
+| The thread | Answer | Afterwards |
+| --- | --- | --- |
+| waited only on those calls | `True` | `idle`, with no reason |
+| also waits on another page call, an approval or a question | `True` | `waiting` on what is left |
+| waits on none of them, or only an approval or a question is named | `False` | unchanged |
+| is held by a run, or another run came last | `False` | unchanged |
+
+- **Store the results first.** The run store does not keep them, and a thread it reports `idle` looks
+  finished.
+- **An approval or a question is never dropped**, even when its id is passed: a person answers it.
+- **The run can still be resumed.** `last_run_id` stays, and `claim(..., resumes=run_id)` wins once, as
+  for a parked run, until another run claims the thread. This is the one `idle` thread a resume is
+  not refused for.
+- **It claims nothing**, so an approval or a start at the same moment is not refused because of it. A
+  claim that lands first wins, and `settle_waiting` answers `False`. Two callers that settle different
+  calls of one thread both have theirs dropped.
+- **An idle thread no longer keeps its logs** (below): each is pruned by its own age again.
+
+A store of your own may leave the method out, so read it as above, not with `isinstance`, which a
+proxy that forwards with `__getattr__` fails on Python 3.12 and later. A store that wraps another one
+has to forward it. If yours has `release` too, its `claim` must take `resumes=` for a settled run.
 
 **How a run ended** goes to `finish` as a `RunOutcome`:
 
@@ -1332,7 +1369,8 @@ approval against a parent run's log. The same holds while a live run's claim has
 replaced the wait, because `release` can put it back.
 
 The logs are kept until a run on the thread ends with an outcome other than
-`waiting`, such as the resume that carries an approval or a denial. Each is then
+`waiting`, such as the resume that carries an approval or a denial, or until
+`settle_waiting` drops the last call the thread waits on. Each is then
 pruned by its own age again, so one already past the window goes at the next
 prune. A claim that replaced a wait and then lapsed leaves the thread `failed`,
 which holds nothing back.
