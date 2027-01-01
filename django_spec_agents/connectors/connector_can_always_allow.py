@@ -7,7 +7,7 @@ from django.http import HttpRequest
 from django_spec_agents.connectors.abstract_connector import AbstractConnector
 from django_spec_agents.connectors.types.approved_tool import ApprovedTool
 from django_spec_agents.connectors.types.connector_policy import ConnectorPolicy
-from django_spec_agents.connectors.utils import sync_answer
+from django_spec_agents.utils import sync_answer
 
 
 def connector_can_always_allow(

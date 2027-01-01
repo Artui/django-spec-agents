@@ -30,9 +30,12 @@ from django_spec_agents.connectors.utils import (
     ClientOwningToolset,
     server_toolset_and_client,
     stored_tool_can_always_allow,
+)
+from django_spec_agents.utils import (
+    acting_agent,
+    is_impersonation,
     sync_answer,
 )
-from django_spec_agents.utils import acting_agent, is_impersonation
 
 _NOT_CONNECTED = "the user has not connected it; they connect it with Connect"
 _NOT_CONNECTED_AGENT = "the agent acting here holds no credential for it"

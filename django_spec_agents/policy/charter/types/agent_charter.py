@@ -10,7 +10,7 @@ from django_spec_agents.policy.charter.types.work_budget import WorkBudget
 
 @dataclass
 class AgentCharter:
-    """What bounds one run of a named agent, read from its row as the run's deps are made.
+    """What one run of a named agent is held to and told, read from its row as its deps are made.
 
     `settle(reason, stop)` tells the row how a duty's run ended. `work` is its item's budget."""
 
@@ -22,6 +22,7 @@ class AgentCharter:
     settle: Callable[[str | None, bool], None]
     runs: set[str] = field(default_factory=set)
     work: WorkBudget | None = None
+    instructions: str = ""
 
 
 __all__ = ["AgentCharter"]

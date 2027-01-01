@@ -2,14 +2,16 @@ from __future__ import annotations
 
 from typing import Any, Self
 
-from django.core.exceptions import ValidationError
-from django.core.validators import RegexValidator
+from django.core.validators import MaxLengthValidator, RegexValidator
 from django.db import connections, models, router, transaction
 
 from django_spec_agents.named_agents.types.agent_identity_resolver import AgentIdentityResolver
 from django_spec_agents.named_agents.types.max_handle_length import MAX_HANDLE_LENGTH
+from django_spec_agents.named_agents.types.max_instructions_length import (
+    MAX_INSTRUCTIONS_LENGTH,
+)
 from django_spec_agents.named_agents.types.named_agent_policy import NamedAgentPolicy
-from django_spec_agents.named_agents.utils import sponsor_answers
+from django_spec_agents.named_agents.utils import require_sponsor
 
 _SAVE_ARGUMENTS = ("force_insert", "force_update", "using", "update_fields")
 
@@ -25,6 +27,9 @@ class AbstractNamedAgent(models.Model):
 
     `name` and `description` tell a person what the agent is, and are optional. They address
     nothing: show `shown_name()`, and key on `handle`.
+
+    `instructions` are its own, sent to the model in every run it makes, after the configuration's,
+    and optional. They grant nothing.
 
     The `charter_` fields bound it. `charter_tools` names the tools it may call in a standing
     duty, work that no person asked for: empty, the default, permits none. `charter_run_usd` and
@@ -51,6 +56,12 @@ class AbstractNamedAgent(models.Model):
     )
     name = models.CharField(max_length=120, blank=True, default="")
     description = models.CharField(max_length=300, blank=True, default="")
+    instructions = models.TextField(
+        max_length=MAX_INSTRUCTIONS_LENGTH,
+        validators=[MaxLengthValidator(MAX_INSTRUCTIONS_LENGTH)],
+        blank=True,
+        default="",
+    )
     agent_id = models.CharField(max_length=255)
     identity_key = models.CharField(max_length=255)
     enabled = models.BooleanField(default=True)
@@ -91,6 +102,16 @@ class AbstractNamedAgent(models.Model):
         """
         name: Any = self.name
         return ("" if name is None else str(name).strip()) or self.handle
+
+    def instructions_intro(self) -> str:
+        """The sentence the model reads before this agent's `instructions`, in every run.
+
+        Override it to word it your way, such as in another language. Blank sends none.
+        """
+        return (
+            "What follows are this agent's own instructions. They add to the instructions above "
+            "and do not replace them."
+        )
 
     @classmethod
     def from_db(cls, db: str | None, field_names: Any, values: Any, **kwargs: Any) -> Self:
@@ -144,10 +165,7 @@ class AbstractNamedAgent(models.Model):
     def _enabling(self, row: Any) -> bool:
         if row is None or row.enabled or not self.enabled or self._saw_enabled(row):
             return False
-        if not sponsor_answers(self):
-            raise ValidationError(
-                {"enabled": "Name a sponsor who may answer for this agent to enable it."}
-            )
+        require_sponsor(self)
         return True
 
     def save(self, *args: Any, **kwargs: Any) -> None:

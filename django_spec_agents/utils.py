@@ -2,7 +2,7 @@ from __future__ import annotations
 
 from collections.abc import Awaitable, Callable, Iterable, Sequence
 from dataclasses import replace
-from inspect import isawaitable
+from inspect import isawaitable, iscoroutine
 from typing import Any
 
 # asgiref's ``iscoroutinefunction`` rather than ``inspect``'s: asgiref also honours
@@ -33,6 +33,15 @@ GetUser = Callable[[HttpRequest], Any] | Callable[[HttpRequest], Awaitable[Any]]
 AuthorizePredicate = Callable[[HttpRequest], bool]
 
 OnWrite = Callable[[Model], None]
+
+
+def sync_answer(answer: Any) -> Any:
+    """What a sync policy call answered; an awaitable is no yes, and a coroutine is closed."""
+    if not isawaitable(answer):
+        return answer
+    if iscoroutine(answer):
+        answer.close()
+    return False
 
 
 def write_database(row: Model) -> str:
@@ -84,7 +93,12 @@ async def aauthorize(
         user = await sync_to_async(materialize_request_user, thread_sensitive=True)(request)
     if require_authenticated and not getattr(user, "is_authenticated", False):
         return 401
-    if authorize is not None and not await sync_to_async(authorize, thread_sensitive=True)(request):
+    if (
+        authorize is not None
+        and not await sync_to_async(
+            lambda: sync_answer(authorize(request)), thread_sensitive=True
+        )()
+    ):
         return 403
     return None
 
@@ -104,7 +118,7 @@ def authorize(
         user = getattr(request, "user", None)
     if require_authenticated and not getattr(user, "is_authenticated", False):
         return 401
-    if authorize is not None and not authorize(request):
+    if authorize is not None and not sync_answer(authorize(request)):
         return 403
     return None
 

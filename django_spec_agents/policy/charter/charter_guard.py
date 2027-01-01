@@ -1,7 +1,7 @@
 from __future__ import annotations
 
 import asyncio
-from collections.abc import Iterator
+from collections.abc import Callable, Iterator
 from dataclasses import KW_ONLY, dataclass, replace
 from decimal import Decimal
 from functools import partial
@@ -35,8 +35,9 @@ _BUDGET = "named_agent"
 class CharterGuard(AbstractCapability[Any]):
     """Holds a named agent's run to its charter, which it reads from ``ctx.deps.charter``.
 
-    In any run of a named agent it counts the spend against the agent's own ceilings and, where a
-    work item's budget is enforced, against that: whichever is spent first ends the run. In a
+    In any run of a named agent it sends the model the agent's own instructions, after those of the
+    ``Agent``, and counts the spend against the agent's own ceilings and, where a work item's
+    budget is enforced, against that: whichever is spent first ends the run. In a
     standing duty, a run for no person, it also offers and runs only the tools the charter names,
     ends a run that loops, and disables the agent after a limit of its own, a loop or too many
     failed runs in a row. ``loop_detection`` sets the thresholds of that loop check, whose action is
@@ -67,11 +68,26 @@ class CharterGuard(AbstractCapability[Any]):
         outermost = not charter.runs
         charter.runs.add(run_id)
         guards = [*_spend(charter)]
+        if charter.instructions:
+            guards.append(_Instructions(charter.instructions))
         if duty:
             guards += [_loops(ctx.agent), _Allowed(charter, id=f"{self.id}_tools")]
             if outermost:
                 guards.append(_Settled(charter))
         return CombinedCapability(guards)
+
+
+@dataclass
+class _Instructions(AbstractCapability[Any]):
+    """Sends the agent's own instructions, as text that may change."""
+
+    text: str
+    _: KW_ONLY
+    id: str | None = "named_agent_instructions"
+
+    def get_instructions(self) -> Callable[[], str]:
+        """A function: pydantic-ai would put a plain string before the host's functions."""
+        return lambda: self.text
 
 
 @dataclass

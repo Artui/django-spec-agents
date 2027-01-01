@@ -19,9 +19,11 @@ _SESSION_KEY = "django_pydantic_agent_conversations"
 class DjangoSessionConversationStore:
     """Conversation persistence in the Django session, needing no migration.
 
-    Conversations are namespaced by ``thread_id`` inside the user's own session,
-    so owner scoping is implicit and durability lasts as long as that browser
-    session. For cross-device or audited persistence, use a model-backed store.
+    Conversations are namespaced by ``thread_id`` inside the user's own session, so owner
+    scoping is implicit. What is saved before the response starts is kept for as long as that
+    session. **What is saved while a response streams is lost**: ``SessionMiddleware`` has
+    saved the session by then. A chat that streams its answers needs a model-backed store, as
+    does one kept across devices.
     """
 
     async def load(self, thread_id: str, *, request: HttpRequest) -> Conversation | None:

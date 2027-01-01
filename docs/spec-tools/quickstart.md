@@ -1708,6 +1708,64 @@ call and nobody is asked. An account that may be closed is still asked about.
   was true when the person was asked may not be when they answer, and a caller of
   `call_tool` that is not a run never reaches the validator.
 
+#### The spec's own checks
+
+Write the check above for a rule that lives inside the service. What the spec
+declares needs no second copy: the shape of the arguments, the target lookup, the
+Validator, the permission checks, the affordances and the preconditions. Have the
+kernel answer them before the person is asked, through a second `SpecToolset`
+whose spec declares the same and whose service does nothing. It takes public calls
+only, `derive` on the spec and `call_tool` on the toolset:
+
+<!-- fmt: off -->
+```python
+--8<-- "docs/examples/declared_checks_first.py:recipe"
+```
+<!-- fmt: on -->
+
+| The call | Before the person is asked |
+| --- | --- |
+| A wrong or missing argument | The model is told to retry |
+| A row that is not there | A failed result, `not found` |
+| An affordance not met, or a precondition raising `ServiceError` | A failed result with its reason |
+| A caller that `has_permission` refuses | A failed result, from the `except` in the example |
+| A row that `has_object_permission` refuses | The run ends, as it does without this check |
+
+A call that passes is shown to the person as before.
+
+- **The `except` is what keeps a refused caller from ending the run.**
+  `ToolFailurePolicy` answers a refusal where the tool executes, and a validator
+  runs before that, so the refusal would leave `agent.run` with the policy on.
+  Raising `ToolFailed` gives the failed result, with the policy off too.
+- **Catch stage `caller` only.** A refused row has to end the run, for the reason
+  under [a denial about a row is not a tool
+  failure](../policy.md#a-denial-about-a-row-is-not-a-tool-failure). So do some
+  refusals the policy would have answered on the call itself: a collection refused
+  by `has_scope_permission` (stage `scope`), a deactivated user and a refused
+  impersonation.
+- **An unexpected exception ends the run too.** A `RuntimeError` from a selector or
+  a precondition is a failed result when the call raises it under the policy, and
+  is not one when the check does.
+- **The service's own refusals are not covered.** A `ServiceError` raised inside
+  the service still comes after the person has approved.
+- **Providers, the lookup and the preconditions run once more**, with the rest of
+  what comes before the service, each time the validator runs: before the person is
+  asked and again when they answer. Then the call checks everything itself.
+- **Give the second toolset the served one's `tool_server_arguments` and
+  `exception_map`**, and whatever else you pass that changes how a call runs, such
+  as `get_user` or `unknown_arguments`. Without the first, the check asks the model
+  for a value the served tool does not offer; without the second, an exception only
+  the map knows ends the run. A handler that returns a value instead of raising
+  lets the call through to the person. A spec with no `permissions` needs
+  `require_permissions=False` on both.
+- **With a `Grant` of your own, grant the check its own.** `SpecToolset` takes no
+  grant, so this is for a project that calls the kernel's `dispatch` itself. A
+  grant covers one spec object, so build `check = check_only(spec)` once and pass
+  `Grant(check, principal)`. The served spec's grant is refused, and with none the
+  check refuses a caller whom only your grant lets in.
+
+As above, the example calls the validator the tool already has before its own.
+
 ### A refused affordance names its code
 
 The kernel's dispatch raises `ActionUnavailable` when one of a spec's `Affordance`

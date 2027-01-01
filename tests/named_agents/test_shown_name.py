@@ -93,7 +93,7 @@ def test_the_name_is_no_address(triage: TeamAgent) -> None:
     ],
     ids=["shorter", "longer-nullable", "text-nullable"],
 )
-@pytest.mark.parametrize("field", ["name", "description"])
+@pytest.mark.parametrize("field", ["name", "description", "instructions"])
 @pytest.mark.usefixtures("own_registry")
 def test_a_field_the_host_declares_wins(own: Any, field: str) -> None:
     model = host_model(**{field: own.clone()})
@@ -139,10 +139,12 @@ def test_a_property_of_the_host_wins_and_adds_no_column() -> None:
 
 
 @pytest.mark.usefixtures("own_registry")
-def test_a_host_can_leave_both_out() -> None:
-    model = host_model(name=None, description=None)
+def test_a_host_can_leave_them_out() -> None:
+    model = host_model(name=None, description=None, instructions=None)
 
-    assert not {"name", "description"} & {field.name for field in model._meta.get_fields()}
+    assert not {"name", "description", "instructions"} & {
+        field.name for field in model._meta.get_fields()
+    }
     assert model.check() == []
     assert model(handle="triage").shown_name() == "triage"
 
@@ -165,7 +167,7 @@ def test_the_migration_a_host_owes_keeps_the_agents_it_has() -> None:
         return ProjectState({(APP, "hostagent"): ModelState.from_model(model)})
 
     with isolate_apps():
-        before = state(host_model(name=None, description=None))
+        before = state(host_model(name=None, description=None, instructions=None))
     current = host_model()
     after = state(current)
     # Exits where `makemigrations` would have to ask for a default.
@@ -175,7 +177,7 @@ def test_the_migration_a_host_owes_keeps_the_agents_it_has() -> None:
     assert sorted(
         (type(operation), operation.name, operation.preserve_default)
         for operation in migration.operations
-    ) == [(AddField, "description", True), (AddField, "name", True)]
+    ) == [(AddField, name, True) for name in ("description", "instructions", "name")]
 
     old, new = (each.apps.get_model(APP, "HostAgent") for each in (before, after))
     with connection.schema_editor() as editor:
@@ -186,7 +188,8 @@ def test_the_migration_a_host_owes_keeps_the_agents_it_has() -> None:
             migration.apply(before.clone(), editor)
 
         agent = current.objects.get()
-        assert (agent.name, agent.description, agent.shown_name()) == ("", "", "triage")
+        assert (agent.name, agent.description, agent.instructions) == ("", "", "")
+        assert agent.shown_name() == "triage"
         agent.agent_id = "billing"
         agent.save()
         assert list(new.objects.values_list("handle", "agent_id")) == [("triage", "billing")]

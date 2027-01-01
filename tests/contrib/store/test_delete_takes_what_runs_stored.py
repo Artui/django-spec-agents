@@ -39,6 +39,7 @@ from django_spec_agents.contrib.store.models import (
     StoredThreadRun,
     StoredToolEffect,
 )
+from django_spec_agents.persistence.run_not_parked_error import RunNotParkedError
 from django_spec_agents.persistence.types.conversation import Conversation
 from django_spec_agents.persistence.types.conversation_store import ConversationStore
 from django_spec_agents.persistence.types.run_outcome import RunOutcome
@@ -141,6 +142,18 @@ async def _run(
     await DefaultRunStore().finish(
         thread_id, run_id, RunOutcome.WAITING, request=authed_request(pk), waiting=waiting
     )
+
+
+async def _without_steps(
+    thread_id: str, run_id: str, outcome: RunOutcome = RunOutcome.WAITING
+) -> None:
+    """A run on a mount that records no steps: its log and its thread's status only."""
+    runs, request = DefaultRunStore(), authed_request()
+    await runs.claim(thread_id, run_id, request=request, lease=_LEASE)
+    await runs.append(run_id, [{"type": "TEXT", "delta": thread_id}], request=request)
+    held = (RunWaiting(kind="approval", summary="ok?", tool_call_id="c1", destructive=True),)
+    waiting = held if outcome is RunOutcome.WAITING else ()
+    await runs.finish(thread_id, run_id, outcome, request=request, waiting=waiting)
 
 
 async def _tell(text: str, thread_id: str = "t1", *, pk: str = "7", scope: str = "a") -> None:
@@ -573,11 +586,21 @@ async def test_the_documented_clean_up_removes_what_an_older_release_left() -> N
     await _tell("left", "t4")
     await _run("recent", "t5", run_id="r5")
     await _call("events", "t6", run_id="r6")
+    await _without_steps("parked", "r7")
+    await _without_steps("logged", "r8", RunOutcome.COMPLETED)
+    await _without_steps("unlogged", "r9")
+    await _without_steps("new", "r10")
+    await _without_steps("idle", "r11", RunOutcome.COMPLETED)
+    await StoredRunLog.objects.filter(thread_id__in=["unlogged", "idle"]).adelete()
     past = timezone.now() - timedelta(days=8)
+    recent = ["t5", "new"]
+    await StoredRunLog.objects.exclude(thread_id__in=recent).aupdate(updated_at=past)
+    await StoredThreadRun.objects.exclude(thread_id__in=recent).aupdate(updated_at=past)
     await StoredRun.objects.exclude(conversation_id="t5").aupdate(started_at=past)
     await StoredSnapshot.objects.exclude(conversation_id="t5").aupdate(timestamp=past)
     await StoredStepEvent.objects.exclude(conversation_id="t5").aupdate(timestamp=past)
     await StoredInboundMessage.objects.aupdate(created_at=past)
+    await _tell("today", "idle")
 
     await sync_to_async(_clean_up)()
 
@@ -585,6 +608,63 @@ async def test_the_documented_clean_up_removes_what_an_older_release_left() -> N
     assert await _holding("events") == set()
     assert await _holding("kept") == _EVERY_TABLE - {"StoredInboundMessage"}
     assert await _holding("recent") == _RUN_TABLES - {"StoredInboundMessage"}
+    # Idle thread rows stay for good, so the loop must not walk them: this one's message stays.
+    assert await _holding("today") == {"StoredInboundMessage"}
+    logged = {thread async for thread in StoredRunLog.objects.values_list("thread_id", flat=True)}
+    assert logged == {"t2", "t5", "new"}
+    parked = StoredThreadRun.objects.filter(status="waiting")
+    waiting = {thread async for thread in parked.values_list("thread_id", flat=True)}
+    assert waiting == {"t2", "t5", "new"}
+
+
+async def _settled(*, steps: bool) -> None:
+    """``t1``, whose run ``r1`` parked on a page tool that has since been given its result."""
+    runs, request = DefaultRunStore(), authed_request()
+    if steps:
+        await _begin("secret")
+    else:
+        await runs.claim("t1", "r1", request=request, lease=_LEASE)
+    page = RunWaiting(kind="external", summary="read", tool_call_id="p1", destructive=False)
+    await runs.finish("t1", "r1", RunOutcome.WAITING, request=request, waiting=(page,))
+    assert await runs.settle_waiting("t1", "r1", ("p1",), request=request)
+    past = timezone.now() - timedelta(days=8)
+    for model, column in (
+        (StoredRun, "started_at"),
+        (StoredSnapshot, "timestamp"),
+        (StoredStepEvent, "timestamp"),
+        (StoredRunLog, "updated_at"),
+        (StoredThreadRun, "updated_at"),
+    ):
+        await model.objects.aupdate(**{column: past})
+
+
+@pytest.mark.parametrize("steps", [False, True])
+async def test_the_documented_clean_up_ends_a_settled_wait_of_a_deleted_thread(
+    steps: bool,
+) -> None:
+    await _settled(steps=steps)
+
+    await sync_to_async(_clean_up)()
+
+    assert not await StoredRunLog.objects.aexists()
+    with pytest.raises(RunNotParkedError):
+        await DefaultRunStore().claim(
+            "t1", "r2", request=authed_request(), lease=_LEASE, resumes="r1"
+        )
+
+
+async def test_the_documented_clean_up_keeps_a_settled_wait_of_a_saved_thread() -> None:
+    await _save(_plain(), "secret")
+    await _settled(steps=True)
+
+    await sync_to_async(_clean_up)()
+
+    claim = await DefaultRunStore().claim(
+        "t1", "r2", request=authed_request(), lease=_LEASE, resumes="r1"
+    )
+    assert claim.claimed
+    assert await DefaultStepStore(authed_request()).latest_snapshot(run_id="r1") is not None
+    assert await StoredRunLog.objects.filter(run_id="r1").aexists()
 
 
 def test_a_delete_reads_no_messages_of_a_snapshot() -> None:

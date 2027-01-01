@@ -389,3 +389,24 @@ def test_deleting_the_requester_leaves_no_standing_duty_behind(
     ana.delete()
 
     assert not TeamRoutine.objects.exists()
+
+
+@pytest.mark.parametrize("duty", [True, False], ids=["a-duty", "for-a-person"])
+def test_a_routine_sends_its_agents_instructions_after_the_hosts(
+    worker: TaskWorker, runner: StoreRunner, chartered: TeamAgent, ana: Any, duty: bool
+) -> None:
+    TeamAgent.objects.update(instructions="Rule of triage.")
+    sent: list[Any] = []
+
+    def respond(_: Any, info: Any) -> ModelResponse:
+        sent.append(info.instructions)
+        return ModelResponse([TextPart("done")])
+
+    runner.instructions = lambda: "Host rule."
+    runner.mounts["support"] = (FunctionModel(respond), ())
+
+    _fire(worker, _named(None if duty else ana))
+    _fire(worker, _named(ana, actor=""))
+
+    intro = chartered.instructions_intro()
+    assert sent == [f"Host rule.\n\n{intro}\n\nRule of triage.", "Host rule."]

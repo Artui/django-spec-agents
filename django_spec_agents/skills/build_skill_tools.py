@@ -23,7 +23,11 @@ from django_spec_agents.skills.types.skill_scope import SkillScope
 from django_spec_agents.skills.update_skill import update_skill
 from django_spec_agents.skills.utils import acts_in_a_chain, placing, scan_skill
 from django_spec_agents.types.destructive_metadata_key import DESTRUCTIVE_METADATA_KEY
-from django_spec_agents.utils import OnWrite, call_on_write
+from django_spec_agents.utils import (
+    OnWrite,
+    call_on_write,
+    sync_answer,
+)
 
 _GATED = {DESTRUCTIVE_METADATA_KEY: True}
 
@@ -157,7 +161,7 @@ def _listing(policy: SkillPolicy[Any], request: HttpRequest) -> list[dict[str, A
             "description": skill.description,
             "user_invocable": skill.user_invocable,
             "model_invocable": skill.model_invocable,
-            "writable": policy.can_write(request, skill),
+            "writable": sync_answer(policy.can_write(request, skill)),
             **({} if placer is None else {"scope": placer.scope(request, skill)}),
         }
         for skill in list_visible_skills(policy, request)

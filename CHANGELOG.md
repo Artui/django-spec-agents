@@ -7,6 +7,75 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.81.0] — 2027-01-01
+
+### Added
+
+- **A named agent has instructions of its own**: `instructions` on `AbstractNamedAgent`, optional, up
+  to 20,000 characters (`MAX_INSTRUCTIONS_LENGTH`). The model gets them in every run the agent makes,
+  a mention, a work item, a routine or a child session, once and after your configuration's. They
+  grant nothing: permission checks, approvals and the charter answer as before. Override
+  `instructions_intro()` to word the sentence that introduces them. Give your policy a `scanner`, as
+  `NamedAgentScanning` describes, to leave flagged text out of a run. An `Agent` you build without
+  `build_agent` needs a `CharterGuard` to send them. **A host with a named agent model owes a
+  migration**: run `makemigrations` and `migrate` before the new code serves, and create no agent from a
+  process on the old version after that. A host going straight
+  from 0.79.0 to 0.81.0 needs one migration for `name`, `description` and `instructions` together.
+  Agents without instructions run as before. If your model already has an `instructions` of its own,
+  yours is kept and its text is now sent to the model: rename it if it holds anything else. See [Its
+  instructions](https://artui.github.io/django-spec-agents/named-agents/#its-instructions).
+- **People can create, edit, limit, pause and resume named agents, under your policy.**
+  `create_named_agent(model, request, draft, agent_id=...)`, `update_named_agent`, `set_agent_limits`,
+  `enable_named_agent` and `disable_named_agent` ask `can_write`, and import from
+  `django_spec_agents.named_agents`. Each writes only its own fields, so an old copy never resumes a
+  paused agent. The server makes the handle from the name. **To let people create agents, add to
+  your policy** `new_agent(request)`, which answers an unsaved agent with its sponsor, and
+  `provision(request, agent)`, which makes the account it acts as and sets `identity_key`. The agent and
+  its account are saved together or not at all. With `contrib.agent_users`, call the new
+  `create_agent_user(identity_key)` there: a user with no password and no permissions. Two more methods
+  are optional: `can_set_limits(request, agent)`, without which nobody sets what an agent spends or may
+  use unasked, and `after_write(request, agent, change)`, to record who changed it. A policy without
+  them works as before, and lets nobody create one. If yours has a method of one of these names for
+  something else, rename it. See [Let people create and edit
+  them](https://artui.github.io/django-spec-agents/named-agents/#let-people-create-and-edit-them).
+- **The approval card of a routine that runs as a named agent shows the agent's name**, with its
+  handle beside it: `the named agent 'Weekly report' ('weekly-report-7f3a9c21b04e')`. Without a name,
+  it shows the handle alone, as before.
+
+### Fixed
+
+- **An `async` yes/no method on any policy no longer counts as a yes.** These methods are sync, and
+  the coroutine that an `async def` returns is truthy. 0.80.0 fixed connector policies. It also
+  passed `can_write` on a routine, skill or widget policy, a routine
+  policy's `can_run`, a named agent policy's `can_delegate` and `sponsor_valid`, a widget policy's
+  `allows_shared_snapshot` and `keeps_viewer`, and `UrlPolicy.address_allowed`, which let a
+  connector reach any address. It also passed the `authorize` predicate of a view, and the
+  `visible` of `Guides`. Each now counts as a no. Make the method a plain `def`, before you
+  upgrade where routines run: their sweep pauses a routine that is refused and disables an agent
+  with no valid sponsor.
+- **The clean-up loop for threads deleted before 0.77 finds a thread with no steps.** The loop on the
+  storage page gathered threads from run rows, snapshots, step events and queued messages only, so a
+  deleted thread that had a run log or a wait and none of those stayed `waiting` and kept its log.
+  It now gathers run logs and waiting `StoredThreadRun` rows too. **If you already ran the loop and
+  keep run logs, run the new one again.** It now also reaches a mount that records runs here and no
+  steps, so if that mount keeps its conversations elsewhere, leave its threads out. See [Cleaning up
+  after threads already
+  deleted](https://artui.github.io/django-spec-agents/storage/#cleaning-up-after-threads-already-deleted).
+
+### Documentation
+
+- **The Quickstart shows how to run a spec's own checks before the person is asked.** A second
+  `SpecToolset`, over the same spec with a service that does nothing, answers a wrong argument, a
+  missing row and a refused caller before a write is put to anyone. The page says what still ends
+  the run and what runs once more. See [The spec's own
+  checks](https://artui.github.io/django-spec-agents/spec-tools/quickstart/#the-specs-own-checks).
+- **The storage page and the docstring of `DjangoSessionConversationStore` say what it does not
+  keep.** Django saves the session before a response's first byte, so a thread saved while the
+  response streams is lost, and a chat that streams loses its thread after every run. Both said that
+  it is kept as long as the session, and the page called the store good for a small deployment. Use
+  a model-backed store such as `DefaultConversationStore` for such a chat. Nothing in the store
+  changed.
+
 ## [0.80.0] — 2027-01-01
 
 ### Added
@@ -3790,7 +3859,8 @@ starts at [Moving from the old packages](https://artui.github.io/django-spec-age
   and `UrlKwarg` from `rest_framework_services`; the `spec_tools.types` modules for
   them are gone.
 
-[Unreleased]: https://github.com/Artui/django-spec-agents/compare/v0.80.0...HEAD
+[Unreleased]: https://github.com/Artui/django-spec-agents/compare/v0.81.0...HEAD
+[0.81.0]: https://github.com/Artui/django-spec-agents/compare/v0.80.0...v0.81.0
 [0.80.0]: https://github.com/Artui/django-spec-agents/compare/v0.79.0...v0.80.0
 [0.79.0]: https://github.com/Artui/django-spec-agents/compare/v0.78.0...v0.79.0
 [0.78.0]: https://github.com/Artui/django-spec-agents/compare/v0.77.0...v0.78.0

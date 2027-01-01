@@ -16,6 +16,7 @@ from django_spec_agents.guides.types.guide_selection import GuideSelection
 from django_spec_agents.guides.types.withheld_guide import WithheldGuide
 from django_spec_agents.guides.types.withheld_reason import WithheldReason
 from django_spec_agents.guides.utils import render_guide, require_unique_names
+from django_spec_agents.utils import sync_answer
 
 
 class Guides(AbstractCapability[Any]):
@@ -48,7 +49,11 @@ class Guides(AbstractCapability[Any]):
     ) -> None:
         self.request = request
         declared = require_unique_names(guides)
-        hidden = {g.name for g in declared if visible is not None and not visible(request, g)}
+        hidden = {
+            guide.name
+            for guide in declared
+            if visible is not None and not sync_answer(visible(request, guide))
+        }
         shown = [guide for guide in declared if guide.name not in hidden]
         selection = select_guides(
             shown, tool_names=tool_names, route=route, budget=budget, kept=kept
