@@ -5,7 +5,10 @@ from django.db.models import F
 from django.http import HttpRequest
 from django.utils import timezone
 
-from django_spec_agents.utils import write_database
+from django_spec_agents.utils import (
+    sync_answer,
+    write_database,
+)
 from django_spec_agents.widgets.abstract_widget import AbstractWidget
 from django_spec_agents.widgets.actions.utils import dump_binding
 from django_spec_agents.widgets.invalid_widget_error import InvalidWidgetError
@@ -69,7 +72,7 @@ def _write(
     saved.saved_by = user if user is not None and user.is_authenticated else None
     _require_write(policy, request, saved)
     shared_snapshot = draft.mode == WidgetMode.SNAPSHOT and draft.scope == WidgetScope.SHARED
-    if shared_snapshot and not policy.allows_shared_snapshot(request, saved):
+    if shared_snapshot and not sync_answer(policy.allows_shared_snapshot(request, saved)):
         raise WidgetWriteRefusedError("A snapshot may not be shared here.")
     saved.save(using=using)
     saved.refresh_from_db(using=saved._state.db, fields=["version"])
@@ -77,7 +80,7 @@ def _write(
 
 
 def _require_write(policy: WidgetPolicy[WidgetT], request: HttpRequest, widget: WidgetT) -> None:
-    if not policy.can_write(request, widget):
+    if not sync_answer(policy.can_write(request, widget)):
         raise WidgetWriteRefusedError("This caller may not save the widget.")
 
 

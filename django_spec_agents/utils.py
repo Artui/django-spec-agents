@@ -2,7 +2,7 @@ from __future__ import annotations
 
 from collections.abc import Awaitable, Callable, Iterable, Sequence
 from dataclasses import replace
-from inspect import isawaitable
+from inspect import isawaitable, iscoroutine
 from typing import Any
 
 # asgiref's ``iscoroutinefunction`` rather than ``inspect``'s: asgiref also honours
@@ -33,6 +33,15 @@ GetUser = Callable[[HttpRequest], Any] | Callable[[HttpRequest], Awaitable[Any]]
 AuthorizePredicate = Callable[[HttpRequest], bool]
 
 OnWrite = Callable[[Model], None]
+
+
+def sync_answer(answer: Any) -> Any:
+    """What a sync policy method answered; an awaitable is no yes, and a coroutine is closed."""
+    if not isawaitable(answer):
+        return answer
+    if iscoroutine(answer):
+        answer.close()
+    return False
 
 
 def write_database(row: Model) -> str:

@@ -1,6 +1,5 @@
 from __future__ import annotations
 
-import inspect
 from collections.abc import Awaitable, Callable
 from dataclasses import dataclass
 from typing import Any, Self, TypeAlias
@@ -16,19 +15,11 @@ from django_spec_agents.connectors.connector_http_client import connector_http_c
 from django_spec_agents.connectors.connector_toolset import ConnectorToolset
 from django_spec_agents.connectors.connector_view_refused_error import ConnectorViewRefusedError
 from django_spec_agents.connectors.types.connector_policy import ConnectorPolicy
+from django_spec_agents.utils import sync_answer
 
 ServerAuth: TypeAlias = (
     httpx2.Auth | str | Callable[[RunContext[Any]], Awaitable[httpx2.Auth | str | None]] | None
 )
-
-
-def sync_answer(answer: Any) -> Any:
-    """What a sync policy method answered; an awaitable is no yes, and a coroutine is closed."""
-    if not inspect.isawaitable(answer):
-        return answer
-    if inspect.iscoroutine(answer):
-        answer.close()
-    return False
 
 
 def stored_tool_can_always_allow(

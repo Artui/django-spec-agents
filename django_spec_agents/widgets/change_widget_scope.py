@@ -10,7 +10,10 @@ from django.http import HttpRequest
 from pydantic_ai.capabilities import AgentCapability
 from pydantic_ai.toolsets import AbstractToolset
 
-from django_spec_agents.utils import write_database
+from django_spec_agents.utils import (
+    sync_answer,
+    write_database,
+)
 from django_spec_agents.widgets.actions.types.action_binding import ActionBinding
 from django_spec_agents.widgets.actions.utils import binding_fault, parse_binding
 from django_spec_agents.widgets.invalid_widget_error import InvalidWidgetError
@@ -104,24 +107,24 @@ def _judged(
     stored = (rows.select_for_update() if locked_on else rows).filter(pk=widget.pk).first()
     if stored is None:
         raise type(widget).DoesNotExist("The widget is gone.")
-    if not policy.can_write(request, stored):
+    if not sync_answer(policy.can_write(request, stored)):
         raise WidgetWriteRefusedError("This caller may not change the widget's scope.")
     if stored.scope == scope:
         return stored
     result = copy.copy(stored)
     result.scope = scope
     if scope == WidgetScope.PERSONAL:
-        if not policy.keeps_viewer(request, result):
+        if not sync_answer(policy.keeps_viewer(request, result)):
             raise InvalidWidgetError(
                 "Nobody would see the widget once it is personal, so delete it instead.",
                 field="scope",
                 code="no_viewer",
             )
         return stored
-    if not policy.can_write(request, result):
+    if not sync_answer(policy.can_write(request, result)):
         raise WidgetWriteRefusedError("This caller may not change the widget's scope.")
     snapshot = result.mode == WidgetMode.SNAPSHOT
-    if snapshot and not policy.allows_shared_snapshot(request, result):
+    if snapshot and not sync_answer(policy.allows_shared_snapshot(request, result)):
         raise WidgetWriteRefusedError("A snapshot may not be shared here.")
     result._check(result.mode)
     return stored

@@ -41,7 +41,10 @@ from django_spec_agents.persistence.utils import (
 )
 from django_spec_agents.types.agent_principal_kind import AGENT_PRINCIPAL_KIND
 from django_spec_agents.types.user_principal_kind import USER_PRINCIPAL_KIND
-from django_spec_agents.utils import chain_pairs
+from django_spec_agents.utils import (
+    chain_pairs,
+    sync_answer,
+)
 
 
 class DefaultConversationStore(ModelConversationStore):
@@ -151,7 +154,7 @@ class DefaultConversationStore(ModelConversationStore):
             agent is not None
             and agent.agent_id == self._scope
             and agent.sponsor == reader
-            and self._agent_model.agent_policy().sponsor_valid(agent)
+            and sync_answer(self._agent_model.agent_policy().sponsor_valid(agent))
         )
 
     def _fetch(self, thread_id: str, owner_id: str | None) -> Conversation | None:
