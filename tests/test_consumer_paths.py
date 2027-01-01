@@ -144,6 +144,7 @@ ROOT_PATHS = [
             "IdentifierTooLongError",
             "LoggingAuditLogger",
             "LoopDetectionConfig",
+            "Managed",
             "ModelAttachmentStore",
             "ModelConversationStore",
             "NullAttachmentStore",
@@ -173,6 +174,7 @@ ROOT_PATHS = [
             "build_toolset_catalog",
             "preflight_identifiers",
             "tool",
+            "who_manages",
         ],
     ),
 ]

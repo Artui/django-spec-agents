@@ -243,6 +243,36 @@ caller gets the same `InvalidSkillError`, and otherwise the `IntegrityError` is 
 is. Leave the constraint immediate: a deferred one is checked at the commit, where this cannot
 catch it.
 
+### Saying who manages a skill
+
+A skill your company wrote for its customers can say so. Give the policy a `managed(request, row)`
+method that returns a `Managed`, whose `by` is the name to show, as in "Managed by Northwind", or
+`None` for an ordinary skill. A policy that has it satisfies `SkillManaging`:
+
+```python
+from django_spec_agents import Managed
+
+
+class TenantSkillPolicy:
+    ...
+
+    def managed(self, request, row):
+        return Managed(by="Northwind") if row.owner_id is None else None
+```
+
+It is a label and locks nothing: `can_write` decides every edit, so refuse the edit there too if
+the person may not change the skill. `can_write` also decides who may turn the skill off, and
+`disable_skill` turns it off for everyone who sees the row. To let one person replace a managed
+skill, list their own skills first in `visible`: a skill of theirs with the same name then wins for
+them alone, and deleting it brings the managed one back.
+
+Nothing in this package asks `managed`. A transport reads it with
+`who_manages(policy, request, skill)`, for a skill or a [widget](widgets.md#who-manages-a-widget).
+It asks once for each row, so in a list read the answer off the row, or off what `visible` already
+fetched.
+
+### A policy without these methods
+
 A policy without one of these methods, or where it is `None`, works as it did before they existed.
 
 ## Reading and writing

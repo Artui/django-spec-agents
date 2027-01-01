@@ -7,6 +7,16 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- **A skill or widget policy can say who manages a row.** Add `managed(request, row)`, returning
+  `Managed(by="Northwind")` or `None`, for a transport to show "Managed by Northwind".
+  `who_manages(policy, request, row)` asks whichever policy it is given; both import from
+  `django_spec_agents`. `WidgetPolicy` answers `None` until you change it, and a skill policy with
+  the method satisfies the new `SkillManaging`. A policy without the method works as before. It is
+  a label and locks nothing: `can_write` still decides every edit. See [Saying who manages a
+  skill](https://artui.github.io/django-spec-agents/skills/#saying-who-manages-a-skill).
+
 ## [0.79.0] — 2026-12-31
 
 ### Changed

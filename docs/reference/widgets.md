@@ -17,6 +17,9 @@ heading gives.
 
 ::: django_spec_agents.widgets.types.widget_policy.WidgetPolicy
 
+`Managed`, which its `managed` hook answers, and `who_manages`, which asks the hook, are on the
+[Skills](skills.md#managed) page, since both kinds of policy share them.
+
 ## `widgets.save_widget.save_widget`
 
 ::: django_spec_agents.widgets.save_widget.save_widget
