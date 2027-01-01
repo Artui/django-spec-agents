@@ -39,6 +39,7 @@ from django_spec_agents.contrib.store.models import (
     StoredThreadRun,
     StoredToolEffect,
 )
+from django_spec_agents.persistence.run_not_parked_error import RunNotParkedError
 from django_spec_agents.persistence.types.conversation import Conversation
 from django_spec_agents.persistence.types.conversation_store import ConversationStore
 from django_spec_agents.persistence.types.run_outcome import RunOutcome
@@ -614,6 +615,56 @@ async def test_the_documented_clean_up_removes_what_an_older_release_left() -> N
     parked = StoredThreadRun.objects.filter(status="waiting")
     waiting = {thread async for thread in parked.values_list("thread_id", flat=True)}
     assert waiting == {"t2", "t5", "new"}
+
+
+async def _settled(*, steps: bool) -> None:
+    """``t1``, whose run ``r1`` parked on a page tool that has since been given its result."""
+    runs, request = DefaultRunStore(), authed_request()
+    if steps:
+        await _begin("secret")
+    else:
+        await runs.claim("t1", "r1", request=request, lease=_LEASE)
+    page = RunWaiting(kind="external", summary="read", tool_call_id="p1", destructive=False)
+    await runs.finish("t1", "r1", RunOutcome.WAITING, request=request, waiting=(page,))
+    assert await runs.settle_waiting("t1", "r1", ("p1",), request=request)
+    past = timezone.now() - timedelta(days=8)
+    for model, column in (
+        (StoredRun, "started_at"),
+        (StoredSnapshot, "timestamp"),
+        (StoredStepEvent, "timestamp"),
+        (StoredRunLog, "updated_at"),
+        (StoredThreadRun, "updated_at"),
+    ):
+        await model.objects.aupdate(**{column: past})
+
+
+@pytest.mark.parametrize("steps", [False, True])
+async def test_the_documented_clean_up_ends_a_settled_wait_of_a_deleted_thread(
+    steps: bool,
+) -> None:
+    await _settled(steps=steps)
+
+    await sync_to_async(_clean_up)()
+
+    assert not await StoredRunLog.objects.aexists()
+    with pytest.raises(RunNotParkedError):
+        await DefaultRunStore().claim(
+            "t1", "r2", request=authed_request(), lease=_LEASE, resumes="r1"
+        )
+
+
+async def test_the_documented_clean_up_keeps_a_settled_wait_of_a_saved_thread() -> None:
+    await _save(_plain(), "secret")
+    await _settled(steps=True)
+
+    await sync_to_async(_clean_up)()
+
+    claim = await DefaultRunStore().claim(
+        "t1", "r2", request=authed_request(), lease=_LEASE, resumes="r1"
+    )
+    assert claim.claimed
+    assert await DefaultStepStore(authed_request()).latest_snapshot(run_id="r1") is not None
+    assert await StoredRunLog.objects.filter(run_id="r1").aexists()
 
 
 def test_a_delete_reads_no_messages_of_a_snapshot() -> None:

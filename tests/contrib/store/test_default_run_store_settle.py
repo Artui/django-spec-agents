@@ -3,17 +3,27 @@ from __future__ import annotations
 import threading
 from collections.abc import Callable
 from datetime import UTC, datetime, timedelta
+from io import StringIO
 from time import monotonic, sleep
 from typing import Any
 
 import pytest
-from asgiref.sync import async_to_sync
+from asgiref.sync import async_to_sync, sync_to_async
+from django.core.management import call_command
 from django.db import connection, transaction
 from django.test import override_settings
 from django.test.utils import CaptureQueriesContext
+from django.utils import timezone
+from pydantic_ai.messages import ModelRequest, UserPromptPart
+from pydantic_ai_harness.step_persistence import ContinuableSnapshot
 
 from django_spec_agents.contrib.store.default_run_store import DefaultRunStore
-from django_spec_agents.contrib.store.models import StoredThreadRun
+from django_spec_agents.contrib.store.default_step_store import DefaultStepStore
+from django_spec_agents.contrib.store.models import (
+    StoredRunEvent,
+    StoredRunLog,
+    StoredThreadRun,
+)
 from django_spec_agents.persistence.anonymous_operation_error import AnonymousOperationError
 from django_spec_agents.persistence.run_not_parked_error import RunNotParkedError
 from django_spec_agents.persistence.types.run_claim import RunClaim
@@ -222,6 +232,39 @@ async def test_a_settled_thread_no_longer_keeps_its_logs(store: DefaultRunStore)
 
     assert await later.prune() == 1
     assert (await _claim(store, "r2", resumes="r1")).claimed
+
+
+@pytest.mark.parametrize("by_command", [False, True], ids=["prune", "command"])
+async def test_a_settled_run_is_resumed_once_after_its_logs_are_pruned(by_command: bool) -> None:
+    store, request = DefaultRunStore(), authed_request()
+    await _parked(store, _PAGE)
+    await store.append("r1", [{"type": "TEXT"}], request=request)
+    await DefaultStepStore(request).save_snapshot(
+        ContinuableSnapshot(
+            run_id="r1",
+            step_index=1,
+            messages=[ModelRequest(parts=[UserPromptPart(content="read the page")])],
+            conversation_id="t1",
+            timestamp=timezone.now(),
+        )
+    )
+    assert await _settle(store, "p1")
+    await StoredRunLog.objects.aupdate(updated_at=timezone.now() - timedelta(days=2))
+
+    if by_command:
+        await sync_to_async(call_command)("agent_store_prune_run_logs", stdout=StringIO())
+    else:
+        assert await store.prune() == 1
+
+    assert not await StoredRunLog.objects.aexists()
+    assert not await StoredRunEvent.objects.aexists()
+    snapshot = await DefaultStepStore(request).latest_snapshot(run_id="r1")
+    assert snapshot is not None and snapshot.messages
+    assert await _claim(store, "r2", resumes="r1") == RunClaim(claimed=True, active_run_id="r2")
+    assert await store.append("r2", [{"type": "TEXT"}], request=request) is not None
+    assert await store.finish("t1", "r2", RunOutcome.COMPLETED, request=request)
+    with pytest.raises(RunNotParkedError):
+        await _claim(store, "r3", resumes="r1")
 
 
 async def test_the_calls_left_keep_what_a_newer_version_stored(store: DefaultRunStore) -> None:
