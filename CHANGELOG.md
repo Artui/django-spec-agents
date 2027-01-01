@@ -60,6 +60,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   allow for some tools
   only](https://artui.github.io/django-spec-agents/connectors/#always-allow-for-some-tools-only).
 
+### Documentation
+
+- **The Connectors page says which django-ag-ui releases pass your policy's optional methods on**:
+  `recheck_call` from 0.139.0 and `unavailable_reason` from 0.140.0. It said that none did.
+
 ## [0.79.0] — 2026-12-31
 
 ### Changed

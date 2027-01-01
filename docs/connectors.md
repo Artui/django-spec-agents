@@ -461,8 +461,8 @@ The method is sync, may query, and is asked once per connector when a run is bui
 call and each view. If it raises, building the run fails, as it does when `visible` raises.
 
 If your policy wraps another one, pass the method on: return
-`connector_unavailable_reason(self.wrapped, request, connector)`. django-ag-ui, as of 0.134.0, wraps
-your policy and does not, so there the method has no effect yet.
+`connector_unavailable_reason(self.wrapped, request, connector)`. django-ag-ui wraps your
+policy and does so from 0.140.0. Before that, the method has no effect there.
 
 ## What a run is offered
 
@@ -658,8 +658,9 @@ whatever the method answers, as is one with a reason, and a tool no longer in `a
 If your policy wraps another one, pass `recheck_call` on when the wrapped policy has it. If the
 wrapper answers `visible` from rows it read once, the run still sees a connector turned off, removed
 or signed out of and an always-allow taken back, but not one that the wrapped policy now hides.
-django-ag-ui, as of 0.134.0, wraps your policy that way and does not pass `recheck_call` on. So under
-it a newly hidden connector is still called until the run ends, and your `recheck_call` is not asked.
+django-ag-ui wraps your policy. From 0.139.0 it passes `recheck_call` on and asks your own `visible`
+before each call. Before that, a newly hidden connector is called until the run ends, and your
+`recheck_call` is not asked.
 
 **Children.** `start_session` gives a child none of the parent's connector tools unless
 its `connectors` argument names the connector, by its prefix. A passed connector's
