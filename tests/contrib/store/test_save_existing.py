@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import threading
 from collections.abc import Callable, Iterator
+from dataclasses import replace
 from typing import Any
 
 import pytest
@@ -12,6 +13,7 @@ from django_spec_agents.contrib.store import default_conversation_store
 from django_spec_agents.contrib.store.default_conversation_store import DefaultConversationStore
 from django_spec_agents.contrib.store.models import StoredConversation, StoredMessage
 from django_spec_agents.persistence.types.conversation import Conversation
+from django_spec_agents.persistence.types.thread_ref import ThreadRef
 from tests.contrib.store.reads_elsewhere import ReadsElsewhere
 
 pytestmark = pytest.mark.django_db
@@ -91,6 +93,22 @@ def test_an_unchanged_thread_is_saved_and_the_read_is_then_out_of_date() -> None
     assert store._store_existing(_thread("m1", "second"), "7", read) is False
 
     assert _names() == ["m1", "first"]
+
+
+def test_a_save_without_the_link_leaves_an_unlinked_thread_unlinked() -> None:
+    """The example on the storage page: a link read before the unlink would put it back."""
+    store = DefaultConversationStore()
+    store._store(replace(_thread("m1"), parent=ThreadRef("parent")), "7")
+    read = _read()
+    assert read.parent is not None
+    store._unlink_parent("t1", "7")
+    added = _thread("m1", "ours").messages
+    changed = replace(read, messages=added, parent=None, lineage=None)
+
+    assert store._store_existing(changed, "7", read) is True
+
+    assert _names() == ["m1", "ours"]
+    assert _read().parent is None
 
 
 def test_a_rename_and_a_save_of_the_same_messages_are_no_change() -> None:

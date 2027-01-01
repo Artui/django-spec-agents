@@ -60,6 +60,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   allow for some tools
   only](https://artui.github.io/django-spec-agents/connectors/#always-allow-for-some-tools-only).
 
+### Fixed
+
+- **An `async` `can_write` or `can_always_allow` on a connector policy no longer counts as a yes.**
+  Both methods are sync, and the coroutine that an `async def` returns is truthy, so a tool in
+  `always_allowed_tools` ran without asking. Now the call asks. Make the method a plain `def`.
+
 ### Documentation
 
 - **The Connectors page says which django-ag-ui releases pass your policy's optional methods on**:

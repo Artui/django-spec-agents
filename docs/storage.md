@@ -250,10 +250,13 @@ with `save_existing`, on the optional
 import dataclasses
 
 read = await store.load("t1", request=request)
-changed = dataclasses.replace(read, messages=[*read.messages, note])
+changed = dataclasses.replace(read, messages=[*read.messages, note], parent=None, lineage=None)
 
 written = await store.save_existing(changed, request=request, unchanged_since=read)
 ```
+
+Leave `parent` and `lineage` out, as here: a save without them leaves the stored ones alone, while
+the ones you loaded would undo an `unlink_parent` made since.
 
 It answers whether it wrote, and `False` means that nothing was written:
 
@@ -1000,7 +1003,8 @@ than any retry of yours. The memories stay.
 
 The thread still opens, and a new message starts a new run in it. But for its pruned runs:
 
-- **No run can be resumed**, as `latest_snapshot` is `None`. An approval that is still on a screen but
+- **No run can be resumed**, as `latest_snapshot` is `None`. A settled wait ends with the runs, so
+  `claim(..., resumes=run_id)` raises `RunNotParkedError`. An approval that is still on a screen but
   no longer waited for cannot be answered.
 - **No run can be forked from.** A fork made earlier has runs of its own and still works.
 - **A surface drawn earlier cannot be saved as a widget** by a transport that finds it in the thread's

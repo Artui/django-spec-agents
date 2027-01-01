@@ -73,7 +73,8 @@ class PersonalAndTeamPolicy:
 Personal and team connectors are a policy answer, not a field: the policy above shows a
 member their own connectors and the team's, and only staff write team ones.
 `can_always_allow` answers whether a caller who can write the connector may store "always
-allow" for a tool and have it honoured. The default answer to every call is to ask. To answer by
+allow" for a tool and have it honoured. It and `can_write` are sync: an awaitable from either, as
+an `async def` returns, is never a yes. The default answer to every call is to ask. To answer by
 what the tool is and not by its name, see [Always allow for some tools
 only](#always-allow-for-some-tools-only).
 
@@ -571,6 +572,7 @@ class PersonalAndTeamPolicy:
 
 `tool` is an `ApprovedTool`. A policy with the method is asked it in place of `can_always_allow`,
 when a run is built and before each call, so you write one rule. `can_write` is still asked first.
+To admit a tool, answer `True` itself: any other answer asks, a truthy one or a coroutine too.
 Without the method nothing changes. `can_always_allow` stays part of the protocol, so a policy with
 the new method still defines it. Let it return `False`, as the policy at the top of this page does,
 so that code which asks only by name asks the person.
