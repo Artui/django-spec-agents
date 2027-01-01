@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 from collections.abc import Awaitable, Callable, Iterable, Sequence
+from dataclasses import replace
 from inspect import isawaitable
 from typing import Any
 
@@ -18,6 +19,7 @@ from django.db.models import Model
 from django.http import HttpRequest, JsonResponse
 
 from django_spec_agents.types.agent_principal_kind import AGENT_PRINCIPAL_KIND
+from django_spec_agents.types.managed import Managed
 from django_spec_agents.types.user_principal_kind import USER_PRINCIPAL_KIND
 
 # The ``get_user`` hook: sync or async, returning the acting user. Sync hooks may
@@ -149,3 +151,15 @@ def call_on_write(on_write: OnWrite | None, row: Model) -> None:
     """Hand ``row``, just saved by a tool, to the host's ``on_write`` callback when there is one."""
     if on_write is not None:
         on_write(row)
+
+
+def who_manages(policy: object, request: HttpRequest, row: Model) -> Managed | None:
+    """Who the skill or widget `policy` says manages `row`, or `None` for an ordinary row.
+
+    Asks the policy's optional `managed`; one without it, or where it is `None`, manages no row.
+    It is a label to show and refuses nothing. Ask only about a row `policy.visible` lists. It is
+    sync and may query. A lazily translated `by` is read in the language active now.
+    """
+    ask = getattr(policy, "managed", None)
+    answer = ask(request, row) if callable(ask) else None
+    return None if answer is None else replace(answer, by=str(answer.by))

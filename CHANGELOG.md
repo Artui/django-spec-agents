@@ -29,6 +29,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   resumes=...)`. A store without the method is still a `RunStore`, so check
   `callable(getattr(store, "settle_waiting", None))` first. See [Run status and event
   logs](https://artui.github.io/django-spec-agents/storage/#run-status-and-event-logs).
+- **A skill or widget policy can say who manages a row.** Add `managed(request, row)`, returning
+  `Managed(by="Northwind")` or `None`, for a transport to show "Managed by Northwind".
+  `who_manages(policy, request, row)` asks whichever policy it is given; both import from
+  `django_spec_agents`. `WidgetPolicy` answers `None` until you change it, and a skill policy with
+  the method satisfies the new `SkillManaging`. A policy without the method works as before. It is
+  a label and locks nothing: `can_write` still decides every edit. If your policy already has a
+  `managed` of its own for something else, rename it. See [Saying who manages a
+  skill](https://artui.github.io/django-spec-agents/skills/#saying-who-manages-a-skill).
 
 ## [0.79.0] — 2026-12-31
 

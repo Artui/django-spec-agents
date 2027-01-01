@@ -112,6 +112,7 @@ from django_spec_agents.registry.tool_registry import ToolRegistry
 from django_spec_agents.registry.types.tool_binding import ToolBinding
 from django_spec_agents.registry.types.tool_spec import ToolSpec
 from django_spec_agents.types.destructive_metadata_key import DESTRUCTIVE_METADATA_KEY
+from django_spec_agents.types.managed import Managed
 from django_spec_agents.types.schema_strategy import SchemaStrategy
 from django_spec_agents.types.self_gated_metadata_key import SELF_GATED_METADATA_KEY
 from django_spec_agents.types.tool_category import ToolCategory
@@ -121,6 +122,7 @@ from django_spec_agents.types.x_destructive_key import X_DESTRUCTIVE_KEY
 from django_spec_agents.types.x_hidden_key import X_HIDDEN_KEY
 from django_spec_agents.types.x_summary_key import X_SUMMARY_KEY
 from django_spec_agents.types.x_summary_template_key import X_SUMMARY_TEMPLATE_KEY
+from django_spec_agents.utils import who_manages
 from django_spec_agents.version import __version__
 
 __all__ = [
@@ -177,6 +179,7 @@ __all__ = [
     "InboundQueue",
     "LoggingAuditLogger",
     "LoopDetectionConfig",
+    "Managed",
     "ModelAttachmentStore",
     "ModelConversationStore",
     "ModelInboundQueue",
@@ -234,4 +237,5 @@ __all__ = [
     "report_frame",
     "tool",
     "wake_thread",
+    "who_manages",
 ]

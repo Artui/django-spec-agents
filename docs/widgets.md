@@ -65,6 +65,7 @@ changes nothing for anyone else.
 | `allows_shared_snapshot` | whether this caller may share this snapshot: `False` unless you change it |
 | `keeps_viewer` | whether anyone would still see this widget once it is [taken back](#sharing-it-later-and-taking-it-back): `True` unless you change it |
 | `refresh_interval` | the shortest time between one viewer's refreshes: 60 seconds unless you raise it. Read it through `widget_refresh_interval`, which never answers less |
+| `managed` | [who manages this widget](#who-manages-a-widget), to label it with: `None` unless you change it |
 
 Add the package's opt-in app to `INSTALLED_APPS`, as for
 [user skills](skills.md#refusing-a-model-with-no-policy-at-startup). Its system check then
@@ -232,6 +233,29 @@ The list is closed:
 | `no_viewer` | taking it back | leave it shared, or delete it |
 
 `code` is `None` for every other `InvalidWidgetError`, whose `field` still names the part at fault.
+
+### Who manages a widget
+
+A widget your company made for its customers can say so. Answer `managed` with a `Managed`, whose
+`by` is the name to show, as in "Managed by Northwind":
+
+```python
+from django.conf import settings
+
+from django_spec_agents import Managed
+
+
+class AppWidgetPolicy(WidgetPolicy[Widget]):
+    ...
+
+    def managed(self, request, row):
+        return Managed(by="Northwind") if row.owner_id == settings.TEMPLATE_OWNER_ID else None
+```
+
+It is a label and locks nothing. `can_write` decides every save and change of scope, so refuse the
+edit there too if the person may not change the widget. Nothing in this package reads the label. A
+transport reads it with `who_manages(policy, request, widget)`, which answers `None` for an
+ordinary widget. [Skills have the same hook](skills.md#saying-who-manages-a-skill).
 
 ## Refreshing
 
