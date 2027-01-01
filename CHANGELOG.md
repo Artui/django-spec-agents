@@ -7,6 +7,20 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- **A named agent has a name and a description for people to read**: `name` (120 characters) and
+  `description` (300) on `AbstractNamedAgent`, both optional. `agent.shown_name()` answers the name,
+  or the handle where there is none. Override it to add a company or to translate it. The handle
+  stays what a mention, memory, spending and work items go by. **A host with a named agent model owes
+  a migration**: run `makemigrations` and `migrate`, which add the two columns, empty, to your own
+  table. The agents you have work unchanged. Migrate before the new code serves, and create no agent
+  from a process on the old version after that: its insert fails on most databases, since it does not
+  fill them. If your model declares a `name` or `description` of its own, yours is kept and that
+  column needs no migration. One from a base listed after `AbstractNamedAgent` is replaced: list that
+  base first. See [What
+  people read](https://artui.github.io/django-spec-agents/named-agents/#what-people-read).
+
 ## [0.79.0] — 2026-12-31
 
 ### Changed
