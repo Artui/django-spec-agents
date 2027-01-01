@@ -19,6 +19,7 @@ from asgiref.sync import async_to_sync, iscoroutinefunction, sync_to_async
 from django.db import router
 from django.db.models import Model
 from django.http import HttpRequest, JsonResponse
+from django.utils.functional import Promise
 
 from django_spec_agents.types.agent_principal_kind import AGENT_PRINCIPAL_KIND
 from django_spec_agents.types.managed import Managed
@@ -200,17 +201,19 @@ def who_manages(policy: object, request: HttpRequest, row: Model) -> Managed | N
 
     Lazily translated texts are read in the language active now. A `link` whose `url` is not an
     absolute `http` or `https` one, or whose `label` is blank, is left out with a logged error.
+    A `reason` or `link` of another type, as a subclass may have, is handed back as it is.
     """
     ask = getattr(policy, "managed", None)
     answer = ask(request, row) if callable(ask) else None
     if answer is None or is_unawaited(policy, "managed", answer):
         return None
-    return replace(
-        answer,
-        by=str(answer.by),
-        reason=None if answer.reason is None else str(answer.reason),
-        link=None if answer.link is None else _shown_link(policy, row, answer.link),
-    )
+    shown: dict[str, Any] = {"by": str(answer.by)}
+    reason, link = getattr(answer, "reason", None), getattr(answer, "link", None)
+    if isinstance(reason, Promise):
+        shown["reason"] = str(reason)
+    if isinstance(link, ManagedLink):
+        shown["link"] = _shown_link(policy, row, link)
+    return replace(answer, **shown)
 
 
 def _shown_link(policy: object, row: Model, link: ManagedLink) -> ManagedLink | None:

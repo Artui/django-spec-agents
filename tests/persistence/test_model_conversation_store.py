@@ -171,6 +171,16 @@ def test_a_subclass_that_overrides_save_and_the_hook_offers_the_conditional_save
     assert hasattr(later(), "save_existing")
 
 
+def test_a_hook_set_on_the_store_itself_offers_the_conditional_save() -> None:
+    def start(self: Any) -> None:
+        self._store_existing = _ConditionalStore.__dict__["_store_existing"].__get__(self)
+        _DictStore.__init__(self)
+
+    store = type("_Set", (_DictStore,), {"__init__": start, "save": _own_save})()
+
+    assert hasattr(store, "save_existing")
+
+
 class _SearchableStore(_DictStore):
     def __init__(self) -> None:
         super().__init__()

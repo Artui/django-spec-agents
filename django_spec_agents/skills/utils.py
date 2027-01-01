@@ -215,13 +215,18 @@ def in_scope(
     return answer == scope
 
 
-def scope_label(
-    policy: SkillPolicy[SkillT], request: HttpRequest, skill: SkillT
-) -> SkillScope | None:
-    """The scope of `skill` where `policy` can place one, or `None` where there is none to tell."""
-    placer = placing(policy)
-    answer = None if placer is None else placer.scope(request, skill)
-    return None if is_unawaited(policy, "scope", answer) else answer
+def scope_labels(
+    policy: SkillPolicy[SkillT], request: HttpRequest, skills: list[SkillT]
+) -> list[SkillScope | None]:
+    """Each skill's scope where `policy` has `scope` and `place`, or `None` with none to tell."""
+    ask = getattr(policy, "scope", None)
+    if not callable(ask) or not callable(getattr(policy, "place", None)):
+        return [None] * len(skills)
+    if iscoroutinefunction(ask):
+        log_async_hook(policy, "scope")
+        return [None] * len(skills)
+    answers = [ask(request, skill) for skill in skills]
+    return [None if is_unawaited(policy, "scope", answer) else answer for answer in answers]
 
 
 def place_skill(

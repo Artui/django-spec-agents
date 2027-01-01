@@ -33,8 +33,9 @@ def report_frame(
 
     ``agent_handle`` and ``shown_name`` say which named agent the child ran as, beside the
     ``agent_id`` of its mount. They go on the tag, escaped, and in ``task`` as ``agentHandle``
-    and ``shownName``; each is left out when ``None``.
+    and ``shownName``; each is left out when ``None``. The name is kept on one line.
     """
+    shown_name = None if shown_name is None else " ".join(shown_name.split())
     text = wrap(
         _TASK_OUTPUT,
         f"\n{output}\n",

@@ -1,11 +1,13 @@
 from __future__ import annotations
 
 import asyncio
+import json
 import sys
 from collections.abc import Sequence
 from dataclasses import dataclass, field, replace
 from decimal import Decimal
-from typing import Any
+from typing import Any, cast
+from uuid import UUID
 
 import pytest
 from django.http import HttpRequest
@@ -222,6 +224,24 @@ async def test_the_receipt_names_the_child_thread() -> None:
     assert start["lineage"] == ChildLineageRecord(
         _HERE, 1, sorted(lineage.tools), sorted(lineage.gated)
     )
+
+
+async def test_a_runner_that_answers_ids_of_its_own_type_starts_one_child() -> None:
+    class Numbered(_Runner):
+        async def start(self, *args: Any, **kwargs: Any) -> HeadlessStart:
+            await super().start(*args, **kwargs)
+            return HeadlessStart(thread_id=cast("str", UUID(int=1)), run_id=cast("str", 7))
+
+    runner = Numbered()
+
+    receipt = await _call(
+        _toolset(runner=runner), "start_session", {"agent": "research", "prompt": "Look."}
+    )
+
+    assert (receipt.thread_id, receipt.run_id) == (UUID(int=1), 7)
+    assert len(runner.starts) == 1
+    sent = json.loads(ToolReturnPart("start_session", receipt, "call-1").model_response_str())
+    assert (sent["thread_id"], sent["run_id"]) == (str(UUID(int=1)), 7)
 
 
 async def test_the_child_names_the_run_that_started_it() -> None:

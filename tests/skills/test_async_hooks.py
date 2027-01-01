@@ -4,7 +4,7 @@ import gc
 import warnings
 from collections.abc import Callable
 from types import SimpleNamespace
-from typing import Any
+from typing import Any, cast
 
 import pytest
 from asgiref.sync import async_to_sync
@@ -198,3 +198,31 @@ def test_an_async_scanner_passes_no_text(
     _stored(member)
     assert _outcome(lambda: _tool(policy, member, "list_skills")) == []
     assert "_AsyncScanner.scan is async" in caplog.text
+
+
+def test_an_async_place_leaves_the_scope_the_sync_hook_tells(member: AbstractBaseUser) -> None:
+    policy = _policy("place", None)
+    _stored(member)
+
+    [listed] = _outcome(lambda: _tool(policy, member, "list_skills"))
+    created = _outcome(
+        lambda: _tool(policy, member, "create_skill", name="a", description="d", body="b")
+    )
+
+    assert listed["scope"] == "personal"
+    assert created == "Created the skill 'a'. Its scope is personal."
+
+
+@pytest.mark.parametrize(("hook", "logged"), [("scope", 1), ("place", 0)])
+def test_a_list_of_skills_logs_an_async_hook_once_at_most(
+    member: AbstractBaseUser, caplog: pytest.LogCaptureFixture, hook: str, logged: int
+) -> None:
+    for name in ("a", "b", "c"):
+        _stored(member, name)
+    toolset = build_skill_tools(_policy(hook, "personal"), request_as(member))
+    caplog.clear()
+
+    listed = _outcome(lambda: async_to_sync(cast("Any", toolset.tools["list_skills"].function))())
+
+    assert len(listed) == 3
+    assert len(caplog.records) == logged

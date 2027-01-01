@@ -1,6 +1,7 @@
 from __future__ import annotations
 
-from dataclasses import FrozenInstanceError, replace
+import json
+from dataclasses import FrozenInstanceError, dataclass, replace
 
 import pytest
 from pydantic import TypeAdapter
@@ -45,3 +46,20 @@ def test_a_receipt_stays_frozen() -> None:
 
     with pytest.raises(FrozenInstanceError):
         receipt.handle = "triage"  # ty: ignore[invalid-assignment]
+
+
+def test_a_plain_dataclass_subclass_still_serialises() -> None:
+    @dataclass(frozen=True)
+    class Own(ChildSessionReceipt):
+        team: str = "north"
+
+    receipt = Own("support", "c-1", None, "Accepted.")
+
+    assert receipt.shown_name is None
+    assert json.loads(ToolReturnPart("delegate_to", receipt, "call-1").model_response_str()) == {
+        "agent_id": "support",
+        "thread_id": "c-1",
+        "run_id": None,
+        "note": "Accepted.",
+        "handle": None,
+    }

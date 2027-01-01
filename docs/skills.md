@@ -313,8 +313,8 @@ method, and does what is safe without its answer:
 | Async hook | What happens |
 | --- | --- |
 | `reserved_names`, `name_taken` | a write that asks it is refused: `InvalidSkillError` with `field="name"` |
-| `place` | a write that asks for a scope is refused: `InvalidSkillError` with `field="scope"` |
-| `scope` | the same, and the tools name no scope |
+| `place` | a write that asks for a scope is refused: `InvalidSkillError` with `field="scope"`; the tools still name the scope of a skill |
+| `scope` | the same refusal, and the tools name no scope |
 | the scanner's `scan` | every text counts as flagged, so a write is refused and no stored skill is offered |
 | `managed` | the row has no label |
 

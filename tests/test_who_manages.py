@@ -134,3 +134,26 @@ def test_a_subclass_with_a_required_field_of_its_own_still_works() -> None:
         since: str
 
     assert _read(Dated("Northwind", "2026")) == Dated(by="Northwind", since="2026")
+
+
+@dataclass(frozen=True)
+class _OwnFields(Managed):
+    link: Any = None
+    reason: Any = None
+
+
+@pytest.mark.parametrize("link", ["https://help.example/", "", {"href": "/templates"}])
+def test_a_subclass_with_a_link_or_reason_of_another_type_gets_it_back(link: Any) -> None:
+    given = _OwnFields("Northwind", link=link, reason={"code": 1})
+
+    assert _read(given) == given
+
+
+def test_an_answer_of_a_hosts_own_type_needs_only_by() -> None:
+    @dataclass(frozen=True)
+    class Own:
+        by: str
+
+    answer: Any = Own("Northwind")
+
+    assert _read(answer) == answer
