@@ -48,6 +48,17 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   column needs no migration. One from a base listed after `AbstractNamedAgent` is replaced: list that
   base first. See [What
   people read](https://artui.github.io/django-spec-agents/named-agents/#what-people-read).
+- **A connector policy can permit "always allow" by what a tool is, such as for reading tools only.
+  Opt in: add `can_always_allow_tool` to your policy.** `can_always_allow_tool(request, connector,
+  tool)` is given the stored `ApprovedTool`, where `can_always_allow` is given a name. It is asked in
+  place of `can_always_allow` when a run is built and before each call, and a tool with no stored
+  entry asks. Test `tool.read_only is True`: `None` is an approval that recorded nothing. The new
+  `connector_can_always_allow(policy, request, connector, tool)` asks whichever method a policy has,
+  for a screen that offers the choice. `ConnectorPolicy` does not require the method, and a policy
+  with it still defines `can_always_allow`. django-ag-ui wraps your policy and, as of 0.147.0, does
+  not pass the method on, so it has no effect there until a django-ag-ui release does. See [Always
+  allow for some tools
+  only](https://artui.github.io/django-spec-agents/connectors/#always-allow-for-some-tools-only).
 
 ## [0.79.0] — 2026-12-31
 

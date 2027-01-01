@@ -73,7 +73,9 @@ class PersonalAndTeamPolicy:
 Personal and team connectors are a policy answer, not a field: the policy above shows a
 member their own connectors and the team's, and only staff write team ones.
 `can_always_allow` answers whether a caller who can write the connector may store "always
-allow" for a tool and have it honoured. The default answer to every call is to ask.
+allow" for a tool and have it honoured. The default answer to every call is to ask. To answer by
+what the tool is and not by its name, see [Always allow for some tools
+only](#always-allow-for-some-tools-only).
 
 Add `"django_spec_agents"` to `INSTALLED_APPS` and its system checks refuse an installed
 connector model:
@@ -554,6 +556,40 @@ pressed it, but nobody saw the arguments first. It holds even where the viewer n
 "always allow". The viewer must still have connected the connector and be allowed to call the
 tool.
 
+### Always allow for some tools only
+
+`can_always_allow` is given a tool's name, which does not say what the tool does. To offer "always
+allow" for reading tools only, add one optional method to your policy, `can_always_allow_tool`:
+
+```python
+class PersonalAndTeamPolicy:
+    ...
+
+    def can_always_allow_tool(self, request, connector, tool):
+        return tool.read_only is True
+```
+
+`tool` is an `ApprovedTool`. A policy with the method is asked it in place of `can_always_allow`,
+when a run is built and before each call, so you write one rule. `can_write` is still asked first.
+Without the method nothing changes. `can_always_allow` stays part of the protocol, so a policy with
+the new method still defines it. Let it return `False`, as the policy at the top of this page does,
+so that code which asks only by name asks the person.
+
+- **Test `is True`.** `read_only` is `None` for an approval that is older than the field or did not
+  record it. A rule such as `tool.read_only is not False` would let those through.
+- **`read_only` is the server's own claim**, its `readOnlyHint`, and nothing checks it. A server can
+  say that a tool which writes only reads. When it withdraws the hint, the tool asks again, whatever
+  your method answers.
+- **In a run, `tool` is the entry stored in `approved_tools`**, read again before each call. A tool
+  with no entry asks, and your method is not called. If a name is stored twice, both must be admitted.
+
+`connector_can_always_allow(policy, request, connector, tool)` asks whichever of the two methods your
+policy has. Use it where you show or save the choice yourself, so that your screen and a run follow
+the same rule. For a tool that nobody has approved yet, pass what `snapshot_tool` returns. It does
+not ask `can_write`. If your policy wraps another one, define `can_always_allow_tool` on the wrapper
+and return `connector_can_always_allow(self.wrapped, request, connector, tool)`. django-ag-ui, as of
+0.147.0, wraps your policy and does not pass the method on, so there `can_always_allow` still decides.
+
 ### What is checked again before each call
 
 A person can take back "always allow", sign out or turn a connector off while a run is going. So
@@ -565,7 +601,7 @@ right before each connector call the run asks again, and it goes on, asks or ref
 | Does `policy.visible` still list it for the request? | The call is refused |
 | Does `policy.unavailable_reason`, if there is one, still return `None`? | The call is refused |
 | Does the store still hold the credential it connects with? | The call is refused |
-| Is the tool still in `always_allowed_tools`, and do `can_write` and `can_always_allow` still admit it? | The call asks |
+| Is the tool still in `always_allowed_tools`, and do `can_write` and `can_always_allow` (or `can_always_allow_tool`) still admit it? | The call asks |
 
 A refused call sends the server nothing. It fails with a message that tells the model why and never
 names a credential, and the run goes on. A call the person has already approved is not asked about
@@ -585,7 +621,8 @@ The rest is read once, when the run is built or connects, and holds until it end
 - `request.user`, as your policy finds it on the request.
 
 So a tool you remove from `allowed_tools` or `approved_tools` during a run stays callable until the run
-ends. To stop one tool now, turn the connector off, which stops all of its tools. Taking back its
+ends, though one removed from `approved_tools` asks if your policy has `can_always_allow_tool`. To
+stop one tool now, turn the connector off, which stops all of its tools. Taking back its
 always-allow does not stop it: it makes it ask.
 
 A run that resumes after an approval is built again, so it reads all of this afresh.
@@ -593,7 +630,8 @@ A run that resumes after an approval is built again, so it reads all of this afr
 The checks run off the event loop, once per call: by default one query for `visible`, one that reads
 the row again, and what `unavailable_reason`, `can_write` and `can_always_allow` query, then one `store.get`. **A policy
 can answer for itself in one method**, `recheck_call`, which is asked in place of `visible`,
-`can_write` and `can_always_allow`. `unavailable_reason` is still asked, before it. Leave
+`can_write` and `can_always_allow`, and of `can_always_allow_tool` if you have it, so repeat that rule
+in it. `unavailable_reason` is still asked, before it. Leave
 `recheck_call` out and the policy works as it is:
 
 ```python

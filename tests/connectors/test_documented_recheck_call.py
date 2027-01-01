@@ -9,7 +9,7 @@ from typing import Any
 import pytest
 from django.db.models import Q
 
-from django_spec_agents.connectors import ConnectorCallAnswer
+from django_spec_agents.connectors import ApprovedTool, ConnectorCallAnswer
 from django_spec_agents.connectors.recheck_call import recheck_call
 from tests.connectors.conftest import request_as
 from tests.connectors.testapp.models import TenantConnector
@@ -90,3 +90,16 @@ def test_the_pages_unavailable_reason_gives_the_two_reasons_it_names(
     policy = _documented_policy("unavailable_reason")
 
     assert policy.unavailable_reason(request, TenantConnector(name="remote")) == reason
+
+
+@pytest.mark.parametrize(("read_only", "admitted"), [(True, True), (False, False), (None, False)])
+def test_the_pages_can_always_allow_tool_admits_only_a_tool_recorded_as_reading(
+    member: Any, read_only: bool | None, admitted: bool
+) -> None:
+    policy, request = _documented_policy("can_always_allow_tool"), request_as(member)
+    connector = _connector(member)
+    connector.set_approved_tools([ApprovedTool("echo", "a", read_only=read_only)])
+    connector.save()
+
+    answer = GO if admitted else ASK
+    assert recheck_call(policy, request, connector, "echo") == (answer, "")

@@ -6,17 +6,32 @@ from typing import Any, Self, TypeAlias
 
 import anyio
 import httpx2
+from django.http import HttpRequest
 from pydantic_ai import RunContext
 from pydantic_ai.toolsets import AbstractToolset
 
 from django_spec_agents.connectors.abstract_connector import AbstractConnector
+from django_spec_agents.connectors.connector_can_always_allow import connector_can_always_allow
 from django_spec_agents.connectors.connector_http_client import connector_http_client
 from django_spec_agents.connectors.connector_toolset import ConnectorToolset
 from django_spec_agents.connectors.connector_view_refused_error import ConnectorViewRefusedError
+from django_spec_agents.connectors.types.connector_policy import ConnectorPolicy
 
 ServerAuth: TypeAlias = (
     httpx2.Auth | str | Callable[[RunContext[Any]], Awaitable[httpx2.Auth | str | None]] | None
 )
+
+
+def stored_tool_can_always_allow(
+    policy: ConnectorPolicy[Any], request: HttpRequest, connector: AbstractConnector, name: str
+) -> bool:
+    """`connector_can_always_allow` of every entry stored as `name`; with none, only by name."""
+    if getattr(policy, "can_always_allow_tool", None) is None:
+        return policy.can_always_allow(request, connector, name)
+    stored = [tool for tool in connector.get_approved_tools() if tool.name == name]
+    return bool(stored) and all(
+        connector_can_always_allow(policy, request, connector, tool) for tool in stored
+    )
 
 
 def mcp_server_toolset(
