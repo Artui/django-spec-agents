@@ -2052,7 +2052,7 @@ standing duties the <code>[harness]</code> extra too.</p>
 </tr>
 <tr>
 <td><code>chain</code>, <code>requester_id</code></td>
-<td>the <code>[kind, identifier]</code> pairs, and the person's id from the last one, or the sponsor's in a standing duty</td>
+<td>the <code>[kind, identifier]</code> pairs, and the person's id from the last one, or the steward's in a standing duty</td>
 </tr>
 <tr>
 <td><code>task</code></td>
@@ -2209,8 +2209,8 @@ reports <code>django_spec_agents.E011</code>.</p>
 <code>queue</code> the <a href="../child-sessions/#delivery">inbound queue</a> of your child sessions. The package
 depends on no task library: <code>FiringQueue</code> is the seam.</p>
 <p>The worker trusts nothing from when the item was queued. It refuses a chain that names someone and
-has no person at its end, looks up every link again, and asks the agent's <code>can_delegate</code> again. A sponsor who
-was deactivated, or for whom <code>sponsor_valid</code> now answers <code>False</code>, therefore stops every item
+has no person at its end, looks up every link again, and asks the agent's <code>can_delegate</code> again. A steward who
+was deactivated, or for whom <code>steward_valid</code> now answers <code>False</code>, therefore stops every item
 still queued. A refused item becomes <code>refused</code>, no run starts, and its parent thread gets a
 <code>failed</code> report with the reason. A check that breaks, on a malformed chain or a policy that
 raises, leaves the item <code>failed</code> with a <code>reason</code> and tells the parent too.</p>
@@ -2374,8 +2374,8 @@ things on each run, after it claims the thread and before <code>agent.run</code>
 Both do nothing for a thread that stores no lineage.</p>
 <p><code>act_as_stored_chain</code> looks every link up again and returns deps with the <code>principal</code> and the
 <code>chain</code> set. It refuses with <code>PrincipalUnavailable</code> when the user is not the person the chain works
-for (the sponsor, in a standing duty), when the deps already act as someone the chain leaves out, and when a link may no longer act,
-so an approval given after the sponsor left starts nothing. For that last one the thread's parent
+for (the steward, in a standing duty), when the deps already act as someone the chain leaves out, and when a link may no longer act,
+so an approval given after the steward left starts nothing. For that last one the thread's parent
 gets a <code>failed</code> report first, and on the item's first run
 <a href="#when-an-items-end-is-recorded">the item's end is recorded before that</a>. A thread with a chain and
 no <code>principals=</code> raises <code>ValueError</code>.</p>
@@ -2449,13 +2449,13 @@ read its thread. Name an agent <code>("agent", handle)</code>.</p>
 <a href="../named-agents/#its-charter">charter</a>:</p>
 <div class="language-python highlight"><pre><span></span><code><span id="__span-6-1"><a id="__codelineno-6-1" name="__codelineno-6-1" href="#__codelineno-6-1"></a><span class="n">item</span> <span class="o">=</span> <span class="n">enqueue_work</span><span class="p">(</span><span class="n">WorkItem</span><span class="p">,</span> <span class="s2">"triage"</span><span class="p">,</span> <span class="s2">"Flag the invoices that are overdue."</span><span class="p">,</span> <span class="p">[])</span>
 </span></code></pre></div>
-<p>The chain is then the agent alone, and its <strong>sponsor</strong> stands where the person would: the thread
+<p>The chain is then the agent alone, and its <strong>steward</strong> stands where the person would: the thread
 is theirs, they answer its approvals, <code>parent=</code> is a thread of theirs and <code>requester_id</code> is their
 id. Every spec asks about the agent only, not about them, but the run's request
 <a href="../named-agents/#its-charter">is theirs</a>. <code>can_delegate</code> is not asked,
 since no one hands the work on. The worker looks the agent up and reads its charter again, and
-refuses the item when the charter permits nothing any more or the agent has another sponsor.
-A thread that parked before the sponsor changed is refused too, so queue the duty again.</p>
+refuses the item when the charter permits nothing any more or the agent has another steward.
+A thread that parked before the steward changed is refused too, so queue the duty again.</p>
 <p>An agent in a duty hands no work on: <code>delegate_to</code> and child sessions need a person.</p>
 <p><strong>Never pass an empty chain for work a person asked for.</strong> It drops their permissions from every
 check, and leaves only the charter.</p>
@@ -2479,17 +2479,17 @@ approval in the new thread too, and when the child was held to its parent's tool
 <p><a href="../child-sessions/#in-a-named-agents-run">Child sessions</a> started by a named agent are work items
 as well.</p>
 <h2 id="who-reads-the-thread">Who reads the thread<a class="headerlink" href="#who-reads-the-thread" title="Permanent link">&para;</a></h2>
-<p>A thread belongs to the person at the end of the chain, or to the sponsor in a standing duty. To open it to the others who answer for
+<p>A thread belongs to the person at the end of the chain, or to the steward in a standing duty. To open it to the others who answer for
 it, tell the store which model your agents are:</p>
 <div class="language-python highlight"><pre><span></span><code><span id="__span-8-1"><a id="__codelineno-8-1" name="__codelineno-8-1" href="#__codelineno-8-1"></a><span class="n">store</span> <span class="o">=</span> <span class="n">DefaultConversationStore</span><span class="p">(</span><span class="n">scope</span><span class="o">=</span><span class="s2">"support"</span><span class="p">,</span> <span class="n">agent_model</span><span class="o">=</span><span class="n">NamedAgent</span><span class="p">)</span>
 </span></code></pre></div>
-<p><code>load</code> then also answers every person in the thread's chain, and the sponsor of the agent it runs
-as, while <code>sponsor_valid</code> holds and the agent's <code>agent_id</code> is still the store's <code>scope</code>. The
+<p><code>load</code> then also answers every person in the thread's chain, and the steward of the agent it runs
+as, while <code>steward_valid</code> holds and the agent's <code>agent_id</code> is still the store's <code>scope</code>. The
 agent's own identity is never a reader. This widens opening a thread by its id and nothing else:
 lists, <code>exists</code>, saving, renaming, deleting and claiming a run stay the owner's, and so do the
 attachments.</p>
-<p>The sponsor is found by handle, not by row. A new agent given a deleted or renamed agent's handle,
-on the same <code>agent_id</code>, opens the old agent's threads to the new sponsor, and sets whom those
+<p>The steward is found by handle, not by row. A new agent given a deleted or renamed agent's handle,
+on the same <code>agent_id</code>, opens the old agent's threads to the new steward, and sets whom those
 threads act as when they run again. Do not reuse a handle, or delete its threads first.</p>
 <p><strong>Reading is not running.</strong> A run of the thread by anyone but the person it works for is refused
 before its first step, with the kernel's <code>PrincipalUnavailable</code>. Without <code>agent_model</code>, the

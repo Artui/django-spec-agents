@@ -924,10 +924,10 @@
 </li>
         
           <li class="md-nav__item">
-  <a href="#when-its-sponsor-is-lost" class="md-nav__link">
+  <a href="#when-its-steward-is-lost" class="md-nav__link">
     <span class="md-ellipsis">
       
-        When its sponsor is lost
+        When its steward is lost
       
     </span>
   </a>
@@ -977,6 +977,17 @@
     <span class="md-ellipsis">
       
         Its connectors
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#coming-from-sponsor" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Coming from sponsor
       
     </span>
   </a>
@@ -2031,10 +2042,10 @@
 </li>
         
           <li class="md-nav__item">
-  <a href="#when-its-sponsor-is-lost" class="md-nav__link">
+  <a href="#when-its-steward-is-lost" class="md-nav__link">
     <span class="md-ellipsis">
       
-        When its sponsor is lost
+        When its steward is lost
       
     </span>
   </a>
@@ -2090,6 +2101,17 @@
   
 </li>
       
+        <li class="md-nav__item">
+  <a href="#coming-from-sponsor" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Coming from sponsor
+      
+    </span>
+  </a>
+  
+</li>
+      
     </ul>
   
 </nav>
@@ -2119,11 +2141,11 @@
 <p>An ordinary run acts as the person in front of it: its tools run with that person's
 permissions, and its memory is theirs. A <strong>named agent</strong> is a persistent participant with an
 identity of its own. It has a handle, a configuration it runs, a principal it acts as, a
-memory, and a <strong>sponsor</strong>, the person who answers for it.</p>
+memory, and a <strong>steward</strong>, the person who answers for it.</p>
 <p>It never gains anything from the person it works for, nor they from it: a spec runs only
 where <strong>both</strong> may run it. The package ships no user interface and assumes no user model.</p>
 <h2 id="declare-one">Declare one<a class="headerlink" href="#declare-one" title="Permanent link">&para;</a></h2>
-<p>Subclass <code>AbstractNamedAgent</code>, add the <code>sponsor</code> foreign key, and return the policy and the
+<p>Subclass <code>AbstractNamedAgent</code>, add the <code>steward</code> foreign key, and return the policy and the
 identities:</p>
 <div class="language-python highlight"><pre><span></span><code><span id="__span-0-1"><a id="__codelineno-0-1" name="__codelineno-0-1" href="#__codelineno-0-1"></a><span class="kn">from</span><span class="w"> </span><span class="nn">django.conf</span><span class="w"> </span><span class="kn">import</span> <span class="n">settings</span>
 </span><span id="__span-0-2"><a id="__codelineno-0-2" name="__codelineno-0-2" href="#__codelineno-0-2"></a><span class="kn">from</span><span class="w"> </span><span class="nn">django.db</span><span class="w"> </span><span class="kn">import</span> <span class="n">models</span>
@@ -2132,7 +2154,7 @@ identities:</p>
 </span><span id="__span-0-5"><a id="__codelineno-0-5" name="__codelineno-0-5" href="#__codelineno-0-5"></a>
 </span><span id="__span-0-6"><a id="__codelineno-0-6" name="__codelineno-0-6" href="#__codelineno-0-6"></a>
 </span><span id="__span-0-7"><a id="__codelineno-0-7" name="__codelineno-0-7" href="#__codelineno-0-7"></a><span class="k">class</span><span class="w"> </span><span class="nc">NamedAgent</span><span class="p">(</span><span class="n">AbstractNamedAgent</span><span class="p">):</span>
-</span><span id="__span-0-8"><a id="__codelineno-0-8" name="__codelineno-0-8" href="#__codelineno-0-8"></a>    <span class="n">sponsor</span> <span class="o">=</span> <span class="n">models</span><span class="o">.</span><span class="n">ForeignKey</span><span class="p">(</span><span class="n">settings</span><span class="o">.</span><span class="n">AUTH_USER_MODEL</span><span class="p">,</span> <span class="n">null</span><span class="o">=</span><span class="kc">True</span><span class="p">,</span> <span class="n">on_delete</span><span class="o">=</span><span class="n">models</span><span class="o">.</span><span class="n">SET_NULL</span><span class="p">)</span>
+</span><span id="__span-0-8"><a id="__codelineno-0-8" name="__codelineno-0-8" href="#__codelineno-0-8"></a>    <span class="n">steward</span> <span class="o">=</span> <span class="n">models</span><span class="o">.</span><span class="n">ForeignKey</span><span class="p">(</span><span class="n">settings</span><span class="o">.</span><span class="n">AUTH_USER_MODEL</span><span class="p">,</span> <span class="n">null</span><span class="o">=</span><span class="kc">True</span><span class="p">,</span> <span class="n">on_delete</span><span class="o">=</span><span class="n">models</span><span class="o">.</span><span class="n">SET_NULL</span><span class="p">)</span>
 </span><span id="__span-0-9"><a id="__codelineno-0-9" name="__codelineno-0-9" href="#__codelineno-0-9"></a>
 </span><span id="__span-0-10"><a id="__codelineno-0-10" name="__codelineno-0-10" href="#__codelineno-0-10"></a>    <span class="nd">@classmethod</span>
 </span><span id="__span-0-11"><a id="__codelineno-0-11" name="__codelineno-0-11" href="#__codelineno-0-11"></a>    <span class="k">def</span><span class="w"> </span><span class="nf">agent_policy</span><span class="p">(</span><span class="bp">cls</span><span class="p">):</span>
@@ -2187,7 +2209,8 @@ identities:</p>
 <p>The handle keys the agent's memory, which outlives it: see <a href="#its-memory">Its memory</a>.</p>
 <p>With <code>django_spec_agents</code> in <code>INSTALLED_APPS</code>, <code>manage.py check</code> refuses a concrete model
 that brings no policy (<code>django_spec_agents.E005</code>), no identity resolver (<code>E006</code>) or no
-<code>sponsor</code> (<code>E007</code>).</p>
+<code>steward</code> (<code>E007</code>), and one whose policy still has <a href="#coming-from-sponsor">the old <code>sponsor_valid</code></a>
+(<code>E012</code>).</p>
 <h3 id="what-people-read">What people read<a class="headerlink" href="#what-people-read" title="Permanent link">&para;</a></h3>
 <p><code>agent.shown_name()</code> is the agent's <code>name</code>, or its <code>handle</code> where the name is blank. Use it
 wherever a person reads which agent this is, and show <code>description</code> beside it for what the agent
@@ -2278,12 +2301,12 @@ own access rules:</p>
 <td>whether they may create, edit, disable or delete it</td>
 </tr>
 <tr>
-<td><code>sponsor_valid(agent)</code></td>
-<td>whether its sponsor may still answer for it</td>
+<td><code>steward_valid(agent)</code></td>
+<td>whether its steward may still answer for it</td>
 </tr>
 </tbody>
 </table>
-<p>The package asks <code>sponsor_valid</code> itself, each time an agent is resolved, and <code>can_delegate</code> when
+<p>The package asks <code>steward_valid</code> itself, each time an agent is resolved, and <code>can_delegate</code> when
 work is queued for an agent and again when a worker takes it. The functions that
 <a href="#let-people-create-and-edit-them">create and edit agents</a> ask <code>can_write</code>. Ask <code>visible</code> and
 <code>can_mention</code> in the views you build, before you call anything below.</p>
@@ -2373,7 +2396,7 @@ text it has no field for is refused.</p>
 <tr>
 <td><code>new_agent(request)</code></td>
 <td><code>NamedAgentCreating</code></td>
-<td>answers an unsaved agent with your own columns, its sponsor and its first ceilings, or <code>None</code> where the caller may create none. A page may call it to learn whether to offer New, so give it no side effects</td>
+<td>answers an unsaved agent with your own columns, its steward and its first ceilings, or <code>None</code> where the caller may create none. A page may call it to learn whether to offer New, so give it no side effects</td>
 </tr>
 <tr>
 <td><code>provision(request, agent)</code></td>
@@ -2394,7 +2417,7 @@ text it has no field for is refused.</p>
 </table>
 <div class="language-python highlight"><pre><span></span><code><span id="__span-8-1"><a id="__codelineno-8-1" name="__codelineno-8-1" href="#__codelineno-8-1"></a><span class="k">class</span><span class="w"> </span><span class="nc">TeamAgents</span><span class="p">:</span>
 </span><span id="__span-8-2"><a id="__codelineno-8-2" name="__codelineno-8-2" href="#__codelineno-8-2"></a>    <span class="k">def</span><span class="w"> </span><span class="nf">new_agent</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">request</span><span class="p">):</span>
-</span><span id="__span-8-3"><a id="__codelineno-8-3" name="__codelineno-8-3" href="#__codelineno-8-3"></a>        <span class="k">return</span> <span class="n">NamedAgent</span><span class="p">(</span><span class="n">team</span><span class="o">=</span><span class="n">request</span><span class="o">.</span><span class="n">user</span><span class="o">.</span><span class="n">team</span><span class="p">,</span> <span class="n">sponsor</span><span class="o">=</span><span class="n">request</span><span class="o">.</span><span class="n">user</span><span class="p">,</span> <span class="n">charter_day_usd</span><span class="o">=</span><span class="mi">5</span><span class="p">)</span>
+</span><span id="__span-8-3"><a id="__codelineno-8-3" name="__codelineno-8-3" href="#__codelineno-8-3"></a>        <span class="k">return</span> <span class="n">NamedAgent</span><span class="p">(</span><span class="n">team</span><span class="o">=</span><span class="n">request</span><span class="o">.</span><span class="n">user</span><span class="o">.</span><span class="n">team</span><span class="p">,</span> <span class="n">steward</span><span class="o">=</span><span class="n">request</span><span class="o">.</span><span class="n">user</span><span class="p">,</span> <span class="n">charter_day_usd</span><span class="o">=</span><span class="mi">5</span><span class="p">)</span>
 </span><span id="__span-8-4"><a id="__codelineno-8-4" name="__codelineno-8-4" href="#__codelineno-8-4"></a>
 </span><span id="__span-8-5"><a id="__codelineno-8-5" name="__codelineno-8-5" href="#__codelineno-8-5"></a>    <span class="k">def</span><span class="w"> </span><span class="nf">provision</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">request</span><span class="p">,</span> <span class="n">agent</span><span class="p">):</span>
 </span><span id="__span-8-6"><a id="__codelineno-8-6" name="__codelineno-8-6" href="#__codelineno-8-6"></a>        <span class="n">account</span> <span class="o">=</span> <span class="n">create_agent_user</span><span class="p">(</span><span class="n">agent</span><span class="o">.</span><span class="n">handle</span><span class="p">)</span>
@@ -2426,17 +2449,17 @@ an agent that is off, does not call it.</p>
   <code>ImproperlyConfigured</code> says what to add. Have the resolver read where you write: a replica does not
   have the account yet. <code>AgentUserResolver</code> does. An agent whose <code>new_agent</code> names an account that
   exists needs no <code>provision</code>.</li>
-<li><strong>Someone answers for it.</strong> An enabled agent whose sponsor <code>sponsor_valid</code> refuses is not created.</li>
+<li><strong>Someone answers for it.</strong> An enabled agent whose steward <code>steward_valid</code> refuses is not created.</li>
 <li><strong>It does nothing unasked.</strong> Its <code>charter_tools</code> are empty, whatever <code>new_agent</code> put there, until
   <code>set_agent_limits</code> names some. Asked by a person, it does what both may do.</li>
 </ul>
 <h3 id="turning-one-off-and-on">Turning one off and on<a class="headerlink" href="#turning-one-off-and-on" title="Permanent link">&para;</a></h3>
 <p>Turning an agent off checks none of its texts, so one whose instructions are flagged or too long can be
 turned off. Turning it on clears <code>paused_reason</code>. If nobody may answer for it, that raises a
-<code>ValidationError</code> whose <code>error_dict["enabled"][0].code</code> is <code>needs_sponsor</code>, also where the agent is on
+<code>ValidationError</code> whose <code>error_dict["enabled"][0].code</code> is <code>needs_steward</code>, also where the agent is on
 already. Ask the person whether they will, and call
-<code>enable_named_agent(request, agent, answer_for_it=True)</code>, which makes them the sponsor if <code>sponsor_valid</code>
-agrees. A sponsor who may still answer is never replaced.</p>
+<code>enable_named_agent(request, agent, answer_for_it=True)</code>, which makes them the steward if <code>steward_valid</code>
+agrees. A steward who may still answer is never replaced.</p>
 <p>A ceiling in <code>AgentLimits</code> needs <code>spend_store()</code>: without one, every run of the agent is refused.
 <code>set_agent_limits</code> does not check that a tool exists.</p>
 <h2 id="run-as-one">Run as one<a class="headerlink" href="#run-as-one" title="Permanent link">&para;</a></h2>
@@ -2490,16 +2513,16 @@ which you queue.</p>
 <p><code>act_as_named_agent</code> raises the kernel's <code>PrincipalUnavailable</code>, and no run starts, when:</p>
 <ul>
 <li>no agent has the handle, or it is disabled;</li>
-<li>it has no sponsor, the sponsor is deactivated, or <code>sponsor_valid</code> answers <code>False</code>;</li>
+<li>it has no steward, the steward is deactivated, or <code>steward_valid</code> answers <code>False</code>;</li>
 <li>its identity names no one, or someone deactivated.</li>
 </ul>
-<p>The refusal is terminal. Nothing falls back to the sponsor's rights or the person's. A
+<p>The refusal is terminal. Nothing falls back to the steward's rights or the person's. A
 person or an agent deactivated during a run, as far as the loaded objects say, has their next
 spec call refused.</p>
 <h3 id="in-a-worker">In a worker<a class="headerlink" href="#in-a-worker" title="Permanent link">&para;</a></h3>
 <p><a href="../work-items/">Work items</a> do this for you: they queue the chain, run the agent and bring its
 report back. For a queue of your own, a principal is not serialized. Queue <code>deps.chain</code> and resolve it where the work runs, so that
-an agent disabled or a sponsor who left in between stops it:</p>
+an agent disabled or a steward who left in between stops it:</p>
 <div class="language-python highlight"><pre><span></span><code><span id="__span-10-1"><a id="__codelineno-10-1" name="__codelineno-10-1" href="#__codelineno-10-1"></a><span class="kn">from</span><span class="w"> </span><span class="nn">django_service_specs</span><span class="w"> </span><span class="kn">import</span> <span class="n">resolve_acting_for</span>
 </span><span id="__span-10-2"><a id="__codelineno-10-2" name="__codelineno-10-2" href="#__codelineno-10-2"></a>
 </span><span id="__span-10-3"><a id="__codelineno-10-3" name="__codelineno-10-3" href="#__codelineno-10-3"></a><span class="kn">from</span><span class="w"> </span><span class="nn">django_spec_agents</span><span class="w"> </span><span class="kn">import</span> <span class="n">AgentDeps</span>
@@ -2565,10 +2588,10 @@ and no <code>requester</code>. This section holds for both.</p>
 included (memory, skills, delegation), and a provider's own tools by their kind, such as
 <code>web_search</code>. A call to any other tool is not run, and the model is told so. A name in it grants
 nothing: a spec still asks its permission checks, about the agent alone.</p>
-<p><strong>A tool that needs an approval still does.</strong> The run parks, and the sponsor answers it in the
+<p><strong>A tool that needs an approval still does.</strong> The run parks, and the steward answers it in the
 duty's thread, which is theirs.</p>
-<p><strong>The sponsor can still be reached through the request.</strong> <code>AgentDeps.user</code> is <code>None</code> in the run,
-but the thread belongs to the sponsor, so <code>deps.call_context["request"].user</code> is them, and a tool
+<p><strong>The steward can still be reached through the request.</strong> <code>AgentDeps.user</code> is <code>None</code> in the run,
+but the thread belongs to the steward, so <code>deps.call_context["request"].user</code> is them, and a tool
 that asks the request acts for them: <code>read_attachment</code> reads their files. Leave such a tool out of
 the charter unless that is what you mean.</p>
 <p><strong>Emptying a charter stops new work.</strong> A run that continues a duty's thread, as after an approval,
@@ -2611,18 +2634,20 @@ to <code>agent.run(timeout=...)</code> for it to count as a failure.</p>
 <p>In a run for a person an amount ends that run and the agent stays enabled, and only the mount's
 own loop detection applies. A duty refused before its first request because the day's money was
 already spent leaves the agent enabled too.</p>
-<h3 id="when-its-sponsor-is-lost">When its sponsor is lost<a class="headerlink" href="#when-its-sponsor-is-lost" title="Permanent link">&para;</a></h3>
-<p>An agent whose sponsor left is refused each time it would act. <code>disable_unsponsored_agents(model)</code>
+<h3 id="when-its-steward-is-lost">When its steward is lost<a class="headerlink" href="#when-its-steward-is-lost" title="Permanent link">&para;</a></h3>
+<p>An agent whose steward left is refused each time it would act. <code>disable_agents_without_steward(model)</code>
 also disables it, so that a person sees it and hands it over:</p>
-<div class="language-python highlight"><pre><span></span><code><span id="__span-13-1"><a id="__codelineno-13-1" name="__codelineno-13-1" href="#__codelineno-13-1"></a><span class="kn">from</span><span class="w"> </span><span class="nn">django_spec_agents.named_agents.disable_unsponsored_agents</span><span class="w"> </span><span class="kn">import</span> <span class="n">disable_unsponsored_agents</span>
-</span><span id="__span-13-2"><a id="__codelineno-13-2" name="__codelineno-13-2" href="#__codelineno-13-2"></a>
-</span><span id="__span-13-3"><a id="__codelineno-13-3" name="__codelineno-13-3" href="#__codelineno-13-3"></a><span class="n">handles</span> <span class="o">=</span> <span class="n">disable_unsponsored_agents</span><span class="p">(</span><span class="n">NamedAgent</span><span class="p">)</span>
+<div class="language-python highlight"><pre><span></span><code><span id="__span-13-1"><a id="__codelineno-13-1" name="__codelineno-13-1" href="#__codelineno-13-1"></a><span class="kn">from</span><span class="w"> </span><span class="nn">django_spec_agents.named_agents.disable_agents_without_steward</span><span class="w"> </span><span class="kn">import</span> <span class="p">(</span>
+</span><span id="__span-13-2"><a id="__codelineno-13-2" name="__codelineno-13-2" href="#__codelineno-13-2"></a>    <span class="n">disable_agents_without_steward</span><span class="p">,</span>
+</span><span id="__span-13-3"><a id="__codelineno-13-3" name="__codelineno-13-3" href="#__codelineno-13-3"></a><span class="p">)</span>
+</span><span id="__span-13-4"><a id="__codelineno-13-4" name="__codelineno-13-4" href="#__codelineno-13-4"></a>
+</span><span id="__span-13-5"><a id="__codelineno-13-5" name="__codelineno-13-5" href="#__codelineno-13-5"></a><span class="n">handles</span> <span class="o">=</span> <span class="n">disable_agents_without_steward</span><span class="p">(</span><span class="n">NamedAgent</span><span class="p">)</span>
 </span></code></pre></div>
 <p><a href="../routines/#firing-due-routines"><code>manage.py run_due_routines</code></a> does that for every named agent
 model before it fires anything. Call it yourself when you run no routines.</p>
-<p><strong>Only a valid sponsor enables an agent again.</strong> <code>save()</code> and <code>full_clean()</code> raise
-<code>ValidationError</code> when a disabled agent would be enabled and <code>sponsor_valid</code> does not hold for the
-sponsor it then has. Enabling one clears <code>paused_reason</code> and <code>charter_failures</code>. A queryset
+<p><strong>Only a valid steward enables an agent again.</strong> <code>save()</code> and <code>full_clean()</code> raise
+<code>ValidationError</code> when a disabled agent would be enabled and <code>steward_valid</code> does not hold for the
+steward it then has. Enabling one clears <code>paused_reason</code> and <code>charter_failures</code>. A queryset
 <code>update()</code> skips all of this, as it skips every <code>save()</code>.</p>
 <p><strong>A save does not undo a pause it has not seen.</strong> An instance you read while the agent was enabled
 does not enable it again after the package disabled it, and keeps the row's <code>paused_reason</code>: read
@@ -2690,6 +2715,63 @@ with the reference store, <code>DefaultMemoryStore.purge(memory_namespace_for_ag
 <p>Each connector says whose credential it connects with through
 <a href="../connectors/#whose-credential"><code>credential_holder()</code></a>: the person who asks, the agent, or
 one for everyone.</p>
+<h2 id="coming-from-sponsor">Coming from <code>sponsor</code><a class="headerlink" href="#coming-from-sponsor" title="Permanent link">&para;</a></h2>
+<p>Before 0.83.0 the steward was called the sponsor. No old name works any more, and until you rename
+yours no agent acts. In one change:</p>
+<ol>
+<li><strong>Rename the field on your model</strong>, <code>sponsor</code> to <code>steward</code>, and <code>sponsor_valid</code> on your policy to
+   <code>steward_valid</code>. Rename them wherever else your code says them, such as in <code>new_agent()</code>, the
+   admin, a queryset or a fixture.</li>
+<li><strong>Run <code>manage.py makemigrations</code> and answer <code>y</code></strong> when it asks whether the field was renamed.
+   Django asks only when nothing else about the field changes, so leave its <code>related_name</code>,
+   <code>verbose_name</code> and the like for a second migration. Read the migration: it must have a
+   <code>RenameField</code>. If Django did not ask, or you ran it with <code>--noinput</code> or answered <code>N</code>, it removes
+   the column and adds an empty one, and you lose who answers for every agent: delete it and make it
+   again.</li>
+<li><strong>Run <code>manage.py migrate</code>.</strong></li>
+</ol>
+<p>With django-ag-ui, upgrade it to 0.152.0 in the same change: older versions query <code>sponsor</code>.</p>
+<p><code>RenameField</code> renames the column, so a process still on the old code fails on each query of the model
+until it restarts, and so does one on the new code before the migration. To deploy with both running,
+keep the column's name:</p>
+<div class="language-python highlight"><pre><span></span><code><span id="__span-16-1"><a id="__codelineno-16-1" name="__codelineno-16-1" href="#__codelineno-16-1"></a><span class="n">steward</span> <span class="o">=</span> <span class="n">models</span><span class="o">.</span><span class="n">ForeignKey</span><span class="p">(</span>
+</span><span id="__span-16-2"><a id="__codelineno-16-2" name="__codelineno-16-2" href="#__codelineno-16-2"></a>    <span class="n">settings</span><span class="o">.</span><span class="n">AUTH_USER_MODEL</span><span class="p">,</span> <span class="n">null</span><span class="o">=</span><span class="kc">True</span><span class="p">,</span> <span class="n">on_delete</span><span class="o">=</span><span class="n">models</span><span class="o">.</span><span class="n">SET_NULL</span><span class="p">,</span> <span class="n">db_column</span><span class="o">=</span><span class="s2">"sponsor_id"</span>
+</span><span id="__span-16-3"><a id="__codelineno-16-3" name="__codelineno-16-3" href="#__codelineno-16-3"></a><span class="p">)</span>
+</span></code></pre></div>
+<p><code>db_column</code> is the one option you may add in the same step: Django still asks. The migration then has
+an <code>AlterField</code> and a <code>RenameField</code>, and neither runs any SQL.</p>
+<table>
+<thead>
+<tr>
+<th>Old name</th>
+<th>New name</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>sponsor</code>, <code>sponsor_id</code> on the model</td>
+<td><code>steward</code>, <code>steward_id</code></td>
+</tr>
+<tr>
+<td><code>sponsor_valid(agent)</code> on the policy</td>
+<td><code>steward_valid(agent)</code></td>
+</tr>
+<tr>
+<td>the error code <code>needs_sponsor</code></td>
+<td><code>needs_steward</code></td>
+</tr>
+<tr>
+<td><code>disable_unsponsored_agents</code>, and its module</td>
+<td><code>disable_agents_without_steward</code></td>
+</tr>
+<tr>
+<td><code>NamedAgentResolver.sponsor_id(handle)</code></td>
+<td><code>steward_id(handle)</code></td>
+</tr>
+</tbody>
+</table>
+<p>A <code>paused_reason</code>, or the reason kept on a work item, that was written before keeps the old word.
+Nothing reads it but people.</p>
 
 
 

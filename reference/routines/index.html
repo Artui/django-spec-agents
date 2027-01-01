@@ -4111,7 +4111,7 @@ otherwise become a standing duty.</p>
     <div class="doc doc-contents ">
 
         <p>The user a firing's thread belongs to, who answers its approvals.</p>
-<p>The requester, or for a standing duty the actor's sponsor; <code>None</code> when there is none.</p>
+<p>The requester, or for a standing duty the actor's steward; <code>None</code> when there is none.</p>
 
 
     </div>
@@ -4247,7 +4247,7 @@ host without a run store fires on schedule.</p>
         <p>Who sees which routines, who may write them, and whether one may fire: the consumer's.</p>
 <p>Set <code>decides_standing_duties = True</code> on the policy once its <code>visible</code> and <code>can_write</code> answer
 for standing duties too, the routines with no requester. A policy without it states no rule
-for them: each is then seen and written by its agent's sponsor alone, whatever the two
+for them: each is then seen and written by its agent's steward alone, whatever the two
 methods answer.</p>
 
 
@@ -5032,7 +5032,7 @@ raises <code>RoutineWriteRefusedError</code>.</p>
 <p>The caller's own are those <code>visible</code> shows that they are the requester of: one that runs for
 someone else, a teammate's, is left out. A standing duty has no requester. When the policy
 sets <code>decides_standing_duties</code>, the caller sees each duty <code>visible</code> shows. Otherwise they see
-the duties of the agents they sponsor, whatever <code>visible</code> shows, on the model of the
+the duties of the agents they are steward of, whatever <code>visible</code> shows, on the model of the
 policy's <code>new_routine</code>. An anonymous caller has none.</p>
 
 
@@ -5098,7 +5098,7 @@ policy's <code>new_routine</code>. An anonymous caller has none.</p>
 
         <p>Whether the caller may write <code>routine</code>: ask this, never the policy's <code>can_write</code> alone.</p>
 <p>A routine with a requester is <code>can_write</code>'s to decide. So is a standing duty, one with no
-requester, when the policy sets <code>decides_standing_duties</code>; otherwise only its agent's sponsor
+requester, when the policy sets <code>decides_standing_duties</code>; otherwise only its agent's steward
 may write it, and <code>can_write</code> is not asked. Every write function here goes through it.</p>
 
 
@@ -5358,7 +5358,7 @@ sends what was enqueued when that transaction commits. Run it on a database that
 <li><code>authorize_firing</code> refuses it otherwise, because a link of its chain may not act or the
   policy's <code>can_run</code> says no: it is paused with the reason, and never fires as the rest of
   its chain;</li>
-<li>otherwise the spec <code>sweep.spec_name</code> is enqueued as the requester, or as the sponsor for a
+<li>otherwise the spec <code>sweep.spec_name</code> is enqueued as the requester, or as the steward for a
   standing duty, with <code>{"routine_id": pk, "thread_id": &lt;a fresh uuid hex&gt;}</code>; the firing spec
   runs into that thread, which becomes <code>last_thread_id</code>, and the run id the queue returns
   <code>last_run_id</code>.</li>
@@ -5427,7 +5427,7 @@ for the next sweep, and the others go on.</p>
     <div class="doc doc-contents ">
 
         <p>The user to enqueue <code>routine</code>'s firing as, once every link of its chain may act now.</p>
-<p>That is its <code>thread_owner()</code>: the requester, or the sponsor of a standing duty's agent. The
+<p>That is its <code>thread_owner()</code>: the requester, or the steward of a standing duty's agent. The
 sweep and the firing spec both call it, and so should anything else that fires a routine.</p>
 <p>Raises <code>RoutineFiringRefusedError</code> when the routine names neither an actor nor a requester,
 when the policy's <code>can_run</code> refuses the chain, and, for a routine with an <code>actor</code>, when the
@@ -5747,7 +5747,7 @@ before this run and every later one. A runner that does not is refused by the
   
       dataclass
   " href="../child-sessions/#django_spec_agents.child_sessions.acting_chain.ActingChain"><code>ActingChain</code></a> passed to it,
-rather than run as the requester or the sponsor alone.</p>
+rather than run as the requester or the steward alone.</p>
 <p>The run gets <a class="autorefs autorefs-internal" title="GrantedApprovals" href="../policy/#django_spec_agents.GrantedApprovals"><code>GrantedApprovals</code></a> over
 <a class="autorefs autorefs-internal" title="preapproved_exempt" href="#django_spec_agents.routines.preapproved_exempt"><code>preapproved_exempt</code></a>, marked
 <code>routine:&lt;pk&gt;</code>: a pre-approved tool that was gated when granted runs without parking, its

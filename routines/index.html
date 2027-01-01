@@ -2270,15 +2270,15 @@ create, in your own code or your admin: no function here makes one.</p>
 <p>A firing never drops a link. The sweep, and the worker again, look every link up, and refuse the
 firing when:</p>
 <ul>
-<li>the agent does not exist, is disabled, or has no valid sponsor or identity;</li>
+<li>the agent does not exist, is disabled, or has no valid steward or identity;</li>
 <li>the requester may no longer act;</li>
 <li>the agent runs another configuration than the routine's <code>agent_id</code>;</li>
 <li>the agent's policy <code>can_delegate</code> refuses the requester, or a standing duty's charter is empty.</li>
 </ul>
 <p>The routine is then paused with that reason. It does not run as the requester, nor as the
-sponsor. A model with no <code>named_agent_model()</code> cannot fire a routine with an <code>actor</code>: the sweep
+steward. A model with no <code>named_agent_model()</code> cannot fire a routine with an <code>actor</code>: the sweep
 logs it and counts it as failed.</p>
-<p>The thread of a standing duty belongs to the agent's sponsor, who answers its approvals. A routine
+<p>The thread of a standing duty belongs to the agent's steward, who answers its approvals. A routine
 with an <code>actor</code> needs the <code>[specs]</code> extra, and a standing duty the <code>[harness]</code> extra too.</p>
 <h3 id="who-sees-and-edits-a-standing-duty">Who sees and edits a standing duty<a class="headerlink" href="#who-sees-and-edits-a-standing-duty" title="Permanent link">&para;</a></h3>
 <p>No person asked for it, so your policy says. Set <code>decides_standing_duties</code> once <code>visible</code> and
@@ -2303,10 +2303,10 @@ with an <code>actor</code> needs the <code>[specs]</code> extra, and a standing 
 </span><span id="__span-3-18"><a id="__codelineno-3-18" name="__codelineno-3-18" href="#__codelineno-3-18"></a>            <span class="k">return</span> <span class="n">routine</span><span class="o">.</span><span class="n">team</span><span class="o">.</span><span class="n">is_active</span>
 </span><span id="__span-3-19"><a id="__codelineno-3-19" name="__codelineno-3-19" href="#__codelineno-3-19"></a>        <span class="k">return</span> <span class="nb">super</span><span class="p">()</span><span class="o">.</span><span class="n">can_run</span><span class="p">(</span><span class="n">chain</span><span class="p">,</span> <span class="n">routine</span><span class="p">)</span>
 </span></code></pre></div>
-<p><code>can_run</code> has to admit a standing duty too, or the sweep pauses it. The agent, its sponsor and its
+<p><code>can_run</code> has to admit a standing duty too, or the sweep pauses it. The agent, its steward and its
 charter were checked before it is asked, so it answers only for your project: here, a team that is
 still active.</p>
-<p><strong>A policy without it leaves each standing duty to its agent's sponsor alone</strong>, while they are a
+<p><strong>A policy without it leaves each standing duty to its agent's steward alone</strong>, while they are a
 valid one. What <code>visible</code> and <code>can_write</code> answer about it does not count, so a policy that shows the whole
 team, or that admits a routine with no requester, still shows and gives it to no one else.</p>
 <p><code>list_routines</code> and every write function apply this. In your own code ask
@@ -2647,7 +2647,7 @@ and audit record carry the routine as <code>answered_by</code>.</p>
 management command every minute or so, from cron, a systemd timer or its task scheduler,
 and each run fires the routines that have come due since the last. It needs
 <code>django_spec_agents</code> in <code>INSTALLED_APPS</code>.</p>
-<p>First it disables each <a href="../named-agents/#when-its-sponsor-is-lost">named agent</a> whose sponsor is
+<p>First it disables each <a href="../named-agents/#when-its-steward-is-lost">named agent</a> whose steward is
 lost, of every named agent model installed.</p>
 <p>The command sweeps every installed routine model whose <code>routine_sweep()</code> returns a
 <code>RoutineSweep</code>; a model that keeps the default <code>None</code> is left alone:</p>
@@ -2669,7 +2669,7 @@ lost, of every named agent model installed.</p>
   list can tell a firing that failed, was cancelled, timed out or waits for an answer from one
   that completed. A queue without it works as before.</li>
 <li><code>spec_name</code> is the name your queue's registry holds the firing spec under. The sweep
-  enqueues it as the routine's requester, or as the sponsor for a standing duty, with
+  enqueues it as the routine's requester, or as the steward for a standing duty, with
   <code>{"routine_id": &lt;pk&gt;, "thread_id": &lt;id&gt;}</code>,
   a fresh thread id per firing, which the spec runs into.</li>
 <li><code>grace</code> is how late a missed firing may still run. Leave it <code>None</code> for one schedule
@@ -2746,7 +2746,7 @@ waiting on the same question, so the sweep asks the model first:</p>
 <p><code>thread_waits(thread_id, principal)</code> is asked about <code>last_thread_id</code>, as the thread's
 owner, and a <code>True</code> skips this firing. The hook is synchronous and the run store is
 async and scoped by the owner a request carries, so it builds a request for that user
-and bridges the call. The owner is the requester, or a standing duty's sponsor
+and bridges the call. The owner is the requester, or a standing duty's steward
 (<code>routine.thread_owner()</code>). The default returns <code>False</code>, so a project that
 does not fill it fires on schedule whatever its last thread is doing.</p>
 <h2 id="the-firing-spec">The firing spec<a class="headerlink" href="#the-firing-spec" title="Permanent link">&para;</a></h2>
@@ -2872,7 +2872,7 @@ you deploy.</p>
 <li><code>can_run(principal, routine)</code> is <code>can_run(chain, routine)</code>. With no <code>actor</code>, <code>chain[0]</code> is the
   user you were given before.</li>
 <li>Read <code>requester</code> where you read <code>principal</code>, in <code>visible</code> and <code>can_write</code> too.</li>
-<li>Set <code>decides_standing_duties</code> only when you want someone other than the sponsor to see standing
+<li>Set <code>decides_standing_duties</code> only when you want someone other than the steward to see standing
   duties.</li>
 </ul>
 <p>django-ag-ui reads the new fields from 0.118.0.</p>

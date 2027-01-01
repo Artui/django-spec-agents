@@ -1457,10 +1457,10 @@
 </li>
         
           <li class="md-nav__item">
-  <a href="#django_spec_agents.named_agents.NamedAgentPolicy.sponsor_valid" class="md-nav__link">
+  <a href="#django_spec_agents.named_agents.NamedAgentPolicy.steward_valid" class="md-nav__link">
     <span class="md-ellipsis">
       
-        sponsor_valid
+        steward_valid
       
     </span>
   </a>
@@ -2158,10 +2158,10 @@
       <ul class="md-nav__list">
         
           <li class="md-nav__item">
-  <a href="#disable_unsponsored_agents" class="md-nav__link">
+  <a href="#disable_agents_without_steward" class="md-nav__link">
     <span class="md-ellipsis">
       
-        disable_unsponsored_agents
+        disable_agents_without_steward
       
     </span>
   </a>
@@ -2174,15 +2174,15 @@
 </li>
       
         <li class="md-nav__item">
-  <a href="#django_spec_agents.named_agents.disable_unsponsored_agents.disable_unsponsored_agents" class="md-nav__link">
+  <a href="#django_spec_agents.named_agents.disable_agents_without_steward.disable_agents_without_steward" class="md-nav__link">
     <span class="md-ellipsis">
       
-        disable_unsponsored_agents
+        disable_agents_without_steward
       
     </span>
   </a>
   
-    <nav class="md-nav" aria-label="disable_unsponsored_agents">
+    <nav class="md-nav" aria-label="disable_agents_without_steward">
       <ul class="md-nav__list">
         
           <li class="md-nav__item">
@@ -2830,10 +2830,10 @@
 </li>
         
           <li class="md-nav__item">
-  <a href="#django_spec_agents.named_agents.NamedAgentPolicy.sponsor_valid" class="md-nav__link">
+  <a href="#django_spec_agents.named_agents.NamedAgentPolicy.steward_valid" class="md-nav__link">
     <span class="md-ellipsis">
       
-        sponsor_valid
+        steward_valid
       
     </span>
   </a>
@@ -3531,10 +3531,10 @@
       <ul class="md-nav__list">
         
           <li class="md-nav__item">
-  <a href="#disable_unsponsored_agents" class="md-nav__link">
+  <a href="#disable_agents_without_steward" class="md-nav__link">
     <span class="md-ellipsis">
       
-        disable_unsponsored_agents
+        disable_agents_without_steward
       
     </span>
   </a>
@@ -3547,15 +3547,15 @@
 </li>
       
         <li class="md-nav__item">
-  <a href="#django_spec_agents.named_agents.disable_unsponsored_agents.disable_unsponsored_agents" class="md-nav__link">
+  <a href="#django_spec_agents.named_agents.disable_agents_without_steward.disable_agents_without_steward" class="md-nav__link">
     <span class="md-ellipsis">
       
-        disable_unsponsored_agents
+        disable_agents_without_steward
       
     </span>
   </a>
   
-    <nav class="md-nav" aria-label="disable_unsponsored_agents">
+    <nav class="md-nav" aria-label="disable_agents_without_steward">
       <ul class="md-nav__list">
         
           <li class="md-nav__item">
@@ -3695,8 +3695,8 @@ narrative. What comes before
 
 
 
-        <p>A persistent agent that acts as itself: a handle, a configuration, an identity, a sponsor.</p>
-<p>The consumer subclasses it, declares <code>sponsor</code>, a foreign key to whoever answers for the
+        <p>A persistent agent that acts as itself: a handle, a configuration, an identity, a steward.</p>
+<p>The consumer subclasses it, declares <code>steward</code>, a foreign key to whoever answers for the
 agent, and returns its policy from <code>agent_policy()</code> and its identities from
 <code>identity_resolver()</code>; a system check refuses a model that leaves one out. <code>agent_id</code> names
 the configuration it runs, which many named agents may share. <code>handle</code> keys its memory, which
@@ -3904,7 +3904,7 @@ need <code>spend_store()</code>. After <code>charter_max_failures</code> failed 
 
     <div class="doc doc-contents ">
 
-        <p>Refuse enabling a disabled agent whose sponsor may not answer for it.</p>
+        <p>Refuse enabling a disabled agent whose steward may not answer for it.</p>
 
 
     </div>
@@ -3925,7 +3925,7 @@ need <code>spend_store()</code>. After <code>charter_max_failures</code> failed 
     <div class="doc doc-contents ">
 
         <p>Save, refusing with <code>ValidationError</code> a malformed <code>handle</code>, or to enable a disabled
-agent whose sponsor may not answer for it. Enabling one clears why it was paused. An
+agent whose steward may not answer for it. Enabling one clears why it was paused. An
 instance read before the agent was disabled neither enables it again nor changes why it
 was paused, unless a disable it saved was rolled back and another save of the agent
 came before the pause. The row is locked from the check to the end of the transaction,
@@ -3962,7 +3962,7 @@ and a save of <code>enabled</code> or <code>paused_reason</code> writes <code>up
 
 
 
-        <p>Who sees, addresses and edits which named agents, and whose sponsor still counts.</p>
+        <p>Who sees, addresses and edits which named agents, and whose steward still counts.</p>
 
 
 
@@ -4068,18 +4068,18 @@ and a save of <code>enabled</code> or <code>paused_reason</code> writes <code>up
 <div class="doc doc-object doc-function">
 
 
-<h3 id="django_spec_agents.named_agents.NamedAgentPolicy.sponsor_valid" class="doc doc-heading">
-            <span class="doc doc-object-name doc-function-name">sponsor_valid</span>
+<h3 id="django_spec_agents.named_agents.NamedAgentPolicy.steward_valid" class="doc doc-heading">
+            <span class="doc doc-object-name doc-function-name">steward_valid</span>
 
 
-<a href="#django_spec_agents.named_agents.NamedAgentPolicy.sponsor_valid" class="headerlink" title="Permanent link">&para;</a></h3>
-<div class="language-python doc-signature highlight"><pre><span></span><code><span id="__span-0-1"><a id="__codelineno-0-1" name="__codelineno-0-1" href="#__codelineno-0-1"></a><span class="nf">sponsor_valid</span><span class="p">(</span><span class="n">agent</span><span class="p">:</span> <span class="n">NamedAgentT</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">bool</span>
+<a href="#django_spec_agents.named_agents.NamedAgentPolicy.steward_valid" class="headerlink" title="Permanent link">&para;</a></h3>
+<div class="language-python doc-signature highlight"><pre><span></span><code><span id="__span-0-1"><a id="__codelineno-0-1" name="__codelineno-0-1" href="#__codelineno-0-1"></a><span class="nf">steward_valid</span><span class="p">(</span><span class="n">agent</span><span class="p">:</span> <span class="n">NamedAgentT</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">bool</span>
 </span></code></pre></div>
 
     <div class="doc doc-contents ">
 
-        <p>Whether <code>agent.sponsor</code> may still answer for it; <code>False</code> stops the agent.</p>
-<p>Asked each time the agent is resolved, once its sponsor is known to be active, so it is
+        <p>Whether <code>agent.steward</code> may still answer for it; <code>False</code> stops the agent.</p>
+<p>Asked each time the agent is resolved, once its steward is known to be active, so it is
 where the host says what losing access means, such as leaving the team.</p>
 
 
@@ -4366,7 +4366,7 @@ adds to scan an agent's instructions, with the scanner a skill policy takes.</p>
 
         <p>The principal <code>agent.identity_key</code> names, which permission checks are asked about.</p>
 <p>Return <code>None</code>, or let a lookup's <code>DoesNotExist</code> propagate, when it names no one: the
-agent then does not act. Never answer with someone else, such as the sponsor.</p>
+agent then does not act. Never answer with someone else, such as the steward.</p>
 
 
     </div>
@@ -4672,7 +4672,7 @@ agent then does not act. Never answer with someone else, such as the sponsor.</p
 
     <div class="doc doc-contents ">
 
-        <p>Turn <code>agent</code>'s row on; <code>answer_for_it</code> makes the caller sponsor where nobody valid is.</p>
+        <p>Turn <code>agent</code>'s row on; <code>answer_for_it</code> makes the caller steward where nobody valid is.</p>
 
 
     </div>
@@ -5183,9 +5183,9 @@ no <code>chain</code>, whose links cannot be named. It queries, so async code ca
 
         <p>The principal the named agent <code>handle</code> acts as, looked up now.</p>
 <p>Raises the kernel's <code>PrincipalUnavailable</code> when no agent has the handle, it is disabled, its
-sponsor is missing or deactivated, the policy's <code>sponsor_valid</code> answers false, or its
+steward is missing or deactivated, the policy's <code>steward_valid</code> answers false, or its
 identity names no one or someone deactivated. That refusal is terminal: nothing falls back
-to the agent's own grants, nor to the sponsor's. Raises <code>ImproperlyConfigured</code> when <code>model</code>
+to the agent's own grants, nor to the steward's. Raises <code>ImproperlyConfigured</code> when <code>model</code>
 brings no policy or no identity resolver. It queries, so async code calls it through
 <code>sync_to_async</code>. Needs the <code>[specs]</code> extra.</p>
 
@@ -5215,32 +5215,32 @@ brings no policy or no identity resolver. It queries, so async code calls it thr
         <p><code>principal_resolvers</code> with <code>model</code>'s agents under the kind <code>"agent"</code>, by handle.</p>
 <p>Pass it to the kernel's <code>resolve_acting_for</code> to turn the pairs of <code>AgentDeps.chain</code> back
 into principals in a worker. Each agent goes through <code>resolve_named_agent</code>, so a disabled
-agent or a sponsor who lost access refuses there too. <code>act_as_stored_chain</code> also reads an
+agent or a steward who lost access refuses there too. <code>act_as_stored_chain</code> also reads an
 agent's charter through it. Needs the <code>[specs]</code> extra.</p>
 
 
     </div>
 
-</div><h3 id="disable_unsponsored_agents"><code>disable_unsponsored_agents</code><a class="headerlink" href="#disable_unsponsored_agents" title="Permanent link">&para;</a></h3>
+</div><h3 id="disable_agents_without_steward"><code>disable_agents_without_steward</code><a class="headerlink" href="#disable_agents_without_steward" title="Permanent link">&para;</a></h3>
 
 
 <div class="doc doc-object doc-function">
 
 
-<h2 id="django_spec_agents.named_agents.disable_unsponsored_agents.disable_unsponsored_agents" class="doc doc-heading">
-            <span class="doc doc-object-name doc-function-name">disable_unsponsored_agents</span>
+<h2 id="django_spec_agents.named_agents.disable_agents_without_steward.disable_agents_without_steward" class="doc doc-heading">
+            <span class="doc doc-object-name doc-function-name">disable_agents_without_steward</span>
 
 
-<a href="#django_spec_agents.named_agents.disable_unsponsored_agents.disable_unsponsored_agents" class="headerlink" title="Permanent link">&para;</a></h2>
-<div class="language-python doc-signature highlight"><pre><span></span><code><span id="__span-0-1"><a id="__codelineno-0-1" name="__codelineno-0-1" href="#__codelineno-0-1"></a><span class="nf">disable_unsponsored_agents</span><span class="p">(</span><span class="n">model</span><span class="p">:</span> <span class="nb">type</span><span class="p">[</span><span class="n">AbstractNamedAgent</span><span class="p">])</span> <span class="o">-&gt;</span> <span class="nb">list</span><span class="p">[</span><span class="nb">str</span><span class="p">]</span>
+<a href="#django_spec_agents.named_agents.disable_agents_without_steward.disable_agents_without_steward" class="headerlink" title="Permanent link">&para;</a></h2>
+<div class="language-python doc-signature highlight"><pre><span></span><code><span id="__span-0-1"><a id="__codelineno-0-1" name="__codelineno-0-1" href="#__codelineno-0-1"></a><span class="nf">disable_agents_without_steward</span><span class="p">(</span><span class="n">model</span><span class="p">:</span> <span class="nb">type</span><span class="p">[</span><span class="n">AbstractNamedAgent</span><span class="p">])</span> <span class="o">-&gt;</span> <span class="nb">list</span><span class="p">[</span><span class="nb">str</span><span class="p">]</span>
 </span></code></pre></div>
 
     <div class="doc doc-contents first">
 
-        <p>Disable each enabled agent of <code>model</code> whose sponsor may no longer answer for it.</p>
-<p>Returns their handles. <code>paused_reason</code> names the sponsor. An agent whose check raises is
+        <p>Disable each enabled agent of <code>model</code> whose steward may no longer answer for it.</p>
+<p>Returns their handles. <code>paused_reason</code> names the steward. An agent whose check raises is
 logged and left as it is. <code>manage.py run_due_routines</code> calls it for every named agent model;
-call it yourself where you run no routines. It only tidies: an agent with no valid sponsor is
+call it yourself where you run no routines. It only tidies: an agent with no valid steward is
 already refused each time it would act. Needs the <code>[specs]</code> extra.</p>
 
 

@@ -2321,7 +2321,7 @@ five import from <code>django_spec_agents.work_items</code>.</p>
 its queue from <code>work_queue()</code>; a system check refuses a model that leaves one out. Create
 one only with <code>enqueue_work</code>, which checks the chain. <code>chain</code> holds <code>[kind, identifier]</code>
 pairs, <code>agent</code> first and the person last, whose id <code>requester_id</code> repeats for queries. In a
-standing duty the chain is the agent alone, and <code>requester_id</code> is its sponsor's id.
+standing duty the chain is the agent alone, and <code>requester_id</code> is its steward's id.
 <code>agent_id</code> is the configuration it was queued for, and with <code>thread_id</code> names its thread.
 <code>parent_thread_id</code> and <code>parent_scope</code> are the thread its report goes to, when there is one.
 <code>budget</code> is in dollars: yours to read, or what the runs of its thread may spend together when
@@ -2769,7 +2769,7 @@ front of it, so work handed on can only narrow what may be done. Identifiers are
 text. A pair of kind <code>"user"</code> is read as a person, so never pass a bot's user row as one:
 name an agent <code>("agent", handle)</code>.</p>
 <p>An empty chain is a standing duty: the agent works for no one, within its charter. Its
-sponsor answers the approvals, owns the thread and is the item's <code>requester_id</code>, and
+steward answers the approvals, owns the thread and is the item's <code>requester_id</code>, and
 <code>can_delegate</code> is not asked.</p>
 <p>Raises <code>WorkRefusedError</code>, with nothing queued, when a chain that names someone has no person
 at its end, when a standing duty's charter permits no tool, when the chain would hold more
@@ -2830,7 +2830,7 @@ and the thread takes it from there, as a routine's does.</p>
 <p>Nothing is trusted from when the item was queued. The worker refuses a chain with no
 person at its end, looks every link up again, and asks the agent's <code>can_delegate</code> again. A
 standing duty, the agent alone, is refused instead when its charter permits no tool or the
-agent has another sponsor than when it was queued. An
+agent has another steward than when it was queued. An
 item refused there becomes <code>refused</code> with its <code>reason</code>, no run starts, and
 <code>WorkRefusedError</code> is raised. A check that raises anything else, as a malformed chain does,
 leaves the item <code>failed</code> with a <code>reason</code>, and that error is raised. So does a run that
