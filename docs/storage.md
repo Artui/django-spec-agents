@@ -239,6 +239,48 @@ scope cannot crowd rows out, as it can in the wrapper's `list(limit=)`. In a sto
 compare that prefix exactly: `startswith` ignores case on SQLite, and `Admin` and `admin` are two
 scopes.
 
+## Saving a thread only if nobody changed it
+
+`save` writes whatever it is given: it makes a deleted thread anew, and it replaces what another
+request saved a moment earlier. Code that loads a thread, adds to it and saves it can ask for more
+with `save_existing`, on the optional
+[`ConditionalConversationStore`](reference/persistence.md#conditionalconversationstore):
+
+```python
+import dataclasses
+
+read = await store.load("t1", request=request)
+changed = dataclasses.replace(read, messages=[*read.messages, note], parent=None, lineage=None)
+
+written = await store.save_existing(changed, request=request, unchanged_since=read)
+```
+
+Leave `parent` and `lineage` out, as here: a save without them leaves the stored ones alone, while
+the ones you loaded would undo an `unlink_parent` made since.
+
+It answers whether it wrote, and `False` means that nothing was written:
+
+- **Without `unchanged_since`**, the thread only has to exist. A run that ends after its thread was
+  deleted does not bring the thread back.
+- **With it**, the stored messages must also still be the ones that were loaded. Of two requests
+  that loaded the same thread, one writes and the other is told, and can load the thread and try
+  again.
+
+Only the messages are compared, not a time: a rename or `unlink_parent` in between is no change, and
+nor is a save of the same messages. Another owner's thread is answered as one that does not exist.
+
+`DefaultConversationStore` compares under the lock that every save and delete of the thread takes, so
+no other write comes between the check and the save. It reads digests, and a message's body only where
+its digest differs. `ScopedConversationStore` offers the method only over a store that has it, and
+`ModelConversationStore` only to a subclass that defines the hook
+`_store_existing(conversation, owner_id, unchanged_since)`. The session and null stores do not have
+it, so check before calling:
+
+```python
+if callable(getattr(store, "save_existing", None)):
+    written = await store.save_existing(changed, request=request, unchanged_since=read)
+```
+
 ## Changing your own rows with a thread
 
 A project often keeps rows of its own beside a thread, such as tags or a link to a ticket. Two
@@ -961,7 +1003,8 @@ than any retry of yours. The memories stay.
 
 The thread still opens, and a new message starts a new run in it. But for its pruned runs:
 
-- **No run can be resumed**, as `latest_snapshot` is `None`. An approval that is still on a screen but
+- **No run can be resumed**, as `latest_snapshot` is `None`. A settled wait ends with the runs, so
+  `claim(..., resumes=run_id)` raises `RunNotParkedError`. An approval that is still on a screen but
   no longer waited for cannot be answered.
 - **No run can be forked from.** A fork made earlier has runs of its own and still works.
 - **A surface drawn earlier cannot be saved as a widget** by a transport that finds it in the thread's
@@ -1235,8 +1278,8 @@ take `resumes=` on `claim`:
   tabs, exactly one wins. Every refused resume raises `RunNotParkedError` and
   writes nothing, never a busy answer, so no client retries a resume that cannot
   succeed: the thread is running (the error's `active_run_id` names the holder,
-  the winning resume or another run), idle, failed, parked on another run, or
-  running under a lapsed lease.
+  the winning resume or another run), idle (unless its wait was settled, below),
+  failed, parked on another run, or running under a lapsed lease.
 - `release(thread_id, run_id, request=...)` gives back a claim the run still
   holds: the thread's status, reason, waiting record and `last_run_id` return to
   what they were before the claim, its lease and cancel are cleared, and the
@@ -1248,6 +1291,45 @@ take `resumes=` on `claim`:
   reads as unknown again. `release` answers `False` and changes nothing for a run
   that is not the live holder, and for a claim taken before the
   `0007_thread_run_prior` migration, which has no prior state to restore.
+
+**Page tools that are answered without a run.** A detached run can park on calls of the page's own
+tools, kind `external`. If the page then stores their results and starts no run, as when it has met
+its limit of tool rounds, nobody has anything left to answer, but the thread still reads `waiting`.
+`settle_waiting(thread_id, run_id, tool_call_ids, request=...)` on the optional `SettlingRunStore`, a
+sub-protocol of `RunStore`, drops those calls from the wait. Here `run_store`, `run_id` and
+`results` are your transport's own:
+
+```python
+settle = getattr(run_store, "settle_waiting", None)
+if callable(settle):
+    settled = await settle(
+        thread_id, run_id, [result.tool_call_id for result in results], request=request
+    )
+```
+
+| The thread | Answer | Afterwards |
+| --- | --- | --- |
+| waited only on those calls | `True` | `idle`, with no reason |
+| also waits on another page call, an approval or a question | `True` | `waiting` on what is left |
+| waits on none of them, or only an approval or a question is named | `False` | unchanged |
+| is held by a run, or another run came last | `False` | unchanged |
+
+- **Store the results first.** The run store does not keep them, and a thread it reports `idle` looks
+  finished.
+- **An approval or a question is never dropped**, even when its id is passed: a person answers it.
+- **The run can still be resumed.** `last_run_id` stays, and `claim(..., resumes=run_id)` wins once, as
+  for a parked run, until another run claims the thread. This is the one `idle` thread a resume is
+  not refused for.
+- **It claims nothing**, so an approval or a start at the same moment is not refused because of it. A
+  claim that lands first wins, and `settle_waiting` answers `False`. Two callers that settle different
+  calls of one thread both have theirs dropped.
+- **It starts nothing.** Messages queued for the thread wait for its next run, or for a `wake_thread`
+  of your own, as after `finish`.
+- **An idle thread no longer keeps its logs** (below): each is pruned by its own age again.
+
+A store of your own may leave the method out, so read it as above, not with `isinstance`, which a
+proxy that forwards with `__getattr__` fails on Python 3.12 and later. A store that wraps another one
+has to forward it. If yours has `release` too, its `claim` must take `resumes=` for a settled run.
 
 **How a run ended** goes to `finish` as a `RunOutcome`:
 
@@ -1332,7 +1414,8 @@ approval against a parent run's log. The same holds while a live run's claim has
 replaced the wait, because `release` can put it back.
 
 The logs are kept until a run on the thread ends with an outcome other than
-`waiting`, such as the resume that carries an approval or a denial. Each is then
+`waiting`, such as the resume that carries an approval or a denial, or until
+`settle_waiting` drops the last call the thread waits on. Each is then
 pruned by its own age again, so one already past the window goes at the next
 prune. A claim that replaced a wait and then lapsed leaves the thread `failed`,
 which holds nothing back.

@@ -21,6 +21,7 @@ from django_spec_agents.skills.types.max_skill_name_length import MAX_SKILL_NAME
 from django_spec_agents.skills.types.max_visible_skills import MAX_VISIBLE_SKILLS
 from django_spec_agents.skills.types.reserved_skill_names import ReservedSkillNames
 from django_spec_agents.skills.types.skill_draft import SkillDraft
+from django_spec_agents.skills.types.skill_managing import SkillManaging
 from django_spec_agents.skills.types.skill_naming import SkillNaming
 from django_spec_agents.skills.types.skill_placing import SkillPlacing
 from django_spec_agents.skills.types.skill_policy import SkillPolicy
@@ -41,6 +42,7 @@ __all__ = [
     "ReservedSkillNames",
     "SkillDraft",
     "SkillLimitError",
+    "SkillManaging",
     "SkillNaming",
     "SkillPlacing",
     "SkillPolicy",

@@ -23,6 +23,14 @@ class ConnectorPolicy(Protocol, Generic[ConnectorT]):
     reason, an empty one too, is left out of runs, and its calls and views are refused without the
     text. Read it with
     [`connector_unavailable_reason`][django_spec_agents.connectors.connector_unavailable_reason].
+
+    A policy may also define `can_always_allow_tool(request, connector, tool)`, which is then asked
+    in place of `can_always_allow`, which it still defines. `tool` is an
+    [`ApprovedTool`][django_spec_agents.connectors.ApprovedTool]: in a run, the entry stored for
+    the tool, and a tool with none asks. To admit only tools that read, test
+    `tool.read_only is True`: `None` is an approval that recorded nothing. It admits only by
+    answering `True` itself. Ask either with
+    [`connector_can_always_allow`][django_spec_agents.connectors.connector_can_always_allow].
     """
 
     def visible(self, request: HttpRequest) -> Iterable[ConnectorT]:

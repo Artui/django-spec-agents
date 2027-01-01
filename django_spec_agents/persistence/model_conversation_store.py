@@ -48,6 +48,12 @@ class ModelConversationStore(ABC):
     ``_list_by_title(text, owner_id, limit, thread_id_prefix)``. The hooks get the ids
     as a set, and a ``limit`` of zero or more.
 
+    ``save_existing`` (see
+    [`ConditionalConversationStore`][django_spec_agents.ConditionalConversationStore])
+    is offered only by a subclass that defines a synchronous
+    ``_store_existing(conversation, owner_id, unchanged_since)`` hook, which checks and
+    writes in one transaction and answers whether it wrote.
+
     Example:
 
         class MyStore(ModelConversationStore):
@@ -68,6 +74,8 @@ class ModelConversationStore(ABC):
         self._allow_anonymous: bool = allow_anonymous
         if callable(getattr(self, "_unlink_parent", None)):
             offer(self, unlink_parent=self._unlink_parent_offered)
+        if callable(getattr(self, "_store_existing", None)):
+            offer(self, save_existing=self._save_existing_offered)
         if offers_all(self, "_list_by_ids", "_list_by_title"):
             offer(
                 self,
@@ -95,6 +103,17 @@ class ModelConversationStore(ABC):
 
     async def _unlink_parent_offered(self, thread_id: str, *, request: HttpRequest) -> None:
         await sync_to_async(self._unlink_parent_scoped)(thread_id, request)
+
+    async def _save_existing_offered(
+        self,
+        conversation: Conversation,
+        *,
+        request: HttpRequest,
+        unchanged_since: Conversation | None = None,
+    ) -> bool:
+        return await sync_to_async(self._save_existing_scoped)(
+            conversation, request, unchanged_since
+        )
 
     async def _list_by_ids_offered(
         self, thread_ids: Iterable[str], *, request: HttpRequest
@@ -137,6 +156,12 @@ class ModelConversationStore(ABC):
         cast("Any", self)._unlink_parent(
             thread_id, resolve_owner_id(request, allow_anonymous=self._allow_anonymous)
         )
+
+    def _save_existing_scoped(
+        self, conversation: Conversation, request: HttpRequest, unchanged_since: Conversation | None
+    ) -> bool:
+        owner_id = resolve_owner_id(request, allow_anonymous=self._allow_anonymous)
+        return cast("Any", self)._store_existing(conversation, owner_id, unchanged_since)
 
     def _list_by_ids_scoped(
         self, thread_ids: frozenset[str], request: HttpRequest

@@ -26,6 +26,7 @@ from django_spec_agents.contrib.store.default_conversation_store import DefaultC
 from django_spec_agents.contrib.store.default_run_store import DefaultRunStore
 from django_spec_agents.contrib.store.default_spend_store import DefaultSpendStore
 from django_spec_agents.contrib.store.default_step_store import DefaultStepStore
+from django_spec_agents.contrib.store.management.commands import agent_store_prune_runs
 from django_spec_agents.contrib.store.models import (
     StoredApprovalClaim,
     StoredConversation,
@@ -39,7 +40,11 @@ from django_spec_agents.contrib.store.models import (
     StoredThreadRun,
     StoredToolEffect,
 )
+from django_spec_agents.persistence.run_not_parked_error import RunNotParkedError
 from django_spec_agents.persistence.types.conversation import Conversation
+from django_spec_agents.persistence.types.run_claim import RunClaim
+from django_spec_agents.persistence.types.run_outcome import RunOutcome
+from django_spec_agents.persistence.types.run_waiting import RunWaiting
 from tests.contrib.store.reads_elsewhere import ReadsElsewhere
 from tests.request_helpers import authed_request
 
@@ -543,6 +548,83 @@ def test_a_pruned_run_cannot_be_resumed_and_a_fork_of_it_still_can() -> None:
     assert async_to_sync(steps.get_run)(run_id="r1") is None
     kept: RunRecord | None = async_to_sync(steps.get_run)(run_id="r2")
     assert kept is not None and kept.parent_run_id == "r1"
+
+
+def _settled_long_ago() -> None:
+    """A thread that waited on a page tool and was answered with no run, all of it old."""
+    store = DefaultRunStore(clock=lambda: timezone.now() - _OLD)
+    page = RunWaiting(kind="external", summary="read_page", tool_call_id="p1", destructive=False)
+    _run("r1")
+    async_to_sync(store.claim)("t1", "r1", request=authed_request(), lease=_NEW)
+    async_to_sync(store.finish)(
+        "t1", "r1", RunOutcome.WAITING, request=authed_request(), waiting=(page,)
+    )
+    assert async_to_sync(store.settle_waiting)("t1", "r1", ["p1"], request=authed_request())
+
+
+def _resume() -> RunClaim:
+    return async_to_sync(DefaultRunStore().claim)(
+        "t1", "r2", request=authed_request(), lease=_NEW, resumes="r1"
+    )
+
+
+def test_a_pruned_run_of_a_settled_wait_cannot_be_claimed() -> None:
+    _settled_long_ago()
+    saved_at = StoredThreadRun.objects.values_list("updated_at", flat=True).get()
+
+    assert _ONE_RUN in _prune()
+
+    assert StoredThreadRun.objects.values_list("updated_at", flat=True).get() == saved_at
+    with pytest.raises(RunNotParkedError):
+        _resume()
+
+
+def test_a_dry_run_leaves_a_settled_wait_resumable() -> None:
+    _settled_long_ago()
+
+    assert f"Would delete {_ONE_RUN}" in _prune("--dry-run")
+
+    assert _resume().claimed
+
+
+def test_a_row_that_is_not_idle_keeps_what_it_waits_on() -> None:
+    """The store leaves no such row; the prune still writes to an idle one only."""
+    _run("r1")
+    _thread(status="failed", waiting=[])
+
+    assert _ONE_RUN in _prune()
+
+    assert StoredThreadRun.objects.values_list("waiting", flat=True).get() == []
+
+
+def test_only_the_pruned_thread_of_that_owner_loses_its_settled_wait() -> None:
+    _settled_long_ago()
+    for owner_id, thread_id in (("7", "t2"), ("8", "t1")):
+        StoredThreadRun.objects.create(
+            owner_id=owner_id, thread_id=thread_id, status="idle", waiting=[]
+        )
+
+    assert _ONE_RUN in _prune()
+
+    left = StoredThreadRun.objects.values_list("owner_id", "thread_id", "waiting")
+    assert set((owner, thread, waiting is None) for owner, thread, waiting in left) == {
+        ("7", "t1", True),
+        ("7", "t2", False),
+        ("8", "t1", False),
+    }
+
+
+def test_a_wait_that_cannot_be_ended_keeps_the_runs(monkeypatch: pytest.MonkeyPatch) -> None:
+    _settled_long_ago()
+
+    def fail(owner_id: str, thread_id: str) -> None:
+        raise RuntimeError("no database")
+
+    monkeypatch.setattr(agent_store_prune_runs, "_end_settled_wait", fail)
+    with pytest.raises(RuntimeError, match="no database"):
+        _prune()
+
+    assert StoredRun.objects.filter(run_id="r1").exists()
 
 
 def test_the_age_has_no_default() -> None:

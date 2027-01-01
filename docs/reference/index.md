@@ -53,6 +53,7 @@ from django_spec_agents import (
     DjangoSessionConversationStore,
     ModelConversationStore,
     ScopedConversationStore,
+    ConditionalConversationStore,
     SearchableConversationStore,
     UnlinkableConversationStore,
     AttachmentStore,
@@ -90,5 +91,8 @@ from django_spec_agents import (
     ChildSessionReceipt,
     ChildSessionRefusal,
     ChildSessionSpend,
+    # who manages a skill or a widget
+    Managed,
+    who_manages,
 )
 ```

@@ -34,6 +34,10 @@ models.
 
 ::: django_spec_agents.ScopedConversationStore
 
+### `ConditionalConversationStore`
+
+::: django_spec_agents.ConditionalConversationStore
+
 ### `SearchableConversationStore`
 
 ::: django_spec_agents.SearchableConversationStore
@@ -116,6 +120,10 @@ runs on the server. See [Storage](../storage.md#run-status-and-event-logs).
 ### `WatchableRunStore`
 
 ::: django_spec_agents.WatchableRunStore
+
+### `SettlingRunStore`
+
+::: django_spec_agents.SettlingRunStore
 
 ### `RunNotParkedError`
 

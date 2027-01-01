@@ -23,6 +23,9 @@ class AbstractNamedAgent(models.Model):
     the configuration it runs, which many named agents may share. `handle` keys its memory, which
     outlives it: clear `memory_namespace_for_agent(handle)` when you delete an agent.
 
+    `name` and `description` tell a person what the agent is, and are optional. They address
+    nothing: show `shown_name()`, and key on `handle`.
+
     The `charter_` fields bound it. `charter_tools` names the tools it may call in a standing
     duty, work that no person asked for: empty, the default, permits none. `charter_run_usd` and
     `charter_day_usd` cap what it spends in a run and in a UTC day, whoever it works for, and
@@ -46,6 +49,8 @@ class AbstractNamedAgent(models.Model):
             )
         ],
     )
+    name = models.CharField(max_length=120, blank=True, default="")
+    description = models.CharField(max_length=300, blank=True, default="")
     agent_id = models.CharField(max_length=255)
     identity_key = models.CharField(max_length=255)
     enabled = models.BooleanField(default=True)
@@ -78,6 +83,14 @@ class AbstractNamedAgent(models.Model):
         `None`, the default, refuses every run of an agent that has a ceiling.
         """
         return None
+
+    def shown_name(self) -> str:
+        """What a person reads for this agent: its `name`, or its `handle` where that is blank.
+
+        Override it to word the name your way, such as to add a company or to translate it.
+        """
+        name: Any = self.name
+        return ("" if name is None else str(name).strip()) or self.handle
 
     @classmethod
     def from_db(cls, db: str | None, field_names: Any, values: Any, **kwargs: Any) -> Self:

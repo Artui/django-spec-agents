@@ -289,6 +289,8 @@ jobs:
             tests/contrib/store/migrations/test_0016_approval_claims.py \
             tests/contrib/store/test_default_conversation_store.py \
             tests/contrib/store/test_default_conversation_store_messages.py \
+            tests/contrib/store/test_save_existing.py \
+            tests/contrib/store/test_default_run_store_settle.py \
             tests/contrib/store/test_delete_ends_a_wait.py \
             tests/contrib/store/test_delete_takes_what_runs_stored.py \
             tests/contrib/store/test_indexes.py \

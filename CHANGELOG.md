@@ -7,6 +7,72 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.80.0] — 2027-01-01
+
+### Added
+
+- **A thread can be saved only if it still exists, or only if nobody changed it since it was read.**
+  `save` makes a deleted thread anew and replaces what another request saved in between. From the new
+  optional protocol `ConditionalConversationStore`, `save_existing(conversation, request=...,
+  unchanged_since=read)` writes only while the thread exists and its messages are the ones in
+  `read`, and answers whether it wrote. Leave `unchanged_since` out to ask only that the thread exists.
+  `DefaultConversationStore` has it, `ScopedConversationStore` over a store that has it, and a
+  `ModelConversationStore` subclass that defines `_store_existing`. `save` is unchanged, and a store
+  without the method is still a `ConversationStore`, so check
+  `callable(getattr(store, "save_existing", None))` first. See [Saving a thread only if nobody changed
+  it](https://artui.github.io/django-spec-agents/storage/#saving-a-thread-only-if-nobody-changed-it).
+- **A thread stops waiting on page tools once their results are given, without a run.** A detached run
+  that parked on the page's own tools kept its thread `waiting` until the next run, even when the
+  page had stored every result. `DefaultRunStore` has `settle_waiting(thread_id, run_id,
+  tool_call_ids, request=...)`, from the new optional protocol `SettlingRunStore`. It drops those calls
+  from the wait, and the thread is `idle` when none is left. An approval or a question is never
+  dropped. It answers `False` and changes nothing while a run holds the thread or when another run
+  came last. `last_run_id` stays, and the run can still be resumed once with `claim(...,
+  resumes=...)`. A store without the method is still a `RunStore`, so check
+  `callable(getattr(store, "settle_waiting", None))` first. See [Run status and event
+  logs](https://artui.github.io/django-spec-agents/storage/#run-status-and-event-logs).
+- **A skill or widget policy can say who manages a row.** Add `managed(request, row)`, returning
+  `Managed(by="Northwind")` or `None`, for a transport to show "Managed by Northwind".
+  `who_manages(policy, request, row)` asks whichever policy it is given; both import from
+  `django_spec_agents`. `WidgetPolicy` answers `None` until you change it, and a skill policy with
+  the method satisfies the new `SkillManaging`. A policy without the method works as before. It is
+  a label and locks nothing: `can_write` still decides every edit. If your policy already has a
+  `managed` of its own for something else, rename it. See [Saying who manages a
+  skill](https://artui.github.io/django-spec-agents/skills/#saying-who-manages-a-skill).
+- **A named agent has a name and a description for people to read**: `name` (120 characters) and
+  `description` (300) on `AbstractNamedAgent`, both optional. `agent.shown_name()` answers the name,
+  or the handle where there is none. Override it to add a company or to translate it. The handle
+  stays what a mention, memory, spending and work items go by. **A host with a named agent model owes
+  a migration**: run `makemigrations` and `migrate`, which add the two columns, empty, to your own
+  table. The agents you have work unchanged. Migrate before the new code serves, and create no agent
+  from a process on the old version after that: its insert fails on most databases, since it does not
+  fill them. If your model declares a `name` or `description` of its own, yours is kept and that
+  column needs no migration. One from a base listed after `AbstractNamedAgent` is replaced: list that
+  base first. See [What
+  people read](https://artui.github.io/django-spec-agents/named-agents/#what-people-read).
+- **A connector policy can permit "always allow" by what a tool is, such as for reading tools only.
+  Opt in: add `can_always_allow_tool` to your policy.** `can_always_allow_tool(request, connector,
+  tool)` is given the stored `ApprovedTool`, where `can_always_allow` is given a name. It is asked in
+  place of `can_always_allow` when a run is built and before each call, and a tool with no stored
+  entry asks. Test `tool.read_only is True`: `None` is an approval that recorded nothing. The new
+  `connector_can_always_allow(policy, request, connector, tool)` asks whichever method a policy has,
+  for a screen that offers the choice. `ConnectorPolicy` does not require the method, and a policy
+  with it still defines `can_always_allow`. django-ag-ui wraps your policy and, as of 0.147.0, does
+  not pass the method on, so it has no effect there until a django-ag-ui release does. See [Always
+  allow for some tools
+  only](https://artui.github.io/django-spec-agents/connectors/#always-allow-for-some-tools-only).
+
+### Fixed
+
+- **An `async` `can_write` or `can_always_allow` on a connector policy no longer counts as a yes.**
+  Both methods are sync, and the coroutine that an `async def` returns is truthy, so a tool in
+  `always_allowed_tools` ran without asking. Now the call asks. Make the method a plain `def`.
+
+### Documentation
+
+- **The Connectors page says which django-ag-ui releases pass your policy's optional methods on**:
+  `recheck_call` from 0.139.0 and `unavailable_reason` from 0.140.0. It said that none did.
+
 ## [0.79.0] — 2026-12-31
 
 ### Changed
@@ -3724,7 +3790,8 @@ starts at [Moving from the old packages](https://artui.github.io/django-spec-age
   and `UrlKwarg` from `rest_framework_services`; the `spec_tools.types` modules for
   them are gone.
 
-[Unreleased]: https://github.com/Artui/django-spec-agents/compare/v0.79.0...HEAD
+[Unreleased]: https://github.com/Artui/django-spec-agents/compare/v0.80.0...HEAD
+[0.80.0]: https://github.com/Artui/django-spec-agents/compare/v0.79.0...v0.80.0
 [0.79.0]: https://github.com/Artui/django-spec-agents/compare/v0.78.0...v0.79.0
 [0.78.0]: https://github.com/Artui/django-spec-agents/compare/v0.77.0...v0.78.0
 [0.77.0]: https://github.com/Artui/django-spec-agents/compare/v0.76.0...v0.77.0

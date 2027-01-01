@@ -1,7 +1,7 @@
 from __future__ import annotations
 
 from asyncio import sleep
-from collections.abc import Callable, Sequence
+from collections.abc import Callable, Collection, Sequence
 from dataclasses import asdict, fields
 from datetime import datetime, timedelta
 from time import monotonic
@@ -41,8 +41,9 @@ _ENDINGS: dict[RunOutcome, tuple[ThreadRunStatus, RunEndReason | None]] = {
 class DefaultRunStore:
     """A durable, owner-scoped run store over the reference models.
 
-    It is a [`ResumableRunStore`][django_spec_agents.ResumableRunStore] and a
-    [`WatchableRunStore`][django_spec_agents.WatchableRunStore].
+    It is a [`ResumableRunStore`][django_spec_agents.ResumableRunStore], a
+    [`WatchableRunStore`][django_spec_agents.WatchableRunStore] and a
+    [`SettlingRunStore`][django_spec_agents.SettlingRunStore].
 
     One instance serves every request, like
     [`DefaultConversationStore`][django_spec_agents.contrib.store.default_conversation_store.DefaultConversationStore]:
@@ -108,6 +109,18 @@ class DefaultRunStore:
         if (outcome is RunOutcome.WAITING) != bool(waiting):
             raise ValueError("waiting is non-empty exactly when the outcome is WAITING")
         return await sync_to_async(self._finish)(thread_id, run_id, outcome, waiting, request)
+
+    async def settle_waiting(
+        self,
+        thread_id: str,
+        run_id: str,
+        tool_call_ids: Collection[str],
+        *,
+        request: HttpRequest,
+    ) -> bool:
+        return await sync_to_async(self._settle_waiting)(
+            thread_id, run_id, frozenset(tool_call_ids), request
+        )
 
     async def append(
         self, run_id: str, events: Sequence[Any], *, request: HttpRequest
@@ -175,11 +188,7 @@ class DefaultRunStore:
                 StoredThreadRun.objects.get_or_create(owner_id=owner_id, thread_id=thread_id)
                 free = Q(active_run_id__isnull=True) | Q(lease_expires_at__lt=now)
             else:
-                free = Q(
-                    active_run_id__isnull=True,
-                    status=ThreadRunStatus.WAITING,
-                    last_run_id=resumes,
-                )
+                free = _resumable(resumes)
             rows = _thread(owner_id, thread_id)
             # The prior state goes first: MySQL evaluates SET left to right on the new values.
             won = rows.filter(free).update(
@@ -271,6 +280,33 @@ class DefaultRunStore:
                 _log(owner_id, run_id).update(ended_at=now, updated_at=now)
         return bool(finished)
 
+    def _settle_waiting(
+        self, thread_id: str, run_id: str, tool_call_ids: frozenset[str], request: HttpRequest
+    ) -> bool:
+        owner_id = self._owner(request)
+        now = self._clock()
+        parked = _thread(owner_id, thread_id).filter(
+            status=ThreadRunStatus.WAITING, last_run_id=run_id
+        )
+        with transaction.atomic(using=router.db_for_write(StoredThreadRun)):
+            # A write first takes the row, so no claim or other settle lands before the last one.
+            if not parked.update(status=ThreadRunStatus.WAITING):
+                return False
+            calls = parked.values_list("waiting", flat=True).get()
+            left = [
+                call
+                for call in calls
+                if call["kind"] != "external" or call["tool_call_id"] not in tool_call_ids
+            ]
+            if len(left) == len(calls):
+                return False
+            parked.update(
+                status=ThreadRunStatus.WAITING if left else ThreadRunStatus.IDLE,
+                waiting=left,
+                updated_at=now,
+            )
+        return True
+
     def _append(self, run_id: str, events: list[Any], request: HttpRequest) -> int | None:
         owner_id = self._owner(request)
         now = self._clock()
@@ -341,6 +377,12 @@ def _thread(owner_id: str, thread_id: str) -> QuerySet[StoredThreadRun]:
 def _held(owner_id: str, thread_id: str, run_id: str, now: datetime) -> QuerySet[StoredThreadRun]:
     """The thread's row while ``run_id`` holds it under a live lease."""
     return _thread(owner_id, thread_id).filter(active_run_id=run_id, lease_expires_at__gte=now)
+
+
+def _resumable(run_id: str) -> Q:
+    """A thread parked on ``run_id``, or settled since: that leaves ``[]``, any other end NULL."""
+    parked = Q(status=ThreadRunStatus.WAITING) | Q(waiting__isnull=False)
+    return Q(parked, active_run_id__isnull=True, last_run_id=run_id)
 
 
 def _refuse_resume(

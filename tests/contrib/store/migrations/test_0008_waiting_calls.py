@@ -70,3 +70,17 @@ def test_unapplying_keeps_the_first_call_of_each_list() -> None:
         "resumed": (None, _OTHER),
         "idle": (None, None),
     }
+
+
+@pytest.mark.usefixtures("migrated_forward")
+def test_unapplying_an_empty_list_leaves_no_call() -> None:
+    _migrate(AFTER)
+    run = _model(AFTER).objects
+    run.create(thread_id="settled", status="idle", waiting=[])
+    run.create(thread_id="resumed", status="running", prior_waiting=[])
+
+    _migrate(BEFORE)
+
+    assert _rows(BEFORE) == {"settled": (None, None), "resumed": (None, None)}
+    rows = _model(BEFORE).objects
+    assert rows.filter(waiting__isnull=True, prior_waiting__isnull=True).count() == 2

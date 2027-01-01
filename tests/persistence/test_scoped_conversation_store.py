@@ -320,6 +320,74 @@ def test_an_unlink_attribute_that_is_not_callable_is_not_offered(value: object) 
     assert not hasattr(ScopedConversationStore(inner, scope="internal"), "unlink_parent")
 
 
+class _ConditionalStore(_MemoryStore):
+    def __init__(self) -> None:
+        super().__init__()
+        self.asked: list[tuple[str, str | None]] = []
+
+    async def save_existing(self, conversation, *, request, unchanged_since=None):  # noqa: ANN001, ANN202, ARG002
+        read = None if unchanged_since is None else unchanged_since.thread_id
+        self.asked.append((conversation.thread_id, read))
+        return read is None
+
+
+def test_a_wrapper_over_a_store_without_a_conditional_save_does_not_offer_one() -> None:
+    inner = _MemoryStore()
+    assert not hasattr(ScopedConversationStore(inner, scope="a"), "save_existing")
+
+    inner.save_existing = None  # ty: ignore[unresolved-attribute]
+    assert not hasattr(ScopedConversationStore(inner, scope="a"), "save_existing")
+
+
+async def test_a_conditional_save_is_forwarded_with_the_scope_and_its_answer(request_) -> None:
+    inner = _ConditionalStore()
+    scoped = ScopedConversationStore(_Proxy(inner), scope="a")
+    thread = Conversation("t1")
+
+    assert await scoped.save_existing(thread, request=request_) is True
+    assert await scoped.save_existing(thread, request=request_, unchanged_since=thread) is False
+
+    assert inner.asked == [("a:t1", None), ("a:t1", "a:t1")]
+
+
+@pytest.mark.django_db(transaction=True)
+async def test_a_conditional_save_refuses_a_long_id_at_the_length_the_client_sent() -> None:
+    class Checking(DefaultConversationStore):
+        def _store_existing(self, conversation, owner_id, unchanged_since):  # noqa: ANN001, ANN202, ARG002
+            self.check_identifiers(thread_id=conversation.thread_id)
+
+    scoped = ScopedConversationStore(Checking(), scope="internal")
+
+    with pytest.raises(IdentifierTooLongError) as raised:
+        await scoped.save_existing(Conversation("t" * 300), request=authed_request())
+
+    assert raised.value.length == 300
+
+
+def _holding(*names: str) -> Conversation:
+    return Conversation("t1", [{"id": name} for name in names])
+
+
+@pytest.mark.django_db(transaction=True)
+async def test_a_scoped_store_saves_its_own_thread_alone() -> None:
+    request = authed_request()
+    inner = DefaultConversationStore()
+    scoped = ScopedConversationStore(inner, scope="a")
+    await inner.save(_holding("plain"), request=request)
+
+    assert await scoped.save_existing(_holding("x"), request=request) is False
+
+    await scoped.save(_holding("m1"), request=request)
+    read = await scoped.load("t1", request=request)
+    first = await scoped.save_existing(_holding("m1", "m2"), request=request, unchanged_since=read)
+    second = await scoped.save_existing(_holding("m1", "m3"), request=request, unchanged_since=read)
+
+    assert (first, second) == (True, False)
+    plain = await inner.load("t1", request=request)
+    assert plain is not None
+    assert [message["id"] for message in plain.messages] == ["plain"]
+
+
 @pytest.mark.django_db(transaction=True)
 async def test_a_scoped_search_answers_the_ids_the_client_sent() -> None:
     request, store = authed_request(), DefaultConversationStore()
@@ -384,7 +452,8 @@ def test_search_is_offered_over_a_proxy_that_forwards_it() -> None:
 
 
 @pytest.mark.parametrize(
-    "name", ["check_identifiers", "unlink_parent", "list_by_ids", "list_by_title"]
+    "name",
+    ["check_identifiers", "unlink_parent", "save_existing", "list_by_ids", "list_by_title"],
 )
 def test_a_subclass_keeps_its_own_method_of_an_offered_name(name: str) -> None:
     def own(self: Any) -> str:

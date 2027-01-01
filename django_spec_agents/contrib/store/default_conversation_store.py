@@ -81,6 +81,9 @@ class DefaultConversationStore(ModelConversationStore):
     and leaves its place in the list alone, as a rename does. A thread that acts through a
     chain keeps its lineage, or its next run would act as the person alone.
 
+    It is a [`ConditionalConversationStore`][django_spec_agents.ConditionalConversationStore]
+    too: ``save_existing`` takes the thread's lock, compares, and then saves as ``save`` does.
+
     Override ``conversation_deleted`` and ``conversation_unlinked`` to change rows of your
     own in the same transaction. A deleted thread's attachments go when the outermost
     transaction commits, so a delete that is rolled back keeps them.
@@ -190,6 +193,20 @@ class DefaultConversationStore(ModelConversationStore):
                 rows.filter(title=DEFAULT_TITLE).update(title=title)
             _write_messages(row, messages)
             reconcile_conversation_attachments(row, messages)
+
+    def _store_existing(
+        self, conversation: Conversation, owner_id: str | None, unchanged_since: Conversation | None
+    ) -> bool:
+        database = router.db_for_write(StoredConversation)
+        rows = self._thread_rows(conversation.thread_id, owner_id).using(database)
+        with transaction.atomic(using=database):
+            # A write comes first, as in a save. One that is refused leaves the time as it was.
+            if not rows.update(updated_at=F("updated_at")):
+                return False
+            if unchanged_since is not None and not _holds(rows.get(), unchanged_since.messages):
+                return False
+            self._store(conversation, owner_id)
+            return True
 
     def _remove(self, thread_id: str, owner_id: str | None) -> None:
         database = router.db_for_write(StoredConversation)
@@ -334,6 +351,18 @@ def _gains_title(row: StoredConversation, title: str) -> bool:
 def _message_rows(conversation: StoredConversation) -> QuerySet[StoredMessage]:
     """Its messages where it was read or written: a replica behind would mislead a save."""
     return StoredMessage.objects.using(conversation._state.db).filter(conversation=conversation)
+
+
+def _holds(conversation: StoredConversation, messages: list[Any]) -> bool:
+    """Whether it holds these. JSON may load a saved message in a spelling of another digest."""
+    rows = _message_rows(conversation)
+    stored = dict(rows.values_list("position", "digest"))
+    digests = dict(enumerate(map(message_digest, messages)))
+    if stored.keys() != digests.keys():
+        return False
+    differing = [position for position, digest in digests.items() if stored[position] != digest]
+    bodies = rows.filter(position__in=differing).values_list("position", "body")
+    return all(message_digest(body) == digests[position] for position, body in bodies)
 
 
 def _write_messages(conversation: StoredConversation, messages: list[Any]) -> None:
