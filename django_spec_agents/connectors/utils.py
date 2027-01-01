@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import inspect
 from collections.abc import Awaitable, Callable
 from dataclasses import dataclass
 from typing import Any, Self, TypeAlias
@@ -11,7 +12,6 @@ from pydantic_ai import RunContext
 from pydantic_ai.toolsets import AbstractToolset
 
 from django_spec_agents.connectors.abstract_connector import AbstractConnector
-from django_spec_agents.connectors.connector_can_always_allow import connector_can_always_allow
 from django_spec_agents.connectors.connector_http_client import connector_http_client
 from django_spec_agents.connectors.connector_toolset import ConnectorToolset
 from django_spec_agents.connectors.connector_view_refused_error import ConnectorViewRefusedError
@@ -22,12 +22,25 @@ ServerAuth: TypeAlias = (
 )
 
 
+def sync_answer(answer: Any) -> Any:
+    """What a sync policy method answered; an awaitable is no yes, and a coroutine is closed."""
+    if not inspect.isawaitable(answer):
+        return answer
+    if inspect.iscoroutine(answer):
+        answer.close()
+    return False
+
+
 def stored_tool_can_always_allow(
     policy: ConnectorPolicy[Any], request: HttpRequest, connector: AbstractConnector, name: str
 ) -> bool:
     """`connector_can_always_allow` of every entry stored as `name`; with none, only by name."""
+    from django_spec_agents.connectors.connector_can_always_allow import (  # noqa: PLC0415 - it imports this module
+        connector_can_always_allow,
+    )
+
     if getattr(policy, "can_always_allow_tool", None) is None:
-        return policy.can_always_allow(request, connector, name)
+        return bool(sync_answer(policy.can_always_allow(request, connector, name)))
     stored = [tool for tool in connector.get_approved_tools() if tool.name == name]
     return bool(stored) and all(
         connector_can_always_allow(policy, request, connector, tool) for tool in stored

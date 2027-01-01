@@ -34,14 +34,14 @@ class ResumableRunStore(RunStore, Protocol):
         lease: timedelta,
         resumes: str | None = None,
     ) -> RunClaim:
-        """``RunStore.claim``; with ``resumes``, won only while the thread is parked on that run.
+        """``RunStore.claim``; with ``resumes``, won if parked on that run, or settled since.
 
         The condition and the claim are one conditional update, so of two
         claims resuming the same parked run exactly one wins. A refused resume
         raises [`RunNotParkedError`][django_spec_agents.RunNotParkedError],
         never answers busy, and writes nothing: the thread is running (its
-        holder named), idle, failed, parked on another run, or running under a
-        lapsed lease.
+        holder named), idle (unless its wait was settled), failed, parked on
+        another run, or running under a lapsed lease.
         """
         ...
 
