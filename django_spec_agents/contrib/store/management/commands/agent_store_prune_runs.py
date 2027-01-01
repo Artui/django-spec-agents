@@ -33,6 +33,7 @@ from django_spec_agents.contrib.store.utils import (
     step_rows,
     thread_waits,
 )
+from django_spec_agents.persistence.types.thread_run_status import ThreadRunStatus
 
 _RUNS = "runs"
 _TIMES = ((StoredRun, "started_at"), (StoredSnapshot, "timestamp"), (StoredStepEvent, "timestamp"))
@@ -112,8 +113,16 @@ def _prune(
         if _in_use(owner_id, thread_id, run_ids, before):
             return Counter()
         counts = delete_steps(run_ids, owner_id, thread_id, before=before, dry_run=dry_run)
+        if thread_id is not None and not dry_run:
+            _end_settled_wait(owner_id, thread_id)
     counts[_RUNS] = len(run_ids)
     return counts
+
+
+def _end_settled_wait(owner_id: str, thread_id: str) -> None:
+    """A settled wait can be claimed once; with its runs gone there is nothing to resume."""
+    rows = owner_rows(StoredThreadRun, owner_id).filter(thread_id=thread_id)
+    rows.filter(status=ThreadRunStatus.IDLE).update(waiting=None)
 
 
 def _in_use(owner_id: str, thread_id: str | None, run_ids: list[str], before: datetime) -> bool:

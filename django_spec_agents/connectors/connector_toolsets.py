@@ -30,6 +30,7 @@ from django_spec_agents.connectors.utils import (
     ClientOwningToolset,
     server_toolset_and_client,
     stored_tool_can_always_allow,
+    sync_answer,
 )
 from django_spec_agents.utils import acting_agent, is_impersonation
 
@@ -93,9 +94,8 @@ def connector_toolsets(
     toolsets: list[AbstractToolset[Any]] = []
     for connector in enabled:
         prefix = prefixes[connector.pk]
-        always = (
-            connector.get_always_allowed_tools() if policy.can_write(request, connector) else ()
-        )
+        writes = sync_answer(policy.can_write(request, connector))
+        always = connector.get_always_allowed_tools() if writes else ()
         toolsets.append(
             _RunToolset(
                 connector_server_toolset(connector, connector_auth(connector, store)),

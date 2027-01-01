@@ -51,6 +51,19 @@ class _ByToolItself(_ByTool):
         return GO
 
 
+class _AsyncByTool(PersonalAndTeamPolicy):
+    """Says no, but from an `async def`, whose coroutine is truthy."""
+
+    def visible(self, request: Any) -> Any:
+        return TenantConnector.objects.order_by("pk")
+
+    def can_write(self, request: Any, connector: Any) -> bool:
+        return True
+
+    async def can_always_allow_tool(self, request: Any, connector: Any, tool: Any) -> bool:
+        return False
+
+
 class _ByName(PersonalAndTeamPolicy):
     """Admits every tool; written with the four methods alone."""
 
@@ -187,3 +200,22 @@ def test_a_policy_without_it_is_asked_by_name_with_or_without_an_entry(member: A
     assert _always_allowed(policy, member) == {"echo"}
     assert recheck_call(policy, request_as(member), connector, "echo") == (GO, "")
     assert policy.names == ["echo", "echo"]
+
+
+def test_an_async_tool_method_asks_and_leaves_nothing_to_warn_of(
+    member: Any, recwarn: pytest.WarningsRecorder
+) -> None:
+    connector, policy = _saved(_entry()), _AsyncByTool()
+
+    assert _always_allowed(policy, member) == frozenset()
+    assert recheck_call(policy, request_as(member), connector, "echo") == (ASK, "")
+    assert not [warning for warning in recwarn if "never awaited" in str(warning.message)]
+
+
+@pytest.mark.django_db
+def test_a_truthy_answer_of_the_tool_method_that_is_not_true_asks(member: Any) -> None:
+    connector, policy = _saved(_entry(read_only=True)), _ByTool()
+    policy.can_always_allow_tool = lambda request, connector, tool: "yes"
+
+    assert _always_allowed(policy, member) == frozenset()
+    assert recheck_call(policy, request_as(member), connector, "echo") == (ASK, "")

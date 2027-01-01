@@ -16,7 +16,7 @@ def _to_lists(apps, schema_editor):
 
 
 def _to_first_call(apps, schema_editor):
-    _rewrite(apps, lambda calls: calls[0])
+    _rewrite(apps, lambda calls: calls[0] if calls else None)
 
 
 class Migration(migrations.Migration):

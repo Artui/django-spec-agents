@@ -28,7 +28,8 @@ class ConnectorPolicy(Protocol, Generic[ConnectorT]):
     in place of `can_always_allow`, which it still defines. `tool` is an
     [`ApprovedTool`][django_spec_agents.connectors.ApprovedTool]: in a run, the entry stored for
     the tool, and a tool with none asks. To admit only tools that read, test
-    `tool.read_only is True`: `None` is an approval that recorded nothing. Ask either with
+    `tool.read_only is True`: `None` is an approval that recorded nothing. It admits only by
+    answering `True` itself. Ask either with
     [`connector_can_always_allow`][django_spec_agents.connectors.connector_can_always_allow].
     """
 

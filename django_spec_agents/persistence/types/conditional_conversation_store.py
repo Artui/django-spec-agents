@@ -41,6 +41,9 @@ class ConditionalConversationStore(ConversationStore, Protocol):
         a save of the same messages.
 
         The condition and the write are one step. No other write comes between them.
+
+        Save without ``parent`` and ``lineage``, which leaves the stored ones alone: the ones
+        in ``unchanged_since`` would undo an unlink made since it was loaded.
         """
         ...
 
