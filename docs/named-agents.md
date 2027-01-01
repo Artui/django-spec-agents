@@ -35,6 +35,7 @@ class NamedAgent(AbstractNamedAgent):
 | Field | What it holds |
 | --- | --- |
 | `handle` | the unique name it is addressed by: lowercase letters, digits, `-` and `_`, at most 64 characters, starting with a letter or a digit. `save()` refuses any other |
+| `name`, `description` | what people read about it, both optional, at most 120 and 300 characters: see [What people read](#what-people-read) |
 | `agent_id` | the configuration it runs, one of yours; many named agents may share it |
 | `identity_key` | what your identity resolver looks its principal up by |
 | `enabled`, `paused_reason` | whether it may act, and why not |
@@ -46,6 +47,31 @@ The handle keys the agent's memory, which outlives it: see [Its memory](#its-mem
 With `django_spec_agents` in `INSTALLED_APPS`, `manage.py check` refuses a concrete model
 that brings no policy (`django_spec_agents.E005`), no identity resolver (`E006`) or no
 `sponsor` (`E007`).
+
+### What people read
+
+`agent.shown_name()` is the agent's `name`, or its `handle` where the name is blank. Use it
+wherever a person reads which agent this is, and show `description` beside it for what the agent
+does. This package prints neither.
+
+Override it to word the name your way:
+
+```python
+class NamedAgent(AbstractNamedAgent):
+    company = models.CharField(max_length=80)
+    ...
+
+    def shown_name(self):
+        return f"{super().shown_name()} ({self.company})"
+```
+
+**The name addresses nothing.** A mention, memory, spending and work items go by the handle, and
+your policy is asked about the agent whatever it is called. Two agents may have one name, and a
+name may read like another agent's handle, so show the handle too where a person picks one.
+
+**Your own `name` or `description` wins**, whatever its type: a field or property in your class, or
+in a base listed before `AbstractNamedAgent`. Without a value, `None` included, the handle is
+shown. Set `name = None` in the class to have no such field.
 
 ### The policy
 
