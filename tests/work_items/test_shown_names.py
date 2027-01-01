@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+from dataclasses import replace
 from datetime import timedelta
 from html.parser import HTMLParser
 from typing import Any
@@ -20,8 +21,10 @@ from django_spec_agents.child_sessions.child_lineage import ChildLineage
 from django_spec_agents.child_sessions.child_report import ChildReport
 from django_spec_agents.child_sessions.child_sessions_toolset import ChildSessionsToolset
 from django_spec_agents.child_sessions.drain_inbound import DrainInbound
+from django_spec_agents.child_sessions.shown_agent_for import shown_agent_for
 from django_spec_agents.child_sessions.types.child_session_limits import ChildSessionLimits
 from django_spec_agents.child_sessions.types.receipt_note import RECEIPT_NOTE
+from django_spec_agents.child_sessions.types.shown_agent import ShownAgent
 from django_spec_agents.contrib.store.default_child_session_index import DefaultChildSessionIndex
 from django_spec_agents.contrib.store.default_inbound_queue import DefaultInboundQueue
 from django_spec_agents.contrib.store.default_run_store import DefaultRunStore
@@ -487,3 +490,15 @@ def test_the_agents_name_is_read_from_its_row_and_not_from_its_identity(
     _as_triage(ana, SAYS_DONE)
 
     assert _names(_told(ana)) == (("triage", name) if name else (None, None))
+
+
+def test_the_charter_of_another_agent_does_not_lend_its_name(triage: TeamAgent, ana: Any) -> None:
+    _name(triage, "Weekly report")
+    deps = act_as_named_agent(
+        AgentDeps(user=ana, call_context={"request": request_of(ana)}), TeamAgent, "triage"
+    )
+    assert deps.charter is not None
+    other = replace(deps, charter=replace(deps.charter, handle="other", shown_name="Somebody else"))
+
+    assert async_to_sync(shown_agent_for)(deps) == ShownAgent("triage", "Weekly report")
+    assert async_to_sync(shown_agent_for)(other) is None

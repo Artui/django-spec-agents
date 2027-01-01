@@ -16,7 +16,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   is still the id of the child's mount. The keys are there only for an agent whose `shown_name()` says
   more than its handle; for any other agent every payload is as before, and so is the receipt of
   `start_session`. The name is escaped on the tag and kept on one line. `report_frame` takes
-  `agent_handle` and `shown_name`. `ChildSessionReceipt` is now a pydantic dataclass, which checks no
+  `agent_handle` and `shown_name`. `AgentCharter` has an optional `shown_name`, keyword-only: **a
+  resolver of yours that builds its own charter has to set it** for its agents' reports to say a name.
+  `ChildSessionReceipt` is now a pydantic dataclass, which checks no
   types. **A subclass of it with fields of its own has to be a `pydantic.dataclasses.dataclass`**, or
   its payload leaves those fields out. Any other host owes nothing. See [Marking what no user
   wrote](https://artui.github.io/django-spec-agents/child-sessions/#marking-what-no-user-wrote).
@@ -27,7 +29,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   `url` is not absolute `http` or `https`, or whose `label` is blank, keeps the rest of the label, and
   logs an error that does not repeat the `url`. **To use them, answer them from your policy's
   `managed`**: a policy that sets only `by` gets the answer it got before. `reason`, `link` and `custom`
-  are now names of `Managed`: a subclass with a field of that name gets its value back as it is, and
+  are now names of `Managed`: a subclass with a field of that name gets its value back, a lazy text as `str`, and
   **a subclass with a property of that name has to rename it**. See [Saying who manages a
   skill](https://artui.github.io/django-spec-agents/skills/#saying-who-manages-a-skill).
 
