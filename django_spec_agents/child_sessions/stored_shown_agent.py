@@ -5,7 +5,7 @@ from typing import Any
 from django.db import router
 
 from django_spec_agents.child_sessions.types.shown_agent import ShownAgent
-from django_spec_agents.child_sessions.utils import read_shown_agent
+from django_spec_agents.policy.charter.read_shown_name import read_shown_name
 
 
 def stored_shown_agent(model: Any, handle: str | None) -> ShownAgent | None:
@@ -17,7 +17,8 @@ def stored_shown_agent(model: Any, handle: str | None) -> ShownAgent | None:
         written = model._default_manager.using(router.db_for_write(model))
         return written.get(handle=handle).shown_name()
 
-    return read_shown_agent(handle, ask)
+    name = read_shown_name(handle, ask)
+    return None if name is None else ShownAgent(handle, name)
 
 
 __all__ = ["stored_shown_agent"]

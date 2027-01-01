@@ -1,11 +1,9 @@
 from __future__ import annotations
 
-import logging
-from collections.abc import Callable, Mapping
+from collections.abc import Mapping
 from dataclasses import asdict
 from typing import Any
 
-from django.utils.functional import Promise
 from pydantic_ai.tools import RunContext
 
 from django_spec_agents.child_sessions.child_lineage import ChildLineage
@@ -14,28 +12,12 @@ from django_spec_agents.child_sessions.types.message_origin_key import MESSAGE_O
 from django_spec_agents.child_sessions.types.message_task_key import MESSAGE_TASK_KEY
 from django_spec_agents.child_sessions.types.shown_agent import ShownAgent
 from django_spec_agents.persistence.types.thread_ref import ThreadRef
-from django_spec_agents.utils import sync_answer
-
-logger = logging.getLogger(__name__)
 
 
 def current_lineage(ctx: RunContext[Any]) -> ChildLineage | None:
     """The lineage of the child thread this run is in, or ``None`` in a root thread."""
     found = ctx.capabilities.get("child_session_lineage")
     return found if isinstance(found, ChildLineage) else None
-
-
-def read_shown_agent(handle: str, ask: Callable[[], Any]) -> ShownAgent | None:
-    """The name `ask` answers, unless it fails, which is logged, or only repeats the handle."""
-    try:
-        answer = sync_answer(ask())
-        if not isinstance(answer, (str, Promise)):
-            raise TypeError("shown_name() must return text, and not be async.")
-        name = " ".join(str(answer).split())
-    except Exception:
-        logger.exception("The name of the agent %r could not be read.", handle)
-        return None
-    return ShownAgent(handle, name) if name and name != handle else None
 
 
 def shown_keys(shown: ShownAgent | None) -> dict[str, str]:

@@ -5,22 +5,20 @@ from typing import Any
 from asgiref.sync import sync_to_async
 
 from django_spec_agents.child_sessions.types.shown_agent import ShownAgent
-from django_spec_agents.child_sessions.types.shown_charter import ShownCharter
-from django_spec_agents.child_sessions.utils import read_shown_agent
+from django_spec_agents.policy.charter.read_shown_name import read_shown_name
 from django_spec_agents.utils import acting_agent
 
 
 async def shown_agent_for(deps: Any) -> ShownAgent | None:
     """The run's agent by name: a charter holds it, since a principal is only its identity."""
-    charter = getattr(deps, "charter", None)
-    if charter is not None:
-        return charter.shown if isinstance(charter, ShownCharter) else None
     acting = acting_agent(deps) if getattr(deps, "chain", ()) else None
     if acting is None:
         return None
-    handle, principal = acting
-    ask = getattr(principal, "shown_name", None)
-    return await sync_to_async(read_shown_agent)(handle, ask) if callable(ask) else None
+    (handle, principal), charter = acting, getattr(deps, "charter", None)
+    name, ask = getattr(charter, "shown_name", None), getattr(principal, "shown_name", None)
+    if charter is None and callable(ask):
+        name = await sync_to_async(read_shown_name)(handle, ask)
+    return ShownAgent(handle, name) if name else None
 
 
 __all__ = ["shown_agent_for"]

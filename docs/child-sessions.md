@@ -312,8 +312,8 @@ also says which agent that is. The tag gets `agent_handle` and `shown_name`, aft
 
 A person wrote the name, so it is escaped as the other attributes are, and its line breaks
 become spaces. An agent with no name of its own, or whose `shown_name()` fails, which is
-logged, reports with neither. You have nothing to set up: `act_as_stored_chain` reads the
-name as the run starts. To build such a text yourself, pass `agent_handle=` and
+logged, reports with neither. You have nothing to set up: `act_as_stored_chain` and
+`act_as_named_agent` read the name as the run starts. To build such a text yourself, pass `agent_handle=` and
 `shown_name=` to `report_frame`.
 
 ## Delivery

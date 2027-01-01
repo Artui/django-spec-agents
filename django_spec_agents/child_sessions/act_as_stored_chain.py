@@ -9,9 +9,7 @@ from asgiref.sync import sync_to_async
 from django_spec_agents.agent.types.agent_deps import AgentDeps
 from django_spec_agents.child_sessions.first_run import FIRST_RUN
 from django_spec_agents.child_sessions.report_refusal import report_refusal
-from django_spec_agents.child_sessions.stored_shown_agent import stored_shown_agent
 from django_spec_agents.child_sessions.types.inbound_queue import InboundQueue
-from django_spec_agents.child_sessions.types.shown_charter import ShownCharter
 from django_spec_agents.persistence.types.conversation import Conversation
 from django_spec_agents.persistence.types.thread_ref import ThreadRef
 from django_spec_agents.policy.charter.types.work_budget import WorkBudget
@@ -111,11 +109,7 @@ def _look_up(chain: tuple[tuple[str, str], ...], principals: Any, agents: Any) -
     else:
         principal = resolve_acting_for(chain, principal_resolvers=principals)
     bounded = chain[0][0] == AGENT_PRINCIPAL_KIND and hasattr(agents, "charter")
-    if not bounded:
-        return principal, None
-    charter = agents.charter(chain[0][1])
-    shown = stored_shown_agent(getattr(agents, "model", None), chain[0][1])
-    return principal, charter if shown is None else ShownCharter(**vars(charter), shown=shown)
+    return principal, agents.charter(chain[0][1]) if bounded else None
 
 
 def _refuse_others(deps: AgentDeps, chain: tuple[tuple[str, str], ...], agents: Any) -> None:
