@@ -7,6 +7,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Fixed
+
+- **A store that overrides `save` alone no longer offers `save_existing`**, which wrote a thread without
+  calling that `save`, and so without what it does, such as redacting text. This is for a subclass of
+  `DefaultConversationStore`, or of a `ModelConversationStore` with a `_store_existing` hook. To offer it
+  again, override `_store_existing` or `save_existing` beside `save`, or make the change in `_store`.
+
 ## [0.81.0] — 2027-01-01
 
 ### Added

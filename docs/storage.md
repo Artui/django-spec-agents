@@ -273,8 +273,11 @@ nor is a save of the same messages. Another owner's thread is answered as one th
 no other write comes between the check and the save. It reads digests, and a message's body only where
 its digest differs. `ScopedConversationStore` offers the method only over a store that has it, and
 `ModelConversationStore` only to a subclass that defines the hook
-`_store_existing(conversation, owner_id, unchanged_since)`. The session and null stores do not have
-it, so check before calling:
+`_store_existing(conversation, owner_id, unchanged_since)`. A subclass of either that overrides
+`save` alone, such as to redact text, does not have it, since it would pass your `save` by. To have
+both, override `_store_existing` or `save_existing` beside `save`, or change what is written in
+`_store`, which both use in `DefaultConversationStore`. The session and null stores do not have it
+either, so check before calling:
 
 ```python
 if callable(getattr(store, "save_existing", None)):
