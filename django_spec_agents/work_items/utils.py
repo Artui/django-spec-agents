@@ -13,7 +13,11 @@ from django_spec_agents.child_sessions.report_refusal import report_refusal
 from django_spec_agents.child_sessions.types.inbound_queue import InboundQueue
 from django_spec_agents.named_agents.utils import settle_duty
 from django_spec_agents.types.user_principal_kind import USER_PRINCIPAL_KIND
-from django_spec_agents.utils import chain_pairs, is_standing_duty
+from django_spec_agents.utils import (
+    chain_pairs,
+    is_standing_duty,
+    sync_answer,
+)
 from django_spec_agents.work_items.abstract_work_item import AbstractWorkItem
 from django_spec_agents.work_items.types.work_state import WorkState
 from django_spec_agents.work_items.work_refused_error import WorkRefusedError
@@ -57,7 +61,7 @@ def authorize_chain(
         return agent.agent_id, agent.sponsor
     policy = agents.agent_policy()
     assert policy is not None
-    if not policy.can_delegate(principals[1:], agent):
+    if not sync_answer(policy.can_delegate(principals[1:], agent)):
         raise WorkRefusedError("can_delegate", f"{agent.handle!r} takes no work from this chain.")
     return agent.agent_id, principals[-1]
 

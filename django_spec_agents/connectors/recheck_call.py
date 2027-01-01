@@ -12,8 +12,11 @@ from django_spec_agents.connectors.connector_unavailable_reason import (
 )
 from django_spec_agents.connectors.types.connector_call_answer import ConnectorCallAnswer
 from django_spec_agents.connectors.types.connector_policy import ConnectorPolicy
-from django_spec_agents.connectors.utils import stored_tool_can_always_allow, sync_answer
-from django_spec_agents.utils import write_database
+from django_spec_agents.connectors.utils import stored_tool_can_always_allow
+from django_spec_agents.utils import (
+    sync_answer,
+    write_database,
+)
 
 _HIDDEN = "the user can no longer see it"
 _REMOVED = "it was removed"

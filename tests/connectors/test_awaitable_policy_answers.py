@@ -4,7 +4,12 @@ from typing import Any
 
 import pytest
 
-from django_spec_agents.connectors import ConnectorCallAnswer, connector_toolsets
+from django_spec_agents.connectors import (
+    ConnectorCallAnswer,
+    ConnectorUrlRefusedError,
+    UrlPolicy,
+    connector_toolsets,
+)
 from django_spec_agents.connectors.recheck_call import recheck_call
 from tests.connectors.conftest import request_as
 from tests.connectors.test_connector_call_recheck import _Store
@@ -93,3 +98,14 @@ def test_a_truthy_answer_that_is_not_true_still_admits(member: Any) -> None:
 
     assert _always_allowed(policy, member) == frozenset({"echo"})
     assert recheck_call(policy, request_as(member), connector, "echo") == (GO, "")
+
+
+class _AsyncAddress(UrlPolicy):
+    async def address_allowed(self, address: Any) -> bool:
+        return True
+
+
+def test_an_awaitable_address_allowed_admits_no_address(recwarn: pytest.WarningsRecorder) -> None:
+    with pytest.raises(ConnectorUrlRefusedError):
+        _AsyncAddress().check_url("https://127.0.0.1/")
+    assert _never_awaited(recwarn) == []

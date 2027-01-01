@@ -10,6 +10,7 @@ from django.db import router
 from django.db.models import F
 
 from django_spec_agents.policy.charter.types.agent_charter import AgentCharter
+from django_spec_agents.utils import sync_answer
 
 _logger = logging.getLogger(__name__)
 
@@ -21,7 +22,7 @@ def sponsor_answers(agent: Any) -> bool:
     policy, sponsor = agent.agent_policy(), agent.sponsor
     if policy is None or sponsor is None or is_deactivated(sponsor):
         return False
-    return policy.sponsor_valid(agent)
+    return sync_answer(policy.sponsor_valid(agent))
 
 
 def pause_agents(rows: Any, reason: str) -> int:

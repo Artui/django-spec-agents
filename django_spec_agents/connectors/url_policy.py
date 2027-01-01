@@ -15,6 +15,7 @@ from urllib.parse import urlsplit
 
 from django_spec_agents.connectors.connector_url_refused_error import ConnectorUrlRefusedError
 from django_spec_agents.connectors.types.metadata_addresses import METADATA_ADDRESSES
+from django_spec_agents.utils import sync_answer
 
 _DEFAULT_PORTS = {"https": 443, "http": 80}
 # NAT64, SIIT and IPv4-compatible forms: the low 32 bits are the IPv4 address reached.
@@ -75,7 +76,7 @@ class UrlPolicy:
         if not addresses:
             raise ConnectorUrlRefusedError("A connector host resolves to no address.")
         for address in addresses:
-            if not self.address_allowed(address):
+            if not sync_answer(self.address_allowed(address)):
                 raise ConnectorUrlRefusedError(
                     f"A connector may not reach {address}: it is not a public address."
                 )
