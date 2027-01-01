@@ -64,6 +64,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - **The Connectors page says which django-ag-ui releases pass your policy's optional methods on**:
   `recheck_call` from 0.139.0 and `unavailable_reason` from 0.140.0. It said that none did.
+- **The Quickstart shows how to run a spec's own checks before the person is asked.** A second
+  `SpecToolset`, over the same spec with a service that does nothing, answers a wrong argument, a
+  missing row and a refused caller before a write is put to anyone. The page says what still ends
+  the run and what runs once more. See [The spec's own
+  checks](https://artui.github.io/django-spec-agents/spec-tools/quickstart/#the-specs-own-checks).
 
 ## [0.79.0] — 2026-12-31
 
