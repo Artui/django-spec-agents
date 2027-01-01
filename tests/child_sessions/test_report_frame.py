@@ -1,7 +1,7 @@
 from __future__ import annotations
 
 import pytest
-from pydantic_ai.messages import ModelMessagesTypeAdapter, ModelRequest
+from pydantic_ai.messages import ModelMessagesTypeAdapter, ModelRequest, TextContent
 
 from django_spec_agents.child_sessions.report_frame import report_frame
 from django_spec_agents.child_sessions.types.report_outcome import ReportOutcome
@@ -63,3 +63,15 @@ def test_a_report_is_marked_as_task_output_where_a_stored_history_keeps_it(
             "body": "<b>42</b>",
         },
     }
+
+
+def test_a_shown_name_is_kept_on_one_line_on_the_tag_and_in_the_metadata() -> None:
+    named = {"agent_handle": "triage", "shown_name": " Ana's\n\ttriage "}
+    [part] = report_frame(
+        ThreadRef("c-1", "main"), agent_id="main", output="Done.", **named
+    ).content
+
+    assert isinstance(part, TextContent)
+    assert part.metadata is not None
+    assert part.metadata["task"]["shownName"] == "Ana's triage"
+    assert part.content.splitlines()[0].count("Ana&#x27;s triage") == 1

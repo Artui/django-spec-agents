@@ -7,6 +7,7 @@ from asgiref.sync import sync_to_async
 from pydantic_ai.tools import RunContext, ToolDefinition
 from pydantic_ai.toolsets import FunctionToolset
 
+from django_spec_agents.child_sessions.stored_shown_agent import stored_shown_agent
 from django_spec_agents.child_sessions.types.child_session_receipt import ChildSessionReceipt
 from django_spec_agents.child_sessions.types.child_session_refusal import ChildSessionRefusal
 from django_spec_agents.child_sessions.utils import current_lineage
@@ -69,7 +70,13 @@ class DelegationToolset(FunctionToolset[Any]):
             parent_run_id=ctx.run_id,
         )
         # Not in `hand_on`, which `start_session` also uses, for a child nobody mentioned.
-        return replace(answer, handle=handle) if isinstance(answer, ChildSessionReceipt) else answer
+        if not isinstance(answer, ChildSessionReceipt):
+            return answer
+        shown = await sync_to_async(stored_shown_agent)(
+            self._work_items.named_agent_model(), handle
+        )
+        name = None if shown is None else shown.shown_name
+        return replace(answer, handle=handle, shown_name=name)
 
 
 async def _offer_when_mentioned(

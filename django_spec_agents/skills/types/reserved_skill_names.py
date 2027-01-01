@@ -13,7 +13,8 @@ class ReservedSkillNames(Protocol):
 
     A policy that defines ``reserved_names`` has ``create_skill``, ``update_skill`` and every
     write through them, the skill tools and an editor endpoint alike, refuse a stored skill
-    named like a reserved one. A policy without it reserves nothing.
+    named like a reserved one. A policy without it reserves nothing. It is sync: an async one has
+    each of those writes refused, and an error is logged.
     """
 
     def reserved_names(self, request: HttpRequest) -> Collection[str]:

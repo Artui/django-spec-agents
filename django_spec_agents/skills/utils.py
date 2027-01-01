@@ -3,6 +3,7 @@ from __future__ import annotations
 import json
 import re
 from dataclasses import replace
+from inspect import iscoroutinefunction
 from typing import Any, cast, get_args
 
 from django.db import IntegrityError, transaction
@@ -24,7 +25,7 @@ from django_spec_agents.skills.types.skill_placing import SkillPlacing
 from django_spec_agents.skills.types.skill_policy import SkillPolicy
 from django_spec_agents.skills.types.skill_scope import SkillScope
 from django_spec_agents.skills.types.skill_t import SkillT
-from django_spec_agents.utils import sync_answer
+from django_spec_agents.utils import is_unawaited, log_async_hook, sync_answer
 
 _KEBAB_CASE = re.compile(r"[a-z0-9]+(?:-[a-z0-9]+)*")
 _PLAIN_INDICATORS = tuple("|>[]{}&*!%@`'\"#,?:-")
@@ -117,10 +118,21 @@ def clean_draft(draft: SkillDraft) -> SkillDraft:
     return cleaned
 
 
+def _unchecked_name(name: str) -> InvalidSkillError:
+    return InvalidSkillError(
+        f"Whether the name {name!r} is free cannot be checked here.", field="name"
+    )
+
+
 def require_unreserved(policy: SkillPolicy[SkillT], request: HttpRequest, name: str) -> None:
     """Raise `InvalidSkillError` when `policy` reserves `name` through `ReservedSkillNames`."""
     reserved_names = getattr(policy, "reserved_names", None)
-    if callable(reserved_names) and name in reserved_names(request):
+    if not callable(reserved_names):
+        return
+    reserved = reserved_names(request)
+    if is_unawaited(policy, "reserved_names", reserved):
+        raise _unchecked_name(name)
+    if name in reserved:
         raise InvalidSkillError(
             f"The skill name {name!r} is taken by a built-in skill; choose another name.",
             field="name",
@@ -136,6 +148,8 @@ def scan_skill(
         return None
     for field, text in (("description", description), ("body", body)):
         result = scanner.scan(text, source=f"skill:{name}:{field}")
+        if is_unawaited(scanner, "scan", result):
+            return field, "it gave no answer"
         if result.flagged:
             return field, result.summary()
     return None
@@ -173,10 +187,19 @@ def lock_skill(skill: SkillT, using: str) -> SkillT:
 
 
 def placing(policy: SkillPolicy[SkillT]) -> SkillPlacing[SkillT] | None:
-    """`policy` when it can place a skill; a hook that is `None` counts as absent."""
-    if callable(getattr(policy, "scope", None)) and callable(getattr(policy, "place", None)):
-        return cast("SkillPlacing[SkillT]", policy)
-    return None
+    """`policy` when it can place a skill; a hook that is `None` or async cannot."""
+    for name in ("scope", "place"):
+        hook = getattr(policy, name, None)
+        if not callable(hook):
+            return None
+        if iscoroutinefunction(hook):
+            log_async_hook(policy, name)
+            return None
+    return cast("SkillPlacing[SkillT]", policy)
+
+
+def _unplaceable() -> InvalidSkillError:
+    return InvalidSkillError("The scope of a skill cannot be chosen here.", field="scope")
 
 
 def in_scope(
@@ -184,18 +207,40 @@ def in_scope(
 ) -> bool:
     """Whether `policy` says `skill` is in `scope`; `False` when it labels nothing."""
     ask = getattr(policy, "scope", None)
-    return callable(ask) and ask(request, skill) == scope
+    if not callable(ask):
+        return False
+    answer = ask(request, skill)
+    if is_unawaited(policy, "scope", answer):
+        raise _unplaceable()
+    return answer == scope
+
+
+def scope_labels(
+    policy: SkillPolicy[SkillT], request: HttpRequest, skills: list[SkillT]
+) -> list[SkillScope | None]:
+    """Each skill's scope where `policy` has `scope` and `place`, or `None` with none to tell."""
+    ask = getattr(policy, "scope", None)
+    if not callable(ask) or not callable(getattr(policy, "place", None)):
+        return [None] * len(skills)
+    if iscoroutinefunction(ask):
+        log_async_hook(policy, "scope")
+        return [None] * len(skills)
+    answers = [ask(request, skill) for skill in skills]
+    return [None if is_unawaited(policy, "scope", answer) else answer for answer in answers]
 
 
 def place_skill(
     policy: SkillPolicy[SkillT], request: HttpRequest, skill: SkillT, scope: SkillScope
 ) -> None:
     """Have `policy` put the unsaved `skill` in `scope`; one that cannot is a refusal."""
-    placer = placing(policy)
-    if placer is not None:
-        placer.place(request, skill, scope)
-    elif not in_scope(policy, request, skill, scope):
-        raise InvalidSkillError("The scope of a skill cannot be chosen here.", field="scope")
+    is_async = iscoroutinefunction(getattr(policy, "place", None))
+    placer = cast("SkillPlacing[SkillT]", policy) if is_async else placing(policy)
+    if placer is None:
+        refused = not in_scope(policy, request, skill, scope)
+    else:
+        refused = is_unawaited(policy, "place", placer.place(request, skill, scope))
+    if refused:
+        raise _unplaceable()
 
 
 def require_scope(scope: str) -> None:
@@ -207,7 +252,12 @@ def require_scope(scope: str) -> None:
 def require_free_name(policy: SkillPolicy[SkillT], request: HttpRequest, skill: SkillT) -> None:
     """Raise `InvalidSkillError` when the policy's `SkillNaming` hook says the name is taken."""
     name_taken = getattr(policy, "name_taken", None)
-    if callable(name_taken) and name_taken(request, skill):
+    if not callable(name_taken):
+        return
+    taken = name_taken(request, skill)
+    if is_unawaited(policy, "name_taken", taken):
+        raise _unchecked_name(skill.name)
+    if taken:
         raise InvalidSkillError(
             f"Another skill in the same scope is already named {skill.name!r}.", field="name"
         )

@@ -625,6 +625,24 @@ async def test_a_field_the_queued_message_does_not_hold_is_left_out(
 
 
 @pytest.mark.django_db(transaction=True)
+@pytest.mark.parametrize("half", [{"agent_handle": "triage"}, {"shown_name": "Weekly report"}])
+@pytest.mark.parametrize("kind", [InboundKind.REPORT, InboundKind.QUESTION])
+async def test_a_name_and_its_handle_are_read_together_or_not_at_all(
+    kind: InboundKind, half: dict[str, str]
+) -> None:
+    request = authed_request("7")
+    body = {"text": "Hm", **half}
+    await DefaultInboundQueue().enqueue(_PARENT, kind, body, request=request, sender=_CHILD)
+
+    result = await _run(_Model(lambda _step, _m: _say("ok")), request)
+
+    [_, mark] = _marks(result.all_messages())
+    assert mark["task"].keys() <= {"taskId", "threadId", "agentName", "body"}
+    assert "triage" not in str(result.all_messages())
+    assert "Weekly report" not in str(result.all_messages())
+
+
+@pytest.mark.django_db(transaction=True)
 @pytest.mark.parametrize("joined", [True, False])
 async def test_what_a_child_reports_reaches_its_parent_with_the_plain_body(joined: bool) -> None:
     request = authed_request("7")

@@ -1,9 +1,11 @@
 from __future__ import annotations
 
+import logging
 from collections.abc import Awaitable, Callable, Iterable, Sequence
 from dataclasses import replace
 from inspect import isawaitable, iscoroutine
 from typing import Any
+from urllib.parse import urlsplit
 
 # asgiref's ``iscoroutinefunction`` rather than ``inspect``'s: asgiref also honours
 # the marker ``markcoroutinefunction`` and ``sync_to_async`` set, which ``inspect``
@@ -17,9 +19,11 @@ from asgiref.sync import async_to_sync, iscoroutinefunction, sync_to_async
 from django.db import router
 from django.db.models import Model
 from django.http import HttpRequest, JsonResponse
+from django.utils.functional import Promise
 
 from django_spec_agents.types.agent_principal_kind import AGENT_PRINCIPAL_KIND
 from django_spec_agents.types.managed import Managed
+from django_spec_agents.types.managed_link import ManagedLink
 from django_spec_agents.types.user_principal_kind import USER_PRINCIPAL_KIND
 
 # The ``get_user`` hook: sync or async, returning the acting user. Sync hooks may
@@ -34,6 +38,8 @@ AuthorizePredicate = Callable[[HttpRequest], bool]
 
 OnWrite = Callable[[Model], None]
 
+_logger = logging.getLogger(__name__)
+
 
 def sync_answer(answer: Any) -> Any:
     """What a sync policy call answered; an awaitable is no yes, and a coroutine is closed."""
@@ -42,6 +48,24 @@ def sync_answer(answer: Any) -> Any:
     if iscoroutine(answer):
         answer.close()
     return False
+
+
+def log_async_hook(owner: object, hook: str) -> None:
+    """Tell the developer that `owner`'s `hook` has to be sync, so its answer was not used."""
+    _logger.error(
+        "%s.%s is async, and this hook is sync, so its answer was not used: write it with def.",
+        type(owner).__qualname__,
+        hook,
+    )
+
+
+def is_unawaited(owner: object, hook: str, answer: Any) -> bool:
+    """Whether the sync `hook` gave an awaitable, so no answer: it is then closed and logged."""
+    if not isawaitable(answer):
+        return False
+    sync_answer(answer)
+    log_async_hook(owner, hook)
+    return True
 
 
 def write_database(row: Model) -> str:
@@ -172,8 +196,47 @@ def who_manages(policy: object, request: HttpRequest, row: Model) -> Managed | N
 
     Asks the policy's optional `managed`; one without it, or where it is `None`, manages no row.
     It is a label to show and refuses nothing. Ask only about a row `policy.visible` lists. It is
-    sync and may query. A lazily translated `by` is read in the language active now.
+    sync and may query. With an async `managed` the row is an ordinary one, and an
+    error is logged.
+
+    Lazily translated texts are read in the language active now. A `link` whose `url` is not an
+    absolute `http` or `https` one, or whose `label` is blank, is left out with a logged error.
+    A `reason` or `link` of another type, as a subclass may have, is handed back as it is.
     """
     ask = getattr(policy, "managed", None)
     answer = ask(request, row) if callable(ask) else None
-    return None if answer is None else replace(answer, by=str(answer.by))
+    if answer is None or is_unawaited(policy, "managed", answer):
+        return None
+    shown: dict[str, Any] = {"by": str(answer.by)}
+    reason, link = getattr(answer, "reason", None), getattr(answer, "link", None)
+    if isinstance(reason, Promise):
+        shown["reason"] = str(reason)
+    if isinstance(link, ManagedLink):
+        shown["link"] = _shown_link(policy, row, link)
+    return replace(answer, **shown)
+
+
+def _shown_link(policy: object, row: Model, link: ManagedLink) -> ManagedLink | None:
+    """`link` as plain `str`, or `None` when it cannot be shown; the log leaves out its `url`."""
+    shown = replace(link, url=str(link.url).strip(), label=str(link.label))
+    if shown.label.strip() and _is_absolute_http(shown.url):
+        return shown
+    _logger.error(
+        "%s.managed gave %s %s a link that is left out: it needs a label, and an absolute http "
+        "or https url.",
+        type(policy).__qualname__,
+        type(row).__name__,
+        row.pk,
+    )
+    return None
+
+
+def _is_absolute_http(url: str) -> bool:
+    # ``urlsplit`` drops a line break or a tab inside a URL, so those are refused before it.
+    if " " in url or not url.isprintable():
+        return False
+    try:
+        parts = urlsplit(url)
+    except ValueError:
+        return False
+    return parts.scheme in ("http", "https") and bool(parts.hostname)

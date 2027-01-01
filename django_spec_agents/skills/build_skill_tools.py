@@ -21,7 +21,12 @@ from django_spec_agents.skills.types.skill_draft import SkillDraft
 from django_spec_agents.skills.types.skill_policy import SkillPolicy
 from django_spec_agents.skills.types.skill_scope import SkillScope
 from django_spec_agents.skills.update_skill import update_skill
-from django_spec_agents.skills.utils import acts_in_a_chain, placing, scan_skill
+from django_spec_agents.skills.utils import (
+    acts_in_a_chain,
+    placing,
+    scan_skill,
+    scope_labels,
+)
 from django_spec_agents.types.destructive_metadata_key import DESTRUCTIVE_METADATA_KEY
 from django_spec_agents.utils import (
     OnWrite,
@@ -154,7 +159,11 @@ async def _write(write: Callable[[], str]) -> str:
 
 
 def _listing(policy: SkillPolicy[Any], request: HttpRequest) -> list[dict[str, Any]]:
-    placer = placing(policy)
+    skills = [
+        skill
+        for skill in list_visible_skills(policy, request)
+        if scan_skill(policy, skill.name, skill.description, skill.body) is None
+    ]
     return [
         {
             "name": skill.name,
@@ -162,10 +171,9 @@ def _listing(policy: SkillPolicy[Any], request: HttpRequest) -> list[dict[str, A
             "user_invocable": skill.user_invocable,
             "model_invocable": skill.model_invocable,
             "writable": sync_answer(policy.can_write(request, skill)),
-            **({} if placer is None else {"scope": placer.scope(request, skill)}),
+            **({} if scope is None else {"scope": scope}),
         }
-        for skill in list_visible_skills(policy, request)
-        if scan_skill(policy, skill.name, skill.description, skill.body) is None
+        for skill, scope in zip(skills, scope_labels(policy, request, skills), strict=True)
     ]
 
 
@@ -178,10 +186,10 @@ def _created(
 ) -> str:
     skill = create_skill(policy, request, draft, scope=scope)
     call_on_write(on_write, skill)
-    placer = placing(policy)
-    if placer is None:
+    [given] = scope_labels(policy, request, [skill])
+    if given is None:
         return f"Created the skill {draft.name!r}."
-    return f"Created the skill {draft.name!r}. Its scope is {placer.scope(request, skill)}."
+    return f"Created the skill {draft.name!r}. Its scope is {given}."
 
 
 def _on_reached(

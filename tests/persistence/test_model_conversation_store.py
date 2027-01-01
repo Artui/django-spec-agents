@@ -7,6 +7,7 @@ import pytest
 
 from django_spec_agents.contrib.store.default_conversation_store import DefaultConversationStore
 from django_spec_agents.persistence.model_conversation_store import ModelConversationStore
+from django_spec_agents.persistence.scoped_conversation_store import ScopedConversationStore
 from django_spec_agents.persistence.types.conversation import Conversation
 from django_spec_agents.persistence.types.conversation_meta import ConversationMeta
 from django_spec_agents.persistence.types.thread_ref import ThreadRef
@@ -140,6 +141,44 @@ async def test_a_conditional_save_calls_the_hook_with_the_resolved_owner() -> No
 
 def test_a_subclass_without_the_conditional_hook_does_not_offer_the_save() -> None:
     assert not hasattr(_DictStore(), "save_existing")
+
+
+async def _own_save(self: Any, conversation: Conversation, *, request: Any) -> None:
+    """A host's save that changes what is written, such as to redact it."""
+
+
+@pytest.mark.parametrize("base", [_ConditionalStore, DefaultConversationStore])
+def test_a_subclass_that_overrides_save_alone_does_not_offer_the_conditional_save(
+    base: type,
+) -> None:
+    mixin = type("_Redacting", (), {"save": _own_save})
+    for store in (
+        type("_Own", (base,), {"save": _own_save})(),
+        type("_Mixed", (mixin, base), {})(),
+    ):
+        assert not hasattr(store, "save_existing")
+        assert not hasattr(ScopedConversationStore(store, scope="a"), "save_existing")
+
+
+def test_a_subclass_that_overrides_save_and_the_hook_offers_the_conditional_save() -> None:
+    hook = _ConditionalStore.__dict__["_store_existing"]
+    both = type("_Both", (_DictStore,), {"save": _own_save, "_store_existing": hook})
+    later = type(
+        "_Later", (type("_Own", (_DictStore,), {"save": _own_save}),), {"_store_existing": hook}
+    )
+
+    assert hasattr(both(), "save_existing")
+    assert hasattr(later(), "save_existing")
+
+
+def test_a_hook_set_on_the_store_itself_offers_the_conditional_save() -> None:
+    def start(self: Any) -> None:
+        self._store_existing = _ConditionalStore.__dict__["_store_existing"].__get__(self)
+        _DictStore.__init__(self)
+
+    store = type("_Set", (_DictStore,), {"__init__": start, "save": _own_save})()
+
+    assert hasattr(store, "save_existing")
 
 
 class _SearchableStore(_DictStore):

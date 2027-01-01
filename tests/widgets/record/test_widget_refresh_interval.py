@@ -3,6 +3,7 @@ from __future__ import annotations
 from datetime import timedelta
 
 import pytest
+from django.core.exceptions import ImproperlyConfigured
 from django.http import HttpRequest
 
 from django_spec_agents.widgets.widget_refresh_interval import widget_refresh_interval
@@ -25,3 +26,12 @@ def test_a_policy_may_raise_the_floor_and_never_lower_it(policy: TeamPolicy, sec
     interval = widget_refresh_interval(policy, HttpRequest(), TeamWidget())
 
     assert interval == timedelta(seconds=seconds)
+
+
+def test_an_async_interval_is_an_error_that_names_it() -> None:
+    class Async(TeamPolicy):
+        async def refresh_interval(self, request: HttpRequest, widget: TeamWidget) -> timedelta:  # ty: ignore[invalid-method-override]
+            return timedelta(seconds=900)
+
+    with pytest.raises(ImproperlyConfigured, match=r"Async\.refresh_interval must be sync"):
+        widget_refresh_interval(Async(), HttpRequest(), TeamWidget())

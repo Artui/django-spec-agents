@@ -9,7 +9,12 @@ from django.http import HttpRequest
 
 from django_spec_agents.persistence.types.conversation import Conversation
 from django_spec_agents.persistence.types.conversation_meta import ConversationMetaList
-from django_spec_agents.persistence.utils import offer, offers_all, resolve_owner_id
+from django_spec_agents.persistence.utils import (
+    offer,
+    offers_all,
+    overridden_since,
+    resolve_owner_id,
+)
 
 
 class ModelConversationStore(ABC):
@@ -52,7 +57,9 @@ class ModelConversationStore(ABC):
     [`ConditionalConversationStore`][django_spec_agents.ConditionalConversationStore])
     is offered only by a subclass that defines a synchronous
     ``_store_existing(conversation, owner_id, unchanged_since)`` hook, which checks and
-    writes in one transaction and answers whether it wrote.
+    writes in one transaction and answers whether it wrote. A class that overrides ``save``
+    below the one with the hook is not offered it, since it would pass that ``save`` by:
+    define the hook again, or ``save_existing``, beside it.
 
     Example:
 
@@ -74,7 +81,9 @@ class ModelConversationStore(ABC):
         self._allow_anonymous: bool = allow_anonymous
         if callable(getattr(self, "_unlink_parent", None)):
             offer(self, unlink_parent=self._unlink_parent_offered)
-        if callable(getattr(self, "_store_existing", None)):
+        if callable(getattr(self, "_store_existing", None)) and not overridden_since(
+            self, "save", "_store_existing"
+        ):
             offer(self, save_existing=self._save_existing_offered)
         if offers_all(self, "_list_by_ids", "_list_by_title"):
             offer(

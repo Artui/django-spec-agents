@@ -11,6 +11,7 @@ from pydantic_ai.tools import RunContext, ToolDefinition
 from pydantic_ai.toolsets import FunctionToolset
 
 from django_spec_agents.child_sessions.child_session_budgets import child_session_budgets
+from django_spec_agents.child_sessions.shown_agent_for import shown_agent_for
 from django_spec_agents.child_sessions.types.child_session import ChildSession
 from django_spec_agents.child_sessions.types.child_session_index import ChildSessionIndex
 from django_spec_agents.child_sessions.types.child_session_limits import ChildSessionLimits
@@ -19,7 +20,7 @@ from django_spec_agents.child_sessions.types.child_session_refusal import ChildS
 from django_spec_agents.child_sessions.types.child_session_spend import ChildSessionSpend
 from django_spec_agents.child_sessions.types.inbound_kind import InboundKind
 from django_spec_agents.child_sessions.types.inbound_queue import InboundQueue
-from django_spec_agents.child_sessions.utils import current_lineage
+from django_spec_agents.child_sessions.utils import current_lineage, shown_keys
 from django_spec_agents.headless.types.headless_runner import HeadlessRunner
 from django_spec_agents.persistence.types.child_lineage_record import ChildLineageRecord
 from django_spec_agents.persistence.types.thread_ref import ThreadRef
@@ -234,10 +235,11 @@ class ChildSessionsToolset(FunctionToolset[Any]):
         """
         lineage = current_lineage(ctx)
         assert lineage is not None and lineage.parent is not None
+        names = shown_keys(await shown_agent_for(ctx.deps))
         await self._queue.enqueue(
             lineage.parent,
             InboundKind.QUESTION,
-            {"text": question, "question_id": ctx.tool_call_id},
+            {"text": question, "question_id": ctx.tool_call_id, **names},
             request=_request(ctx),
             sender=self._here(ctx),
         )

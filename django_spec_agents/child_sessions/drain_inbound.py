@@ -19,7 +19,7 @@ from django_spec_agents.child_sessions.types.inbound_kind import InboundKind
 from django_spec_agents.child_sessions.types.inbound_message import InboundMessage
 from django_spec_agents.child_sessions.types.inbound_queue import InboundQueue
 from django_spec_agents.child_sessions.types.message_origin import MessageOrigin
-from django_spec_agents.child_sessions.utils import task_metadata
+from django_spec_agents.child_sessions.utils import queued_shown_keys, task_metadata
 from django_spec_agents.persistence.types.thread_ref import ThreadRef
 
 _TASK_QUESTION = register_tag("task_question")
@@ -116,7 +116,11 @@ def _part(message: InboundMessage) -> UserPromptPart:
     if message.kind is InboundKind.QUESTION:
         sender = message.sender or ThreadRef("")
         text = wrap(
-            _TASK_QUESTION, f"\n{text}\n", task_id=sender.thread_id, agent_name=sender.scope
+            _TASK_QUESTION,
+            f"\n{text}\n",
+            task_id=sender.thread_id,
+            agent_name=sender.scope,
+            **queued_shown_keys(message.body),
         )
     return UserPromptPart([TextContent(text, metadata=_metadata(message))])
 
@@ -131,6 +135,7 @@ def _metadata(message: InboundMessage) -> dict[str, Any] | None:
             agent_name=agent_name,
             body=message.body.get("output"),
             outcome=message.body.get("outcome"),
+            **queued_shown_keys(message.body),
         )
     if message.kind is InboundKind.QUESTION:
         return task_metadata(
@@ -139,6 +144,7 @@ def _metadata(message: InboundMessage) -> dict[str, Any] | None:
             agent_name=agent_name,
             body=message.body.get("text"),
             question_id=message.body.get("question_id"),
+            **queued_shown_keys(message.body),
         )
     return None
 

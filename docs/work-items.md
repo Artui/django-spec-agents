@@ -398,7 +398,8 @@ fills that field with the handles the person mentioned, once it has resolved eac
 `can_mention`. An empty field offers no tool, and a handle that is not in it is refused.
 
 The tool returns a `ChildSessionReceipt`: the new thread's `agent_id` and `thread_id`, a `run_id` of
-`None`, and the `handle` the work went to. When a person changes the handle while approving the call,
+`None`, and the `handle` the work went to. An agent with a name of its own also has its `shown_name`
+there. When a person changes the handle while approving the call,
 the stored call still holds the one the model proposed, so a client that shows who got the task reads
 `handle` from the receipt. A receipt stored before 0.67.0 has no `handle`; use the call's then.
 

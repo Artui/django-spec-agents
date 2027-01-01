@@ -93,6 +93,7 @@ from django_spec_agents import (
     ChildSessionSpend,
     # who manages a skill or a widget
     Managed,
+    ManagedLink,
     who_manages,
 )
 ```

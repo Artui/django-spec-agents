@@ -23,6 +23,7 @@ class AgentCharter:
     runs: set[str] = field(default_factory=set)
     work: WorkBudget | None = None
     instructions: str = ""
+    shown_name: str | None = field(default=None, kw_only=True)
 
 
 __all__ = ["AgentCharter"]

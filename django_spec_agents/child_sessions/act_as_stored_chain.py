@@ -83,7 +83,16 @@ async def act_as_stored_chain(
         reason = str(error) if known else "Who this work acts as could not be checked."
         first = FIRST_RUN.get()
         if first is None or first[0] != child or await first[1](error):
-            await report_refusal(queue, conversation.parent, child, deps.user, reason)
+            named = chain[0][0] == AGENT_PRINCIPAL_KIND
+            await report_refusal(
+                queue,
+                conversation.parent,
+                child,
+                deps.user,
+                reason,
+                agents=getattr(agents, "model", None),
+                handle=chain[0][1] if named else None,
+            )
         raise
     if record.budget is not None:
         work = WorkBudget(conversation.thread_id, Decimal(record.budget))

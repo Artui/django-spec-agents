@@ -51,6 +51,12 @@ def offer(store: object, **methods: Callable[..., Any]) -> None:
             setattr(store, name, method)
 
 
+def overridden_since(store: object, name: str, hook: str) -> bool:
+    """Whether ``store``'s class changed method ``name`` after the class that defined ``hook``."""
+    nearest = next(c for c in type(store).__mro__ if name in vars(c) or hook in vars(c))
+    return hook not in vars(nearest) and hasattr(type(store), hook)
+
+
 def session_key_for(request: HttpRequest) -> str:
     """The request's session key, creating the session if the browser has none."""
     session = request.session

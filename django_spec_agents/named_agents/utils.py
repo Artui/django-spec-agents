@@ -20,6 +20,7 @@ from django.utils.text import slugify
 
 from django_spec_agents.named_agents.types.max_handle_length import MAX_HANDLE_LENGTH
 from django_spec_agents.named_agents.types.named_agent_draft import NamedAgentDraft
+from django_spec_agents.policy.charter.read_shown_name import read_shown_name
 from django_spec_agents.policy.charter.types.agent_charter import AgentCharter
 from django_spec_agents.utils import sync_answer
 
@@ -110,6 +111,7 @@ def charter_of(model: Any, handle: str) -> AgentCharter:
         store=model.spend_store(),
         settle=partial(settle_duty, model, handle),
         instructions=_instructions_for_run(agent),
+        shown_name=read_shown_name(handle, lambda: agent.shown_name()),
     )
 
 

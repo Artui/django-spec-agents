@@ -7,6 +7,54 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.82.0] — 2027-01-01
+
+### Added
+
+- **A task handed to a named agent shows the agent's name, not only its handle.** The
+  `ChildSessionReceipt` that `delegate_to` returns has a new optional field, `shown_name`. A child's
+  report and its question say who sent them: `agentHandle` and `shownName` in the `task` metadata,
+  and `agent_handle` and `shown_name` on the `<task_output>` and `<task_question>` tags. `agentName`
+  is still the id of the child's mount. The keys are there only for an agent whose `shown_name()` says
+  more than its handle; for any other agent every payload is as before, and so is the receipt of
+  `start_session`. The name is escaped on the tag and kept on one line. `report_frame` takes
+  `agent_handle` and `shown_name`. `AgentCharter` has an optional `shown_name`, keyword-only: **a
+  resolver of yours that builds its own charter has to set it** for its agents' reports to say a name.
+  `ChildSessionReceipt` is now a pydantic dataclass, which checks no
+  types. **A subclass of it with fields of its own has to be a `pydantic.dataclasses.dataclass`**, or
+  its payload leaves those fields out. Any other host owes nothing. See [Marking what no user
+  wrote](https://artui.github.io/django-spec-agents/child-sessions/#marking-what-no-user-wrote).
+- **The label on a managed skill or widget can say more than who manages it.** `Managed` takes three
+  more fields, all optional: `reason`, a sentence or two of plain text; `link`, a new
+  `ManagedLink(url, label)`, exported from the root; and `custom`, your own keys for your page.
+  `who_manages` reads a lazily translated text in the language active now. It leaves out a link whose
+  `url` is not absolute `http` or `https`, or whose `label` is blank, keeps the rest of the label, and
+  logs an error that does not repeat the `url`. **To use them, answer them from your policy's
+  `managed`**: a policy that sets only `by` gets the answer it got before. `reason`, `link` and `custom`
+  are now names of `Managed`: a subclass with a field of that name gets its value back, a lazy text as `str`, and
+  **a subclass with a property of that name has to rename it**. See [Saying who manages a
+  skill](https://artui.github.io/django-spec-agents/skills/#saying-who-manages-a-skill).
+
+### Fixed
+
+- **An `async def` optional hook on a skill policy, or `managed` on a widget policy, gets a clear
+  answer.** These hooks are sync, asked during a save or once for each row. Each async one
+  is now closed and logged as an error that names it. An async
+  `name_taken` refused every name as taken: the write is now refused with an `InvalidSkillError` that
+  says the name cannot be checked. An async `place` saved the skill in another scope than was asked:
+  the write is now refused, with field `scope`, and the tools still say the scope that a sync `scope`
+  tells. An async `scope` labels nothing and moves nothing, and
+  the skill tools no longer put a coroutine in their answer. Where the policy has an async `scope` and
+  a sync `place`, `create_skill` with a `scope` worked and is now refused too. An async `managed`,
+  `reserved_names` or scanner `scan` raised an `AttributeError` or a `TypeError`: now the row has no
+  label, and the write is refused. An async `refresh_interval` of a widget policy raises
+  `ImproperlyConfigured`, which names it, where it raised a `TypeError`. A policy whose hooks are sync
+  behaves as before. See [Hooks are sync](https://artui.github.io/django-spec-agents/skills/#hooks-are-sync).
+- **A store that overrides `save` alone no longer offers `save_existing`**, which wrote a thread without
+  calling that `save`, and so without what it does, such as redacting text. This is for a subclass of
+  `DefaultConversationStore`, or of a `ModelConversationStore` with a `_store_existing` hook. To offer it
+  again, override `_store_existing` or `save_existing` beside `save`, or make the change in `_store`.
+
 ## [0.81.0] — 2027-01-01
 
 ### Added
@@ -3859,7 +3907,8 @@ starts at [Moving from the old packages](https://artui.github.io/django-spec-age
   and `UrlKwarg` from `rest_framework_services`; the `spec_tools.types` modules for
   them are gone.
 
-[Unreleased]: https://github.com/Artui/django-spec-agents/compare/v0.81.0...HEAD
+[Unreleased]: https://github.com/Artui/django-spec-agents/compare/v0.82.0...HEAD
+[0.82.0]: https://github.com/Artui/django-spec-agents/compare/v0.81.0...v0.82.0
 [0.81.0]: https://github.com/Artui/django-spec-agents/compare/v0.80.0...v0.81.0
 [0.80.0]: https://github.com/Artui/django-spec-agents/compare/v0.79.0...v0.80.0
 [0.79.0]: https://github.com/Artui/django-spec-agents/compare/v0.78.0...v0.79.0

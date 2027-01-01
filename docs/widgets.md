@@ -64,7 +64,7 @@ changes nothing for anyone else.
 | `new_widget` | an unsaved widget with your own fields set |
 | `allows_shared_snapshot` | whether this caller may share this snapshot: `False` unless you change it |
 | `keeps_viewer` | whether anyone would still see this widget once it is [taken back](#sharing-it-later-and-taking-it-back): `True` unless you change it |
-| `refresh_interval` | the shortest time between one viewer's refreshes: 60 seconds unless you raise it. Read it through `widget_refresh_interval`, which never answers less |
+| `refresh_interval` | the shortest time between one viewer's refreshes: 60 seconds unless you raise it. Read it through `widget_refresh_interval`, which never answers less and refuses an async one |
 | `managed` | [who manages this widget](#who-manages-a-widget), to label it with: `None` unless you change it |
 
 Add the package's opt-in app to `INSTALLED_APPS`, as for
@@ -255,7 +255,12 @@ class AppWidgetPolicy(WidgetPolicy[Widget]):
 It is a label and locks nothing. `can_write` decides every save and change of scope, so refuse the
 edit there too if the person may not change the widget. Nothing in this package reads the label. A
 transport reads it with `who_manages(policy, request, widget)`, which answers `None` for an
-ordinary widget. [Skills have the same hook](skills.md#saying-who-manages-a-skill).
+ordinary widget.
+
+A `Managed` may also hold a `reason`, a `link` and your own `custom` keys.
+[Skills have the same hook](skills.md#saying-who-manages-a-skill), and that section describes them
+and says what `who_manages` checks of the link. Write `managed` as a sync method: an async one is
+not awaited, so every widget is an ordinary one, and an error is logged.
 
 ## Refreshing
 
