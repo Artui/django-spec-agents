@@ -7,6 +7,19 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- **A thread stops waiting on page tools once their results are given, without a run.** A detached run
+  that parked on the page's own tools kept its thread `waiting` until the next run, even when the
+  page had stored every result. `DefaultRunStore` has `settle_waiting(thread_id, run_id,
+  tool_call_ids, request=...)`, from the new optional protocol `SettlingRunStore`. It drops those calls
+  from the wait, and the thread is `idle` when none is left. An approval or a question is never
+  dropped. It answers `False` and changes nothing while a run holds the thread or when another run
+  came last. `last_run_id` stays, and the run can still be resumed once with `claim(...,
+  resumes=...)`. A store without the method is still a `RunStore`, so check
+  `callable(getattr(store, "settle_waiting", None))` first. See [Run status and event
+  logs](https://artui.github.io/django-spec-agents/storage/#run-status-and-event-logs).
+
 ## [0.79.0] — 2026-12-31
 
 ### Changed
