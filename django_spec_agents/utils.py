@@ -36,7 +36,7 @@ OnWrite = Callable[[Model], None]
 
 
 def sync_answer(answer: Any) -> Any:
-    """What a sync policy method answered; an awaitable is no yes, and a coroutine is closed."""
+    """What a sync policy call answered; an awaitable is no yes, and a coroutine is closed."""
     if not isawaitable(answer):
         return answer
     if iscoroutine(answer):
@@ -93,7 +93,12 @@ async def aauthorize(
         user = await sync_to_async(materialize_request_user, thread_sensitive=True)(request)
     if require_authenticated and not getattr(user, "is_authenticated", False):
         return 401
-    if authorize is not None and not await sync_to_async(authorize, thread_sensitive=True)(request):
+    if (
+        authorize is not None
+        and not await sync_to_async(
+            lambda: sync_answer(authorize(request)), thread_sensitive=True
+        )()
+    ):
         return 403
     return None
 
@@ -113,7 +118,7 @@ def authorize(
         user = getattr(request, "user", None)
     if require_authenticated and not getattr(user, "is_authenticated", False):
         return 401
-    if authorize is not None and not authorize(request):
+    if authorize is not None and not sync_answer(authorize(request)):
         return 403
     return None
 
