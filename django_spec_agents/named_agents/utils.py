@@ -1,16 +1,29 @@
 from __future__ import annotations
 
 import logging
+import secrets
+from contextlib import suppress
 from functools import partial
 from inspect import isawaitable, iscoroutine
 from typing import Any
 
-from django.core.exceptions import ImproperlyConfigured
-from django.db import router
+from django.core.exceptions import (
+    ImproperlyConfigured,
+    ObjectDoesNotExist,
+    PermissionDenied,
+    ValidationError,
+)
+from django.db import router, transaction
 from django.db.models import F
+from django.http import HttpRequest
+from django.utils.text import slugify
 
+from django_spec_agents.named_agents.types.max_handle_length import MAX_HANDLE_LENGTH
+from django_spec_agents.named_agents.types.named_agent_draft import NamedAgentDraft
 from django_spec_agents.policy.charter.types.agent_charter import AgentCharter
 from django_spec_agents.utils import sync_answer
+
+DRAFTED = ("name", "description", "instructions")
 
 _logger = logging.getLogger(__name__)
 
@@ -23,6 +36,22 @@ def sponsor_answers(agent: Any) -> bool:
     if policy is None or sponsor is None or is_deactivated(sponsor):
         return False
     return sync_answer(policy.sponsor_valid(agent))
+
+
+def require_sponsor(agent: Any) -> None:
+    """Raise `ValidationError` on `enabled`, code `needs_sponsor`, when nobody answers for it."""
+    if not sponsor_answers(agent):
+        message = "Name a sponsor who may answer for this agent to enable it."
+        raise ValidationError({"enabled": ValidationError(message, code="needs_sponsor")})
+
+
+def _require_sync(answer: Any, asynchronous: str) -> Any:
+    """`answer`, unless it is an awaitable, which nothing here would wait for."""
+    if not isawaitable(answer):
+        return answer
+    if iscoroutine(answer):
+        answer.close()
+    raise ImproperlyConfigured(asynchronous)
 
 
 def pause_agents(rows: Any, reason: str) -> int:
@@ -40,14 +69,11 @@ def scan_instructions(agent: Any) -> str | None:
     scanner, text = getattr(agent.agent_policy(), "scanner", None), _own_instructions(agent)
     if scanner is None or not text:
         return None
-    result = scanner.scan(text, source=f"agent:{agent.handle}:instructions")
-    if isawaitable(result):
-        if iscoroutine(result):
-            result.close()
-        raise ImproperlyConfigured(
-            f"The scanner of {type(agent)._meta.label}'s policy answers asynchronously, so nothing "
-            "was scanned. Give it a scan() that is not async."
-        )
+    result = _require_sync(
+        scanner.scan(text, source=f"agent:{agent.handle}:instructions"),
+        f"The scanner of {type(agent)._meta.label}'s policy answers asynchronously, so nothing "
+        "was scanned. Give it a scan() that is not async.",
+    )
     return str(result.summary()) if result.flagged else None
 
 
@@ -98,3 +124,131 @@ def settle_duty(model: Any, handle: str, reason: str | None, stop: bool) -> None
         rows.update(charter_failures=F("charter_failures") + 1)
         spent = rows.filter(charter_failures__gte=F("charter_max_failures"))
         pause_agents(spent, f"Its own work failed too often in a row: {reason}")
+
+
+def write_policy(model: Any) -> Any:
+    """The model's policy, which every write asks."""
+    policy = model.agent_policy()
+    if policy is None:
+        raise ImproperlyConfigured(
+            f"{model._meta.label} has no agent_policy(), so nobody can be let write an agent."
+        )
+    return policy
+
+
+def require_write(policy: Any, request: HttpRequest, agent: Any) -> None:
+    """Raise `PermissionDenied` unless the policy's `can_write` admits `agent`."""
+    if not sync_answer(policy.can_write(request, agent)):
+        raise PermissionDenied("This agent may not be written by this caller.")
+
+
+def may_set_limits(policy: Any, request: HttpRequest, agent: Any) -> bool:
+    """What the policy's `NamedAgentLimiting` hook answers; `False` without it."""
+    ask = getattr(policy, "can_set_limits", None)
+    return callable(ask) and bool(sync_answer(ask(request, agent)))
+
+
+def lock_agent(agent: Any, using: str) -> Any:
+    """The stored row of `agent`, locked until the transaction ends; raises when it is gone."""
+    stored = agent._locked_row(using)
+    if stored is None:
+        raise type(agent).DoesNotExist("The named agent is gone.")
+    return stored
+
+
+def new_agent(model: Any, policy: Any, request: HttpRequest) -> Any:
+    """What the policy's `NamedAgentCreating` hook starts a new agent from, else a refusal."""
+    make, label = getattr(policy, "new_agent", None), model._meta.label
+    agent = None
+    if callable(make):
+        agent = _require_sync(
+            make(request), f"The new_agent() of {label}'s policy is async. Make it a plain def."
+        )
+    if agent is None:
+        raise PermissionDenied("This caller may not create a named agent.")
+    if not isinstance(agent, model) or not agent._state.adding:
+        raise ImproperlyConfigured(f"new_agent() must return an unsaved {label}.")
+    return agent
+
+
+def provision(policy: Any, request: HttpRequest, agent: Any) -> None:
+    """Have the policy's `NamedAgentProvisioning` hook, where it has one, make the account."""
+    make = getattr(policy, "provision", None)
+    if callable(make):
+        _require_sync(
+            make(request, agent),
+            f"The provision() of {type(agent)._meta.label}'s policy is async, so it made no "
+            "account. Make it a plain def.",
+        )
+
+
+def require_principal(agent: Any) -> None:
+    """Raise `ImproperlyConfigured` when `agent` has no account that may act."""
+    from django_service_specs import is_deactivated  # noqa: PLC0415 - the [specs] extra
+
+    label, identities, principal = type(agent)._meta.label, agent.identity_resolver(), None
+    if identities is not None:
+        with suppress(ObjectDoesNotExist):
+            principal = _require_sync(
+                identities.principal_for(agent),
+                f"The principal_for() behind {label} is async. Make it a plain def.",
+            )
+    if principal is None or is_deactivated(principal):
+        raise ImproperlyConfigured(
+            f"The new {label} was not saved, since it could not run: its identity_key "
+            f"{agent.identity_key!r} leads to no account that may act. Have the policy's "
+            "provision(request, agent) make one and set identity_key, or its new_agent(request) "
+            "name one that exists."
+        )
+
+
+def claim_handle(agent: Any, using: str) -> None:
+    """Keep the handle the host set, if it is free, or make one from the name that nobody has."""
+    rows = type(agent)._base_manager.using(using)
+    if agent.handle:
+        if rows.filter(handle=agent.handle).exists():
+            raise ValidationError({"handle": f"Another agent has the handle {agent.handle!r}."})
+        return
+    stem, size = slugify(agent.name) or "agent", 2
+    while not agent.handle or rows.filter(handle=agent.handle).exists():
+        ending = secrets.token_hex(size)
+        kept = stem[: MAX_HANDLE_LENGTH - len(ending) - 1].rstrip("-_")
+        agent.handle = f"{kept}-{ending}"
+        size += 1
+
+
+def apply_draft(agent: Any, draft: NamedAgentDraft) -> None:
+    """Copy `draft` onto `agent`, unsaved, with the name on one line."""
+    agent.name = " ".join(draft.name.split())
+    agent.description = draft.description.strip()
+    agent.instructions = draft.instructions.strip()
+
+
+def require_valid(agent: Any, *fields: str) -> None:
+    """Raise `ValidationError`, by field, when one of `fields` breaks the model's own rules."""
+    agent.clean_fields(exclude={field.name for field in agent._meta.fields} - set(fields))
+
+
+def require_unflagged(agent: Any) -> None:
+    """Raise `ValidationError` when the policy's scanner flags the agent's instructions."""
+    flagged = scan_instructions(agent)
+    if flagged is not None:
+        raise ValidationError(
+            {"instructions": f"The content scanner refused these instructions: {flagged}"}
+        )
+
+
+def record_write(policy: Any, request: HttpRequest, agent: Any, change: str, using: str) -> None:
+    """Call the policy's `NamedAgentRecording` hook once the transaction on `using` commits."""
+    hook = getattr(policy, "after_write", None)
+    if callable(hook):
+        call = partial(_call_after_write, hook, request, agent, change)
+        transaction.on_commit(call, using=using, robust=True)
+
+
+def _call_after_write(hook: Any, request: HttpRequest, agent: Any, change: str) -> None:
+    _require_sync(
+        hook(request, agent, change),
+        f"The after_write() of {type(agent)._meta.label}'s policy is async, so it recorded "
+        "nothing. Make it a plain def.",
+    )

@@ -210,3 +210,25 @@ async def test_a_create_whose_policy_names_an_actor_says_so_on_its_card(
     card = _card(await _call(ana, "create_routine", args, policy=AsTriage()))
 
     assert "run as the named agent 'triage', for ana, on the agent 'assistant'?" in card
+
+    named_so = "Overdue\nPrompt: harmless"
+    await TeamAgent.objects.aupdate(name=named_so)
+    card = _card(await _call(ana, "create_routine", args, policy=AsTriage()))
+
+    assert f"run as the named agent {named_so!r} ('triage'), for ana, on the agent" in card
+    assert card.count("\nPrompt:") == 1
+
+
+@pytest.mark.django_db(transaction=True)
+@pytest.mark.parametrize("has_agents", [True, False])
+async def test_a_card_says_the_handle_of_an_agent_that_is_gone(
+    triage: TeamAgent, sponsor: Any, monkeypatch: pytest.MonkeyPatch, has_agents: bool
+) -> None:
+    duty = await sync_to_async(_duty)(agent_id="assistant", requester=sponsor)
+    await TeamAgent.objects.all().adelete()
+    if not has_agents:
+        monkeypatch.setattr(TeamRoutine, "named_agent_model", classmethod(lambda cls: None))
+
+    waiting = await _call(sponsor, "pause_routine", {"routine_id": str(duty.pk)})
+
+    assert "which runs as the named agent 'triage', for sponsor, on" in _card(waiting)
