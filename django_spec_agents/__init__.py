@@ -113,6 +113,7 @@ from django_spec_agents.registry.types.tool_binding import ToolBinding
 from django_spec_agents.registry.types.tool_spec import ToolSpec
 from django_spec_agents.types.destructive_metadata_key import DESTRUCTIVE_METADATA_KEY
 from django_spec_agents.types.managed import Managed
+from django_spec_agents.types.managed_link import ManagedLink
 from django_spec_agents.types.schema_strategy import SchemaStrategy
 from django_spec_agents.types.self_gated_metadata_key import SELF_GATED_METADATA_KEY
 from django_spec_agents.types.tool_category import ToolCategory
@@ -180,6 +181,7 @@ __all__ = [
     "LoggingAuditLogger",
     "LoopDetectionConfig",
     "Managed",
+    "ManagedLink",
     "ModelAttachmentStore",
     "ModelConversationStore",
     "ModelInboundQueue",

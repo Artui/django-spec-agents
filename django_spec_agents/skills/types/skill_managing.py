@@ -15,7 +15,8 @@ class SkillManaging(Protocol, Generic[SkillT]):
 
     It locks nothing: ``can_write`` decides every edit, whatever this answers, and nothing in this
     package asks it. Read it through [`who_manages`][django_spec_agents.who_manages], which takes
-    a policy without the method, or where it is ``None``, to manage no row.
+    a policy without the method, or where it is ``None``, to manage no row. It is sync: an async
+    one manages no row either, and an error is logged.
     """
 
     def managed(self, request: HttpRequest, row: SkillT) -> Managed | None:

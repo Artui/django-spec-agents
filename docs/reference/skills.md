@@ -2,8 +2,8 @@
 
 The stored-skill model, its policy and the functions over them. See
 [User skills](../skills.md) for the narrative. Everything here imports from
-`django_spec_agents.skills`, except `Managed` and `who_manages`, which skills and widgets share
-and which import from `django_spec_agents`.
+`django_spec_agents.skills`, except `Managed`, `ManagedLink` and `who_manages`, which skills and
+widgets share and which import from `django_spec_agents`.
 
 ## `AbstractSkill`
 
@@ -40,6 +40,10 @@ and which import from `django_spec_agents`.
 ## `Managed`
 
 ::: django_spec_agents.Managed
+
+## `ManagedLink`
+
+::: django_spec_agents.ManagedLink
 
 ## `who_manages`
 

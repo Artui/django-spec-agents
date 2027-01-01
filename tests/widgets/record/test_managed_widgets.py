@@ -21,6 +21,13 @@ class _ManagedPolicy(TeamPolicy):
         return Managed(by="Northwind") if row.scope == SHARED else None
 
 
+class _AsyncManaged(TeamPolicy):
+    async def managed(  # ty: ignore[invalid-method-override]
+        self, request: HttpRequest, row: TeamWidget
+    ) -> Managed | None:
+        return Managed(by="Northwind")
+
+
 class _WrittenInFull:
     """A policy that takes no default from `WidgetPolicy`, so it has no `managed` at all."""
 
@@ -48,6 +55,18 @@ def test_a_widget_policy_answers_nobody_unless_it_is_changed(member: AbstractBas
 
     assert TeamPolicy().managed(request, TeamWidget(owner=member)) is None
     assert who_manages(TeamPolicy(), request, TeamWidget(owner=member)) is None
+
+
+def test_an_async_hook_labels_no_widget_and_is_logged(
+    member: AbstractBaseUser,
+    caplog: pytest.LogCaptureFixture,
+    recwarn: pytest.WarningsRecorder,
+) -> None:
+    answer = who_manages(_AsyncManaged(), request_as(member), TeamWidget(owner=member))
+
+    assert answer is None
+    assert "_AsyncManaged.managed is async" in caplog.text
+    assert [w for w in recwarn if "never awaited" in str(w.message)] == []
 
 
 def test_a_widget_policy_that_is_no_subclass_has_ordinary_rows(member: AbstractBaseUser) -> None:

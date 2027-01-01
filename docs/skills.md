@@ -94,7 +94,8 @@ class TenantSkillPolicy:
 `InvalidSkillError` for a reserved name, so the skill tools and an editor endpoint refuse
 it the same way. So does sharing a skill through `change_skill_scope`. A skill that already holds a name reserved since it was stored can still
 be edited. A policy without the method reserves nothing, and the bundled `create-skill`
-is never reserved, so a stored skill may shadow it.
+is never reserved, so a stored skill may shadow it. Write it as a sync method: an
+[async one](#hooks-are-sync) refuses each of those writes.
 
 ### Scanning what users write
 
@@ -132,7 +133,8 @@ With a scanner set:
   flagged stored `create-skill`. `list_visible_skills` and `resolve_skill` still return
   it, so an editor shows it and `update_skill` or `disable_skill` can fix it.
 
-A policy without the attribute, or with `scanner = None`, scans nothing.
+A policy without the attribute, or with `scanner = None`, scans nothing. `scan` is sync: an
+[async one](#hooks-are-sync) counts every text as flagged.
 
 ### Labelling a skill personal or shared
 
@@ -156,7 +158,8 @@ optional, and a policy without it labels nothing: the editor then leaves the key
 protocol has no optional members, so a policy written before it still satisfies
 `SkillPolicy` under a type checker. On its own it changes nothing in this package. With
 `place`, below, it is what a change of scope starts from, and the `list_skills` tool adds it
-to each skill.
+to each skill. Write it as a sync method: an [async one](#hooks-are-sync) labels nothing and
+moves nothing.
 
 ### Moving a skill between personal and shared
 
@@ -187,7 +190,8 @@ class PersonalFirstPolicy:
 
 `place` is handed a copy that nothing has saved, and sets the columns that put it in `scope`.
 It saves nothing itself, and changes nothing but the scope. With it, `change_skill_scope`
-moves a stored skill, and `create_skill` takes a `scope`.
+moves a stored skill, and `create_skill` takes a `scope`. Write it as a sync method: an
+[async one](#hooks-are-sync) has every write that asks for a scope refused.
 
 With `place`, let `scope` describe where the row is, not whose it is to the caller. If it calls a
 colleague's personal skill `"shared"`, an admin who shares that skill gets it back unchanged,
@@ -220,7 +224,8 @@ class PersonalFirstPolicy:
 A create, a rename and a change of scope ask it after `can_write`, and raise
 `InvalidSkillError` with `field="name"`. An update that keeps the name does not ask, so a
 duplicate stored earlier can still be edited. If you read from a replica, query the write
-database in `name_taken`: a replica that lags can still answer that a taken name is free.
+database in `name_taken`: a replica that lags can still answer that a taken name is free. Write
+it as a sync method: an [async one](#hooks-are-sync) refuses each of those writes.
 
 Two requests can take one name at the same moment, and both are told that it is free. Only a
 constraint in the database stops the second. Add one for each scope:
@@ -266,14 +271,52 @@ the person may not change the skill. `can_write` also decides who may turn the s
 skill, list their own skills first in `visible`: a skill of theirs with the same name then wins for
 them alone, and deleting it brings the managed one back.
 
+`by` is all a label needs. Three more fields are optional:
+
+```python
+from django_spec_agents import Managed, ManagedLink
+
+Managed(
+    by="Northwind",
+    reason="Customer Success keeps it up to date with each release.",
+    link=ManagedLink(url="https://help.example.com/templates", label="About templates"),
+    custom={"templateId": "renewal-brief-3"},
+)
+```
+
+- `reason` is a sentence or two of plain text: why, or what to do to have the row changed.
+- `link` says where to read more. Its `url` is absolute, `https:` or `http:`, and its `label` is
+  not blank. `who_manages` checks both. It leaves out a link that breaks either rule and logs an
+  error, which does not repeat the `url`, and the rest of the label stays.
+- `custom` holds your own keys for your page, as JSON values. It is handed on as you gave it, to
+  everyone who sees the row, so put nothing secret in it.
+
+`by`, `reason` and the link's texts may be lazily translated. `who_manages` reads them in the
+language active when it is called.
+
 Nothing in this package asks `managed`. A transport reads it with
 `who_manages(policy, request, skill)`, for a skill or a [widget](widgets.md#who-manages-a-widget).
 It asks once for each row, so in a list read the answer off the row, or off what `visible` already
-fetched.
+fetched. Write `managed` as a sync method: with an [async one](#hooks-are-sync) every row is an
+ordinary one.
 
 ### A policy without these methods
 
 A policy without one of these methods, or where it is `None`, works as it did before they existed.
+
+### Hooks are sync
+
+Write each of these methods with `def`, not `async def`. They are asked from sync code, some
+inside a transaction, and nothing awaits them. They may query the database. An async one gives no
+answer, so the package logs an error that names the method and does what is safe without one:
+
+| Async hook | What happens |
+| --- | --- |
+| `reserved_names`, `name_taken` | a write that asks it is refused: `InvalidSkillError` with `field="name"` |
+| `place` | a write that asks for a scope is refused: `InvalidSkillError` with `field="scope"` |
+| `scope` | the same, and the tools name no scope |
+| the scanner's `scan` | every text counts as flagged, so a write is refused and no stored skill is offered |
+| `managed` | the row has no label |
 
 ## Reading and writing
 

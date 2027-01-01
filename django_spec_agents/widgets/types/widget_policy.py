@@ -51,7 +51,10 @@ class WidgetPolicy(Protocol, Generic[_WidgetT]):
         return MIN_WIDGET_REFRESH_INTERVAL
 
     def managed(self, request: HttpRequest, row: _WidgetT) -> Managed | None:
-        """Who manages `row`, to label it with: it locks nothing, as `can_write` decides that."""
+        """Who manages `row`, to label it with: it locks nothing, as `can_write` decides that.
+
+        It is sync. `who_manages` answers `None` for an async one and logs an error.
+        """
         return None
 
 

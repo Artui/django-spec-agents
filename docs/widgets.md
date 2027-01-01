@@ -255,7 +255,12 @@ class AppWidgetPolicy(WidgetPolicy[Widget]):
 It is a label and locks nothing. `can_write` decides every save and change of scope, so refuse the
 edit there too if the person may not change the widget. Nothing in this package reads the label. A
 transport reads it with `who_manages(policy, request, widget)`, which answers `None` for an
-ordinary widget. [Skills have the same hook](skills.md#saying-who-manages-a-skill).
+ordinary widget.
+
+A `Managed` may also hold a `reason`, a `link` and your own `custom` keys.
+[Skills have the same hook](skills.md#saying-who-manages-a-skill), and that section describes them
+and says what `who_manages` checks of the link. Write `managed` as a sync method: an async one is
+not awaited, so every widget is an ordinary one, and an error is logged.
 
 ## Refreshing
 
