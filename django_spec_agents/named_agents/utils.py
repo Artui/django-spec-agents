@@ -41,12 +41,16 @@ def steward_answers(agent: Any) -> bool:
 
 def ask_steward_valid(policy: Any, agent: Any) -> bool:
     """What `steward_valid` answers; a server that ran no check still refuses its old name."""
-    if hasattr(policy, "sponsor_valid"):
-        raise ImproperlyConfigured(
-            f"{type(policy).__name__}.sponsor_valid is called steward_valid now, and would not be "
-            "asked. Rename it."
-        )
+    refuse_old_name(policy, "sponsor_valid", "steward_valid")
     return sync_answer(policy.steward_valid(agent))
+
+
+def refuse_old_name(owner: Any, old: str, new: str) -> None:
+    """Raise `ImproperlyConfigured` when `owner` still has `old`, which nothing calls any more."""
+    if hasattr(owner, old):
+        raise ImproperlyConfigured(
+            f"{type(owner).__name__}.{old} is called {new} now, and would not be asked. Rename it."
+        )
 
 
 def require_steward(agent: Any) -> None:

@@ -62,6 +62,10 @@ def test_a_policy_that_still_has_sponsor_valid_is_told_its_new_name(
         checks.ERROR,
         TeamAgent,
     )
+    assert error.msg == (
+        "named_agents_testapp.TeamAgent has a policy with sponsor_valid, which is called "
+        "steward_valid now."
+    )
     assert "Rename sponsor_valid on the policy to steward_valid" in (error.hint or "")
 
 

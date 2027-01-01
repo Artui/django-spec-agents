@@ -25,6 +25,7 @@ class _GuardedBase:
     hint: str
     check_id: str
     brings: str = "policy"
+    problem: str = ""
 
 
 def _counts_budgets(model: type[AbstractWorkItem]) -> object:
@@ -88,7 +89,7 @@ _GUARDED_BASES = (
         hint="Rename sponsor_valid on the policy to steward_valid. The old name is not asked, and "
         "every agent of the model is refused until it is gone.",
         check_id="django_spec_agents.E012",
-        brings="policy free of sponsor_valid, which is called steward_valid now",
+        problem="has a policy with sponsor_valid, which is called steward_valid now",
     ),
     _GuardedBase(
         base=AbstractWorkItem,
@@ -121,7 +122,8 @@ def check_configured_models(
     """An `Error` per installed model of a guarded base for each thing it does not bring."""
     return [
         Error(
-            f"{model._meta.label} subclasses {row.base.__name__} and brings no {row.brings}.",
+            f"{model._meta.label} "
+            f"{row.problem or f'subclasses {row.base.__name__} and brings no {row.brings}'}.",
             hint=row.hint,
             obj=model,
             id=row.check_id,

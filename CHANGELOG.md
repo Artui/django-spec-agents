@@ -19,16 +19,21 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   have to do this when you upgrade, or none of its agents acts:**
     1. Rename the field on the model and the method on the policy, and wherever else your code says
        them.
-    2. Run `manage.py makemigrations` and **answer `y` when it asks whether the field was renamed**. The
-       migration must have a `RenameField`. With `--noinput` it removes the column and adds an empty
-       one, and you lose who answers for every agent.
+    2. Run `manage.py makemigrations` and **answer `y` when it asks whether the field was renamed**. Django
+       asks only when nothing else about the field changes, so leave its `related_name` and the like for
+       a second migration. The migration must have a `RenameField`. If Django did not ask, or with
+       `--noinput`, it removes the column and adds an empty one, and you lose who answers for every
+       agent: delete it and make it again.
     3. Run `manage.py migrate`. Processes on the old code fail on the model's table from then until they
        restart. To deploy with both running, put `db_column="sponsor_id"` on the new field: the
        migration then runs no SQL.
 
+  **With django-ag-ui, upgrade it to 0.152.0 in the same change**: 0.151.0 and older query `sponsor`.
+
   `manage.py check` refuses a model with no `steward` (`E007`, whose hint names the rename) and a policy
   that still has `sponsor_valid` (the new `E012`), even beside a `steward_valid`. Such a policy also
-  raises `ImproperlyConfigured` each time it would be asked, since a server need not run the checks. A
+  raises `ImproperlyConfigured` each time it would be asked, since a server need not run the checks, and
+  so does a subclass of `NamedAgentResolver` that still has `sponsor_id`. A
   reason already written, on a paused agent or a work item, keeps the old word. See [Coming from
   sponsor](https://artui.github.io/django-spec-agents/named-agents/#coming-from-sponsor).
 

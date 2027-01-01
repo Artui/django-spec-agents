@@ -576,9 +576,14 @@ yours no agent acts. In one change:
    `steward_valid`. Rename them wherever else your code says them, such as in `new_agent()`, the
    admin, a queryset or a fixture.
 2. **Run `manage.py makemigrations` and answer `y`** when it asks whether the field was renamed.
-   Read the migration: it must have a `RenameField`. With `--noinput`, or after `N`, it removes the
-   column and adds an empty one, and you lose who answers for every agent.
+   Django asks only when nothing else about the field changes, so leave its `related_name`,
+   `verbose_name` and the like for a second migration. Read the migration: it must have a
+   `RenameField`. If Django did not ask, or you ran it with `--noinput` or answered `N`, it removes
+   the column and adds an empty one, and you lose who answers for every agent: delete it and make it
+   again.
 3. **Run `manage.py migrate`.**
+
+With django-ag-ui, upgrade it to 0.152.0 in the same change: older versions query `sponsor`.
 
 `RenameField` renames the column, so a process still on the old code fails on each query of the model
 until it restarts, and so does one on the new code before the migration. To deploy with both running,
@@ -590,7 +595,8 @@ steward = models.ForeignKey(
 )
 ```
 
-The migration then has an `AlterField` and a `RenameField`, and neither runs any SQL.
+`db_column` is the one option you may add in the same step: Django still asks. The migration then has
+an `AlterField` and a `RenameField`, and neither runs any SQL.
 
 | Old name | New name |
 | --- | --- |
