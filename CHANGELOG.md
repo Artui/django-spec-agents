@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.83.0] — 2027-01-01
+
 ### Changed
 
 - **Breaking: the person who answers for a named agent is its steward, no longer its sponsor.** Every
@@ -3930,7 +3932,8 @@ starts at [Moving from the old packages](https://artui.github.io/django-spec-age
   and `UrlKwarg` from `rest_framework_services`; the `spec_tools.types` modules for
   them are gone.
 
-[Unreleased]: https://github.com/Artui/django-spec-agents/compare/v0.82.0...HEAD
+[Unreleased]: https://github.com/Artui/django-spec-agents/compare/v0.83.0...HEAD
+[0.83.0]: https://github.com/Artui/django-spec-agents/compare/v0.82.0...v0.83.0
 [0.82.0]: https://github.com/Artui/django-spec-agents/compare/v0.81.0...v0.82.0
 [0.81.0]: https://github.com/Artui/django-spec-agents/compare/v0.80.0...v0.81.0
 [0.80.0]: https://github.com/Artui/django-spec-agents/compare/v0.79.0...v0.80.0
